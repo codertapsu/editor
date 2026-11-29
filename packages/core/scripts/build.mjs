@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+/**
+ * Builds the package twice with tsc — CommonJS (zira-server and its Jest suites
+ * `require()` it) and ESM (webpack) — and bundles nothing: every ProseMirror,
+ * Tiptap and Yjs import stays external, so the app keeps a single copy of each.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// This package's own TypeScript (6.x), not the monorepo root's 4.9.
+const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
+
+rmSync(join(root, 'dist'), { recursive: true, force: true });
+
+for (const project of ['tsconfig.cjs.json', 'tsconfig.esm.json']) {
+  execFileSync(process.execPath, [tsc, '-p', project], { cwd: root, stdio: 'inherit' });
+}
+
+// The package root declares no "type", so .js is CommonJS; mark each half.
+for (const [dir, type] of [
+  ['cjs', 'commonjs'],
+  ['esm', 'module'],
+]) {
+  mkdirSync(join(root, 'dist', dir), { recursive: true });
+  writeFileSync(join(root, 'dist', dir, 'package.json'), `${JSON.stringify({ type })}\n`);
+}
