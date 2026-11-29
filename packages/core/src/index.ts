@@ -31,3 +31,9 @@ export {
   type ContentFormat,
   type ZdocEnvelope,
 } from './envelope.js';
+
+export { toValidDoc, type ValidDoc } from './convert/sanitize.js';
+
+export { docToHtml, type HtmlOptions, type RenderableDoc } from './render/html.js';
+export { docToText } from './render/text.js';
+export { docMentionIds } from './render/mentions.js';
