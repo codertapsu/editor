@@ -32,6 +32,7 @@ export {
   type ZdocEnvelope,
 } from './envelope.js';
 
+export { yooptaToDoc, type ConversionReport, type YooptaConversion } from './convert/yoopta-json.js';
 export { toValidDoc, type ValidDoc } from './convert/sanitize.js';
 
 export { docToHtml, type HtmlOptions, type RenderableDoc } from './render/html.js';
