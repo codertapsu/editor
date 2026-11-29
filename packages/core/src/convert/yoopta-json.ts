@@ -44,6 +44,13 @@ const LIST_KINDS: Record<string, ListKind> = {
   TodoList: 'taskList',
 };
 
+/** The element type of a list block's own items. */
+const LIST_ELEMENTS: Record<string, string> = {
+  BulletedList: 'bulleted-list',
+  NumberedList: 'numbered-list',
+  TodoList: 'todo-list',
+};
+
 const HEADING_LEVELS: Record<string, number> = { HeadingOne: 1, HeadingTwo: 2, HeadingThree: 3 };
 
 const MEDIA_ELEMENTS = new Set(['image', 'video', 'file', 'embed']);
@@ -544,25 +551,44 @@ interface ListEntry {
   item: JSONContent;
 }
 
-function listEntry(block: Json, ctx: Context): ListEntry {
-  const kind = LIST_KINDS[String(block['type'])] ?? 'bulletList';
-  const elements = asArray(block['value']).filter(isRecord);
-  const first = elements[0];
+/**
+ * A list block's items. It normally holds one, but an Enter that Yoopta
+ * mishandled on Android left extra root elements behind, and Yoopta drew each
+ * one of the block's own type as an item of its own — in a to-do list, each
+ * with its own checkbox. Those stay items, at the block's depth and with their
+ * own state; a root of any other type joins the item before it as a paragraph.
+ */
+function listEntries(block: Json, ctx: Context): ListEntry[] {
+  const type = String(block['type']);
+  const kind = LIST_KINDS[type] ?? 'bulletList';
+  const ownElement = LIST_ELEMENTS[type];
   const meta = isRecord(block['meta']) ? block['meta'] : {};
   const textAlign = alignOf(meta['align']);
-  const content = [
-    textBlock('paragraph', first, { textAlign }, ctx),
-    ...elements.slice(1).map((element) => textBlock('paragraph', element, { textAlign }, ctx)),
-  ];
+  const depth = clampIndent(meta['depth']);
+  const entries: ListEntry[] = [];
 
-  return {
-    kind,
-    depth: clampIndent(meta['depth']),
-    item:
-      kind === 'taskList'
-        ? node('taskItem', { checked: propsOf(first)['checked'] === true }, content)
-        : node('listItem', null, content),
+  const startItem = (element: Json | undefined) => {
+    const content = [textBlock('paragraph', element, { textAlign }, ctx)];
+    entries.push({
+      kind,
+      depth,
+      item:
+        kind === 'taskList'
+          ? node('taskItem', { checked: propsOf(element)['checked'] === true }, content)
+          : node('listItem', null, content),
+    });
   };
+
+  asArray(block['value'])
+    .filter(isRecord)
+    .forEach((element, index) => {
+      const previous = entries.at(-1);
+      if (index === 0 || element['type'] === ownElement || !previous) startItem(element);
+      else previous.item.content?.push(textBlock('paragraph', element, { textAlign }, ctx));
+    });
+  if (entries.length === 0) startItem(undefined);
+
+  return entries;
 }
 
 /**
@@ -653,7 +679,7 @@ export function yooptaToDoc(content: unknown): YooptaConversion {
     if (isListBlock(block)) {
       const run: ListEntry[] = [];
       while (index < blocks.length && isListBlock(blocks[index] as Json)) {
-        run.push(listEntry(blocks[index] as Json, ctx));
+        run.push(...listEntries(blocks[index] as Json, ctx));
         index += 1;
       }
       out.push(...buildLists(run));

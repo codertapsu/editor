@@ -232,6 +232,39 @@ describe('lists', () => {
     ]);
   });
 
+  it('keeps each item an Android Enter split into extra roots, with its own state', () => {
+    const paragraph = (label: string) => ({ type: 'paragraph', content: [{ type: 'text', text: label }] });
+    const task = (label: string, checked: boolean) => ({ type: 'taskItem', attrs: { checked }, content: [paragraph(label)] });
+
+    expect(
+      blocksOf([
+        {
+          type: 'TodoList',
+          value: [
+            el('todo-list', [text('first')], { checked: true }),
+            el('todo-list', [text('second')], { checked: false }),
+            el('paragraph', [text('a note under it')]),
+            // Spread onto the element, as the server's old write-through stored props.
+            { type: 'todo-list', children: [text('third')], checked: true },
+          ],
+        },
+        { type: 'TodoList', value: [el('todo-list', [text('next block')])] },
+        { type: 'BulletedList', value: [el('bulleted-list', [text('a')]), el('bulleted-list', [text('b')])] },
+      ]),
+    ).toEqual([
+      {
+        type: 'taskList',
+        content: [
+          task('first', true),
+          { type: 'taskItem', attrs: { checked: false }, content: [paragraph('second'), paragraph('a note under it')] },
+          task('third', true),
+          task('next block', false),
+        ],
+      },
+      { type: 'bulletList', content: [item('a'), item('b')] },
+    ]);
+  });
+
   it('clamps a depth jump to one level', () => {
     const [list] = blocksOf([
       { type: 'NumberedList', depth: 0, value: [el('numbered-list', [text('1')])] },
