@@ -21,7 +21,9 @@ export const CALLOUT_VARIANTS = ['default', 'info', 'success', 'warning', 'error
 export type CalloutVariant = (typeof CALLOUT_VARIANTS)[number];
 
 export function calloutVariant(value: unknown): CalloutVariant {
-  return (CALLOUT_VARIANTS as readonly unknown[]).includes(value) ? (value as CalloutVariant) : 'default';
+  return (CALLOUT_VARIANTS as readonly unknown[]).includes(value)
+    ? (value as CalloutVariant)
+    : 'default';
 }
 
 /** A highlighted box of blocks (Yoopta's Callout). */
@@ -41,7 +43,8 @@ export const Callout = Node.create({
       emoji: {
         default: null,
         parseHTML: (element) => shortString(element.getAttribute('data-emoji'), 16),
-        renderHTML: (attributes) => (attributes['emoji'] ? { 'data-emoji': attributes['emoji'] } : {}),
+        renderHTML: (attributes) =>
+          attributes['emoji'] ? { 'data-emoji': attributes['emoji'] } : {},
       },
     };
   },
@@ -188,7 +191,8 @@ export const FileNode = Node.create({
           if (!src) return false;
           return {
             src,
-            name: shortString(element.getAttribute('data-name')) ?? shortString(element.textContent),
+            name:
+              shortString(element.getAttribute('data-name')) ?? shortString(element.textContent),
             size: positiveInt(element.getAttribute('data-size')),
             format: shortString(element.getAttribute('data-format'), 32),
           };
@@ -286,7 +290,11 @@ export const EmbedNode = Node.create({
     }
 
     return href
-      ? ['div', wrapper, ['a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, href]]
+      ? [
+          'div',
+          wrapper,
+          ['a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, href],
+        ]
       : ['div', wrapper];
   },
 });

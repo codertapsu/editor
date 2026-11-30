@@ -11,11 +11,18 @@ function shape(schema: ReturnType<typeof getEditorSchema>) {
     nodes: Object.fromEntries(
       Object.entries(schema.nodes).map(([name, type]) => [
         name,
-        { content: type.spec.content ?? '', group: type.spec.group ?? '', attrs: Object.keys(type.spec.attrs ?? {}).sort() },
+        {
+          content: type.spec.content ?? '',
+          group: type.spec.group ?? '',
+          attrs: Object.keys(type.spec.attrs ?? {}).sort(),
+        },
       ]),
     ),
     marks: Object.fromEntries(
-      Object.entries(schema.marks).map(([name, type]) => [name, Object.keys(type.spec.attrs ?? {}).sort()]),
+      Object.entries(schema.marks).map(([name, type]) => [
+        name,
+        Object.keys(type.spec.attrs ?? {}).sort(),
+      ]),
     ),
   };
 }

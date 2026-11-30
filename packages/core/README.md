@@ -4,21 +4,21 @@ The framework-free half of Zira's single-surface editor (ProseMirror via Tiptap 
 the replacement for the Yoopta-based editor. It holds what the client editors and
 the server must agree on, and nothing that needs a browser:
 
-| Module | What it does |
-| --- | --- |
-| `schema/` | The document schema: Tiptap extensions for every node and mark, `SCHEMA_VERSION`, the embed allowlist |
-| `envelope` | How rich documents are stored (`{ format: 'zdoc', v, schema, doc }`) and `detectFormat` for every legacy shape |
-| `convert/yoopta-json` | Yoopta content → a document in this schema, with a report of what was simplified or dropped |
-| `convert/sanitize` | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it |
-| `render/` | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds` |
-| `profiles` | What the UI offers to insert on comments, descriptions and notes |
+| Module                | What it does                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `schema/`             | The document schema: Tiptap extensions for every node and mark, `SCHEMA_VERSION`, the embed allowlist          |
+| `envelope`            | How rich documents are stored (`{ format: 'zdoc', v, schema, doc }`) and `detectFormat` for every legacy shape |
+| `convert/yoopta-json` | Yoopta content → a document in this schema, with a report of what was simplified or dropped                    |
+| `convert/sanitize`    | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it             |
+| `render/`             | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds`                          |
+| `profiles`            | What the UI offers to insert on comments, descriptions and notes                                               |
 
 The React UI that uses it lives in zira-client (`projects/app-ui/src/components/rich-editor`).
 
 ## Rules
 
 - **Additive-only schema.** Adding a node, mark or attribute bumps `SCHEMA_VERSION`;
-  renaming or removing one is forbidden. The Yjs binding *deletes* shared content its
+  renaming or removing one is forbidden. The Yjs binding _deletes_ shared content its
   schema cannot build, for every collaborator, so a client older than a document opens
   it read-only instead.
 - **One schema everywhere.** `createSchemaExtensions()` only takes options that change

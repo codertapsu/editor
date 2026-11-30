@@ -19,7 +19,11 @@ function yoopta(blocks: BlockSpec[]): Record<string, unknown> {
   return Object.fromEntries(
     blocks.map((block, index) => {
       const id = block.id ?? `b${index}`;
-      const meta = { order: block.order ?? index, depth: block.depth ?? 0, ...(block.align ? { align: block.align } : {}) };
+      const meta = {
+        order: block.order ?? index,
+        depth: block.depth ?? 0,
+        ...(block.align ? { align: block.align } : {}),
+      };
       return [id, { id, type: block.type, value: block.value, meta }];
     }),
   );
@@ -53,25 +57,46 @@ describe('text blocks', () => {
         { type: 'Paragraph', value: [el('paragraph', [text('Plain')])] },
         { type: 'HeadingOne', align: 'center', value: [el('heading-one', [text('Title')])] },
         { type: 'HeadingThree', depth: 2, value: [el('heading-three', [text('Deep')])] },
-        { type: 'Paragraph', align: 'left', value: [el('paragraph', [text('Left is the default')])] },
+        {
+          type: 'Paragraph',
+          align: 'left',
+          value: [el('paragraph', [text('Left is the default')])],
+        },
       ]),
     ).toEqual([
       { type: 'paragraph', content: [{ type: 'text', text: 'Plain' }] },
-      { type: 'heading', attrs: { level: 1, textAlign: 'center' }, content: [{ type: 'text', text: 'Title' }] },
-      { type: 'heading', attrs: { level: 3, indent: 2 }, content: [{ type: 'text', text: 'Deep' }] },
+      {
+        type: 'heading',
+        attrs: { level: 1, textAlign: 'center' },
+        content: [{ type: 'text', text: 'Title' }],
+      },
+      {
+        type: 'heading',
+        attrs: { level: 3, indent: 2 },
+        content: [{ type: 'text', text: 'Deep' }],
+      },
       { type: 'paragraph', content: [{ type: 'text', text: 'Left is the default' }] },
     ]);
   });
 
   it('keeps an empty paragraph as a blank line', () => {
-    expect(blocksOf([{ type: 'Paragraph', value: [el('paragraph', [text('')])] }])).toEqual([{ type: 'paragraph' }]);
+    expect(blocksOf([{ type: 'Paragraph', value: [el('paragraph', [text('')])] }])).toEqual([
+      { type: 'paragraph' },
+    ]);
   });
 
   it('turns Slate soft breaks into hard breaks', () => {
-    expect(blocksOf([{ type: 'Paragraph', value: [el('paragraph', [text('one\ntwo\r\n')])] }])).toEqual([
+    expect(
+      blocksOf([{ type: 'Paragraph', value: [el('paragraph', [text('one\ntwo\r\n')])] }]),
+    ).toEqual([
       {
         type: 'paragraph',
-        content: [{ type: 'text', text: 'one' }, { type: 'hardBreak' }, { type: 'text', text: 'two' }, { type: 'hardBreak' }],
+        content: [
+          { type: 'text', text: 'one' },
+          { type: 'hardBreak' },
+          { type: 'text', text: 'two' },
+          { type: 'hardBreak' },
+        ],
       },
     ]);
   });
@@ -79,7 +104,13 @@ describe('text blocks', () => {
   it('keeps the second root element an Android Enter left behind', () => {
     expect(
       blocksOf([
-        { type: 'HeadingTwo', value: [el('heading-two', [text('Heading')]), el('heading-two', [text('typed after Enter')])] },
+        {
+          type: 'HeadingTwo',
+          value: [
+            el('heading-two', [text('Heading')]),
+            el('heading-two', [text('typed after Enter')]),
+          ],
+        },
       ]),
     ).toEqual([
       { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Heading' }] },
@@ -96,9 +127,20 @@ describe('text blocks', () => {
         { type: 'Divider', value: [el('divider', [text('')], { theme: 'dashed' })] },
       ]),
     ).toEqual([
-      { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Said' }] }] },
-      { type: 'callout', attrs: { variant: 'warning' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Careful' }] }] },
-      { type: 'callout', attrs: { variant: 'default' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Odd theme' }] }] },
+      {
+        type: 'blockquote',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Said' }] }],
+      },
+      {
+        type: 'callout',
+        attrs: { variant: 'warning' },
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Careful' }] }],
+      },
+      {
+        type: 'callout',
+        attrs: { variant: 'default' },
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Odd theme' }] }],
+      },
       { type: 'horizontalRule' },
     ]);
   });
@@ -113,12 +155,9 @@ describe('marks', () => {
   };
 
   it('maps the basic marks', () => {
-    expect(first(text('x', { bold: true, italic: true, underline: true, strike: true }))?.marks).toEqual([
-      { type: 'bold' },
-      { type: 'italic' },
-      { type: 'underline' },
-      { type: 'strike' },
-    ]);
+    expect(
+      first(text('x', { bold: true, italic: true, underline: true, strike: true }))?.marks,
+    ).toEqual([{ type: 'bold' }, { type: 'italic' }, { type: 'underline' }, { type: 'strike' }]);
   });
 
   it('lets inline code exclude every other mark, as the schema requires', () => {
@@ -126,14 +165,23 @@ describe('marks', () => {
   });
 
   it('splits a Yoopta highlight into a highlight and a text colour', () => {
-    expect(first(text('x', { highlight: { color: '#ff0000', backgroundColor: 'rgb(255, 255, 0)' } }))?.marks).toEqual([
+    expect(
+      first(text('x', { highlight: { color: '#ff0000', backgroundColor: 'rgb(255, 255, 0)' } }))
+        ?.marks,
+    ).toEqual([
       { type: 'highlight', attrs: { color: 'rgb(255, 255, 0)' } },
       { type: 'textStyle', attrs: { color: '#ff0000' } },
     ]);
   });
 
   it('drops colours that are not plain colour values', () => {
-    expect(first(text('x', { highlight: { color: 'red;background:url(x)', backgroundColor: 'transparent' } }))).toEqual({
+    expect(
+      first(
+        text('x', {
+          highlight: { color: 'red;background:url(x)', backgroundColor: 'transparent' },
+        }),
+      ),
+    ).toEqual({
       type: 'text',
       text: 'x',
     });
@@ -143,7 +191,17 @@ describe('marks', () => {
     const { report } = convert([
       {
         type: 'Paragraph',
-        value: [el('paragraph', [text('x', { highlight: { color: '#000', backgroundColor: '#fff', backgroundImage: 'linear-gradient(red, blue)' } })])],
+        value: [
+          el('paragraph', [
+            text('x', {
+              highlight: {
+                color: '#000',
+                backgroundColor: '#fff',
+                backgroundImage: 'linear-gradient(red, blue)',
+              },
+            }),
+          ]),
+        ],
       },
     ]);
     expect(report.degraded['mark:highlight-gradient']).toBe(1);
@@ -155,7 +213,11 @@ describe('marks', () => {
         type: 'Paragraph',
         value: [
           el('paragraph', [
-            el('link', [text('safe', { bold: true })], { url: 'https://zira.app', target: '_self', nodeType: 'inline' }),
+            el('link', [text('safe', { bold: true })], {
+              url: 'https://zira.app',
+              target: '_self',
+              nodeType: 'inline',
+            }),
             text(' and '),
             el('link', [text('unsafe')], { url: 'javascript:alert(1)', nodeType: 'inline' }),
           ]),
@@ -168,7 +230,14 @@ describe('marks', () => {
         type: 'text',
         text: 'safe',
         marks: [
-          { type: 'link', attrs: { href: 'https://zira.app', target: '_blank', rel: 'noopener noreferrer nofollow' } },
+          {
+            type: 'link',
+            attrs: {
+              href: 'https://zira.app',
+              target: '_blank',
+              rel: 'noopener noreferrer nofollow',
+            },
+          },
           { type: 'bold' },
         ],
       },
@@ -184,7 +253,10 @@ describe('marks', () => {
 describe('mentions', () => {
   it('maps a mention to an atom with id, label and kind', () => {
     const [paragraph] = blocksOf([
-      { type: 'Paragraph', value: [el('paragraph', [text('hi '), mention('u-1', 'Nguyễn Văn A'), text('')])] },
+      {
+        type: 'Paragraph',
+        value: [el('paragraph', [text('hi '), mention('u-1', 'Nguyễn Văn A'), text('')])],
+      },
     ]);
     expect(paragraph?.content).toEqual([
       { type: 'text', text: 'hi ' },
@@ -194,15 +266,31 @@ describe('mentions', () => {
 
   it('reads a mention whose props the old server write-through spread onto it', () => {
     // ydoc-content-converter used to emit { type: props.type, id: props.id, ...props }.
-    const flattened = { type: 'user', id: 'u-7', name: 'Alice', avatar: '', nodeType: 'inlineVoid', children: [text('')] };
+    const flattened = {
+      type: 'user',
+      id: 'u-7',
+      name: 'Alice',
+      avatar: '',
+      nodeType: 'inlineVoid',
+      children: [text('')],
+    };
     const [paragraph] = blocksOf([{ type: 'Paragraph', value: [el('paragraph', [flattened])] }]);
 
-    expect(paragraph?.content).toEqual([{ type: 'mention', attrs: { id: 'u-7', label: 'Alice', kind: 'user' } }]);
+    expect(paragraph?.content).toEqual([
+      { type: 'mention', attrs: { id: 'u-7', label: 'Alice', kind: 'user' } },
+    ]);
   });
 
   it('keeps the name of a mention that has no id, as text', () => {
     const { doc, report } = convert([
-      { type: 'Paragraph', value: [el('paragraph', [el('mention', [text('')], { id: '', name: 'Ghost', nodeType: 'inlineVoid' })])] },
+      {
+        type: 'Paragraph',
+        value: [
+          el('paragraph', [
+            el('mention', [text('')], { id: '', name: 'Ghost', nodeType: 'inlineVoid' }),
+          ]),
+        ],
+      },
     ]);
     expect(doc.content?.[0]?.content).toEqual([{ type: 'text', text: '@Ghost' }]);
     expect(report.dropped['inline:mention-without-id']).toBe(1);
@@ -212,7 +300,10 @@ describe('mentions', () => {
 // --- lists --------------------------------------------------------------------
 
 describe('lists', () => {
-  const item = (label: string) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: label }] }] });
+  const item = (label: string) => ({
+    type: 'listItem',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: label }] }],
+  });
 
   it('rebuilds nesting from flat depths', () => {
     expect(
@@ -225,7 +316,13 @@ describe('lists', () => {
       {
         type: 'bulletList',
         content: [
-          { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }, { type: 'bulletList', content: [item('a.1')] }] },
+          {
+            type: 'listItem',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: 'a' }] },
+              { type: 'bulletList', content: [item('a.1')] },
+            ],
+          },
           item('b'),
         ],
       },
@@ -233,8 +330,15 @@ describe('lists', () => {
   });
 
   it('keeps each item an Android Enter split into extra roots, with its own state', () => {
-    const paragraph = (label: string) => ({ type: 'paragraph', content: [{ type: 'text', text: label }] });
-    const task = (label: string, checked: boolean) => ({ type: 'taskItem', attrs: { checked }, content: [paragraph(label)] });
+    const paragraph = (label: string) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text: label }],
+    });
+    const task = (label: string, checked: boolean) => ({
+      type: 'taskItem',
+      attrs: { checked },
+      content: [paragraph(label)],
+    });
 
     expect(
       blocksOf([
@@ -249,14 +353,21 @@ describe('lists', () => {
           ],
         },
         { type: 'TodoList', value: [el('todo-list', [text('next block')])] },
-        { type: 'BulletedList', value: [el('bulleted-list', [text('a')]), el('bulleted-list', [text('b')])] },
+        {
+          type: 'BulletedList',
+          value: [el('bulleted-list', [text('a')]), el('bulleted-list', [text('b')])],
+        },
       ]),
     ).toEqual([
       {
         type: 'taskList',
         content: [
           task('first', true),
-          { type: 'taskItem', attrs: { checked: false }, content: [paragraph('second'), paragraph('a note under it')] },
+          {
+            type: 'taskItem',
+            attrs: { checked: false },
+            content: [paragraph('second'), paragraph('a note under it')],
+          },
           task('third', true),
           task('next block', false),
         ],
@@ -273,7 +384,13 @@ describe('lists', () => {
     expect(list).toEqual({
       type: 'orderedList',
       content: [
-        { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: '1' }] }, { type: 'orderedList', content: [item('deep')] }] },
+        {
+          type: 'listItem',
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: '1' }] },
+            { type: 'orderedList', content: [item('deep')] },
+          ],
+        },
       ],
     });
   });
@@ -292,7 +409,11 @@ describe('lists', () => {
       blocksOf([
         { type: 'BulletedList', depth: 0, value: [el('bulleted-list', [text('parent')])] },
         { type: 'TodoList', depth: 1, value: [el('todo-list', [text('done')], { checked: true })] },
-        { type: 'TodoList', depth: 1, value: [el('todo-list', [text('open')], { checked: false })] },
+        {
+          type: 'TodoList',
+          depth: 1,
+          value: [el('todo-list', [text('open')], { checked: false })],
+        },
       ]),
     ).toEqual([
       {
@@ -305,8 +426,16 @@ describe('lists', () => {
               {
                 type: 'taskList',
                 content: [
-                  { type: 'taskItem', attrs: { checked: true }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'done' }] }] },
-                  { type: 'taskItem', attrs: { checked: false }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'open' }] }] },
+                  {
+                    type: 'taskItem',
+                    attrs: { checked: true },
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'done' }] }],
+                  },
+                  {
+                    type: 'taskItem',
+                    attrs: { checked: false },
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'open' }] }],
+                  },
                 ],
               },
             ],
@@ -341,14 +470,30 @@ describe('lists', () => {
 describe('code', () => {
   it('keeps the text verbatim, newlines included, and normalises the language', () => {
     expect(
-      blocksOf([{ type: 'Code', value: [el('code', [text('const a = 1;\n', { bold: true }), text('a++')], { language: 'TypeScript', theme: 'github-dark' })] }]),
-    ).toEqual([{ type: 'codeBlock', attrs: { language: 'typescript' }, content: [{ type: 'text', text: 'const a = 1;\na++' }] }]);
+      blocksOf([
+        {
+          type: 'Code',
+          value: [
+            el('code', [text('const a = 1;\n', { bold: true }), text('a++')], {
+              language: 'TypeScript',
+              theme: 'github-dark',
+            }),
+          ],
+        },
+      ]),
+    ).toEqual([
+      {
+        type: 'codeBlock',
+        attrs: { language: 'typescript' },
+        content: [{ type: 'text', text: 'const a = 1;\na++' }],
+      },
+    ]);
   });
 
   it('drops a language that is not a plain identifier', () => {
-    expect(blocksOf([{ type: 'Code', value: [el('code', [text('x')], { language: '"><script>' })] }])).toEqual([
-      { type: 'codeBlock', content: [{ type: 'text', text: 'x' }] },
-    ]);
+    expect(
+      blocksOf([{ type: 'Code', value: [el('code', [text('x')], { language: '"><script>' })] }]),
+    ).toEqual([{ type: 'codeBlock', content: [{ type: 'text', text: 'x' }] }]);
   });
 
   it('turns a code group into titled code blocks', () => {
@@ -357,7 +502,10 @@ describe('code', () => {
         type: 'CodeGroup',
         value: [
           el('code-group-container', [
-            el('code-group-list', [el('code-group-item-heading', [text('npm')]), el('code-group-item-heading', [text('yarn')])]),
+            el('code-group-list', [
+              el('code-group-item-heading', [text('npm')]),
+              el('code-group-item-heading', [text('yarn')]),
+            ]),
             el('code-group-content', [text('npm i')], { language: 'bash' }),
             el('code-group-content', [text('yarn add')], { language: 'bash' }),
           ]),
@@ -367,9 +515,17 @@ describe('code', () => {
 
     expect(doc.content).toEqual([
       { type: 'paragraph', content: [{ type: 'text', text: 'npm', marks: [{ type: 'bold' }] }] },
-      { type: 'codeBlock', attrs: { language: 'bash' }, content: [{ type: 'text', text: 'npm i' }] },
+      {
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'npm i' }],
+      },
       { type: 'paragraph', content: [{ type: 'text', text: 'yarn', marks: [{ type: 'bold' }] }] },
-      { type: 'codeBlock', attrs: { language: 'bash' }, content: [{ type: 'text', text: 'yarn add' }] },
+      {
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'yarn add' }],
+      },
     ]);
     expect(report.degraded['block:CodeGroup']).toBe(1);
   });
@@ -378,7 +534,8 @@ describe('code', () => {
 // --- tables -------------------------------------------------------------------
 
 describe('tables', () => {
-  const cell = (label: string, props?: Record<string, unknown>) => el('table-data-cell', [text(label)], props);
+  const cell = (label: string, props?: Record<string, unknown>) =>
+    el('table-data-cell', [text(label)], props);
 
   it('maps header rows, header columns, spans, widths and cell alignment', () => {
     const [table] = blocksOf([
@@ -403,17 +560,33 @@ describe('tables', () => {
         {
           type: 'tableRow',
           content: [
-            { type: 'tableHeader', attrs: { colwidth: [120] }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Name' }] }] },
+            {
+              type: 'tableHeader',
+              attrs: { colwidth: [120] },
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Name' }] }],
+            },
             {
               type: 'tableHeader',
               attrs: { colwidth: [80] },
-              content: [{ type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Status' }] }],
+              content: [
+                {
+                  type: 'paragraph',
+                  attrs: { textAlign: 'center' },
+                  content: [{ type: 'text', text: 'Status' }],
+                },
+              ],
             },
           ],
         },
         {
           type: 'tableRow',
-          content: [{ type: 'tableCell', attrs: { colspan: 2 }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Task' }] }] }],
+          content: [
+            {
+              type: 'tableCell',
+              attrs: { colspan: 2 },
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Task' }] }],
+            },
+          ],
         },
       ],
     });
@@ -423,10 +596,24 @@ describe('tables', () => {
     const { doc, report } = convert([
       {
         type: 'Table',
-        value: [el('table', [el('table-row', [cell('h', { asHeader: true }), cell('c', { backgroundColor: '#eee' })])], { headerColumn: false })],
+        value: [
+          el(
+            'table',
+            [
+              el('table-row', [
+                cell('h', { asHeader: true }),
+                cell('c', { backgroundColor: '#eee' }),
+              ]),
+            ],
+            { headerColumn: false },
+          ),
+        ],
       },
     ]);
-    expect(doc.content?.[0]?.content?.[0]?.content?.map((item) => item.type)).toEqual(['tableHeader', 'tableCell']);
+    expect(doc.content?.[0]?.content?.[0]?.content?.map((item) => item.type)).toEqual([
+      'tableHeader',
+      'tableCell',
+    ]);
     expect(report.degraded['table:cell-style']).toBe(1);
   });
 
@@ -449,7 +636,11 @@ describe('containers', () => {
             el(
               'accordion-list-item',
               [
-                el('accordion-list-item-heading', [text('Ask '), mention('u-1', 'Bình'), text('\nlater')]),
+                el('accordion-list-item-heading', [
+                  text('Ask '),
+                  mention('u-1', 'Bình'),
+                  text('\nlater'),
+                ]),
                 el('accordion-list-item-content', [text('Answer')]),
               ],
               { isExpanded: true },
@@ -464,8 +655,18 @@ describe('containers', () => {
       attrs: { open: true },
       content: [
         // The summary holds text only: mentions become their label, breaks a space.
-        { type: 'detailsSummary', content: [{ type: 'text', text: 'Ask ' }, { type: 'text', text: '@Bình' }, { type: 'text', text: ' later' }] },
-        { type: 'detailsContent', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Answer' }] }] },
+        {
+          type: 'detailsSummary',
+          content: [
+            { type: 'text', text: 'Ask ' },
+            { type: 'text', text: '@Bình' },
+            { type: 'text', text: ' later' },
+          ],
+        },
+        {
+          type: 'detailsContent',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Answer' }] }],
+        },
       ],
     });
   });
@@ -477,7 +678,14 @@ describe('containers', () => {
         value: [
           el('step-container', [
             el('step-list', [
-              el('step-list-item', [el('step-list-item-heading', [text('Install')]), el('step-list-item-content', [text('Run it')])], { order: 0 }),
+              el(
+                'step-list-item',
+                [
+                  el('step-list-item-heading', [text('Install')]),
+                  el('step-list-item-content', [text('Run it')]),
+                ],
+                { order: 0 },
+              ),
             ]),
           ]),
         ],
@@ -491,7 +699,10 @@ describe('containers', () => {
           {
             type: 'listItem',
             content: [
-              { type: 'paragraph', content: [{ type: 'text', text: 'Install', marks: [{ type: 'bold' }] }] },
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'Install', marks: [{ type: 'bold' }] }],
+              },
               { type: 'paragraph', content: [{ type: 'text', text: 'Run it' }] },
             ],
           },
@@ -510,7 +721,12 @@ describe('containers', () => {
             el('carousel-list', [
               el('carousel-list-item', [
                 el('carousel-list-item-heading', [text('Slide')]),
-                el('carousel-list-item-content', [el('image', [text('')], { src: 'https://cdn.zira.app/a.png', sizes: { width: 640, height: 480 } })]),
+                el('carousel-list-item-content', [
+                  el('image', [text('')], {
+                    src: 'https://cdn.zira.app/a.png',
+                    sizes: { width: 640, height: 480 },
+                  }),
+                ]),
               ]),
             ]),
           ]),
@@ -526,13 +742,17 @@ describe('containers', () => {
   });
 
   it('drops the table of contents, which the new editor generates', () => {
-    const { doc, report } = convert([{ type: 'TableOfContents', value: [el('table-of-contents', [text('')], { depth: 3 })] }]);
+    const { doc, report } = convert([
+      { type: 'TableOfContents', value: [el('table-of-contents', [text('')], { depth: 3 })] },
+    ]);
     expect(doc.content).toEqual([{ type: 'paragraph' }]);
     expect(report.dropped['block:TableOfContents']).toBe(1);
   });
 
   it('keeps the text of an unknown block and reports it', () => {
-    const { doc, report } = convert([{ type: 'Kanban', value: [el('kanban', [el('lane', [text('Todo')])])] }]);
+    const { doc, report } = convert([
+      { type: 'Kanban', value: [el('kanban', [el('lane', [text('Todo')])])] },
+    ]);
     expect(doc.content).toEqual([{ type: 'paragraph', content: [{ type: 'text', text: 'Todo' }] }]);
     expect(report.degraded['block:Kanban']).toBe(1);
   });
@@ -543,8 +763,31 @@ describe('containers', () => {
 describe('media', () => {
   it('maps an image with its size and fit', () => {
     expect(
-      blocksOf([{ type: 'Image', value: [el('image', [text('')], { src: 'https://cdn.zira.app/i.png', alt: 'chart', fit: 'cover', sizes: { width: 400.4, height: '300' } })] }]),
-    ).toEqual([{ type: 'image', attrs: { src: 'https://cdn.zira.app/i.png', alt: 'chart', width: 400, height: 300, fit: 'cover' } }]);
+      blocksOf([
+        {
+          type: 'Image',
+          value: [
+            el('image', [text('')], {
+              src: 'https://cdn.zira.app/i.png',
+              alt: 'chart',
+              fit: 'cover',
+              sizes: { width: 400.4, height: '300' },
+            }),
+          ],
+        },
+      ]),
+    ).toEqual([
+      {
+        type: 'image',
+        attrs: {
+          src: 'https://cdn.zira.app/i.png',
+          alt: 'chart',
+          width: 400,
+          height: 300,
+          fit: 'cover',
+        },
+      },
+    ]);
   });
 
   it.each([
@@ -559,36 +802,112 @@ describe('media', () => {
   });
 
   it('reports a percentage size it cannot keep', () => {
-    const { report } = convert([{ type: 'Image', value: [el('image', [text('')], { src: '/uploads/x.png', sizes: { width: '50%', height: 'auto' } })] }]);
+    const { report } = convert([
+      {
+        type: 'Image',
+        value: [
+          el('image', [text('')], {
+            src: '/uploads/x.png',
+            sizes: { width: '50%', height: 'auto' },
+          }),
+        ],
+      },
+    ]);
     expect(report.degraded['media:percent-size']).toBe(1);
   });
 
   it('turns a provider video into an embed and keeps uploaded videos as video', () => {
     expect(
       blocksOf([
-        { type: 'Video', value: [el('video', [text('')], { provider: { type: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } })] },
-        { type: 'Video', value: [el('video', [text('')], { src: 'https://cdn.zira.app/v.mp4', poster: 'javascript:x', sizes: { width: 640, height: 360 } })] },
+        {
+          type: 'Video',
+          value: [
+            el('video', [text('')], {
+              provider: { type: 'youtube', id: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' },
+            }),
+          ],
+        },
+        {
+          type: 'Video',
+          value: [
+            el('video', [text('')], {
+              src: 'https://cdn.zira.app/v.mp4',
+              poster: 'javascript:x',
+              sizes: { width: 640, height: 360 },
+            }),
+          ],
+        },
       ]),
     ).toEqual([
-      { type: 'embed', attrs: { provider: 'youtube', providerId: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } },
+      {
+        type: 'embed',
+        attrs: {
+          provider: 'youtube',
+          providerId: 'dQw4w9WgXcQ',
+          url: 'https://youtu.be/dQw4w9WgXcQ',
+        },
+      },
       { type: 'video', attrs: { src: 'https://cdn.zira.app/v.mp4', width: 640, height: 360 } },
     ]);
   });
 
   it('keeps an embed outside the allowlist as a link, and drops one with nothing usable', () => {
     const { doc, report } = convert([
-      { type: 'Embed', value: [el('embed', [text('')], { provider: { type: 'figma', id: 'abc', url: 'https://figma.com/file/abc', embedUrl: 'https://evil.example/frame' } })] },
-      { type: 'Embed', value: [el('embed', [text('')], { provider: { type: 'youtube', id: '"><x', url: 'javascript:1' } })] },
+      {
+        type: 'Embed',
+        value: [
+          el('embed', [text('')], {
+            provider: {
+              type: 'figma',
+              id: 'abc',
+              url: 'https://figma.com/file/abc',
+              embedUrl: 'https://evil.example/frame',
+            },
+          }),
+        ],
+      },
+      {
+        type: 'Embed',
+        value: [
+          el('embed', [text('')], {
+            provider: { type: 'youtube', id: '"><x', url: 'javascript:1' },
+          }),
+        ],
+      },
     ]);
-    expect(doc.content).toEqual([{ type: 'embed', attrs: { provider: 'figma', url: 'https://figma.com/file/abc' } }]);
+    expect(doc.content).toEqual([
+      { type: 'embed', attrs: { provider: 'figma', url: 'https://figma.com/file/abc' } },
+    ]);
     expect(report.degraded['media:embed-not-allowlisted']).toBe(1);
     expect(report.dropped['media:embed-without-provider']).toBe(1);
   });
 
   it('maps a file attachment', () => {
     expect(
-      blocksOf([{ type: 'File', value: [el('file', [text('')], { src: 'https://cdn.zira.app/f.pdf', name: 'Báo cáo.pdf', size: 2048, format: 'pdf' })] }]),
-    ).toEqual([{ type: 'file', attrs: { src: 'https://cdn.zira.app/f.pdf', name: 'Báo cáo.pdf', size: 2048, format: 'pdf' } }]);
+      blocksOf([
+        {
+          type: 'File',
+          value: [
+            el('file', [text('')], {
+              src: 'https://cdn.zira.app/f.pdf',
+              name: 'Báo cáo.pdf',
+              size: 2048,
+              format: 'pdf',
+            }),
+          ],
+        },
+      ]),
+    ).toEqual([
+      {
+        type: 'file',
+        attrs: {
+          src: 'https://cdn.zira.app/f.pdf',
+          name: 'Báo cáo.pdf',
+          size: 2048,
+          format: 'pdf',
+        },
+      },
+    ]);
   });
 });
 
@@ -607,7 +926,12 @@ describe('document', () => {
   it('drops duplicate and malformed blocks and says so', () => {
     const value = {
       ...yoopta([{ id: 'a', type: 'Paragraph', value: [el('paragraph', [text('kept')])] }]),
-      copy: { id: 'a', type: 'Paragraph', value: [el('paragraph', [text('duplicate')])], meta: { order: 5 } },
+      copy: {
+        id: 'a',
+        type: 'Paragraph',
+        value: [el('paragraph', [text('duplicate')])],
+        meta: { order: 5 },
+      },
       broken: { id: 'x', type: 'Paragraph', meta: { order: 2 } },
     };
     const { doc, report } = yooptaToDoc(value);
@@ -631,13 +955,23 @@ describe('document', () => {
 function yooptaText(value: Record<string, unknown>): string {
   const visit = (node: unknown): string => {
     if (!node || typeof node !== 'object') return '';
-    const element = node as { type?: unknown; text?: unknown; props?: { name?: unknown }; children?: unknown };
+    const element = node as {
+      type?: unknown;
+      text?: unknown;
+      props?: { name?: unknown };
+      children?: unknown;
+    };
     if (typeof element.text === 'string') return element.text;
-    if (element.type === 'mention') return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
+    if (element.type === 'mention')
+      return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
     return Array.isArray(element.children) ? element.children.map(visit).join('') : '';
   };
   return Object.values(value)
-    .sort((a, b) => ((a as { meta: { order: number } }).meta.order - (b as { meta: { order: number } }).meta.order))
+    .sort(
+      (a, b) =>
+        (a as { meta: { order: number } }).meta.order -
+        (b as { meta: { order: number } }).meta.order,
+    )
     .map((block) => ((block as { value: unknown[] }).value ?? []).map(visit).join(''))
     .join('\n');
 }
@@ -645,13 +979,46 @@ function yooptaText(value: Record<string, unknown>): string {
 describe('fidelity', () => {
   const everything: BlockSpec[] = [
     { type: 'HeadingOne', value: [el('heading-one', [text('Kế hoạch tuần')])] },
-    { type: 'Paragraph', value: [el('paragraph', [text('Gửi '), mention('u-1', 'An'), text(' và '), mention('u-2', 'Bình'), text(' bản nháp.')])] },
+    {
+      type: 'Paragraph',
+      value: [
+        el('paragraph', [
+          text('Gửi '),
+          mention('u-1', 'An'),
+          text(' và '),
+          mention('u-2', 'Bình'),
+          text(' bản nháp.'),
+        ]),
+      ],
+    },
     { type: 'TodoList', value: [el('todo-list', [text('Viết báo cáo')], { checked: true })] },
-    { type: 'TodoList', depth: 1, value: [el('todo-list', [text('Gửi '), mention('u-1', 'An')], { checked: false })] },
-    { type: 'NumberedList', value: [el('numbered-list', [text('Họp '), el('link', [text('nhóm')], { url: 'https://meet.example/x' })])] },
+    {
+      type: 'TodoList',
+      depth: 1,
+      value: [el('todo-list', [text('Gửi '), mention('u-1', 'An')], { checked: false })],
+    },
+    {
+      type: 'NumberedList',
+      value: [
+        el('numbered-list', [
+          text('Họp '),
+          el('link', [text('nhóm')], { url: 'https://meet.example/x' }),
+        ]),
+      ],
+    },
     { type: 'Code', value: [el('code', [text('npm run build')], { language: 'bash' })] },
-    { type: 'Table', value: [el('table', [el('table-row', [el('table-data-cell', [text('A')]), el('table-data-cell', [text('B')])])])] },
-    { type: 'Callout', value: [el('callout', [text('Lưu ý: hạn chót thứ Sáu')], { theme: 'info' })] },
+    {
+      type: 'Table',
+      value: [
+        el('table', [
+          el('table-row', [el('table-data-cell', [text('A')]), el('table-data-cell', [text('B')])]),
+        ]),
+      ],
+    },
+    {
+      type: 'Callout',
+      value: [el('callout', [text('Lưu ý: hạn chót thứ Sáu')], { theme: 'info' })],
+    },
     { type: 'Blockquote', value: [el('blockquote', [text('Trích dẫn')])] },
   ];
 

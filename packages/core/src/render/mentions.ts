@@ -11,9 +11,18 @@ export function docMentionIds(input: RenderableDoc): string[] {
 
   const visit = (node: unknown): void => {
     if (typeof node !== 'object' || node === null) return;
-    const { type, attrs, content } = node as { type?: unknown; attrs?: { id?: unknown }; content?: unknown };
+    const { type, attrs, content } = node as {
+      type?: unknown;
+      attrs?: { id?: unknown };
+      content?: unknown;
+    };
 
-    if (type === 'mention' && typeof attrs?.id === 'string' && attrs.id.length > 0 && !seen.has(attrs.id)) {
+    if (
+      type === 'mention' &&
+      typeof attrs?.id === 'string' &&
+      attrs.id.length > 0 &&
+      !seen.has(attrs.id)
+    ) {
       seen.add(attrs.id);
       ids.push(attrs.id);
     }

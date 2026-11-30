@@ -3,13 +3,20 @@ import { describe, expect, it } from 'vitest';
 
 import { toValidDoc } from '../src/index.js';
 
-type Json = { type?: string; attrs?: Record<string, unknown>; content?: Json[]; [key: string]: unknown };
+type Json = {
+  type?: string;
+  attrs?: Record<string, unknown>;
+  content?: Json[];
+  [key: string]: unknown;
+};
 
 /** toJSON() spells out every default attribute; drop those so expectations stay readable. */
 function withoutDefaults(node: Json): Json {
   const { attrs, content, ...rest } = node;
   const kept = Object.fromEntries(
-    Object.entries(attrs ?? {}).filter(([, value]) => value !== null && value !== 0 && value !== false && value !== 'default'),
+    Object.entries(attrs ?? {}).filter(
+      ([, value]) => value !== null && value !== 0 && value !== false && value !== 'default',
+    ),
   );
   return {
     ...rest,
@@ -22,7 +29,10 @@ const json = (input: unknown) => withoutDefaults(toValidDoc(input).doc.toJSON() 
 
 describe('toValidDoc', () => {
   it('passes a valid document through untouched', () => {
-    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ok' }] }] };
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ok' }] }],
+    };
     const result = toValidDoc(doc);
 
     expect(result.repaired).toBe(false);
@@ -32,7 +42,12 @@ describe('toValidDoc', () => {
   it('keeps the text of a node type this schema does not know', () => {
     const result = toValidDoc({
       type: 'doc',
-      content: [{ type: 'poll', content: [{ type: 'pollOption', content: [{ type: 'text', text: 'Yes' }] }] }],
+      content: [
+        {
+          type: 'poll',
+          content: [{ type: 'pollOption', content: [{ type: 'text', text: 'Yes' }] }],
+        },
+      ],
     });
 
     expect(result.repaired).toBe(true);
@@ -46,15 +61,35 @@ describe('toValidDoc', () => {
     expect(
       json({
         type: 'doc',
-        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'sparkle' }, { type: 'bold' }] }] }],
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'x', marks: [{ type: 'sparkle' }, { type: 'bold' }] }],
+          },
+        ],
       }),
-    ).toEqual({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }] }] }] });
+    ).toEqual({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }] }] },
+      ],
+    });
   });
 
   it('wraps inline content that sits directly in a container', () => {
-    expect(json({ type: 'doc', content: [{ type: 'blockquote', content: [{ type: 'text', text: 'loose' }] }] })).toEqual({
+    expect(
+      json({
+        type: 'doc',
+        content: [{ type: 'blockquote', content: [{ type: 'text', text: 'loose' }] }],
+      }),
+    ).toEqual({
       type: 'doc',
-      content: [{ type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'loose' }] }] }],
+      content: [
+        {
+          type: 'blockquote',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'loose' }] }],
+        },
+      ],
     });
   });
 
@@ -62,9 +97,17 @@ describe('toValidDoc', () => {
     expect(
       json({
         type: 'doc',
-        content: [{ type: 'paragraph', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'inner' }] }] }],
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'inner' }] }],
+          },
+        ],
       }),
-    ).toEqual({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'inner' }] }] });
+    ).toEqual({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'inner' }] }],
+    });
   });
 
   it('removes marks a node does not allow, such as marks in code', () => {
@@ -72,17 +115,27 @@ describe('toValidDoc', () => {
       json({
         type: 'doc',
         content: [
-          { type: 'codeBlock', content: [{ type: 'text', text: 'x()', marks: [{ type: 'bold' }] }] },
+          {
+            type: 'codeBlock',
+            content: [{ type: 'text', text: 'x()', marks: [{ type: 'bold' }] }],
+          },
           { type: 'poll' }, // forces the repair path for the whole document
         ],
       }),
-    ).toEqual({ type: 'doc', content: [{ type: 'codeBlock', content: [{ type: 'text', text: 'x()' }] }] });
+    ).toEqual({
+      type: 'doc',
+      content: [{ type: 'codeBlock', content: [{ type: 'text', text: 'x()' }] }],
+    });
   });
 
   it('fills required structure that is missing', () => {
-    expect(json({ type: 'doc', content: [{ type: 'details', content: [{ type: 'detailsContent' }] }] })).toMatchObject({
+    expect(
+      json({ type: 'doc', content: [{ type: 'details', content: [{ type: 'detailsContent' }] }] }),
+    ).toMatchObject({
       type: 'doc',
-      content: [{ type: 'details', content: [{ type: 'detailsSummary' }, { type: 'detailsContent' }] }],
+      content: [
+        { type: 'details', content: [{ type: 'detailsSummary' }, { type: 'detailsContent' }] },
+      ],
     });
   });
 

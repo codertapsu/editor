@@ -19,7 +19,9 @@ export type RenderableDoc = JSONContent | ZdocEnvelope | ProseMirrorNode;
 
 export function docJson(input: RenderableDoc): unknown {
   if (isZdocEnvelope(input)) return input.doc;
-  return typeof (input as ProseMirrorNode).toJSON === 'function' ? (input as ProseMirrorNode).toJSON() : input;
+  return typeof (input as ProseMirrorNode).toJSON === 'function'
+    ? (input as ProseMirrorNode).toJSON()
+    : input;
 }
 
 /**

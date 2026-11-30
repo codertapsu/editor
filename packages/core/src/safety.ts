@@ -52,7 +52,8 @@ export function safeColor(value: unknown): string | null {
 
 /** A positive pixel size, from a number or a numeric string. Percentages are not sizes. */
 export function positiveInt(value: unknown): number | null {
-  const number = typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : value;
+  const number =
+    typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : value;
   if (typeof number !== 'number' || !Number.isFinite(number) || number <= 0) return null;
 
   return Math.min(Math.round(number), 100_000);

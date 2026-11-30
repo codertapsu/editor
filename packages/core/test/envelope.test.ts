@@ -12,7 +12,9 @@ describe('envelope', () => {
   });
 
   it('rejects look-alikes', () => {
-    expect(isZdocEnvelope({ format: 'zdoc', v: 1, schema: 1, doc: { type: 'paragraph' } })).toBe(false);
+    expect(isZdocEnvelope({ format: 'zdoc', v: 1, schema: 1, doc: { type: 'paragraph' } })).toBe(
+      false,
+    );
     expect(isZdocEnvelope({ format: 'other', v: 1, schema: 1, doc })).toBe(false);
     expect(isZdocEnvelope(null)).toBe(false);
   });

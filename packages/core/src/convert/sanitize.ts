@@ -41,7 +41,12 @@ function textOf(json: unknown): string {
 function marksFrom(json: unknown, schema: Schema): readonly Mark[] {
   let marks: readonly Mark[] = Mark.none;
   for (const markJson of asArray(json)) {
-    if (!isRecord(markJson) || typeof markJson['type'] !== 'string' || !schema.marks[markJson['type']]) continue;
+    if (
+      !isRecord(markJson) ||
+      typeof markJson['type'] !== 'string' ||
+      !schema.marks[markJson['type']]
+    )
+      continue;
     try {
       // addToSet keeps the set valid: a mark that excludes others replaces them.
       marks = schema.markFromJSON(markJson).addToSet(marks);
@@ -62,10 +67,16 @@ function paragraphOf(text: string, schema: Schema): ProseMirrorNode[] {
  * inline nodes are wrapped in a paragraph), and marks the type does not allow
  * are removed.
  */
-function fitChildren(type: NodeType, children: ProseMirrorNode[], schema: Schema): ProseMirrorNode[] {
+function fitChildren(
+  type: NodeType,
+  children: ProseMirrorNode[],
+  schema: Schema,
+): ProseMirrorNode[] {
   if (type.inlineContent) {
     return children
-      .flatMap((child) => (child.isInline ? [child] : child.textContent ? [schema.text(child.textContent)] : []))
+      .flatMap((child) =>
+        child.isInline ? [child] : child.textContent ? [schema.text(child.textContent)] : [],
+      )
       .map((child) => child.mark(child.marks.filter((mark) => type.allowsMarkType(mark.type))));
   }
 
@@ -98,7 +109,11 @@ function repair(json: unknown, schema: Schema): ProseMirrorNode[] {
   if (!type || type === schema.topNodeType) return paragraphOf(textOf(json), schema);
 
   const attrs = isRecord(json['attrs']) ? json['attrs'] : null;
-  const children = fitChildren(type, asArray(json['content']).flatMap((child) => repair(child, schema)), schema);
+  const children = fitChildren(
+    type,
+    asArray(json['content']).flatMap((child) => repair(child, schema)),
+    schema,
+  );
   const marks = marksFrom(json['marks'], schema);
 
   for (const build of [
@@ -130,7 +145,9 @@ export function toValidDoc(json: unknown, schema: Schema = getEditorSchema()): V
     doc.check();
     return { doc, repaired: false };
   } catch {
-    const blocks = isRecord(json) ? asArray(json['content']).flatMap((child) => repair(child, schema)) : [];
+    const blocks = isRecord(json)
+      ? asArray(json['content']).flatMap((child) => repair(child, schema))
+      : [];
     const doc =
       schema.topNodeType.createAndFill(null, fitChildren(schema.topNodeType, blocks, schema)) ??
       (schema.topNodeType.createAndFill() as ProseMirrorNode);

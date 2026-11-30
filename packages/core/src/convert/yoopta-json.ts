@@ -95,7 +95,9 @@ function count(bucket: Record<string, number>, key: string): void {
 
 /** Drop null/undefined values so attributes fall back to their defaults. */
 function clean(values: Json): Json {
-  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined));
+  return Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== null && value !== undefined),
+  );
 }
 
 function node(type: string, attrs?: Json | null, content?: JSONContent[]): JSONContent {
@@ -172,7 +174,12 @@ function combineMarks(inherited: MarkJson[], own: MarkJson[]): MarkJson[] {
   return [...inherited, ...own];
 }
 
-function pushText(out: JSONContent[], raw: string, marks: MarkJson[], options: InlineOptions): void {
+function pushText(
+  out: JSONContent[],
+  raw: string,
+  marks: MarkJson[],
+  options: InlineOptions,
+): void {
   const text = raw.replace(/\r/g, '');
   if (text.length === 0) return;
 
@@ -180,7 +187,10 @@ function pushText(out: JSONContent[], raw: string, marks: MarkJson[], options: I
   const parts = options.plain ? [text.replace(/\n/g, ' ')] : text.split('\n');
   parts.forEach((part, index) => {
     if (index > 0) out.push({ type: 'hardBreak' });
-    if (part.length > 0) out.push(marks.length > 0 ? { type: 'text', text: part, marks } : { type: 'text', text: part });
+    if (part.length > 0)
+      out.push(
+        marks.length > 0 ? { type: 'text', text: part, marks } : { type: 'text', text: part },
+      );
   });
 }
 
@@ -250,14 +260,20 @@ function convertInlines(
   return out;
 }
 
-function textBlock(type: 'paragraph' | 'heading', element: Json | undefined, attrs: Json, ctx: Context): JSONContent {
+function textBlock(
+  type: 'paragraph' | 'heading',
+  element: Json | undefined,
+  attrs: Json,
+  ctx: Context,
+): JSONContent {
   return node(type, attrs, element ? convertInlines(element['children'], ctx) : []);
 }
 
 /** Bold every text node that can carry it — a step or tab title. */
 function emphasize(nodes: JSONContent[]): JSONContent[] {
   return nodes.map((item) =>
-    item.type === 'text' && !item.marks?.some((mark) => mark.type === 'code' || mark.type === 'bold')
+    item.type === 'text' &&
+    !item.marks?.some((mark) => mark.type === 'code' || mark.type === 'bold')
       ? { ...item, marks: [...(item.marks ?? []), { type: 'bold' }] }
       : item,
   );
@@ -338,7 +354,15 @@ function mediaNode(element: Json, ctx: Context): JSONContent[] {
     case 'embed': {
       const url = safeHref(provider?.['url']);
       if (allowlisted) {
-        return [node('embed', { provider: provider['type'], providerId: provider['id'], url, width, height })];
+        return [
+          node('embed', {
+            provider: provider['type'],
+            providerId: provider['id'],
+            url,
+            width,
+            height,
+          }),
+        ];
       }
       if (url) {
         count(ctx.report.degraded, 'media:embed-not-allowlisted');
@@ -398,13 +422,20 @@ function table(root: Json | undefined, ctx: Context): JSONContent[] {
         .map((cell, columnIndex) => {
           const cellProps = propsOf(cell);
           const header =
-            cellProps['asHeader'] === true || (headerRow && rowIndex === 0) || (headerColumn && columnIndex === 0);
-          if (cellProps['backgroundColor'] || cellProps['color'] || cellProps['verticalAlign']) styled = true;
+            cellProps['asHeader'] === true ||
+            (headerRow && rowIndex === 0) ||
+            (headerColumn && columnIndex === 0);
+          if (cellProps['backgroundColor'] || cellProps['color'] || cellProps['verticalAlign'])
+            styled = true;
           const width = rowIndex === 0 ? positiveInt(widths[columnIndex]) : null;
 
           return node(
             header ? 'tableHeader' : 'tableCell',
-            { colspan: spanOf(cellProps['colSpan']), rowspan: spanOf(cellProps['rowSpan']), colwidth: width ? [width] : null },
+            {
+              colspan: spanOf(cellProps['colSpan']),
+              rowspan: spanOf(cellProps['rowSpan']),
+              colwidth: width ? [width] : null,
+            },
             [textBlock('paragraph', cell, { textAlign: alignOf(cellProps['align']) }, ctx)],
           );
         });
@@ -435,7 +466,11 @@ function accordion(root: Json | undefined, ctx: Context): JSONContent[] {
     const body = content ? flatten([content], ctx) : [];
 
     return node('details', { open: propsOf(item)['isExpanded'] === true }, [
-      node('detailsSummary', null, heading ? convertInlines(heading['children'], ctx, { plain: true }) : []),
+      node(
+        'detailsSummary',
+        null,
+        heading ? convertInlines(heading['children'], ctx, { plain: true }) : [],
+      ),
       node('detailsContent', null, body.length > 0 ? body : [node('paragraph')]),
     ]);
   });
@@ -458,7 +493,11 @@ function steps(root: Json | undefined, ctx: Context): JSONContent[] {
         const heading = findFirst(item, 'step-list-item-heading');
         const content = findFirst(item, 'step-list-item-content');
         return node('listItem', null, [
-          node('paragraph', null, heading ? emphasize(convertInlines(heading['children'], ctx)) : []),
+          node(
+            'paragraph',
+            null,
+            heading ? emphasize(convertInlines(heading['children'], ctx)) : [],
+          ),
           ...(content ? flatten([content], ctx) : []),
         ]);
       }),
@@ -478,7 +517,9 @@ function codeGroup(root: Json | undefined, ctx: Context): JSONContent[] {
   return contents.flatMap((content, index) => {
     const title = collectText(headings[index]?.['children']).trim();
     const code = codeBlock(content);
-    return title ? [node('paragraph', null, [{ type: 'text', text: title, marks: [{ type: 'bold' }] }]), code] : [code];
+    return title
+      ? [node('paragraph', null, [{ type: 'text', text: title, marks: [{ type: 'bold' }] }]), code]
+      : [code];
   });
 }
 
@@ -492,7 +533,9 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
 
   // Extra root elements are text the user typed after an Enter that Yoopta
   // mishandled on Android; the old exporters dropped them, keep them here.
-  const rest = elements.slice(1).map((element) => textBlock('paragraph', element, { textAlign, indent }, ctx));
+  const rest = elements
+    .slice(1)
+    .map((element) => textBlock('paragraph', element, { textAlign, indent }, ctx));
 
   if (type === 'Paragraph') {
     return [textBlock('paragraph', first, { textAlign, indent }, ctx), ...rest];
@@ -505,7 +548,9 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
 
   switch (type) {
     case 'Blockquote':
-      return [node('blockquote', null, [textBlock('paragraph', first, { textAlign }, ctx), ...rest])];
+      return [
+        node('blockquote', null, [textBlock('paragraph', first, { textAlign }, ctx), ...rest]),
+      ];
     case 'Callout':
       return [
         node('callout', { variant: calloutVariant(propsOf(first)['theme']) }, [
