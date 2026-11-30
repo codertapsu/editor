@@ -17,6 +17,16 @@
         "default": "./dist/cjs/index.js"
       }
     },
+    "./collab": {
+      "import": {
+        "types": "./dist/esm/collab/index.d.ts",
+        "default": "./dist/esm/collab/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/collab/index.d.ts",
+        "default": "./dist/cjs/collab/index.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -37,7 +47,17 @@
     "@tiptap/extension-text-style": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "@tiptap/starter-kit": "3.35.1",
-    "@tiptap/static-renderer": "3.35.1"
+    "@tiptap/static-renderer": "3.35.1",
+    "@tiptap/y-tiptap": "3.3.1",
+    "yjs": "^13.6.13"
+  },
+  "peerDependenciesMeta": {
+    "@tiptap/y-tiptap": {
+      "optional": true
+    },
+    "yjs": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@tiptap/core": "3.35.1",
@@ -50,7 +70,10 @@
     "@tiptap/pm": "3.35.1",
     "@tiptap/starter-kit": "3.35.1",
     "@tiptap/static-renderer": "3.35.1",
-    "typescript": "6.0.3"
+    "@tiptap/y-tiptap": "3.3.1",
+    "typescript": "6.0.3",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.29"
   },
   "repository": {
     "type": "git",
