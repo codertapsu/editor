@@ -157,7 +157,8 @@ describe('marks', () => {
   it('maps the basic marks', () => {
     expect(
       first(text('x', { bold: true, italic: true, underline: true, strike: true }))?.marks,
-    ).toEqual([{ type: 'bold' }, { type: 'italic' }, { type: 'underline' }, { type: 'strike' }]);
+      // In the schema's order, as ProseMirror keeps them.
+    ).toEqual([{ type: 'bold' }, { type: 'italic' }, { type: 'strike' }, { type: 'underline' }]);
   });
 
   it('lets inline code exclude every other mark, as the schema requires', () => {
@@ -169,8 +170,8 @@ describe('marks', () => {
       first(text('x', { highlight: { color: '#ff0000', backgroundColor: 'rgb(255, 255, 0)' } }))
         ?.marks,
     ).toEqual([
-      { type: 'highlight', attrs: { color: 'rgb(255, 255, 0)' } },
       { type: 'textStyle', attrs: { color: '#ff0000' } },
+      { type: 'highlight', attrs: { color: 'rgb(255, 255, 0)' } },
     ]);
   });
 

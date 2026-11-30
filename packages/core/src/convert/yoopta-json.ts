@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 
 import { positiveInt, safeColor, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { clampIndent } from '../schema/attributes.js';
+import { getEditorSchema } from '../schema/extensions.js';
 import { isEmbedId, isEmbedProvider } from '../schema/embeds.js';
 import { IMAGE_FITS, calloutVariant } from '../schema/nodes.js';
 
@@ -174,14 +175,29 @@ function combineMarks(inherited: MarkJson[], own: MarkJson[]): MarkJson[] {
   return [...inherited, ...own];
 }
 
+/**
+ * Marks in the schema's order, the order ProseMirror keeps them in: the JSON
+ * is then canonical, so the same content always serializes, and seeds, the same.
+ * (`schema.marks` lists the mark types in rank order.)
+ */
+function canonicalMarks(marks: MarkJson[]): MarkJson[] {
+  const order = Object.keys(getEditorSchema().marks);
+  const rank = (type: string) => {
+    const index = order.indexOf(type);
+    return index === -1 ? order.length : index;
+  };
+  return [...marks].sort((a, b) => rank(a.type) - rank(b.type));
+}
+
 function pushText(
   out: JSONContent[],
   raw: string,
-  marks: MarkJson[],
+  unordered: MarkJson[],
   options: InlineOptions,
 ): void {
   const text = raw.replace(/\r/g, '');
   if (text.length === 0) return;
+  const marks = canonicalMarks(unordered);
 
   // A Slate soft break is a "\n" inside the text; ProseMirror needs a node.
   const parts = options.plain ? [text.replace(/\n/g, ' ')] : text.split('\n');
