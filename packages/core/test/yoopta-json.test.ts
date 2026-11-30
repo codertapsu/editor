@@ -3,41 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
 import { docMentionIds, docToText, toValidDoc, yooptaToDoc } from '../src/index.js';
-
-// --- fixtures: the shapes Yoopta (and the old server write-through) store -------
-
-interface BlockSpec {
-  id?: string;
-  type: string;
-  value: unknown[];
-  depth?: number;
-  align?: string;
-  order?: number;
-}
-
-function yoopta(blocks: BlockSpec[]): Record<string, unknown> {
-  return Object.fromEntries(
-    blocks.map((block, index) => {
-      const id = block.id ?? `b${index}`;
-      const meta = {
-        order: block.order ?? index,
-        depth: block.depth ?? 0,
-        ...(block.align ? { align: block.align } : {}),
-      };
-      return [id, { id, type: block.type, value: block.value, meta }];
-    }),
-  );
-}
-
-const el = (type: string, children: unknown[], props?: Record<string, unknown>) => ({
-  id: `${type}-id`,
-  type,
-  children,
-  ...(props ? { props } : {}),
-});
-const text = (value: string, marks: Record<string, unknown> = {}) => ({ text: value, ...marks });
-const mention = (id: string, name: string) =>
-  el('mention', [text('')], { id, name, avatar: '', type: 'user', nodeType: 'inlineVoid' });
+import { el, mention, text, yoopta, type BlockSpec } from './fixtures.js';
 
 function convert(blocks: BlockSpec[]) {
   const result = yooptaToDoc(yoopta(blocks));

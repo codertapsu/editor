@@ -44,6 +44,14 @@ export {
   type YooptaConversion,
 } from './convert/yoopta-json.js';
 export { toValidDoc, type ValidDoc } from './convert/sanitize.js';
+export {
+  htmlToDoc,
+  textToDoc,
+  yooptaFromHtml,
+  type HtmlImportOptions,
+  type HtmlParser,
+} from './convert/html.js';
+export { contentToDoc, type ContentConversion, type ContentSource } from './convert/content.js';
 
 export { docToHtml, type HtmlOptions, type RenderableDoc } from './render/html.js';
 export { docToText } from './render/text.js';

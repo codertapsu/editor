@@ -186,6 +186,8 @@ export const FileNode = Node.create({
     return [
       {
         tag: 'a[data-type="file"]',
+        // Before the link mark's `a[href]`, which would otherwise claim it.
+        priority: 60,
         getAttrs: (element) => {
           const src = safeMediaSrc(element.getAttribute('href'));
           if (!src) return false;
