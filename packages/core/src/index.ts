@@ -52,6 +52,7 @@ export {
   type HtmlParser,
 } from './convert/html.js';
 export { contentToDoc, type ContentConversion, type ContentSource } from './convert/content.js';
+export { docToYoopta, type DocToYooptaOptions, type YooptaBlock } from './convert/pm-to-yoopta.js';
 
 export { docToHtml, type HtmlOptions, type RenderableDoc } from './render/html.js';
 export { docToText } from './render/text.js';

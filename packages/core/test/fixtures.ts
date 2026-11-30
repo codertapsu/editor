@@ -99,12 +99,12 @@ export const RICH: BlockSpec[] = [
         'table',
         [
           el('table-row', [
-            el('table-data-cell', [text('Tên')], { width: 120 }),
-            el('table-data-cell', [text('Trạng thái')], { width: 80 }),
+            el('table-data-cell', [text('Tên')]),
+            el('table-data-cell', [text('Trạng thái')], { align: 'center' }),
           ]),
-          el('table-row', [el('table-data-cell', [text('Báo cáo')], { colspan: 2 })]),
+          el('table-row', [el('table-data-cell', [text('Báo cáo')], { colSpan: 2 })]),
         ],
-        { headerRow: true },
+        { headerRow: true, columnWidths: [120, 80] },
       ),
     ],
   },
@@ -169,3 +169,25 @@ export const RICH: BlockSpec[] = [
     ],
   },
 ];
+
+/** zira-client's collectPlainText: the oracle for "no text lost or reordered". */
+export function plainTextOf(value: Record<string, unknown>): string {
+  const visit = (node: unknown): string => {
+    if (!node || typeof node !== 'object') return '';
+    const element = node as {
+      type?: unknown;
+      text?: unknown;
+      props?: { name?: unknown };
+      children?: unknown;
+    };
+    if (typeof element.text === 'string') return element.text;
+    if (element.type === 'mention')
+      return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
+    return Array.isArray(element.children) ? element.children.map(visit).join('') : '';
+  };
+  const order = (block: unknown) => (block as { meta: { order: number } }).meta.order;
+  return Object.values(value)
+    .sort((a, b) => order(a) - order(b))
+    .map((block) => ((block as { value: unknown[] }).value ?? []).map(visit).join(''))
+    .join('\n');
+}

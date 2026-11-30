@@ -1,0 +1,369 @@
+import type { JSONContent } from '@tiptap/core';
+
+type Json = Record<string, unknown>;
+
+/** A Yoopta block as Zira stores them: keyed by id, each holding one Slate tree. */
+export interface YooptaBlock {
+  id: string;
+  type: string;
+  value: Json[];
+  meta: { order: number; depth: number; align?: string };
+}
+
+export interface DocToYooptaOptions {
+  /** Prefix for the block and element ids, which are otherwise positional. */
+  idPrefix?: string;
+}
+
+const LISTS: Record<string, { block: string; element: string }> = {
+  bulletList: { block: 'BulletedList', element: 'bulleted-list' },
+  orderedList: { block: 'NumberedList', element: 'numbered-list' },
+  taskList: { block: 'TodoList', element: 'todo-list' },
+};
+const HEADINGS: Record<number, [string, string]> = {
+  1: ['HeadingOne', 'heading-one'],
+  2: ['HeadingTwo', 'heading-two'],
+  3: ['HeadingThree', 'heading-three'],
+};
+const TEXTBLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'detailsSummary']);
+const MEDIA = new Set(['image', 'video', 'file', 'embed']);
+const ALIGNMENTS = new Set(['center', 'right', 'justify']);
+const LINK_PROPS = { target: '_blank', rel: 'noopener noreferrer nofollow' };
+
+const attr = (node: JSONContent | undefined, key: string): unknown => node?.attrs?.[key];
+
+/** Props without the keys a node did not set. */
+function clean(props: Json): Json {
+  return Object.fromEntries(
+    Object.entries(props)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([key, value]) => [key, isRecordValue(value) ? clean(value) : value]),
+  );
+}
+const isRecordValue = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isInline = (node: Json) => typeof node['type'] === 'string' && !('text' in node);
+
+/** Slate's rule: an inline element sits between text leaves, never at an edge or next to another. */
+function slateChildren(nodes: Json[]): Json[] {
+  const out: Json[] = [];
+  for (const node of nodes) {
+    const previous = out.at(-1);
+    if (isInline(node) && (!previous || isInline(previous))) out.push({ text: '' });
+    out.push(node);
+  }
+  const last = out.at(-1);
+  if (!last || isInline(last)) out.push({ text: '' });
+  return out;
+}
+
+function leafOf(node: JSONContent): Json {
+  const leaf: Json = { text: node.text ?? '' };
+  const highlight: Json = {};
+  for (const mark of node.marks ?? []) {
+    if (['bold', 'italic', 'underline', 'strike', 'code'].includes(mark.type))
+      leaf[mark.type] = true;
+    if (mark.type === 'highlight' && typeof mark.attrs?.['color'] === 'string') {
+      highlight['backgroundColor'] = mark.attrs['color'];
+    }
+    if (mark.type === 'textStyle' && typeof mark.attrs?.['color'] === 'string') {
+      highlight['color'] = mark.attrs['color'];
+    }
+  }
+  if (Object.keys(highlight).length > 0) leaf['highlight'] = highlight;
+  return leaf;
+}
+
+const hrefOf = (node: JSONContent): string | null => {
+  const link = node.marks?.find((mark) => mark.type === 'link');
+  const href = link?.attrs?.['href'];
+  return typeof href === 'string' ? href : null;
+};
+
+class YooptaBuilder {
+  readonly value: Record<string, YooptaBlock> = {};
+  private order = 0;
+  private elements = 0;
+
+  constructor(private readonly prefix: string) {}
+
+  element(type: string, children: Json[], props?: Json): Json {
+    this.elements += 1;
+    const kept = props ? clean(props) : {};
+    return {
+      id: `${this.prefix}e${this.elements}`,
+      type,
+      children: children.length > 0 ? children : [{ text: '' }],
+      ...(Object.keys(kept).length > 0 ? { props: kept } : {}),
+    };
+  }
+
+  block(type: string, value: Json[], depth = 0, align?: unknown): void {
+    const id = `${this.prefix}b${this.order}`;
+    this.value[id] = {
+      id,
+      type,
+      value,
+      meta: {
+        order: this.order,
+        depth,
+        ...(typeof align === 'string' && ALIGNMENTS.has(align) ? { align } : {}),
+      },
+    };
+    this.order += 1;
+  }
+
+  /** ProseMirror inline content as Slate children: leaves, link and mention elements. */
+  inlines(content: JSONContent[] | undefined): Json[] {
+    const out: Json[] = [];
+    // Cast, not annotated: an annotated `= null` stays narrowed to null in the loop.
+    let link = null as { href: string; children: Json[] } | null;
+
+    for (const node of content ?? []) {
+      const href = node.type === 'text' ? hrefOf(node) : null;
+      if (href !== (link?.href ?? null)) {
+        if (link)
+          out.push(
+            this.element('link', slateChildren(link.children), { url: link.href, ...LINK_PROPS }),
+          );
+        link = href ? { href, children: [] } : null;
+      }
+      const into = link ? link.children : out;
+      if (node.type === 'text') into.push(leafOf(node));
+      else if (node.type === 'hardBreak') into.push({ text: '\n' });
+      else if (node.type === 'mention') {
+        into.push(
+          this.element('mention', [{ text: '' }], {
+            id: attr(node, 'id'),
+            name: attr(node, 'label'),
+            type: attr(node, 'kind') ?? 'user',
+            avatar: '',
+            nodeType: 'inlineVoid',
+          }),
+        );
+      }
+    }
+    if (link)
+      out.push(
+        this.element('link', slateChildren(link.children), { url: link.href, ...LINK_PROPS }),
+      );
+    return slateChildren(out);
+  }
+
+  /** Text blocks and media anywhere inside a container, as elements of their own. */
+  contained(node: JSONContent | undefined): Json[] {
+    const out: Json[] = [];
+    for (const child of node?.content ?? []) {
+      if (TEXTBLOCKS.has(child.type ?? ''))
+        out.push(this.element('paragraph', this.inlines(child.content)));
+      else if (MEDIA.has(child.type ?? '')) out.push(this.media(child));
+      else out.push(...this.contained(child));
+    }
+    return out;
+  }
+
+  media(node: JSONContent): Json {
+    const width = attr(node, 'width');
+    const height = attr(node, 'height');
+    const sizes = width || height ? { sizes: { width, height } } : {};
+    switch (node.type) {
+      case 'image':
+        return this.element('image', [], {
+          src: attr(node, 'src'),
+          alt: attr(node, 'alt'),
+          fit: attr(node, 'fit'),
+          ...sizes,
+        });
+      case 'video':
+        return this.element('video', [], {
+          src: attr(node, 'src'),
+          poster: attr(node, 'poster'),
+          ...sizes,
+        });
+      case 'file':
+        return this.element('file', [], {
+          src: attr(node, 'src'),
+          name: attr(node, 'name'),
+          size: attr(node, 'size'),
+          format: attr(node, 'format'),
+        });
+      default:
+        return this.element('embed', [], {
+          provider: {
+            type: attr(node, 'provider'),
+            id: attr(node, 'providerId'),
+            url: attr(node, 'url'),
+          },
+          ...sizes,
+        });
+    }
+  }
+
+  list(node: JSONContent, depth: number): void {
+    const kind = LISTS[node.type ?? ''] ?? { block: 'BulletedList', element: 'bulleted-list' };
+    for (const item of node.content ?? []) {
+      const [first, ...rest] = item.content ?? [];
+      const leading = first && TEXTBLOCKS.has(first.type ?? '') ? first : undefined;
+      const roots = [
+        this.element(
+          kind.element,
+          this.inlines(leading?.content),
+          kind.element === 'todo-list' ? { checked: attr(item, 'checked') === true } : undefined,
+        ),
+      ];
+      const nested: JSONContent[] = [];
+      for (const child of leading ? rest : item.content ?? []) {
+        if (LISTS[child.type ?? '']) nested.push(child);
+        else roots.push(...this.contained({ type: 'doc', content: [child] }));
+      }
+      this.block(kind.block, roots, depth);
+      for (const sub of nested) this.list(sub, depth + 1);
+    }
+  }
+
+  table(node: JSONContent): void {
+    const rows = node.content ?? [];
+    const isHeader = (cell: JSONContent | undefined) => cell?.type === 'tableHeader';
+    const headerRow =
+      (rows[0]?.content?.length ?? 0) > 0 && (rows[0]?.content ?? []).every(isHeader);
+    const headerColumn = rows.length > 1 && rows.every((row) => isHeader(row.content?.[0]));
+    const widths = (rows[0]?.content ?? []).map((cell) => {
+      const colwidth = attr(cell, 'colwidth');
+      return Array.isArray(colwidth) && typeof colwidth[0] === 'number' ? colwidth[0] : null;
+    });
+
+    const rowElements = rows.map((row, rowIndex) =>
+      this.element(
+        'table-row',
+        (row.content ?? []).map((cell, columnIndex) => {
+          const paragraphs = (cell.content ?? []).filter((child) =>
+            TEXTBLOCKS.has(child.type ?? ''),
+          );
+          const inlines = paragraphs.flatMap((paragraph, index) => [
+            ...(index > 0 ? [{ type: 'hardBreak' }] : []),
+            ...(paragraph.content ?? []),
+          ]);
+          const colspan = attr(cell, 'colspan');
+          const rowspan = attr(cell, 'rowspan');
+          const covered = (headerRow && rowIndex === 0) || (headerColumn && columnIndex === 0);
+          const props: Json = {
+            ...(typeof colspan === 'number' && colspan > 1 ? { colSpan: colspan } : {}),
+            ...(typeof rowspan === 'number' && rowspan > 1 ? { rowSpan: rowspan } : {}),
+            ...(ALIGNMENTS.has(String(attr(paragraphs[0], 'textAlign')))
+              ? { align: attr(paragraphs[0], 'textAlign') }
+              : {}),
+            ...(isHeader(cell) && !covered ? { asHeader: true } : {}),
+          };
+          return this.element(
+            'table-data-cell',
+            this.inlines(inlines),
+            Object.keys(props).length > 0 ? props : undefined,
+          );
+        }),
+      ),
+    );
+
+    this.block('Table', [
+      this.element('table', rowElements, {
+        headerRow,
+        headerColumn,
+        ...(widths.some((width) => width !== null) ? { columnWidths: widths } : {}),
+      }),
+    ]);
+  }
+
+  details(node: JSONContent): void {
+    const summary = node.content?.find((child) => child.type === 'detailsSummary');
+    const content = node.content?.find((child) => child.type === 'detailsContent');
+    const body = this.contained(content);
+    this.block('Accordion', [
+      this.element('accordion-list', [
+        this.element(
+          'accordion-list-item',
+          [
+            this.element('accordion-list-item-heading', this.inlines(summary?.content)),
+            this.element('accordion-list-item-content', body),
+          ],
+          { isExpanded: attr(node, 'open') === true },
+        ),
+      ]),
+    ]);
+  }
+
+  top(node: JSONContent): void {
+    const indent = attr(node, 'indent');
+    const depth = typeof indent === 'number' && indent > 0 ? indent : 0;
+    const align = attr(node, 'textAlign');
+
+    switch (node.type) {
+      case 'paragraph':
+        return this.block(
+          'Paragraph',
+          [this.element('paragraph', this.inlines(node.content))],
+          depth,
+          align,
+        );
+      case 'heading': {
+        const level = Number(attr(node, 'level'));
+        const [block, element] = HEADINGS[Math.min(3, Math.max(1, level || 1))] ?? HEADINGS[3]!;
+        return this.block(block, [this.element(element, this.inlines(node.content))], depth, align);
+      }
+      case 'blockquote':
+      case 'callout': {
+        const lines = this.contained(node).filter((element) => element['type'] === 'paragraph');
+        const [first, ...rest] = lines.length > 0 ? lines : [this.element('paragraph', [])];
+        const leading = this.element(
+          node.type,
+          (first?.['children'] as Json[] | undefined) ?? [],
+          node.type === 'callout' ? { theme: attr(node, 'variant') ?? 'default' } : undefined,
+        );
+        return this.block(node.type === 'callout' ? 'Callout' : 'Blockquote', [leading, ...rest]);
+      }
+      case 'codeBlock': {
+        const text = (node.content ?? []).map((child) => child.text ?? '').join('');
+        const language = attr(node, 'language');
+        return this.block('Code', [
+          this.element('code', [{ text }], typeof language === 'string' ? { language } : undefined),
+        ]);
+      }
+      case 'horizontalRule':
+        return this.block('Divider', [this.element('divider', [])]);
+      case 'bulletList':
+      case 'orderedList':
+      case 'taskList':
+        return this.list(node, 0);
+      case 'table':
+        return this.table(node);
+      case 'details':
+        return this.details(node);
+      case 'image':
+        return this.block('Image', [this.media(node)]);
+      case 'video':
+        return this.block('Video', [this.media(node)]);
+      case 'file':
+        return this.block('File', [this.media(node)]);
+      case 'embed':
+        return this.block('Embed', [this.media(node)]);
+      default: {
+        // Anything else keeps its text, a paragraph per text block.
+        for (const element of this.contained(node)) this.block('Paragraph', [element]);
+      }
+    }
+  }
+}
+
+/**
+ * A document back as a Yoopta value — for builds that still run Yoopta (an old
+ * client's read-only view of a migrated note), for rollback, and to check that
+ * conversion is stable. yooptaToDoc(docToYoopta(doc)) gives `doc` back, except
+ * that adjacent lists of one kind merge and an item's paragraphs move before
+ * its nested list.
+ */
+export function docToYoopta(
+  doc: JSONContent,
+  options: DocToYooptaOptions = {},
+): Record<string, YooptaBlock> {
+  const builder = new YooptaBuilder(options.idPrefix ?? '');
+  for (const node of doc.content ?? []) builder.top(node);
+  return builder.value;
+}
