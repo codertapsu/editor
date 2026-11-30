@@ -4,14 +4,28 @@ The framework-free half of Zira's single-surface editor (ProseMirror via Tiptap 
 the replacement for the Yoopta-based editor. It holds what the client editors and
 the server must agree on, and nothing that needs a browser:
 
-| Module                | What it does                                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `schema/`             | The document schema: Tiptap extensions for every node and mark, `SCHEMA_VERSION`, the embed allowlist          |
-| `envelope`            | How rich documents are stored (`{ format: 'zdoc', v, schema, doc }`) and `detectFormat` for every legacy shape |
-| `convert/yoopta-json` | Yoopta content → a document in this schema, with a report of what was simplified or dropped                    |
-| `convert/sanitize`    | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it             |
-| `render/`             | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds`                          |
-| `profiles`            | What the UI offers to insert on comments, descriptions and notes                                               |
+| Module                 | What it does                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `schema/`              | The document schema: Tiptap extensions for every node and mark, `SCHEMA_VERSION`, the embed allowlist              |
+| `envelope`             | How rich documents are stored (`{ format: 'zdoc', v, schema, doc }`) and `detectFormat` for every legacy shape     |
+| `convert/content`      | `contentToDoc`: any stored value — envelope, document, Yoopta value, Yoopta HTML, HTML, plain text — as a document |
+| `convert/html`         | `yooptaFromHtml` (Yoopta's JSON blob, no DOM needed), `htmlToDoc` (the schema's parse rules), `textToDoc`          |
+| `convert/yoopta-json`  | Yoopta content → a document in this schema, with a report of what was simplified or dropped                        |
+| `convert/pm-to-yoopta` | `docToYoopta`: a document back to Yoopta, for old clients, rollback and round-trip checks                          |
+| `convert/sanitize`     | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it                 |
+| `render/`              | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds`                              |
+| `profiles`             | What the UI offers to insert on comments, descriptions and notes                                                   |
+
+`@codertapsu/editor-core/collab`, a separate entry so that readers never load yjs:
+
+| Export                    | What it does                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `yooptaFromYDoc`          | A note's legacy Yoopta Y.Doc (`blockOrder`, `blockMeta`, `blockContents`) as a Yoopta value           |
+| `seedYDoc`, `readYDoc`    | Write a document into an empty Y.Doc's `zdoc` fragment, stamping `SCHEMA_VERSION` in `zmeta`; read it |
+| `seedUpdate`              | The seed as a deterministic update: same input and key, same bytes, so a retried migration is a no-op |
+| `zdocSchemaOf`, `hasZdoc` | Which schema a Y.Doc was written for; whether it holds zdoc content                                   |
+
+`yjs` and `@tiptap/y-tiptap` are optional peers, needed only by `./collab`.
 
 The React UI that uses it lives in zira-client (`projects/app-ui/src/components/rich-editor`).
 
@@ -28,7 +42,8 @@ The React UI that uses it lives in zira-client (`projects/app-ui/src/components/
   embeds rebuilt from (provider, id) through an allowlist. Rendered text and attributes
   are escaped.
 - **Node-safe.** Everything here runs without a DOM; the tests run in a `node`
-  environment to keep it that way.
+  environment to keep it that way. The one exception is `htmlToDoc`, which takes a
+  parser (the platform `DOMParser` by default) and without one reads HTML as text.
 
 ## Build and release
 
