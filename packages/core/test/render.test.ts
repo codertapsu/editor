@@ -225,4 +225,25 @@ describe('docMentionIds', () => {
       ),
     ).toEqual(['b', 'a', 'c']);
   });
+
+  it('reads the document as it renders: only the people its HTML shows', () => {
+    const mention = (id: string, kind = 'user'): JSONContent => ({
+      type: 'mention',
+      attrs: { id, label: id, kind },
+    });
+    const input = doc(
+      p(mention('shown')),
+      // Code holds plain text: the mention is dropped.
+      { type: 'codeBlock', content: [mention('in-code')] },
+      // An unknown wrapper is unwrapped: its mention stays, and shows.
+      { type: 'mystery', content: [p(mention('unwrapped'))] },
+      p(mention('page-1', 'page')),
+    );
+    const shown = [
+      ...html(input).matchAll(/data-mention-id="([^"]+)" [^>]*data-mention-type="user"/g),
+    ];
+
+    expect(docMentionIds(input)).toEqual(['shown', 'unwrapped']);
+    expect(shown.map((match) => match[1])).toEqual(['shown', 'unwrapped']);
+  });
 });

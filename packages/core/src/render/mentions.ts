@@ -1,34 +1,22 @@
+import { toValidDoc } from '../convert/sanitize.js';
 import { docJson, type RenderableDoc } from './html.js';
 
 /**
- * Ids of every mention in the document, first occurrence first, each once —
- * the `mentionedUserIds` a comment sends so the server notifies each person
- * exactly once.
+ * Ids of every person mentioned in the document, first occurrence first, each
+ * once: the `mentionedUserIds` a comment sends so the server notifies each
+ * person exactly once. Read from the document as it renders, after the
+ * schema's repairs, so nobody is notified of a mention nobody can see; a
+ * mention of anything but a person (`kind` other than `user`) is not one.
  */
 export function docMentionIds(input: RenderableDoc): string[] {
-  const ids: string[] = [];
-  const seen = new Set<string>();
+  const { doc } = toValidDoc(docJson(input));
+  const ids = new Set<string>();
 
-  const visit = (node: unknown): void => {
-    if (typeof node !== 'object' || node === null) return;
-    const { type, attrs, content } = node as {
-      type?: unknown;
-      attrs?: { id?: unknown };
-      content?: unknown;
-    };
-
-    if (
-      type === 'mention' &&
-      typeof attrs?.id === 'string' &&
-      attrs.id.length > 0 &&
-      !seen.has(attrs.id)
-    ) {
-      seen.add(attrs.id);
-      ids.push(attrs.id);
-    }
-    if (Array.isArray(content)) content.forEach(visit);
-  };
-
-  visit(docJson(input));
-  return ids;
+  doc.descendants((node) => {
+    if (node.type.name !== 'mention') return true;
+    const { id, kind } = node.attrs;
+    if (typeof id === 'string' && id.length > 0 && kind === 'user') ids.add(id);
+    return false;
+  });
+  return [...ids];
 }
