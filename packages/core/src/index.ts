@@ -1,6 +1,7 @@
 export {
   SCHEMA_ADDITIONS,
   SCHEMA_VERSION,
+  attributeSchema,
   introducedIn,
   requiredSchema,
   type SchemaAdditions,

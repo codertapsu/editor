@@ -14,6 +14,11 @@ export function cellVerticalAlign(value: unknown): CellVerticalAlign | null {
 
 const flag = (on: boolean): true | null => (on ? true : null);
 
+/** A table option (borderless, compact) as drawn: true when on, null when off, the default. */
+export function tableOption(value: unknown): true | null {
+  return value === true ? true : null;
+}
+
 /**
  * How a table and its cells look, as Yoopta's tables could (schema 2): a
  * table without borders, a compact one; a cell's background and text colour
@@ -34,13 +39,13 @@ export const TablePresentation = Extension.create({
             default: null,
             parseHTML: (element) => flag(element.hasAttribute('data-borderless')),
             renderHTML: (attributes) =>
-              attributes['borderless'] === true ? { 'data-borderless': 'true' } : {},
+              tableOption(attributes['borderless']) ? { 'data-borderless': 'true' } : {},
           },
           compact: {
             default: null,
             parseHTML: (element) => flag(element.hasAttribute('data-compact')),
             renderHTML: (attributes) =>
-              attributes['compact'] === true ? { 'data-compact': 'true' } : {},
+              tableOption(attributes['compact']) ? { 'data-compact': 'true' } : {},
           },
         },
       },

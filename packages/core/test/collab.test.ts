@@ -367,6 +367,22 @@ describe('the schema stamp in a live zdoc Y.Doc', () => {
     });
   });
 
+  it('does not report a schema-2 attribute set to what schema 1 draws', () => {
+    const ydoc = new Y.Doc();
+    seedYDoc(ydoc, doc);
+    const needs: number[] = [];
+    watchZdocSchema(ydoc, (schema) => needs.push(schema));
+    const image = new Y.XmlElement('image');
+    ydoc.getXmlFragment('zdoc').insert(0, [image]);
+
+    image.setAttribute('align', 'left');
+    image.setAttribute('radius', 0 as unknown as string);
+    expect(needs).toEqual([]);
+
+    image.setAttribute('align', 'center');
+    expect(needs).toEqual([2]);
+  });
+
   it('stays quiet once the stamp is the current version', () => {
     withNewerSchema(() => {
       const ydoc = new Y.Doc();

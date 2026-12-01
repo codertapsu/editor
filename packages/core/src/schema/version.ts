@@ -1,3 +1,8 @@
+import { dividerVariant } from './divider-style.js';
+import { imageRadius, mediaAlign, mediaFit, mediaFlag, videoControls } from './nodes.js';
+import { paletteToken } from './palette.js';
+import { cellVerticalAlign, tableOption } from './table-presentation.js';
+
 /**
  * Version of the document schema, stamped on every stored document (the zdoc
  * envelope, the collaboration doc's metadata and the HTML root) so a reader
@@ -55,6 +60,48 @@ export function introducedIn(type: string, attr?: string): number {
   return SCHEMA_ADDITIONS.attrs[type]?.[attr] ?? 1;
 }
 
+type Drawn = (value: unknown) => unknown;
+
+const CELL: Readonly<Record<string, Drawn>> = {
+  background: paletteToken,
+  color: paletteToken,
+  verticalAlign: cellVerticalAlign,
+};
+
+/**
+ * How each node draws a stored value of each attribute SCHEMA_ADDITIONS
+ * lists: through the helper its renderHTML uses, so null wherever it draws
+ * as schema 1 did (the default, an "off" value, or junk).
+ */
+const DRAWN: Readonly<Record<string, Readonly<Record<string, Drawn>>>> = {
+  image: { align: mediaAlign, radius: imageRadius },
+  video: {
+    align: mediaAlign,
+    fit: mediaFit,
+    controls: videoControls,
+    loop: mediaFlag,
+    muted: mediaFlag,
+    autoplay: mediaFlag,
+  },
+  embed: { align: mediaAlign },
+  table: { borderless: tableOption, compact: tableOption },
+  tableCell: CELL,
+  tableHeader: CELL,
+  horizontalRule: { variant: dividerVariant, color: paletteToken },
+};
+
+/**
+ * The schema an attribute's value needs: its version's, unless the node
+ * draws it as schema 1 does (align 'left', loop false, radius 0, a divider's
+ * 'solid'…), which a schema-1 reader shows the same and needs no stamp.
+ */
+export function attributeSchema(type: string, attr: string, value: unknown): number {
+  if (value === null || value === undefined) return 1;
+  const since = introducedIn(type, attr);
+  const drawn = DRAWN[type]?.[attr];
+  return since > 1 && drawn && drawn(value) === null ? 1 : since;
+}
+
 /**
  * The lowest schema version that can hold a (schema-valid) document: the
  * stamp it should carry, in the envelope, in a collaboration doc and on its
@@ -70,8 +117,7 @@ export function requiredSchema(doc: unknown): number {
       version = Math.max(version, introducedIn(type));
       if (typeof attrs === 'object' && attrs !== null) {
         for (const [key, value] of Object.entries(attrs)) {
-          if (value !== null && value !== undefined)
-            version = Math.max(version, introducedIn(type, key));
+          version = Math.max(version, attributeSchema(type, key, value));
         }
       }
     }

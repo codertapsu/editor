@@ -11,6 +11,7 @@ import { getEditorSchema } from '../schema/extensions.js';
 import {
   SCHEMA_ADDITIONS,
   SCHEMA_VERSION,
+  attributeSchema,
   introducedIn,
   requiredSchema,
 } from '../schema/version.js';
@@ -156,9 +157,7 @@ function subtreeSchema(type: unknown): number {
 
   let version = introducedIn(type.nodeName);
   for (const [key, value] of Object.entries(type.getAttributes())) {
-    if (value !== null && value !== undefined) {
-      version = Math.max(version, introducedIn(type.nodeName, key));
-    }
+    version = Math.max(version, attributeSchema(type.nodeName, key, value));
   }
   for (const child of type.toArray()) version = Math.max(version, subtreeSchema(child));
   return version;
@@ -189,8 +188,11 @@ export function watchZdocSchema(
       const { target } = event;
       if (target instanceof Y.XmlElement) {
         event.changes.keys.forEach((change, key) => {
-          if (change.action !== 'delete' && target.getAttribute(key) != null) {
-            needed = Math.max(needed, introducedIn(target.nodeName, key));
+          if (change.action !== 'delete') {
+            needed = Math.max(
+              needed,
+              attributeSchema(target.nodeName, key, target.getAttribute(key)),
+            );
           }
         });
       }

@@ -77,13 +77,22 @@ export function imageRadius(value: unknown): number | null {
   return radius ? Math.min(radius, 50) : null;
 }
 
-/** `true` for a boolean flag in HTML or JSON; null otherwise, the attribute's default. */
-function flag(value: unknown): true | null {
+/** `true` for a video's boolean setting in HTML or JSON; null otherwise, the attribute's default. */
+export function mediaFlag(value: unknown): true | null {
   return value === true || value === '' || value === 'true' ? true : null;
 }
 
-const fitOf = (value: unknown) =>
-  (IMAGE_FITS as readonly unknown[]).includes(value) ? value : null;
+/** How a picture or video fills its box; null for the default. */
+export function mediaFit(value: unknown): (typeof IMAGE_FITS)[number] | null {
+  return (IMAGE_FITS as readonly unknown[]).includes(value)
+    ? (value as (typeof IMAGE_FITS)[number])
+    : null;
+}
+
+/** `false` when a video's controls are hidden; null when shown, the default. */
+export function videoControls(value: unknown): false | null {
+  return value === false ? false : null;
+}
 
 /**
  * A schema-2 attribute a node renders itself, read from HTML by its own
@@ -132,7 +141,7 @@ export const ImageNode = Node.create({
             title: shortString(element.getAttribute('title')),
             width: positiveInt(element.getAttribute('width')),
             height: positiveInt(element.getAttribute('height')),
-            fit: fitOf(element.getAttribute('data-fit')),
+            fit: mediaFit(element.getAttribute('data-fit')),
           };
         },
       },
@@ -149,7 +158,7 @@ export const ImageNode = Node.create({
         title,
         width: positiveInt(width),
         height: positiveInt(height),
-        'data-fit': fitOf(fit),
+        'data-fit': mediaFit(fit),
         'data-align': mediaAlign(align),
         'data-radius': imageRadius(radius),
         loading: 'lazy',
@@ -175,7 +184,7 @@ export const VideoNode = Node.create({
       // Schema 2. Each default (null) is how schema 1 played a video:
       // controls shown, no loop, sound on, no autoplay.
       align: alignAttr,
-      fit: newer((element) => fitOf(element.getAttribute('data-fit'))),
+      fit: newer((element) => mediaFit(element.getAttribute('data-fit'))),
       // Only the dialect's own marker: any pasted <video> without `controls`
       // would otherwise turn them off.
       controls: newer((element) =>
@@ -207,7 +216,7 @@ export const VideoNode = Node.create({
 
   renderHTML({ node }) {
     const { src, poster, width, height, align, fit, controls, loop, muted, autoplay } = node.attrs;
-    const hidden = controls === false;
+    const hidden = videoControls(controls) === false;
     return [
       'video',
       domAttributes({
@@ -216,13 +225,13 @@ export const VideoNode = Node.create({
         width: positiveInt(width),
         height: positiveInt(height),
         'data-align': mediaAlign(align),
-        'data-fit': fitOf(fit),
+        'data-fit': mediaFit(fit),
         controls: hidden ? null : 'true',
         'data-controls': hidden ? 'false' : null,
-        loop: flag(loop) ? 'true' : null,
+        loop: mediaFlag(loop) ? 'true' : null,
         // Autoplay plays muted (browsers refuse it otherwise).
-        muted: flag(muted) || flag(autoplay) ? 'true' : null,
-        autoplay: flag(autoplay) ? 'true' : null,
+        muted: mediaFlag(muted) || mediaFlag(autoplay) ? 'true' : null,
+        autoplay: mediaFlag(autoplay) ? 'true' : null,
         preload: 'metadata',
         playsinline: 'true',
       }),
