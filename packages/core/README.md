@@ -4,17 +4,18 @@ The framework-free half of Zira's single-surface editor (ProseMirror via Tiptap 
 the replacement for the Yoopta-based editor. It holds what the client editors and
 the server must agree on, and nothing that needs a browser:
 
-| Module                 | What it does                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `schema/`              | The document schema: Tiptap extensions for every node and mark, `SCHEMA_VERSION`, the embed allowlist              |
-| `envelope`             | How rich documents are stored (`{ format: 'zdoc', v, schema, doc }`) and `detectFormat` for every legacy shape     |
-| `convert/content`      | `contentToDoc`: any stored value — envelope, document, Yoopta value, Yoopta HTML, HTML, plain text — as a document |
-| `convert/html`         | `yooptaFromHtml` (Yoopta's JSON blob, no DOM needed), `htmlToDoc` (the schema's parse rules), `textToDoc`          |
-| `convert/yoopta-json`  | Yoopta content → a document in this schema, with a report of what was simplified or dropped                        |
-| `convert/pm-to-yoopta` | `docToYoopta`: a document back to Yoopta, for old clients, rollback and round-trip checks                          |
-| `convert/sanitize`     | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it                 |
-| `render/`              | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds`                              |
-| `profiles`             | What the UI offers to insert on comments, descriptions and notes                                                   |
+| Module                 | What it does                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `schema/`              | The document schema: Tiptap extensions for every node and mark, `SCHEMA_VERSION` and `SCHEMA_ADDITIONS`, the colour palette, the embed allowlist |
+| `envelope`             | How rich documents are stored (`{ format: 'zdoc', v, schema, doc }`) and `detectFormat` for every legacy shape                                   |
+| `convert/content`      | `contentToDoc`: any stored value — envelope, document, Yoopta value, Yoopta HTML, HTML, plain text — as a document                               |
+| `convert/html`         | `yooptaFromHtml` (Yoopta's JSON blob, no DOM needed), `htmlToDoc` (the schema's parse rules), `textToDoc`                                        |
+| `convert/yoopta-json`  | Yoopta content → a document in this schema, with a report of what was simplified or dropped                                                      |
+| `convert/pm-to-yoopta` | `docToYoopta`: a document back to Yoopta, for old clients, rollback and round-trip checks                                                        |
+| `convert/sanitize`     | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it                                               |
+| `convert/lower`        | `lowerDoc`: a document as an older schema can hold it, for clients that have not caught up                                                       |
+| `render/`              | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds` (the people the HTML shows)                                |
+| `profiles`             | What the UI offers to insert on comments, descriptions and notes                                                                                 |
 
 `@codertapsu/editor-core/collab`, a separate entry so that readers never load yjs:
 
@@ -24,21 +25,105 @@ the server must agree on, and nothing that needs a browser:
 | `seedYDoc`, `readYDoc`    | Write a document into an empty Y.Doc's `zdoc` fragment, stamping `SCHEMA_VERSION` in `zmeta`; read it |
 | `seedUpdate`              | The seed as a deterministic update: same input and key, same bytes, so a retried migration is a no-op |
 | `zdocSchemaOf`, `hasZdoc` | Which schema a Y.Doc was written for; whether it holds zdoc content                                   |
+| `zdocEpochOf`             | Which seeding a Y.Doc's content descends from: a client holding state from another epoch drops it     |
+| `watchZdocSchema`         | Calls back, inside the writer's transaction, when a change needs a newer schema than the stamp        |
+| `raiseZdocSchema`         | Raises the stamp, keeping the epoch                                                                   |
 
 `yjs` and `@tiptap/y-tiptap` are optional peers, needed only by `./collab`.
 
 The React UI that uses it lives in zira-client (`projects/app-ui/src/components/rich-editor`).
 
+## Schema versions
+
+| Version | Adds                                                                                                                                                                                                   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1       | Paragraphs, headings, lists and to-dos, quotes, callouts, code, tables, details, dividers, images, videos, files, embeds, mentions; the marks                                                          |
+| 2       | Carousel, tabs (a code group is tabs of code), steps, table of contents; media alignment, image radius, video playback; table borders and density, cell colours and vertical alignment; divider styles |
+
+- **A document is stamped with the lowest schema its content needs** (`requiredSchema`), not the
+  newest: `createEnvelope`, `docToHtml` and `seedYDoc` all do. A document that uses nothing
+  newer stays at 1, so a client on schema 1 keeps editing it after the schema has grown.
+- **A reader older than the stamp** opens the document read-only: `contentToDoc` says
+  `newer: true`. A server serves such a client `lowerDoc(doc, itsSchema)` instead: each newer
+  block becomes its nearest older form (a carousel its slides, tabs each title in bold over its
+  panel, steps an ordered list, a table of contents nothing, as its headings are all there),
+  each newer attribute is left out.
+- **In a live room the stamp only rises.** The server watches the room (`watchZdocSchema`); when
+  a change needs a newer schema it switches older clients to read-only and raises the stamp
+  (`raiseZdocSchema`) before the change reaches them.
+- `SCHEMA_ADDITIONS` lists what each version added; `introducedIn(type, attr?)` reads it.
+
+## Colours
+
+Colours come from one palette of nine tokens (`PALETTE`: gray, brown, orange, yellow, green,
+blue, purple, pink, red); no colour is null.
+
+- **Cell and divider colours** (schema 2) are stored as tokens.
+- **Text colour and highlight** are schema-1 marks, which store a CSS colour. The UI writes the
+  token's own value, `PALETTE_COLORS[token].text` or `.highlight`.
+- **A reader draws every colour as its token's class**, never as an inline style: classes
+  follow the theme, and a sanitizer that drops `style` keeps them. `paletteToken` gives a
+  palette value's own token, Yoopta's table presets theirs, and any other colour (hex, `rgb()`,
+  `hsl()`, Yoopta's theme greys) the nearest by hue.
+
+## Embeds
+
+An embed is stored as `provider` + `providerId`, plus the link it came from. The frame source is
+rebuilt from those on every render, from a fixed host per provider, and only for an id that
+matches that provider's pattern (`isEmbedId(provider, id)`), so an id can fill a path segment or
+a query value and nothing else. Any other embed renders as its link.
+
+- `parseEmbedUrl(link)` reads a pasted link: `{ provider, id, url }`, or null to keep it a link.
+- `embedSrc(provider, id)` is the frame source; `embedFrame(provider, id)` its title and default
+  shape (a ratio for players, a height for posts and audio).
+- `EMBED_FRAME_POLICY` is what every frame gets, whoever draws it:
+  - `sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"`:
+    scripts on the frame's own origin, as players need. Together, those two let a frame lift its
+    sandbox only on the page's own origin, and every source here is a third party's. Popups
+    ("Watch on YouTube") open as ordinary tabs. No forms, modals, downloads or navigating the page.
+  - `allow="autoplay; encrypted-media; picture-in-picture; fullscreen"`: never camera, microphone,
+    location, payment or the clipboard.
+  - `referrerpolicy="strict-origin-when-cross-origin"`: a frame inherits the page's policy, and a
+    no-referrer page gets YouTube's error 153.
+
+| Provider      | Links read                                                                   | Frame source                                                        | Id                                    | Note                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `youtube`     | `youtube.com` watch, shorts, live, embed; `youtu.be`; `youtube-nocookie.com` | `https://www.youtube.com/embed/{id}`                                | 11 of `A-Z a-z 0-9 _ -`               | A playlist (`videoseries`) is not a video: a link                                                        |
+| `vimeo`       | `vimeo.com/{n}`, channels, showcases; `player.vimeo.com`                     | `https://player.vimeo.com/video/{n}?h={hash}`                       | digits, then a hex hash               | The hash is what an unlisted video needs; it is in the link its owner shared                             |
+| `dailymotion` | `dailymotion.com/video`, `/embed/video`; `dai.ly`; `geo.dailymotion.com`     | `https://www.dailymotion.com/embed/video/{id}`                      | 2–20 letters and digits               |                                                                                                          |
+| `loom`        | `loom.com/share`, `/embed`                                                   | `https://www.loom.com/embed/{id}`                                   | up to 64 letters and digits           |                                                                                                          |
+| `wistia`      | `{account}.wistia.com/medias`; `fast.wistia.net/embed/iframe`                | `https://fast.wistia.net/embed/iframe/{id}`                         | up to 32 letters and digits           | Any account's host is read; the frame is always on `fast.wistia.net`                                     |
+| `twitter`     | `x.com`, `twitter.com` `/status/{id}`                                        | `https://platform.twitter.com/embed/Tweet.html?id={id}&dnt=true`    | digits                                | `dnt=true`: no tracking for personalisation                                                              |
+| `instagram`   | `instagram.com/p`, `/reel`, `/tv`, `/{user}/p`                               | `https://www.instagram.com/p/{id}/embed`                            | 5–64 of `A-Z a-z 0-9 _ -`             |                                                                                                          |
+| `figma`       | `figma.com/file`, `/design`, `/proto`, `/board`, with `node-id`              | `https://www.figma.com/embed?embed_host=share&url={figma.com link}` | `{kind}/{key}[/{node}]`               | The inner link is rebuilt from the id, so it is always `www.figma.com`                                   |
+| `codepen`     | `codepen.io/{user}/pen`, `/full`, `/details`…                                | `https://codepen.io/{user}/embed/{pen}?default-tab=result`          | `{user}/{pen}`                        | Runs the pen's author's code, on CodePen's origins, inside the sandbox                                   |
+| `codesandbox` | `codesandbox.io/s`, `/embed`, `/p/sandbox`                                   | `https://codesandbox.io/embed/{id}`                                 | up to 64 of `A-Z a-z 0-9 -`           | Runs its author's code, on CodeSandbox's origins; none of the device access its own snippet asks for     |
+| `spotify`     | `open.spotify.com/{kind}/{id}`, with `intl-…/` or `embed/`                   | `https://open.spotify.com/embed/{kind}/{id}`                        | `{kind}/{22 letters and digits}`      |                                                                                                          |
+| `soundcloud`  | `soundcloud.com/{artist}/{track}`, `/sets/{playlist}`, `/s-{secret}`         | `https://w.soundcloud.com/player/?url={soundcloud.com link}`        | `{artist}/[sets/]{slug}[/s-{secret}]` | The inner link is rebuilt from the id, so it is always `soundcloud.com`; a private link's secret is kept |
+
+Google Maps, which Yoopta also framed, is left out on purpose: a Maps link stays a link.
+
+## Profiles
+
+`EDITOR_PROFILES[profile]` says what the UI offers on comments, descriptions and notes:
+headings, lists, quotes, code, media, mentions, tables, callouts, details, embeds, `colors`
+(text colour and highlight), and the schema-2 blocks `carousel`, `tabs`, `steps` and
+`tableOfContents`. Notes offer everything; comments and descriptions the composer set. An app
+offers a schema-2 block only where it also allows schema 2 (in zira, the
+`rich_editor.blocks_v2.enabled` switch).
+
 ## Rules
 
-- **Additive-only schema.** Adding a node, mark or attribute bumps `SCHEMA_VERSION`;
-  renaming or removing one is forbidden. The Yjs binding _deletes_ shared content its
-  schema cannot build, for every collaborator, so a client older than a document opens
-  it read-only instead.
+- **Additive-only schema.** Adding a node, mark or attribute bumps `SCHEMA_VERSION` and
+  goes in `SCHEMA_ADDITIONS`, with a lowering in `NODE_LOWERINGS` for a node; renaming or
+  removing one is forbidden. A new attribute defaults to null and reads from HTML through
+  its own rule. The Yjs binding _deletes_ shared content its schema cannot build, and an
+  attribute its node lacks, for every collaborator, so a client older than a document
+  opens it read-only instead.
 - **One schema everywhere.** `createSchemaExtensions()` only takes options that change
   behaviour (history, table resizing, node views) — never the schema. A test pins this.
 - **Untrusted input.** Stored content is converted and rendered through validators:
-  links are http(s)/mailto/tel, media http(s) or same-origin, colours plain values,
+  links are http(s)/mailto/tel, media http(s) or same-origin, colours plain values or tokens,
   embeds rebuilt from (provider, id) through an allowlist. Rendered text and attributes
   are escaped.
 - **Node-safe.** Everything here runs without a DOM; the tests run in a `node`
