@@ -679,7 +679,7 @@ describe('containers', () => {
     expect(report.degraded['block:Steps']).toBe(1);
   });
 
-  it('keeps the text and images of a carousel, in reading order', () => {
+  it('keeps a carousel: its text and images as slides, in reading order', () => {
     const { doc, report } = convert([
       {
         type: 'Carousel',
@@ -702,10 +702,15 @@ describe('containers', () => {
     ]);
 
     expect(doc.content).toEqual([
-      { type: 'paragraph', content: [{ type: 'text', text: 'Slide' }] },
-      { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png', width: 640, height: 480 } },
+      {
+        type: 'carousel',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Slide' }] },
+          { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png', width: 640, height: 480 } },
+        ],
+      },
     ]);
-    expect(report.degraded['block:Carousel']).toBe(1);
+    expect(report).toEqual({ degraded: {}, dropped: {} });
   });
 
   it('drops the table of contents, which the new editor generates', () => {

@@ -8,8 +8,10 @@
  * schema cannot build — and that deletion syncs to every collaborator — so a
  * client must never meet a document written by a schema it only half knows.
  * An older client opens a newer document read-only instead.
+ *
+ * 1: the first zdoc schema. 2: carousel.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /**
  * What each schema version after the first added, with the version that
@@ -23,7 +25,10 @@ export interface SchemaAdditions {
   attrs: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 
-export const SCHEMA_ADDITIONS: SchemaAdditions = { nodes: {}, attrs: {} };
+export const SCHEMA_ADDITIONS: SchemaAdditions = {
+  nodes: { carousel: 2 },
+  attrs: {},
+};
 
 /** The version that added a node type, or one of its attributes; 1 for the rest. */
 export function introducedIn(type: string, attr?: string): number {

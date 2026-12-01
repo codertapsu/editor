@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 
 import { positiveInt, safeColor, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { clampIndent } from '../schema/attributes.js';
+import { carouselAspect } from '../schema/blocks.js';
 import { getEditorSchema } from '../schema/extensions.js';
 import { isEmbedId, isEmbedProvider } from '../schema/embeds.js';
 import { IMAGE_FITS, calloutVariant } from '../schema/nodes.js';
@@ -539,6 +540,43 @@ function codeGroup(root: Json | undefined, ctx: Context): JSONContent[] {
   });
 }
 
+/** Elements in Yoopta's `order` prop when every one has it; otherwise as stored. */
+function inOrder(items: Json[]): Json[] {
+  const orders = items.map((item) => propsOf(item)['order']);
+  if (!orders.every((order) => typeof order === 'number' && Number.isFinite(order))) return items;
+
+  return items
+    .map((item, index) => ({ item, index, order: orders[index] as number }))
+    .sort((a, b) => a.order - b.order || a.index - b.index)
+    .map(({ item }) => item);
+}
+
+/**
+ * Yoopta's Carousel: a slide per image and per line of text, in the slides'
+ * order (Zira's slides held one or the other). Other media a slide held,
+ * which a carousel cannot, follows it.
+ */
+function carousel(root: Json | undefined, ctx: Context): JSONContent[] {
+  const slides: JSONContent[] = [];
+  const after: JSONContent[] = [];
+  for (const item of inOrder(findAll(root, 'carousel-list-item'))) {
+    for (const piece of flatten([item], ctx)) {
+      (piece.type === 'image' || piece.type === 'paragraph' ? slides : after).push(piece);
+    }
+  }
+  if (after.length > 0) count(ctx.report.degraded, 'carousel:media-after');
+  if (slides.length === 0) {
+    count(ctx.report.dropped, 'block:Carousel-empty');
+    return after;
+  }
+  // `aspect` is not Yoopta's: docToYoopta keeps it there so a round trip keeps it.
+  const aspect = propsOf(root)['aspect'];
+  return [
+    node('carousel', { aspect: aspect === undefined ? null : carouselAspect(aspect) }, slides),
+    ...after,
+  ];
+}
+
 function convertBlock(block: Json, ctx: Context): JSONContent[] {
   const type = String(block['type']);
   const elements = asArray(block['value']).filter(isRecord);
@@ -591,12 +629,14 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
       return accordion(first, ctx);
     case 'Steps':
       return steps(first, ctx);
+    case 'Carousel':
+      return carousel(first, ctx);
     case 'TableOfContents':
       // Generated from the headings; the new editor builds its own.
       count(ctx.report.dropped, 'block:TableOfContents');
       return [];
     default: {
-      // Carousel, Tabs and anything unknown: text and media, in reading order.
+      // Tabs and anything unknown: text and media, in reading order.
       const blocks = flatten(elements, ctx);
       count(blocks.length > 0 ? ctx.report.degraded : ctx.report.dropped, `block:${type}`);
       return blocks;

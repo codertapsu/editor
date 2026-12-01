@@ -25,6 +25,12 @@ export {
 } from './schema/nodes.js';
 export { Indent, MAX_INDENT, clampIndent } from './schema/attributes.js';
 export {
+  CAROUSEL_ASPECTS,
+  Carousel,
+  carouselAspect,
+  type CarouselAspect,
+} from './schema/blocks.js';
+export {
   EMBED_PROVIDERS,
   embedSrc,
   isEmbedId,

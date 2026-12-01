@@ -336,6 +336,27 @@ class YooptaBuilder {
     ]);
   }
 
+  /** A carousel as Yoopta's: an item per slide, holding its image or its text. */
+  carousel(node: JSONContent): void {
+    const items = (node.content ?? []).map((slide, order) => {
+      if (slide.type !== 'image') {
+        return this.element('carousel-list-item', this.inlines(slide.content), { order });
+      }
+      const image = this.media(slide);
+      return this.element('carousel-list-item', image ? [image] : [], { order });
+    });
+    // Yoopta has no aspect: it rides along in the container's props, which
+    // Yoopta ignores, so converting back keeps it.
+    const aspect = attr(node, 'aspect');
+    this.block('Carousel', [
+      this.element(
+        'carousel-container',
+        items,
+        aspect && aspect !== '1:1' ? { aspect } : undefined,
+      ),
+    ]);
+  }
+
   details(node: JSONContent): void {
     const summary = node.content?.find((child) => child.type === 'detailsSummary');
     const content = node.content?.find((child) => child.type === 'detailsContent');
@@ -406,6 +427,8 @@ class YooptaBuilder {
         return this.table(node);
       case 'details':
         return this.details(node);
+      case 'carousel':
+        return this.carousel(node);
       case 'image':
       case 'video':
       case 'file':

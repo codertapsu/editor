@@ -10,7 +10,10 @@ import { toValidDoc } from './sanitize.js';
  */
 export type Lowering = (node: JSONContent, children: JSONContent[]) => JSONContent[];
 
-export const NODE_LOWERINGS: Record<string, Lowering> = {};
+export const NODE_LOWERINGS: Record<string, Lowering> = {
+  // Its slides, images and lines of text, one after another.
+  carousel: (_node, children) => children,
+};
 
 function lowerNode(node: JSONContent, schema: number): JSONContent[] {
   const children = (node.content ?? []).flatMap((child) => lowerNode(child, schema));

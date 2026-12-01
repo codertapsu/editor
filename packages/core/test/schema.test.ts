@@ -12,6 +12,36 @@ import {
   SCHEMA_VERSION,
 } from '../src/index.js';
 
+/** Schema 1 as released (editor-core 0.2.0): its node types and their attributes. */
+const SCHEMA_1: Readonly<Record<string, readonly string[]>> = {
+  paragraph: ['indent', 'textAlign'],
+  blockquote: [],
+  bulletList: [],
+  codeBlock: ['language'],
+  doc: [],
+  hardBreak: [],
+  heading: ['indent', 'level', 'textAlign'],
+  horizontalRule: [],
+  listItem: [],
+  orderedList: ['start', 'type'],
+  text: [],
+  taskList: [],
+  taskItem: ['checked'],
+  table: [],
+  tableRow: [],
+  tableHeader: ['align', 'colspan', 'colwidth', 'rowspan'],
+  tableCell: ['align', 'colspan', 'colwidth', 'rowspan'],
+  details: ['open'],
+  detailsSummary: [],
+  detailsContent: [],
+  callout: ['emoji', 'variant'],
+  image: ['alt', 'fit', 'height', 'src', 'title', 'width'],
+  video: ['height', 'poster', 'src', 'width'],
+  file: ['format', 'name', 'size', 'src'],
+  embed: ['height', 'provider', 'providerId', 'url', 'width'],
+  mention: ['id', 'kind', 'label'],
+};
+
 /** Everything about a schema the Yjs binding depends on: names, attrs, content. */
 function shape(schema: ReturnType<typeof getEditorSchema>) {
   return {
@@ -48,6 +78,7 @@ describe('editor schema', () => {
         'blockquote',
         'bulletList',
         'callout',
+        'carousel',
         'codeBlock',
         'details',
         'detailsContent',
@@ -103,8 +134,33 @@ describe('editor schema', () => {
     expect(shape(variant)).toEqual(baseline);
   });
 
-  it('starts at schema version 1', () => {
-    expect(SCHEMA_VERSION).toBe(1);
+  it('is at schema version 2', () => {
+    expect(SCHEMA_VERSION).toBe(2);
+  });
+
+  it('keeps everything schema 1 had: nodes are only ever added', () => {
+    const schema = getEditorSchema();
+    for (const [name, attrs] of Object.entries(SCHEMA_1)) {
+      expect(schema.nodes[name], name).toBeDefined();
+      expect(Object.keys(schema.nodes[name]?.spec.attrs ?? {})).toEqual(
+        expect.arrayContaining([...attrs]),
+      );
+    }
+  });
+
+  it('records everything newer than schema 1 in SCHEMA_ADDITIONS, or stamps would be wrong', () => {
+    for (const [name, type] of Object.entries(getEditorSchema().nodes)) {
+      const before = SCHEMA_1[name];
+      if (!before) {
+        expect(introducedIn(name), name).toBeGreaterThan(1);
+        continue;
+      }
+      for (const attr of Object.keys(type.spec.attrs ?? {})) {
+        if (!before.includes(attr)) {
+          expect(introducedIn(name, attr), `${name}.${attr}`).toBeGreaterThan(1);
+        }
+      }
+    }
   });
 });
 

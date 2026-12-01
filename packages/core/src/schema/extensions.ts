@@ -9,6 +9,7 @@ import type { Schema } from '@tiptap/pm/model';
 import { StarterKit } from '@tiptap/starter-kit';
 
 import { Indent } from './attributes.js';
+import { Carousel } from './blocks.js';
 import { Callout, EmbedNode, FileNode, ImageNode, Mention, VideoNode } from './nodes.js';
 
 /**
@@ -64,6 +65,7 @@ export function createSchemaExtensions(options: SchemaExtensionOptions = {}): Ex
     FileNode,
     EmbedNode,
     Mention,
+    Carousel,
   ];
 
   const wrappers = options.extend ?? {};
