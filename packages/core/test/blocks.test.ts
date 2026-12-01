@@ -471,8 +471,26 @@ describe('table of contents', () => {
     expect(htmlToDoc(html('x')).content?.[0]?.attrs?.['depth']).toBe(3);
   });
 
-  it('goes for schema 1: the headings it listed are all still there', () => {
+  it('goes for schema 1: the headings it listed are all still there, its title in bold', () => {
     expect(lowerDoc(withToc, 1)).toEqual(
+      canonical(
+        doc(p({ type: 'text', text: 'Mục lục', marks: [{ type: 'bold' }] }), {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [t('Một')],
+        }),
+      ),
+    );
+  });
+
+  it('goes without a trace when nobody gave it a title', () => {
+    const untitled = doc(toc({ title: '  ' }), {
+      type: 'heading',
+      attrs: { level: 1 },
+      content: [t('Một')],
+    });
+
+    expect(lowerDoc(untitled, 1)).toEqual(
       canonical(doc({ type: 'heading', attrs: { level: 1 }, content: [t('Một')] })),
     );
   });
