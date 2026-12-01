@@ -105,6 +105,12 @@ export function seedUpdate(doc: JSONContent, seedKey: string): Uint8Array {
   return update;
 }
 
+/** The epoch zmeta holds, if it holds one: a non-empty string, else nothing. */
+function storedEpoch(zmeta: Y.Map<unknown>): string | null {
+  const stored = zmeta.get(EPOCH_KEY);
+  return typeof stored === 'string' && stored.length > 0 ? stored : null;
+}
+
 /**
  * Which seeding a zdoc Y.Doc's content descends from. It changes when the
  * server seeds the doc again (a REST write reset it), so a client holding Y
@@ -115,8 +121,8 @@ export function seedUpdate(doc: JSONContent, seedKey: string): Uint8Array {
  */
 export function zdocEpochOf(ydoc: Y.Doc): string | null {
   const zmeta = ydoc.getMap(ZMETA_MAP);
-  const stored = zmeta.get(EPOCH_KEY);
-  if (typeof stored === 'string' && stored.length > 0) return stored;
+  const stored = storedEpoch(zmeta);
+  if (stored !== null) return stored;
 
   const stamp = zmeta._map.get(SCHEMA_KEY);
   return stamp ? String(stamp.id.client) : null;
@@ -144,7 +150,8 @@ export function raiseZdocSchema(
   const epoch = zdocEpochOf(ydoc);
   ydoc.transact(() => {
     const zmeta = ydoc.getMap(ZMETA_MAP);
-    if (epoch !== null && zmeta.get(EPOCH_KEY) === undefined) zmeta.set(EPOCH_KEY, epoch);
+    // Written down unless zmeta holds one zdocEpochOf reads: one test, both places.
+    if (epoch !== null && storedEpoch(zmeta) === null) zmeta.set(EPOCH_KEY, epoch);
     zmeta.set(SCHEMA_KEY, schema);
   }, origin);
   return true;

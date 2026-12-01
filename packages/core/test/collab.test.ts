@@ -325,6 +325,20 @@ describe('the schema stamp in a live zdoc Y.Doc', () => {
     expect(raiseZdocSchema(ydoc, 1)).toBe(false);
   });
 
+  it('keeps the epoch through a raise when zmeta holds an epoch it does not read', () => {
+    const ydoc = new Y.Doc();
+    seedYDoc(ydoc, doc);
+    ydoc.getMap('zmeta').set('epoch', '');
+    const epoch = zdocEpochOf(ydoc);
+    expect(epoch).toBe(String(ydoc.clientID));
+
+    // Raised by another writer (the server), whose client id differs.
+    const server = new Y.Doc();
+    Y.applyUpdate(server, Y.encodeStateAsUpdate(ydoc));
+    expect(raiseZdocSchema(server, 2)).toBe(true);
+    expect(zdocEpochOf(server)).toBe(epoch);
+  });
+
   it('never stamps a doc that is not stamped: it may be a Yoopta room', () => {
     const legacy = new Y.Doc();
     legacy.getArray('blockOrder').push(['block-1']);
