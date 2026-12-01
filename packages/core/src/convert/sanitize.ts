@@ -117,6 +117,21 @@ function fitChildren(
   return fitted;
 }
 
+/**
+ * A node this schema does not know (a newer schema's, or junk) keeps what is
+ * inside it: its blocks, unwrapped, with their structure and media; inline
+ * content becomes a paragraph, marks and mentions included. Only a node with
+ * nothing to unwrap falls back to its text.
+ */
+function unwrap(json: Json, schema: Schema): ProseMirrorNode[] {
+  const children = asArray(json['content']).flatMap((child) => repair(child, schema));
+  if (children.length === 0) return paragraphOf(textOf(json), schema);
+  if (children.some((child) => !child.isInline)) return children;
+
+  const paragraph = schema.nodes['paragraph'] as NodeType;
+  return [paragraph.create(null, fitChildren(paragraph, children, schema))];
+}
+
 function repair(json: unknown, schema: Schema): ProseMirrorNode[] {
   if (!isRecord(json)) return [];
 
@@ -126,7 +141,7 @@ function repair(json: unknown, schema: Schema): ProseMirrorNode[] {
   }
 
   const type = typeof json['type'] === 'string' ? schema.nodes[json['type']] : undefined;
-  if (!type || type === schema.topNodeType) return paragraphOf(textOf(json), schema);
+  if (!type || type === schema.topNodeType) return unwrap(json, schema);
 
   const attrs = isRecord(json['attrs']) ? json['attrs'] : null;
   const children = fitChildren(

@@ -57,6 +57,38 @@ describe('toValidDoc', () => {
     });
   });
 
+  it('unwraps a container this schema does not know, keeping its media and marks', () => {
+    // As a newer schema's block would arrive: its content survives.
+    const result = toValidDoc({
+      type: 'doc',
+      content: [
+        {
+          type: 'gallery',
+          attrs: { layout: 'grid' },
+          content: [
+            { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } },
+            {
+              type: 'caption',
+              content: [{ type: 'text', text: 'Ảnh', marks: [{ type: 'bold' }] }],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(result.repaired).toBe(true);
+    expect(json(result.doc.toJSON())).toEqual({
+      type: 'doc',
+      content: [
+        { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Ảnh', marks: [{ type: 'bold' }] }],
+        },
+      ],
+    });
+  });
+
   it('keeps a word whole when a node falls back to its text', () => {
     // A table whose content cannot be made into rows keeps only its words:
     // "Hel" (bold) and "lo" are one word, the second paragraph another.
