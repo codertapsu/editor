@@ -70,7 +70,7 @@ export const RICH: BlockSpec[] = [
         text(' chạy '),
         text('npm test', { code: true }),
         text(' và '),
-        text('đánh dấu', { highlight: { color: '#ff0000', backgroundColor: '#ffff00' } }),
+        text('đánh dấu', { highlight: { color: '#DC2626', backgroundColor: '#FEF9C3' } }),
         text('.\nDòng hai, xem '),
         el('link', [text('tài liệu')], { url: 'https://docs.example/a?b=1&c=2' }),
         text('.'),

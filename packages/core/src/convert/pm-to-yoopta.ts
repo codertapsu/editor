@@ -106,11 +106,15 @@ function leafOf(node: JSONContent): Json {
   for (const mark of node.marks ?? []) {
     if (['bold', 'italic', 'underline', 'strike', 'code'].includes(mark.type))
       leaf[mark.type] = true;
-    if (mark.type === 'highlight' && typeof mark.attrs?.['color'] === 'string') {
-      highlight['backgroundColor'] = mark.attrs['color'];
+    // Old clients write these into a style attribute as they are: only the
+    // palette's own value of the colour's token goes, else no colour.
+    if (mark.type === 'highlight') {
+      const token = paletteToken(mark.attrs?.['color']);
+      if (token) highlight['backgroundColor'] = PALETTE_COLORS[token].highlight;
     }
-    if (mark.type === 'textStyle' && typeof mark.attrs?.['color'] === 'string') {
-      highlight['color'] = mark.attrs['color'];
+    if (mark.type === 'textStyle') {
+      const token = paletteToken(mark.attrs?.['color']);
+      if (token) highlight['color'] = PALETTE_COLORS[token].text;
     }
   }
   if (Object.keys(highlight).length > 0) leaf['highlight'] = highlight;

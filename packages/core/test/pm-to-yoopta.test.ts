@@ -26,6 +26,29 @@ describe('docToYoopta', () => {
     expect(canonical(yooptaToDoc(docToYoopta(doc)).doc)).toEqual(canonical(doc));
   });
 
+  it("writes a colour for old clients only as the palette's own value, or not at all", () => {
+    const coloured = (text: string, color: string, background: string): JSONContent => ({
+      type: 'text',
+      text,
+      marks: [
+        { type: 'textStyle', attrs: { color } },
+        { type: 'highlight', attrs: { color: background } },
+      ],
+    });
+    const value = docToYoopta(
+      paragraph([
+        coloured('a', '#ff0000', 'rgb(255, 255, 0)'),
+        coloured('b', 'red" onmouseover="alert(1)', 'url(x)'),
+      ]),
+    );
+    const leaves = Object.values(value)[0]?.value[0]?.['children'] as Record<string, unknown>[];
+
+    expect(leaves[0]?.['highlight']).toEqual({ color: '#DC2626', backgroundColor: '#FEF9C3' });
+    // Old clients write these into a style attribute: what is not a colour goes.
+    expect(leaves[1]?.['highlight']).toBeUndefined();
+    expect(JSON.stringify(value)).not.toContain('onmouseover');
+  });
+
   it('keeps Slate inline rules: text leaves around links and mentions', () => {
     const value = docToYoopta(
       paragraph([
@@ -76,7 +99,8 @@ describe('docToYoopta', () => {
                 },
               },
               { text: '\n' },
-              { text: 'tô', highlight: { color: '#ff0000', backgroundColor: '#ffff00' } },
+              // Only the palette's own value of each colour's token goes to old clients.
+              { text: 'tô', highlight: { color: '#DC2626', backgroundColor: '#FEF9C3' } },
             ],
           },
         ],
@@ -490,7 +514,7 @@ function randomDoc(random: () => number): BlockSpec[] {
       if (chance(0.1)) marks['underline'] = true;
       if (chance(0.1)) marks['strike'] = true;
       if (chance(0.1)) marks['code'] = true;
-      if (chance(0.1)) marks['highlight'] = { backgroundColor: '#ffff00', color: '#ff0000' };
+      if (chance(0.1)) marks['highlight'] = { backgroundColor: '#FEF9C3', color: '#DC2626' };
       return text(`${words()}${chance(0.1) ? '\n' : ' '}`, marks);
     });
 
