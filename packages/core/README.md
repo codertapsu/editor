@@ -136,6 +136,11 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
   its own rule. The Yjs binding _deletes_ shared content its schema cannot build, and an
   attribute its node lacks, for every collaborator, so a client older than a document
   opens it read-only instead.
+- **Widening a value helper is a schema change.** `attributeSchema` stamps a schema-2 value 1
+  when its node's helper (`mediaAlign`, `paletteToken`, `dividerVariant`…) draws it as schema 1
+  did, and such values stay stored as they were. A helper that later draws one of them
+  differently would turn documents stamped 1 into schema-2 content that schema-1 clients still
+  edit and strip: bump `SCHEMA_VERSION` with it.
 - **One schema everywhere.** `createSchemaExtensions()` only takes options that change
   behaviour (history, table resizing, node views) — never the schema. A test pins this.
 - **Untrusted input.** Stored content is converted and rendered through validators:

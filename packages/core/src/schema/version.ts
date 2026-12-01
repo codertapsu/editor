@@ -94,7 +94,9 @@ const CELL: Readonly<Record<string, Drawn>> = {
 /**
  * How each node draws a stored value of each attribute SCHEMA_ADDITIONS
  * lists: through the helper its renderHTML uses, so null wherever it draws
- * as schema 1 did (the default, an "off" value, or junk).
+ * as schema 1 did (the default, an "off" value, or junk). Such values stay
+ * stored as they are, so widening one of these helpers (drawing a value it
+ * drew as nothing) is a schema change: bump SCHEMA_VERSION with it.
  */
 const DRAWN: Readonly<Record<string, Readonly<Record<string, Drawn>>>> = {
   image: { align: mediaAlign, radius: imageRadius },
