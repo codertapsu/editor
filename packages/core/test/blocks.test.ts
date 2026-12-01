@@ -239,6 +239,30 @@ describe('tabs, and code groups as tabs', () => {
     expect(report.degraded['block:Tabs-panel-without-heading']).toBe(1);
   });
 
+  it('gives two headings that share an id a panel each', () => {
+    const { doc: converted } = yooptaToDoc(
+      yoopta([
+        {
+          type: 'Tabs',
+          value: [
+            el('tabs-container', [
+              el('tabs-list', [
+                { ...el('tabs-item-heading', [text('A')]), id: 'a' },
+                { ...el('tabs-item-heading', [text('A (copy)')]), id: 'a' },
+              ]),
+              el('tabs-item-content', [text('pA')], { referenceId: 'a' }),
+              el('tabs-item-content', [text('pCopy')], { referenceId: 'a' }),
+            ]),
+          ],
+        },
+      ]),
+    );
+
+    expect(converted.content).toEqual([
+      { type: 'tabs', content: [tab('A', p(t('pA'))), tab('A (copy)', p(t('pCopy')))] },
+    ]);
+  });
+
   it("reads Yoopta's CodeGroup as tabs of code, in both shapes Yoopta stored", () => {
     const { doc: converted } = yooptaToDoc(
       yoopta([

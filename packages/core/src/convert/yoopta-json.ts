@@ -650,8 +650,13 @@ function tabs(root: Json | undefined, ctx: Context): JSONContent[] {
     if (panel) claimed.add(panel);
     return panel;
   };
+  // Unclaimed only: two headings sharing an id get a panel each.
   const referenced = headings.map((heading) =>
-    claim(contents.find((content) => propsOf(content)['referenceId'] === heading['id'])),
+    claim(
+      contents.find(
+        (content) => !claimed.has(content) && propsOf(content)['referenceId'] === heading['id'],
+      ),
+    ),
   );
   const panels = referenced.map(
     (panel) => panel ?? claim(contents.find((content) => !claimed.has(content))),
