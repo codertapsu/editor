@@ -261,9 +261,13 @@ function convertInlines(
     }
 
     if (child['type'] === 'link') {
-      const href = safeHref(propsOf(child)['url']);
+      const props = propsOf(child);
+      const href = safeHref(props['url']);
       if (!href) count(ctx.report.dropped, 'mark:link-unsafe-url');
-      const link: MarkJson[] = href ? [{ type: 'link', attrs: { href, ...LINK_ATTRS } }] : [];
+      const title = shortString(props['title']);
+      const link: MarkJson[] = href
+        ? [{ type: 'link', attrs: { href, ...LINK_ATTRS, ...(title ? { title } : {}) } }]
+        : [];
       out.push(...convertInlines(child['children'], ctx, options, [...inherited, ...link]));
       continue;
     }

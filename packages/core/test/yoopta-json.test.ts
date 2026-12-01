@@ -184,6 +184,7 @@ describe('marks', () => {
             el('link', [text('safe', { bold: true })], {
               url: 'https://zira.app',
               target: '_self',
+              title: 'Zira',
               nodeType: 'inline',
             }),
             text(' and '),
@@ -204,6 +205,7 @@ describe('marks', () => {
               href: 'https://zira.app',
               target: '_blank',
               rel: 'noopener noreferrer nofollow',
+              title: 'Zira',
             },
           },
           { type: 'bold' },

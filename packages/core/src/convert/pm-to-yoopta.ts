@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 
-import { safeHref, safeMediaSrc } from '../safety.js';
+import { safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { tocDepth } from '../schema/blocks.js';
 import { dividerVariant } from '../schema/divider-style.js';
 import { YOOPTA_CELL_COLORS, paletteToken, type PaletteToken } from '../schema/palette.js';
@@ -100,9 +100,12 @@ function leavesIn(node: JSONContent): Json[] {
   );
 }
 
-/** A text node's link target, only if safe: old clients render it as it is. */
-const hrefOf = (node: JSONContent): string | null =>
-  safeHref(node.marks?.find((mark) => mark.type === 'link')?.attrs?.['href']);
+/** A text node's link: its target, only if safe (old clients render it as it is), and title. */
+function linkOf(node: JSONContent): { href: string; title: string | null } | null {
+  const mark = node.marks?.find((candidate) => candidate.type === 'link');
+  const href = safeHref(mark?.attrs?.['href']);
+  return href ? { href, title: shortString(mark?.attrs?.['title']) } : null;
+}
 
 const MEDIA_BLOCKS: Record<string, string> = {
   image: 'Image',
@@ -200,16 +203,19 @@ class YooptaBuilder {
   inlines(content: JSONContent[] | undefined): Json[] {
     const out: Json[] = [];
     // Cast, not annotated: an annotated `= null` stays narrowed to null in the loop.
-    let link = null as { href: string; children: Json[] } | null;
+    let link = null as { href: string; title: string | null; children: Json[] } | null;
+    const linkElement = (open: NonNullable<typeof link>) =>
+      this.element('link', slateChildren(open.children), {
+        url: open.href,
+        ...LINK_PROPS,
+        ...(open.title ? { title: open.title } : {}),
+      });
 
     for (const node of content ?? []) {
-      const href = node.type === 'text' ? hrefOf(node) : null;
-      if (href !== (link?.href ?? null)) {
-        if (link)
-          out.push(
-            this.element('link', slateChildren(link.children), { url: link.href, ...LINK_PROPS }),
-          );
-        link = href ? { href, children: [] } : null;
+      const target = node.type === 'text' ? linkOf(node) : null;
+      if (target?.href !== link?.href || target?.title !== link?.title) {
+        if (link) out.push(linkElement(link));
+        link = target ? { ...target, children: [] } : null;
       }
       const into = link ? link.children : out;
       if (node.type === 'text') into.push(leafOf(node));
@@ -229,10 +235,7 @@ class YooptaBuilder {
         );
       }
     }
-    if (link)
-      out.push(
-        this.element('link', slateChildren(link.children), { url: link.href, ...LINK_PROPS }),
-      );
+    if (link) out.push(linkElement(link));
     return slateChildren(out);
   }
 

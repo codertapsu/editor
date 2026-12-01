@@ -84,6 +84,29 @@ describe('docToYoopta', () => {
     });
   });
 
+  it('keeps a link title, and splits links that differ only in it', () => {
+    const linked = (text: string, title?: string): JSONContent => ({
+      type: 'text',
+      text,
+      marks: [{ type: 'link', attrs: { href: 'https://a.example', ...(title ? { title } : {}) } }],
+    });
+    const value = docToYoopta(paragraph([linked('một ', 'Trang A'), linked('hai')]));
+    const links = Object.values(value)[0]?.value[0]?.['children'] as Record<string, unknown>[];
+
+    expect(links.filter((child) => child['type'] === 'link').map((link) => link['props'])).toEqual([
+      {
+        url: 'https://a.example',
+        target: '_blank',
+        rel: 'noopener noreferrer nofollow',
+        title: 'Trang A',
+      },
+      { url: 'https://a.example', target: '_blank', rel: 'noopener noreferrer nofollow' },
+    ]);
+    expect(canonical(yooptaToDoc(value).doc)).toEqual(
+      canonical(paragraph([linked('một ', 'Trang A'), linked('hai')])),
+    );
+  });
+
   it('checks every link and media source, as old clients render them as they are', () => {
     const value = docToYoopta({
       type: 'doc',
