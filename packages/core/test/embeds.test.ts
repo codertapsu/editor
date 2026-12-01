@@ -7,6 +7,7 @@ import {
   docToYoopta,
   EMBED_PROVIDERS,
   embedFrame,
+  embedFramePolicy,
   embedSrc,
   isEmbedId,
   parseEmbedUrl,
@@ -271,6 +272,34 @@ describe('embeds', () => {
     );
     expect(linked).not.toContain('<iframe');
     expect(linked).toContain('<a href="https://open.spotify.com/x"');
+  });
+
+  it('keeps code its author wrote in the sandbox: no escaping popups, full screen or features', () => {
+    const frameOf = (provider: EmbedProvider, providerId: string) =>
+      docToHtml(
+        { type: 'doc', content: [{ type: 'embed', attrs: { provider, providerId } }] },
+        { wrap: false },
+      );
+
+    for (const [provider, id] of [
+      ['codepen', 'zira-dev/abcXYZ1'],
+      ['codesandbox', 'react-new-abc12'],
+    ] as const) {
+      const html = frameOf(provider, id);
+      expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-popups"');
+      expect(html).not.toMatch(/escape-sandbox|allow-presentation|allowfullscreen|allow="/);
+      expect(embedFramePolicy(provider)).toEqual({
+        sandbox: 'allow-scripts allow-same-origin allow-popups',
+        referrerpolicy: 'strict-origin-when-cross-origin',
+        loading: 'lazy',
+      });
+    }
+
+    // A platform's own player keeps its popups as ordinary tabs, and full screen.
+    const player = frameOf('youtube', 'dQw4w9WgXcQ');
+    expect(player).toContain('allow-popups-to-escape-sandbox');
+    expect(player).toContain('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"');
+    expect(embedFramePolicy('nope')).toBeNull();
   });
 
   it('gives Yoopta a frame source from the allowlist for every provider', () => {

@@ -76,7 +76,9 @@ a query value and nothing else. Any other embed renders as its link.
 - `parseEmbedUrl(link)` reads a pasted link: `{ provider, id, url }`, or null to keep it a link.
 - `embedSrc(provider, id)` is the frame source; `embedFrame(provider, id)` its title and default
   shape (a ratio for players, a height for posts and audio).
-- `EMBED_FRAME_POLICY` is what every frame gets, whoever draws it:
+- `embedFramePolicy(provider)` is what its frame gets, whoever draws it. A platform's own
+  player or post (every provider but two):
+
   - `sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"`:
     scripts on the frame's own origin, as players need. Together, those two let a frame lift its
     sandbox only on the page's own origin, and every source here is a third party's. Popups
@@ -85,6 +87,11 @@ a query value and nothing else. Any other embed renders as its link.
     location, payment or the clipboard.
   - `referrerpolicy="strict-origin-when-cross-origin"`: a frame inherits the page's policy, and a
     no-referrer page gets YouTube's error 153.
+
+  Code its author wrote (CodePen, CodeSandbox) gets `sandbox="allow-scripts allow-same-origin
+allow-popups"` and the same referrer policy, nothing else. A page it opens stays sandboxed, so it
+  cannot reach back through its opener and navigate the app's tab. It is never full screen, where it
+  could draw anything, and no feature is delegated to it.
 
 | Provider      | Links read                                                                   | Frame source                                                        | Id                                    | Note                                                                                                     |
 | ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |

@@ -30,6 +30,8 @@ interface Provider {
   /** The id a link to it holds; null for a link that is not one of its items. */
   readonly read: (url: URL, host: string, path: string[]) => string | null | undefined;
   readonly frame: (id: string) => EmbedFrame;
+  /** It runs code its author wrote (a pen, a sandbox): framed under CODE_POLICY. */
+  readonly runsAuthorCode?: true;
 }
 
 /** `host` is `domain`, or its www. */
@@ -178,6 +180,7 @@ const figma: Provider = {
 
 const codepen: Provider = {
   name: 'CodePen',
+  runsAuthorCode: true,
   // The pen's author, then the pen.
   id: /^[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9]{1,32}$/,
   src: (id) => {
@@ -198,6 +201,7 @@ const codepen: Provider = {
 
 const codesandbox: Provider = {
   name: 'CodeSandbox',
+  runsAuthorCode: true,
   id: /^[A-Za-z0-9-]{1,64}$/,
   src: (id) => `https://codesandbox.io/embed/${id}`,
   read: (_url, host, path) => {
@@ -314,8 +318,12 @@ export function embedSrc(provider: unknown, id: unknown): string | null {
 /** How long a stored id may be: more than any provider's pattern allows. */
 export const EMBED_ID_MAX = 256;
 
+/** A frame's attributes, beyond its source, title and size. */
+export type EmbedFramePolicy = Readonly<Record<string, string>>;
+
 /**
- * What every embed frame gets, whoever draws it.
+ * What the frame of a platform's own player or post gets (YouTube, Spotify,
+ * a post on X…), whoever draws it.
  * - `sandbox`: the frame runs scripts on its own origin, as players need.
  *   (Those two together let a frame lift its sandbox only when it shares
  *   the page's origin; every source here is a third party's.) It opens
@@ -326,14 +334,34 @@ export const EMBED_ID_MAX = 256;
  * - `referrerpolicy`: a frame inherits the page's policy, and zira's gateway
  *   sends no-referrer, which YouTube rejects (error 153).
  */
-export const EMBED_FRAME_POLICY = {
+const PLATFORM_POLICY: EmbedFramePolicy = {
   sandbox:
     'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox',
   allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
   allowfullscreen: 'true',
   referrerpolicy: 'strict-origin-when-cross-origin',
   loading: 'lazy',
-} as const;
+};
+
+/**
+ * What the frame of code its author wrote gets (CodePen, CodeSandbox).
+ * Popups stay in the sandbox, so a page the code opens cannot reach back to
+ * the app's tab through its opener and navigate it. It is never full screen,
+ * where it could draw anything, and no device or playback feature is
+ * delegated to it.
+ */
+const CODE_POLICY: EmbedFramePolicy = {
+  sandbox: 'allow-scripts allow-same-origin allow-popups',
+  referrerpolicy: 'strict-origin-when-cross-origin',
+  loading: 'lazy',
+};
+
+/** What an allowlisted provider's frame gets, beyond its source, title and size; null for any other. */
+export function embedFramePolicy(provider: unknown): EmbedFramePolicy | null {
+  if (!isEmbedProvider(provider)) return null;
+  const known: Provider = PROVIDERS[provider];
+  return known.runsAuthorCode ? CODE_POLICY : PLATFORM_POLICY;
+}
 
 /** A frame's title (the provider's name) and shape; null where there is no frame. */
 export function embedFrame(

@@ -1,7 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 
 import { positiveInt, safeHref, safeMediaSrc, shortString } from '../safety.js';
-import { EMBED_FRAME_POLICY, EMBED_ID_MAX, embedFrame, embedSrc } from './embeds.js';
+import { EMBED_ID_MAX, embedFrame, embedFramePolicy, embedSrc } from './embeds.js';
 
 type DomAttributes = Record<string, string>;
 
@@ -356,7 +356,7 @@ export const EmbedNode = Node.create({
             width: positiveInt(width),
             height: positiveInt(height) ?? frame.height,
             title: frame.title,
-            ...EMBED_FRAME_POLICY,
+            ...embedFramePolicy(provider),
           }),
         ],
       ];
