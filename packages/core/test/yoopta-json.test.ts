@@ -813,6 +813,73 @@ describe('media', () => {
     ]);
   });
 
+  it("reads Figma and SoundCloud from their link, Yoopta's id for them", () => {
+    const yooptaEmbed = (type: string, url: string) => ({
+      type: 'Embed',
+      value: [el('embed', [text('')], { provider: { type, id: url, url, embedUrl: url } })],
+    });
+    expect(
+      blocksOf([
+        yooptaEmbed('figma', 'https://www.figma.com/design/AbCdEfGhIjKlMnOpQrStUv/Plan'),
+        yooptaEmbed('soundcloud', 'https://soundcloud.com/forss/flickermood'),
+        {
+          type: 'Embed',
+          value: [
+            el('embed', [text('')], {
+              provider: {
+                type: 'codepen',
+                id: 'zira-dev/abcXYZ1',
+                url: 'https://codepen.io/zira-dev/pen/abcXYZ1',
+              },
+            }),
+          ],
+        },
+      ]),
+    ).toEqual([
+      {
+        type: 'embed',
+        attrs: {
+          provider: 'figma',
+          providerId: 'design/AbCdEfGhIjKlMnOpQrStUv',
+          url: 'https://www.figma.com/design/AbCdEfGhIjKlMnOpQrStUv/Plan',
+        },
+      },
+      {
+        type: 'embed',
+        attrs: {
+          provider: 'soundcloud',
+          providerId: 'forss/flickermood',
+          url: 'https://soundcloud.com/forss/flickermood',
+        },
+      },
+      {
+        type: 'embed',
+        attrs: {
+          provider: 'codepen',
+          providerId: 'zira-dev/abcXYZ1',
+          url: 'https://codepen.io/zira-dev/pen/abcXYZ1',
+        },
+      },
+    ]);
+  });
+
+  it('keeps a video from a provider with no player here as its link', () => {
+    const { doc, report } = convert([
+      {
+        type: 'Video',
+        value: [
+          el('video', [text('')], {
+            provider: { type: 'custom', id: 'x', url: 'https://media.example/watch/1' },
+          }),
+        ],
+      },
+    ]);
+    expect(doc.content).toEqual([
+      { type: 'embed', attrs: { provider: 'custom', url: 'https://media.example/watch/1' } },
+    ]);
+    expect(report.degraded['media:video-not-allowlisted']).toBe(1);
+  });
+
   it('keeps an embed outside the allowlist as a link, and drops one with nothing usable', () => {
     const { doc, report } = convert([
       {
@@ -820,9 +887,9 @@ describe('media', () => {
         value: [
           el('embed', [text('')], {
             provider: {
-              type: 'figma',
-              id: 'abc',
-              url: 'https://figma.com/file/abc',
+              type: 'google-maps',
+              id: 'https://www.google.com/maps/place/Hanoi',
+              url: 'https://www.google.com/maps/place/Hanoi',
               embedUrl: 'https://evil.example/frame',
             },
           }),
@@ -838,7 +905,10 @@ describe('media', () => {
       },
     ]);
     expect(doc.content).toEqual([
-      { type: 'embed', attrs: { provider: 'figma', url: 'https://figma.com/file/abc' } },
+      {
+        type: 'embed',
+        attrs: { provider: 'google-maps', url: 'https://www.google.com/maps/place/Hanoi' },
+      },
     ]);
     expect(report.degraded['media:embed-not-allowlisted']).toBe(1);
     expect(report.dropped['media:embed-without-provider']).toBe(1);

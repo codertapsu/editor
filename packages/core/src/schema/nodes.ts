@@ -1,7 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 
 import { positiveInt, safeHref, safeMediaSrc, shortString } from '../safety.js';
-import { embedSrc } from './embeds.js';
+import { EMBED_FRAME_POLICY, EMBED_ID_MAX, embedFrame, embedSrc } from './embeds.js';
 
 type DomAttributes = Record<string, string>;
 
@@ -288,9 +288,9 @@ export const FileNode = Node.create({
 });
 
 /**
- * An external player (YouTube, Vimeo…), stored as provider + id. The frame
- * source comes from the allowlist in `embeds.ts` at render time; a provider
- * outside it degrades to a plain link.
+ * An external player or post (YouTube, Spotify, a post on X…), stored as
+ * provider + id. The frame source comes from the allowlist in `embeds.ts` at
+ * render time; a provider outside it degrades to a plain link.
  */
 export const EmbedNode = Node.create({
   name: 'embed',
@@ -316,7 +316,7 @@ export const EmbedNode = Node.create({
         tag: 'div[data-type="embed"]',
         getAttrs: (element) => ({
           provider: shortString(element.getAttribute('data-provider'), 32),
-          providerId: shortString(element.getAttribute('data-provider-id'), 64),
+          providerId: shortString(element.getAttribute('data-provider-id'), EMBED_ID_MAX),
           url: safeHref(element.getAttribute('data-url')),
         }),
       },
@@ -329,13 +329,14 @@ export const EmbedNode = Node.create({
     const wrapper = domAttributes({
       'data-type': 'embed',
       'data-provider': shortString(provider, 32),
-      'data-provider-id': shortString(providerId, 64),
+      'data-provider-id': shortString(providerId, EMBED_ID_MAX),
       'data-url': href,
       'data-align': mediaAlign(align),
     });
     const src = embedSrc(provider, providerId);
+    const frame = embedFrame(provider, providerId);
 
-    if (src) {
+    if (src && frame) {
       return [
         'div',
         wrapper,
@@ -344,15 +345,9 @@ export const EmbedNode = Node.create({
           domAttributes({
             src,
             width: positiveInt(width),
-            height: positiveInt(height),
-            title: `${provider} player`,
-            loading: 'lazy',
-            allowfullscreen: 'true',
-            allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
-            // An iframe inherits the page's referrer policy; zira's gateway
-            // sends no-referrer, which YouTube rejects (error 153).
-            referrerpolicy: 'strict-origin-when-cross-origin',
-            sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups',
+            height: positiveInt(height) ?? frame.height,
+            title: frame.title,
+            ...EMBED_FRAME_POLICY,
           }),
         ],
       ];

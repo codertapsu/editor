@@ -57,10 +57,16 @@ export {
   type CarouselAspect,
 } from './schema/blocks.js';
 export {
+  EMBED_FRAME_POLICY,
+  EMBED_ID_MAX,
   EMBED_PROVIDERS,
+  embedFrame,
   embedSrc,
   isEmbedId,
   isEmbedProvider,
+  parseEmbedUrl,
+  type EmbedFrame,
+  type EmbedLink,
   type EmbedProvider,
 } from './schema/embeds.js';
 export { safeColor, safeHref, safeMediaSrc } from './safety.js';

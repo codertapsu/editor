@@ -7,7 +7,7 @@ import { dividerColor, dividerVariant } from '../schema/divider-style.js';
 import { paletteToken } from '../schema/palette.js';
 import { cellVerticalAlign } from '../schema/table-presentation.js';
 import { getEditorSchema } from '../schema/extensions.js';
-import { isEmbedId, isEmbedProvider } from '../schema/embeds.js';
+import { isEmbedId, parseEmbedUrl, type EmbedProvider } from '../schema/embeds.js';
 import { IMAGE_FITS, calloutVariant, imageRadius, mediaAlign } from '../schema/nodes.js';
 
 /**
@@ -306,6 +306,18 @@ function codeBlock(
 }
 
 /**
+ * The player a Yoopta provider record points at: its own type and id when
+ * well formed, else what its link points at. Yoopta kept the whole link as
+ * the id for Figma and SoundCloud, so that is read as a link too.
+ */
+function playerOf(provider: Json | null): { provider: EmbedProvider; id: string } | null {
+  if (!provider) return null;
+  const { type, id } = provider;
+  if (isEmbedId(type, id)) return { provider: type as EmbedProvider, id: id as string };
+  return parseEmbedUrl(provider['url']) ?? parseEmbedUrl(id);
+}
+
+/**
  * A media element. Its alignment is the element's own `alignment` (what
  * Yoopta's toolbar wrote), else its block's `meta.align` (what its HTML
  * export read); left, the default, is not stored.
@@ -321,7 +333,7 @@ function mediaNode(element: Json, ctx: Context, blockAlign?: unknown): JSONConte
   }
 
   const provider = isRecord(props['provider']) ? props['provider'] : null;
-  const allowlisted = provider && isEmbedProvider(provider['type']) && isEmbedId(provider['id']);
+  const player = playerOf(provider);
 
   switch (element['type']) {
     case 'image': {
@@ -345,12 +357,12 @@ function mediaNode(element: Json, ctx: Context, blockAlign?: unknown): JSONConte
     }
 
     case 'video': {
-      if (allowlisted) {
+      if (player) {
         return [
           node('embed', {
-            provider: provider['type'],
-            providerId: provider['id'],
-            url: safeHref(provider['url']),
+            provider: player.provider,
+            providerId: player.id,
+            url: safeHref(provider?.['url']),
             width,
             height,
             align,
@@ -359,6 +371,12 @@ function mediaNode(element: Json, ctx: Context, blockAlign?: unknown): JSONConte
       }
       const src = safeMediaSrc(props['src']);
       if (!src) {
+        // A provider no player here knows, with a link: kept as that link.
+        const url = safeHref(provider?.['url']);
+        if (url) {
+          count(ctx.report.degraded, 'media:video-not-allowlisted');
+          return [node('embed', { provider: shortString(provider?.['type'], 32), url })];
+        }
         count(ctx.report.dropped, 'media:video-without-usable-src');
         return [];
       }
@@ -399,11 +417,11 @@ function mediaNode(element: Json, ctx: Context, blockAlign?: unknown): JSONConte
 
     case 'embed': {
       const url = safeHref(provider?.['url']);
-      if (allowlisted) {
+      if (player) {
         return [
           node('embed', {
-            provider: provider['type'],
-            providerId: provider['id'],
+            provider: player.provider,
+            providerId: player.id,
             url,
             width,
             height,

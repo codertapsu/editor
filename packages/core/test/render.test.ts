@@ -95,17 +95,23 @@ describe('docToHtml', () => {
         },
       }),
     );
-    expect(framed).toContain('<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"');
+    expect(framed).toContain(
+      '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="YouTube"',
+    );
     expect(framed).toContain('referrerpolicy="strict-origin-when-cross-origin"');
     expect(framed).toContain(
-      'sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"',
+      'sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"',
     );
+    expect(framed).toContain('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"');
 
     const linked = html(
-      doc({ type: 'embed', attrs: { provider: 'figma', url: 'https://figma.com/file/abc' } }),
+      doc({
+        type: 'embed',
+        attrs: { provider: 'google-maps', url: 'https://www.google.com/maps/place/Hanoi' },
+      }),
     );
     expect(linked).not.toContain('<iframe');
-    expect(linked).toContain('<a href="https://figma.com/file/abc"');
+    expect(linked).toContain('<a href="https://www.google.com/maps/place/Hanoi"');
 
     const forged = html(
       doc({ type: 'embed', attrs: { provider: 'youtube', providerId: 'x" onload="alert(1)' } }),
