@@ -252,6 +252,10 @@ function repair(json: unknown, schema: Schema): ProseMirrorNode[] {
     schema,
   );
   const marks = marksFrom(json['marks'], schema);
+  // Content given to a node that holds none (a caption a newer schema put in
+  // an image) is not lost: its words follow the node.
+  const words = type.isLeaf ? textOf({ content: json['content'] }) : '';
+  const after = words ? (type.isInline ? [schema.text(words)] : paragraphOf(words, schema)) : [];
 
   for (const build of [
     () => type.createChecked(attrs, children, marks),
@@ -261,7 +265,7 @@ function repair(json: unknown, schema: Schema): ProseMirrorNode[] {
       const built = build();
       if (built) {
         built.check();
-        return [built];
+        return [built, ...after];
       }
     } catch {
       // try the next, more forgiving build

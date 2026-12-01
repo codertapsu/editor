@@ -241,6 +241,46 @@ describe('toValidDoc', () => {
     });
   });
 
+  it('keeps the words a node that holds none was given, after it', () => {
+    const caption = { type: 'text', text: 'Caption here' };
+    const doc = json({
+      type: 'doc',
+      content: [
+        { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' }, content: [caption] },
+        {
+          type: 'file',
+          attrs: { src: 'https://cdn.zira.app/f.pdf', name: 'f.pdf' },
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Trong tệp' }] }],
+        },
+        { type: 'horizontalRule', content: [{ type: 'text', text: 'Giữa' }] },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'mention',
+              attrs: { id: 'u-1', label: 'An', kind: 'user' },
+              content: [{ type: 'text', text: ' kèm' }],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(doc.content?.map((node) => node.type)).toEqual([
+      'image',
+      'paragraph',
+      'file',
+      'paragraph',
+      'horizontalRule',
+      'paragraph',
+      'paragraph',
+    ]);
+    expect(doc.content?.[1]?.content).toEqual([caption]);
+    expect(doc.content?.[3]?.content).toEqual([{ type: 'text', text: 'Trong tệp' }]);
+    expect(doc.content?.[5]?.content).toEqual([{ type: 'text', text: 'Giữa' }]);
+    expect(doc.content?.[6]?.content?.map((node) => node.type)).toEqual(['mention', 'text']);
+  });
+
   it('drops unknown marks and keeps their text', () => {
     expect(
       json({
