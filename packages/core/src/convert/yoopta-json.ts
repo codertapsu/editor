@@ -630,7 +630,12 @@ function codeGroup(root: Json | undefined, ctx: Context): JSONContent[] {
   ];
 }
 
-/** Yoopta's Tabs: a tab per heading, its panel matched by referenceId. */
+/**
+ * Yoopta's Tabs: a tab per heading, its panel the one whose referenceId is
+ * the heading's, else the first panel no heading has claimed. No panel goes
+ * to two tabs, and none is lost: a panel left over is a tab of its own,
+ * untitled (reported as degraded).
+ */
 function tabs(root: Json | undefined, ctx: Context): JSONContent[] {
   const headings = findAll(root, 'tabs-item-heading');
   const contents = findAll(root, 'tabs-item-content');
@@ -640,21 +645,32 @@ function tabs(root: Json | undefined, ctx: Context): JSONContent[] {
     return flat;
   }
 
+  const claimed = new Set<Json>();
+  const claim = (panel: Json | undefined) => {
+    if (panel) claimed.add(panel);
+    return panel;
+  };
+  const referenced = headings.map((heading) =>
+    claim(contents.find((content) => propsOf(content)['referenceId'] === heading['id'])),
+  );
+  const panels = referenced.map(
+    (panel) => panel ?? claim(contents.find((content) => !claimed.has(content))),
+  );
+  const leftovers = contents.filter((content) => !claimed.has(content));
+  if (leftovers.length > 0) count(ctx.report.degraded, 'block:Tabs-panel-without-heading');
+
+  const tab = (title: JSONContent[], panel: Json | undefined) => {
+    const body = panel ? flatten([panel], ctx) : [];
+    return node('tab', null, [
+      node('tabTitle', null, title),
+      ...(body.length > 0 ? body : [node('paragraph')]),
+    ]);
+  };
   return [
-    node(
-      'tabs',
-      null,
-      headings.map((heading, index) => {
-        const panel =
-          contents.find((content) => propsOf(content)['referenceId'] === heading['id']) ??
-          contents[index];
-        const body = panel ? flatten([panel], ctx) : [];
-        return node('tab', null, [
-          node('tabTitle', null, titleText(heading)),
-          ...(body.length > 0 ? body : [node('paragraph')]),
-        ]);
-      }),
-    ),
+    node('tabs', null, [
+      ...headings.map((heading, index) => tab(titleText(heading), panels[index])),
+      ...leftovers.map((panel) => tab([], panel)),
+    ]),
   ];
 }
 

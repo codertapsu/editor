@@ -203,6 +203,42 @@ describe('tabs, and code groups as tabs', () => {
     ]);
   });
 
+  it('gives a heading without its panel the first one nobody claimed, and loses no panel', () => {
+    const { doc: converted, report } = yooptaToDoc(
+      yoopta([
+        {
+          type: 'Tabs',
+          value: [
+            el('tabs-container', [
+              el('tabs-list', [
+                { ...el('tabs-item-heading', [text('Một')]), id: 'a' },
+                { ...el('tabs-item-heading', [text('Hai')]), id: 'b' },
+                { ...el('tabs-item-heading', [text('Ba')]), id: 'c' },
+              ]),
+              el('tabs-item-content', [text('hai')], { referenceId: 'b' }),
+              el('tabs-item-content', [text('lạc một')], { referenceId: 'x' }),
+              el('tabs-item-content', [text('một')], { referenceId: 'a' }),
+              el('tabs-item-content', [text('lạc hai')], { referenceId: 'y' }),
+            ]),
+          ],
+        },
+      ]),
+    );
+
+    expect(converted.content).toEqual([
+      {
+        type: 'tabs',
+        content: [
+          tab('Một', p(t('một'))),
+          tab('Hai', p(t('hai'))),
+          tab('Ba', p(t('lạc một'))),
+          { type: 'tab', content: [{ type: 'tabTitle' }, p(t('lạc hai'))] },
+        ],
+      },
+    ]);
+    expect(report.degraded['block:Tabs-panel-without-heading']).toBe(1);
+  });
+
   it("reads Yoopta's CodeGroup as tabs of code, in both shapes Yoopta stored", () => {
     const { doc: converted } = yooptaToDoc(
       yoopta([
