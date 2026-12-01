@@ -802,8 +802,16 @@ describe('the palette', () => {
       expect(paletteToken(YOOPTA_CELL_COLORS.text[token])).toBe(token);
     }
     // Spelled another way, still the same value.
-    expect(paletteToken(' HSL(30  40%  90%) ')).toBe('brown');
-    expect(paletteToken('#f3e8dc')).toBe('brown');
+    for (const brown of [
+      ' HSL(30  40%  90%) ',
+      'hsl(30, 40%, 90%)',
+      'hsl(30deg 40% 90%)',
+      'rgb(240, 230, 219)',
+      '#f3e8dc',
+      'rgb(243, 232, 220)',
+    ]) {
+      expect([brown, paletteToken(brown)]).toEqual([brown, 'brown']);
+    }
   });
 
   it('keeps every cell colour through Yoopta and back', async () => {

@@ -110,6 +110,66 @@ function rgbToHsl([r, g, b]: [number, number, number]): [number, number, number]
   return [hue, saturation * 100, lightness * 100];
 }
 
+function hslToRgb([hue, saturation, lightness]: [number, number, number]): [
+  number,
+  number,
+  number,
+] {
+  const light = lightness / 100;
+  const chroma = (1 - Math.abs(2 * light - 1)) * (saturation / 100);
+  const sector = (((hue % 360) + 360) % 360) / 60;
+  const second = chroma * (1 - Math.abs((sector % 2) - 1));
+  const [red, green, blue] =
+    sector < 1
+      ? [chroma, second, 0]
+      : sector < 2
+      ? [second, chroma, 0]
+      : sector < 3
+      ? [0, chroma, second]
+      : sector < 4
+      ? [0, second, chroma]
+      : sector < 5
+      ? [second, 0, chroma]
+      : [chroma, 0, second];
+  const base = light - chroma / 2;
+  return [red, green, blue].map((channel) => Math.round((channel + base) * 255)) as [
+    number,
+    number,
+    number,
+  ];
+}
+
+/** A hex, rgb() or hsl() colour as red, green and blue, 0 to 255; null for anything else. */
+function rgbOf(color: string): [number, number, number] | null {
+  if (color.startsWith('#')) return hexToRgb(color);
+  const numbers = color.match(/-?\d+(?:\.\d+)?/g)?.map(Number);
+  if (!numbers || numbers.length < 3) return null;
+  if (/^rgba?\(/.test(color)) return [numbers[0]!, numbers[1]!, numbers[2]!];
+  if (/^hsla?\(/.test(color)) return hslToRgb([numbers[0]!, numbers[1]!, numbers[2]!]);
+  return null;
+}
+
+/**
+ * The known colours by value, so another spelling of one (`hsl(30, 40%,
+ * 90%)`, `hsl(30deg 40% 90%)`, `rgb(240, 230, 219)`) is the same colour:
+ * each channel within 2 of it.
+ */
+const KNOWN_RGB: readonly { rgb: [number, number, number]; token: PaletteToken }[] = [
+  ...KNOWN,
+].flatMap(([color, token]) => {
+  const rgb = rgbOf(color);
+  return rgb ? [{ rgb, token }] : [];
+});
+
+function knownByValue(color: string): PaletteToken | null {
+  const rgb = rgbOf(color);
+  if (!rgb) return null;
+  const near = KNOWN_RGB.find((known) =>
+    known.rgb.every((channel, at) => Math.abs(channel - rgb[at]!) <= 2),
+  );
+  return near?.token ?? null;
+}
+
 function hslOf(color: string): [number, number, number] | null {
   if (color.startsWith('#')) {
     const rgb = hexToRgb(color);
@@ -124,7 +184,8 @@ function hslOf(color: string): [number, number, number] | null {
 
 /**
  * The palette token nearest a stored colour: a token as it is; one of the
- * palette's own values (`PALETTE_COLORS`) or Yoopta's presets as its token;
+ * palette's own values (`PALETTE_COLORS`) or Yoopta's presets as its token,
+ * however it is spelled;
  * Yoopta's theme grays (`hsl(var(--muted))`, `--muted-foreground`) as gray;
  * any other hex, rgb() or hsl() colour by its hue (a dark orange is brown, a
  * dull one gray); null for none (transparent, inherit) and for what is not a
@@ -135,7 +196,7 @@ export function paletteToken(value: unknown): PaletteToken | null {
   const color = normalized(value);
   if ((PALETTE as readonly string[]).includes(color)) return color as PaletteToken;
   if (NONE.has(color)) return null;
-  const known = KNOWN.get(color);
+  const known = KNOWN.get(color) ?? knownByValue(color);
   if (known) return known;
   if (/^hsl\(\s*var\(--muted(?:-foreground)?\)\s*\)$/.test(color)) return 'gray';
 
