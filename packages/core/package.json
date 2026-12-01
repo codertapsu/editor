@@ -1,6 +1,6 @@
 {
   "name": "@codertapsu/editor-core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Document model, Yoopta converters and static renderers for Zira's single-surface (ProseMirror/Tiptap) editor. Framework-free and Node-safe.",
   "license": "MIT",
   "main": "./dist/cjs/index.js",
