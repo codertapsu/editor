@@ -5,7 +5,7 @@ import { clampIndent } from '../schema/attributes.js';
 import { carouselAspect, tocDepth } from '../schema/blocks.js';
 import { getEditorSchema } from '../schema/extensions.js';
 import { isEmbedId, isEmbedProvider } from '../schema/embeds.js';
-import { IMAGE_FITS, calloutVariant } from '../schema/nodes.js';
+import { IMAGE_FITS, calloutVariant, imageRadius, mediaAlign } from '../schema/nodes.js';
 
 /**
  * Yoopta content (blocks keyed by id, each a Slate tree) → a ProseMirror
@@ -302,8 +302,14 @@ function codeBlock(
   );
 }
 
-function mediaNode(element: Json, ctx: Context): JSONContent[] {
+/**
+ * A media element. Its alignment is the element's own `alignment` (what
+ * Yoopta's toolbar wrote), else its block's `meta.align` (what its HTML
+ * export read); left, the default, is not stored.
+ */
+function mediaNode(element: Json, ctx: Context, blockAlign?: unknown): JSONContent[] {
   const props = propsOf(element);
+  const align = mediaAlign(props['alignment'] ?? blockAlign);
   const sizes = isRecord(props['sizes']) ? props['sizes'] : {};
   const width = positiveInt(sizes['width']);
   const height = positiveInt(sizes['height']);
@@ -322,7 +328,17 @@ function mediaNode(element: Json, ctx: Context): JSONContent[] {
         return [];
       }
       const fit = (IMAGE_FITS as readonly unknown[]).includes(props['fit']) ? props['fit'] : null;
-      return [node('image', { src, alt: shortString(props['alt']), width, height, fit })];
+      return [
+        node('image', {
+          src,
+          alt: shortString(props['alt']),
+          width,
+          height,
+          fit,
+          align,
+          radius: imageRadius(props['borderRadius']),
+        }),
+      ];
     }
 
     case 'video': {
@@ -334,6 +350,7 @@ function mediaNode(element: Json, ctx: Context): JSONContent[] {
             url: safeHref(provider['url']),
             width,
             height,
+            align,
           }),
         ];
       }
@@ -342,7 +359,23 @@ function mediaNode(element: Json, ctx: Context): JSONContent[] {
         count(ctx.report.dropped, 'media:video-without-usable-src');
         return [];
       }
-      return [node('video', { src, poster: safeMediaSrc(props['poster']), width, height })];
+      // Only what differs from how a video played before: controls hidden,
+      // loop, muted, autoplay.
+      const settings = isRecord(props['settings']) ? props['settings'] : {};
+      return [
+        node('video', {
+          src,
+          poster: safeMediaSrc(props['poster']),
+          width,
+          height,
+          align,
+          fit: (IMAGE_FITS as readonly unknown[]).includes(props['fit']) ? props['fit'] : null,
+          controls: settings['controls'] === false ? false : null,
+          loop: settings['loop'] === true ? true : null,
+          muted: settings['muted'] === true ? true : null,
+          autoplay: settings['autoPlay'] === true ? true : null,
+        }),
+      ];
     }
 
     case 'file': {
@@ -371,6 +404,7 @@ function mediaNode(element: Json, ctx: Context): JSONContent[] {
             url,
             width,
             height,
+            align,
           }),
         ];
       }
@@ -663,7 +697,7 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
     case 'Video':
     case 'File':
     case 'Embed':
-      return first ? mediaNode(first, ctx) : [];
+      return first ? mediaNode(first, ctx, meta['align']) : [];
     case 'Table':
       return table(first, ctx);
     case 'Accordion':

@@ -60,6 +60,45 @@ export const Callout = Node.create({
 
 export const IMAGE_FITS = ['contain', 'cover', 'fill'] as const;
 
+/**
+ * Where a picture, video or player sits across the page (schema 2). Left is
+ * the default and is never stored: an image aligned left stays schema 1.
+ */
+export const MEDIA_ALIGNS = ['center', 'right'] as const;
+export type MediaAlign = (typeof MEDIA_ALIGNS)[number];
+
+export function mediaAlign(value: unknown): MediaAlign | null {
+  return (MEDIA_ALIGNS as readonly unknown[]).includes(value) ? (value as MediaAlign) : null;
+}
+
+/** An image's corner radius in pixels, 1 to 50 (schema 2); square corners are null. */
+export function imageRadius(value: unknown): number | null {
+  const radius = positiveInt(value);
+  return radius ? Math.min(radius, 50) : null;
+}
+
+/** `true` for a boolean flag in HTML or JSON; null otherwise, the attribute's default. */
+function flag(value: unknown): true | null {
+  return value === true || value === '' || value === 'true' ? true : null;
+}
+
+const fitOf = (value: unknown) =>
+  (IMAGE_FITS as readonly unknown[]).includes(value) ? value : null;
+
+/**
+ * A schema-2 attribute a node renders itself, read from HTML by its own
+ * rule. Without one, Tiptap reads the HTML attribute of the same name and
+ * lets it override the node's parse rule: `<video controls="true">` would
+ * come back with controls set, needing schema 2 for nothing, and a legacy
+ * `<img align>` would skip the alignment check.
+ */
+const newer = (parseHTML: (element: HTMLElement) => unknown) => ({
+  default: null,
+  renderHTML: () => ({}),
+  parseHTML,
+});
+const alignAttr = newer((element) => mediaAlign(element.getAttribute('data-align')));
+
 export const ImageNode = Node.create({
   name: 'image',
   group: 'block',
@@ -74,6 +113,9 @@ export const ImageNode = Node.create({
       width: { default: null, ...renderedByNode },
       height: { default: null, ...renderedByNode },
       fit: { default: null, ...renderedByNode },
+      // Schema 2.
+      align: alignAttr,
+      radius: newer((element) => imageRadius(element.getAttribute('data-radius'))),
     };
   },
 
@@ -90,7 +132,7 @@ export const ImageNode = Node.create({
             title: shortString(element.getAttribute('title')),
             width: positiveInt(element.getAttribute('width')),
             height: positiveInt(element.getAttribute('height')),
-            fit: element.getAttribute('data-fit'),
+            fit: fitOf(element.getAttribute('data-fit')),
           };
         },
       },
@@ -98,7 +140,7 @@ export const ImageNode = Node.create({
   },
 
   renderHTML({ node }) {
-    const { src, alt, title, width, height, fit } = node.attrs;
+    const { src, alt, title, width, height, fit, align, radius } = node.attrs;
     return [
       'img',
       domAttributes({
@@ -107,7 +149,9 @@ export const ImageNode = Node.create({
         title,
         width: positiveInt(width),
         height: positiveInt(height),
-        'data-fit': (IMAGE_FITS as readonly unknown[]).includes(fit) ? fit : null,
+        'data-fit': fitOf(fit),
+        'data-align': mediaAlign(align),
+        'data-radius': imageRadius(radius),
         loading: 'lazy',
         decoding: 'async',
       }),
@@ -128,6 +172,18 @@ export const VideoNode = Node.create({
       poster: { default: null, ...renderedByNode },
       width: { default: null, ...renderedByNode },
       height: { default: null, ...renderedByNode },
+      // Schema 2. Each default (null) is how schema 1 played a video:
+      // controls shown, no loop, sound on, no autoplay.
+      align: alignAttr,
+      fit: newer((element) => fitOf(element.getAttribute('data-fit'))),
+      // Only the dialect's own marker: any pasted <video> without `controls`
+      // would otherwise turn them off.
+      controls: newer((element) =>
+        element.getAttribute('data-controls') === 'false' ? false : null,
+      ),
+      loop: newer((element) => (element.hasAttribute('loop') ? true : null)),
+      muted: newer((element) => (element.hasAttribute('muted') ? true : null)),
+      autoplay: newer((element) => (element.hasAttribute('autoplay') ? true : null)),
     };
   },
 
@@ -150,7 +206,8 @@ export const VideoNode = Node.create({
   },
 
   renderHTML({ node }) {
-    const { src, poster, width, height } = node.attrs;
+    const { src, poster, width, height, align, fit, controls, loop, muted, autoplay } = node.attrs;
+    const hidden = controls === false;
     return [
       'video',
       domAttributes({
@@ -158,7 +215,14 @@ export const VideoNode = Node.create({
         poster: safeMediaSrc(poster),
         width: positiveInt(width),
         height: positiveInt(height),
-        controls: 'true',
+        'data-align': mediaAlign(align),
+        'data-fit': fitOf(fit),
+        controls: hidden ? null : 'true',
+        'data-controls': hidden ? 'false' : null,
+        loop: flag(loop) ? 'true' : null,
+        // Autoplay plays muted (browsers refuse it otherwise).
+        muted: flag(muted) || flag(autoplay) ? 'true' : null,
+        autoplay: flag(autoplay) ? 'true' : null,
         preload: 'metadata',
         playsinline: 'true',
       }),
@@ -241,6 +305,8 @@ export const EmbedNode = Node.create({
       url: { default: null, ...renderedByNode },
       width: { default: null, ...renderedByNode },
       height: { default: null, ...renderedByNode },
+      // Schema 2.
+      align: alignAttr,
     };
   },
 
@@ -258,13 +324,14 @@ export const EmbedNode = Node.create({
   },
 
   renderHTML({ node }) {
-    const { provider, providerId, url, width, height } = node.attrs;
+    const { provider, providerId, url, width, height, align } = node.attrs;
     const href = safeHref(url);
     const wrapper = domAttributes({
       'data-type': 'embed',
       'data-provider': shortString(provider, 32),
       'data-provider-id': shortString(providerId, 64),
       'data-url': href,
+      'data-align': mediaAlign(align),
     });
     const src = embedSrc(provider, providerId);
 

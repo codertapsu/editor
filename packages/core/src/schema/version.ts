@@ -9,7 +9,8 @@
  * client must never meet a document written by a schema it only half knows.
  * An older client opens a newer document read-only instead.
  *
- * 1: the first zdoc schema. 2: carousel, tabs, steps, table of contents.
+ * 1: the first zdoc schema. 2: carousel, tabs, steps, table of contents;
+ * media alignment, image radius and video playback settings.
  */
 export const SCHEMA_VERSION = 2;
 
@@ -26,6 +27,11 @@ export interface SchemaAdditions {
 }
 
 export const SCHEMA_ADDITIONS: SchemaAdditions = {
+  attrs: {
+    image: { align: 2, radius: 2 },
+    video: { align: 2, fit: 2, controls: 2, loop: 2, muted: 2, autoplay: 2 },
+    embed: { align: 2 },
+  },
   nodes: {
     carousel: 2,
     tabs: 2,
@@ -36,7 +42,6 @@ export const SCHEMA_ADDITIONS: SchemaAdditions = {
     stepTitle: 2,
     tableOfContents: 2,
   },
-  attrs: {},
 };
 
 /** The version that added a node type, or one of its attributes; 1 for the rest. */

@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 
 import { safeHref, safeMediaSrc } from '../safety.js';
 import { tocDepth } from '../schema/blocks.js';
+import { imageRadius, mediaAlign } from '../schema/nodes.js';
 import { embedSrc } from '../schema/embeds.js';
 
 type Json = Record<string, unknown>;
@@ -219,16 +220,27 @@ class YooptaBuilder {
               alt: attr(node, 'alt'),
               fit: attr(node, 'fit'),
               ...sizes,
+              alignment: mediaAlign(attr(node, 'align')) ?? undefined,
+              borderRadius: imageRadius(attr(node, 'radius')) ?? undefined,
             })
           : null;
       }
       case 'video': {
         const src = safeMediaSrc(attr(node, 'src'));
+        const autoplay = attr(node, 'autoplay') === true;
         return src
           ? this.element('video', [], {
               src,
               poster: safeMediaSrc(attr(node, 'poster')),
+              fit: attr(node, 'fit') ?? undefined,
               ...sizes,
+              alignment: mediaAlign(attr(node, 'align')) ?? undefined,
+              settings: {
+                controls: attr(node, 'controls') !== false,
+                loop: attr(node, 'loop') === true,
+                muted: attr(node, 'muted') === true || autoplay,
+                autoPlay: autoplay,
+              },
             })
           : null;
       }
@@ -252,6 +264,7 @@ class YooptaBuilder {
           ? this.element('embed', [], {
               provider: { type: provider, id, url: safeHref(attr(node, 'url')), embedUrl },
               ...sizes,
+              alignment: mediaAlign(attr(node, 'align')) ?? undefined,
             })
           : null;
       }
@@ -544,7 +557,15 @@ class YooptaBuilder {
       case 'file':
       case 'embed': {
         const media = this.media(node);
-        if (media) return this.block(MEDIA_BLOCKS[node.type] ?? 'Paragraph', [media]);
+        // Yoopta's HTML export read a block's alignment from its meta.
+        if (media) {
+          return this.block(
+            MEDIA_BLOCKS[node.type] ?? 'Paragraph',
+            [media],
+            0,
+            attr(node, 'align'),
+          );
+        }
         const link = node.type === 'embed' ? this.embedLink(node) : null;
         if (link) this.block('Paragraph', [link]);
         return;

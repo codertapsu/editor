@@ -122,7 +122,10 @@ describe('docToYoopta', () => {
     expect(JSON.stringify(value)).not.toMatch(/javascript:|data:/);
     // The unsafe link keeps its text; the video loses only its poster.
     expect(blocks[0]?.value[0]?.['children']).toEqual([{ text: 'bấm' }]);
-    expect(blocks[1]?.value[0]?.['props']).toEqual({ src: 'https://cdn.zira.app/v.mp4' });
+    expect(blocks[1]?.value[0]?.['props']).toEqual({
+      src: 'https://cdn.zira.app/v.mp4',
+      settings: { controls: true, loop: false, muted: false, autoPlay: false },
+    });
     // Yoopta frames embedUrl as it is: it comes from the allowlist only.
     expect(blocks[2]?.value[0]?.['props']).toEqual({
       provider: {

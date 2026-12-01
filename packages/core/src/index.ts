@@ -18,10 +18,14 @@ export {
   FileNode,
   IMAGE_FITS,
   ImageNode,
+  MEDIA_ALIGNS,
   Mention,
   VideoNode,
   calloutVariant,
+  imageRadius,
+  mediaAlign,
   type CalloutVariant,
+  type MediaAlign,
 } from './schema/nodes.js';
 export { Indent, MAX_INDENT, clampIndent } from './schema/attributes.js';
 export {

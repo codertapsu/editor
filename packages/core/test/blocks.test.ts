@@ -441,3 +441,113 @@ describe('table of contents', () => {
     expect(canonical(yooptaToDoc(value).doc)).toEqual(canonical(withToc));
   });
 });
+
+describe('media alignment, image corners and video playback (schema 2)', () => {
+  const A = 'https://cdn.zira.app/a.png';
+  const V = 'https://cdn.zira.app/v.mp4';
+  const media = doc(
+    { type: 'image', attrs: { src: A, align: 'center', radius: 16 } },
+    {
+      type: 'video',
+      attrs: {
+        src: V,
+        align: 'right',
+        fit: 'cover',
+        controls: false,
+        loop: true,
+        muted: true,
+        autoplay: true,
+      },
+    },
+    {
+      type: 'embed',
+      attrs: {
+        provider: 'youtube',
+        providerId: 'dQw4w9WgXcQ',
+        url: 'https://youtu.be/dQw4w9WgXcQ',
+        align: 'center',
+      },
+    },
+  );
+
+  it('needs schema 2 only when one is set, and round-trips through HTML', () => {
+    expect(requiredSchema(media)).toBe(2);
+    expect(requiredSchema(doc(image(A)))).toBe(1);
+    expect(canonical(htmlToDoc(docToHtml(media)))).toEqual(canonical(media));
+  });
+
+  it('reads pasted media as schema 1: only its own markers set these', () => {
+    const pasted = htmlToDoc(
+      `<p>x</p><img src="${A}" align="left"><video src="${V}" controls="true"></video>`,
+    );
+
+    expect(requiredSchema(pasted)).toBe(1);
+  });
+
+  it('never stores left, the default: an image aligned left stays schema 1', () => {
+    expect(
+      requiredSchema(
+        yooptaToDoc(
+          yoopta([
+            { type: 'Image', value: [el('image', [text('')], { src: A, alignment: 'left' })] },
+          ]),
+        ).doc,
+      ),
+    ).toBe(1);
+  });
+
+  it("reads Yoopta's settings, and writes them back for old clients", () => {
+    const { doc: read } = yooptaToDoc(
+      yoopta([
+        {
+          type: 'Video',
+          value: [
+            el('video', [text('')], {
+              src: V,
+              alignment: 'right',
+              settings: { controls: false, loop: true, muted: true, autoPlay: true },
+              fit: 'cover',
+            }),
+          ],
+        },
+        { type: 'Image', value: [el('image', [text('')], { src: A, borderRadius: 16 })] },
+      ]),
+    );
+
+    expect(read.content).toEqual([
+      {
+        type: 'video',
+        attrs: {
+          src: V,
+          align: 'right',
+          fit: 'cover',
+          controls: false,
+          loop: true,
+          muted: true,
+          autoplay: true,
+        },
+      },
+      { type: 'image', attrs: { src: A, radius: 16 } },
+    ]);
+    expect(canonical(yooptaToDoc(docToYoopta(media)).doc)).toEqual(canonical(media));
+  });
+
+  it('lowers to schema 1 by leaving them out', () => {
+    expect(lowerDoc(media, 1)).toEqual(
+      canonical(
+        doc(
+          { type: 'image', attrs: { src: A } },
+          { type: 'video', attrs: { src: V } },
+          {
+            type: 'embed',
+            attrs: {
+              provider: 'youtube',
+              providerId: 'dQw4w9WgXcQ',
+              url: 'https://youtu.be/dQw4w9WgXcQ',
+            },
+          },
+        ),
+      ),
+    );
+  });
+});
