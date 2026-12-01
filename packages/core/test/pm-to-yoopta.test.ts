@@ -162,6 +162,94 @@ describe('docToYoopta', () => {
     expect(JSON.stringify(blocks[3])).toContain('"url":"https://myspace.com/x1"');
   });
 
+  it('checks every prop written for old clients, which interpolate them into HTML', () => {
+    const crafted = '" onerror="alert(1)"><script>';
+    const value = docToYoopta({
+      type: 'doc',
+      content: [
+        {
+          type: 'image',
+          attrs: {
+            src: `https://cdn.zira.app/a.png${crafted}`,
+            alt: `ảnh${crafted}`,
+            fit: `contain;${crafted}`,
+            width: `640${crafted}`,
+            height: 480,
+          },
+        },
+        {
+          type: 'file',
+          attrs: {
+            src: 'https://cdn.zira.app/f.pdf',
+            name: `<img src=x>báo cáo`,
+            size: 'big',
+            format: `pdf${crafted}`,
+          },
+        },
+        {
+          type: 'video',
+          attrs: {
+            src: 'https://cdn.zira.app/v.mp4',
+            fit: crafted,
+            poster: `https://x/p.png${crafted}`,
+          },
+        },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'link',
+              marks: [
+                {
+                  type: 'link',
+                  attrs: { href: `https://a.example/${crafted}`, title: `t${crafted}` },
+                },
+              ],
+            },
+            {
+              type: 'mention',
+              attrs: { id: `u-1${crafted}`, label: `An${crafted}`, kind: crafted },
+            },
+          ],
+        },
+        {
+          type: 'codeBlock',
+          attrs: { language: `js${crafted}` },
+          content: [{ type: 'text', text: 'x' }],
+        },
+        { type: 'callout', attrs: { variant: crafted }, content: [{ type: 'paragraph' }] },
+        { type: 'tableOfContents', attrs: { title: `<b>Mục lục</b>${crafted}` } },
+      ],
+    });
+
+    const strings: string[] = [];
+    const collect = (json: unknown): void => {
+      if (typeof json === 'string') strings.push(json);
+      else if (Array.isArray(json)) json.forEach(collect);
+      else if (json && typeof json === 'object') Object.values(json).forEach(collect);
+    };
+    collect(Object.values(value).map((block) => block.value));
+    // Text a person typed (the `text` of leaves) is left alone; every prop is checked.
+    expect(strings.filter((text) => /["<>]/.test(text))).toEqual([]);
+
+    const props = (index: number) =>
+      (Object.values(value)[index]?.value[0] as { props: Record<string, unknown> }).props;
+    expect(props(0)).toMatchObject({
+      alt: 'ảnh onerror=alert(1)script',
+      sizes: { height: 480 },
+    });
+    expect(props(0)['fit']).toBeUndefined();
+    expect(String(props(0)['src'])).toContain(
+      '%22%20onerror=%22alert(1)%22%3E%3Cscript%3E'.replace(/%20/g, ' '),
+    );
+    expect(props(1)).toMatchObject({
+      name: 'img src=xbáo cáo',
+      format: 'pdf onerror=alert(1)script',
+    });
+    expect(props(1)['size']).toBeUndefined();
+  });
+
   describe('media inside a block Yoopta holds as text only', () => {
     const t = (text: string): JSONContent => ({ type: 'text', text });
     const p = (text: string): JSONContent => ({ type: 'paragraph', content: [t(text)] });

@@ -1,11 +1,11 @@
 import type { JSONContent } from '@tiptap/core';
 
-import { safeHref, safeMediaSrc, shortString } from '../safety.js';
+import { positiveInt, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { tocDepth } from '../schema/blocks.js';
 import { dividerVariant } from '../schema/divider-style.js';
 import { PALETTE_COLORS, YOOPTA_CELL_COLORS, paletteToken } from '../schema/palette.js';
 import { cellVerticalAlign } from '../schema/table-presentation.js';
-import { imageRadius, mediaAlign } from '../schema/nodes.js';
+import { calloutVariant, imageRadius, mediaAlign, mediaFit } from '../schema/nodes.js';
 import { embedSrc } from '../schema/embeds.js';
 
 type Json = Record<string, unknown>;
@@ -46,6 +46,34 @@ const ALIGNMENTS = new Set(['center', 'right', 'justify']);
 const LINK_PROPS = { target: '_blank', rel: 'noopener noreferrer nofollow' };
 
 const attr = (node: JSONContent | undefined, key: string): unknown => node?.attrs?.[key];
+
+/*
+ * Old clients' Yoopta serializers interpolate props into HTML strings as
+ * they are (`alt="${alt}"`, `objectFit="${fit}"`, a file's name between
+ * tags), so every prop written for them is checked first: enums and numbers
+ * through the schema's own validators, a URL with its quotes and angle
+ * brackets percent-encoded, text without them.
+ */
+const URL_UNSAFE: Readonly<Record<string, string>> = {
+  '"': '%22',
+  "'": '%27',
+  '<': '%3C',
+  '>': '%3E',
+};
+
+function oldClientUrl(url: string | null): string | null {
+  return url && url.replace(/["'<>]/g, (char) => URL_UNSAFE[char] ?? '');
+}
+
+function oldClientText(value: unknown, max?: number): string | undefined {
+  return shortString(value, max)?.replace(/["<>]/g, '') || undefined;
+}
+
+const CODE_LANGUAGE = /^[a-z0-9][a-z0-9+#._-]{0,39}$/i;
+
+function codeLanguage(value: unknown): string | undefined {
+  return typeof value === 'string' && CODE_LANGUAGE.test(value) ? value : undefined;
+}
 
 /** Props without the keys a node did not set. */
 function clean(props: Json): Json {
@@ -103,8 +131,8 @@ function leavesIn(node: JSONContent): Json[] {
 /** A text node's link: its target, only if safe (old clients render it as it is), and title. */
 function linkOf(node: JSONContent): { href: string; title: string | null } | null {
   const mark = node.marks?.find((candidate) => candidate.type === 'link');
-  const href = safeHref(mark?.attrs?.['href']);
-  return href ? { href, title: shortString(mark?.attrs?.['title']) } : null;
+  const href = oldClientUrl(safeHref(mark?.attrs?.['href']));
+  return href ? { href, title: oldClientText(mark?.attrs?.['title']) ?? null } : null;
 }
 
 const MEDIA_BLOCKS: Record<string, string> = {
@@ -213,9 +241,9 @@ class YooptaBuilder {
       } else {
         into.push(
           this.element('mention', [{ text: '' }], {
-            id: attr(node, 'id'),
-            name: attr(node, 'label'),
-            type: attr(node, 'kind') ?? 'user',
+            id: oldClientText(attr(node, 'id'), 128),
+            name: oldClientText(attr(node, 'label')),
+            type: oldClientText(attr(node, 'kind'), 32) ?? 'user',
             avatar: '',
             nodeType: 'inlineVoid',
           }),
@@ -271,17 +299,17 @@ class YooptaBuilder {
    * allowlist has no frame source either; see `embedLink`.
    */
   media(node: JSONContent): Json | null {
-    const width = attr(node, 'width');
-    const height = attr(node, 'height');
+    const width = positiveInt(attr(node, 'width'));
+    const height = positiveInt(attr(node, 'height'));
     const sizes = width || height ? { sizes: { width, height } } : {};
     switch (node.type) {
       case 'image': {
-        const src = safeMediaSrc(attr(node, 'src'));
+        const src = oldClientUrl(safeMediaSrc(attr(node, 'src')));
         return src
           ? this.element('image', [], {
               src,
-              alt: attr(node, 'alt'),
-              fit: attr(node, 'fit'),
+              alt: oldClientText(attr(node, 'alt')),
+              fit: mediaFit(attr(node, 'fit')) ?? undefined,
               ...sizes,
               alignment: mediaAlign(attr(node, 'align')) ?? undefined,
               borderRadius: imageRadius(attr(node, 'radius')) ?? undefined,
@@ -289,13 +317,13 @@ class YooptaBuilder {
           : null;
       }
       case 'video': {
-        const src = safeMediaSrc(attr(node, 'src'));
+        const src = oldClientUrl(safeMediaSrc(attr(node, 'src')));
         const autoplay = attr(node, 'autoplay') === true;
         return src
           ? this.element('video', [], {
               src,
-              poster: safeMediaSrc(attr(node, 'poster')),
-              fit: attr(node, 'fit') ?? undefined,
+              poster: oldClientUrl(safeMediaSrc(attr(node, 'poster'))),
+              fit: mediaFit(attr(node, 'fit')) ?? undefined,
               ...sizes,
               alignment: mediaAlign(attr(node, 'align')) ?? undefined,
               settings: {
@@ -308,13 +336,13 @@ class YooptaBuilder {
           : null;
       }
       case 'file': {
-        const src = safeMediaSrc(attr(node, 'src'));
+        const src = oldClientUrl(safeMediaSrc(attr(node, 'src')));
         return src
           ? this.element('file', [], {
               src,
-              name: attr(node, 'name'),
-              size: attr(node, 'size'),
-              format: attr(node, 'format'),
+              name: oldClientText(attr(node, 'name')),
+              size: positiveInt(attr(node, 'size')) ?? undefined,
+              format: oldClientText(attr(node, 'format'), 32),
             })
           : null;
       }
@@ -325,7 +353,12 @@ class YooptaBuilder {
         const embedUrl = embedSrc(provider, id);
         return embedUrl
           ? this.element('embed', [], {
-              provider: { type: provider, id, url: safeHref(attr(node, 'url')), embedUrl },
+              provider: {
+                type: provider,
+                id,
+                url: oldClientUrl(safeHref(attr(node, 'url'))),
+                embedUrl,
+              },
               ...sizes,
               alignment: mediaAlign(attr(node, 'align')) ?? undefined,
             })
@@ -336,7 +369,7 @@ class YooptaBuilder {
 
   /** An embed with no player in the allowlist, as a paragraph linking to it; null without a safe URL. */
   embedLink(node: JSONContent): Json | null {
-    const url = safeHref(attr(node, 'url'));
+    const url = oldClientUrl(safeHref(attr(node, 'url')));
     return url
       ? this.element(
           'paragraph',
@@ -494,7 +527,7 @@ class YooptaBuilder {
         const language = attr(block, 'language');
         return this.element('code-group-content', [{ text }], {
           referenceId: ids[index],
-          language: typeof language === 'string' ? language : undefined,
+          language: codeLanguage(language),
         });
       });
       this.block('CodeGroup', [
@@ -593,7 +626,7 @@ class YooptaBuilder {
         const leading = this.element(
           node.type,
           (first?.['children'] as Json[] | undefined) ?? [],
-          node.type === 'callout' ? { theme: attr(node, 'variant') ?? 'default' } : undefined,
+          node.type === 'callout' ? { theme: calloutVariant(attr(node, 'variant')) } : undefined,
         );
         this.block(node.type === 'callout' ? 'Callout' : 'Blockquote', [leading, ...rest]);
         // Yoopta's quote and callout hold text only: their media follows them.
@@ -606,7 +639,7 @@ class YooptaBuilder {
         const text = (node.content ?? []).map((child) => child.text ?? '').join('');
         const language = attr(node, 'language');
         return this.block('Code', [
-          this.element('code', [{ text }], typeof language === 'string' ? { language } : undefined),
+          this.element('code', [{ text }], codeLanguage(language) ? { language } : undefined),
         ]);
       }
       case 'horizontalRule': {
@@ -640,7 +673,7 @@ class YooptaBuilder {
         return this.block('TableOfContents', [
           this.element('table-of-contents', [], {
             depth,
-            title: typeof title === 'string' && title ? title : 'Table of Contents',
+            title: oldClientText(title, 120) ?? 'Table of Contents',
             headingTypes: ['HeadingOne', 'HeadingTwo', 'HeadingThree'].slice(0, depth),
             showNumbers: attr(node, 'numbered') === true,
             collapsible: attr(node, 'collapsible') === true,
