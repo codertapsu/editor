@@ -710,16 +710,19 @@ describe('the palette', () => {
     ).toEqual(['brown', 'pink', 'blue', null, null, null, null]);
   });
 
-  it("reads Yoopta's presets as their token, whatever the hue says", async () => {
-    const { PALETTE, paletteToken } = await import('../src/index.js');
+  it("reads its own values and Yoopta's presets as their token, whatever the hue says", async () => {
+    const { PALETTE, PALETTE_COLORS, paletteToken } = await import('../src/index.js');
     const { YOOPTA_CELL_COLORS } = await import('../src/schema/palette.js');
 
     for (const token of PALETTE) {
+      expect(paletteToken(PALETTE_COLORS[token].text)).toBe(token);
+      expect(paletteToken(PALETTE_COLORS[token].highlight)).toBe(token);
       expect(paletteToken(YOOPTA_CELL_COLORS.background[token])).toBe(token);
       expect(paletteToken(YOOPTA_CELL_COLORS.text[token])).toBe(token);
     }
     // Spelled another way, still the same value.
     expect(paletteToken(' HSL(30  40%  90%) ')).toBe('brown');
+    expect(paletteToken('#f3e8dc')).toBe('brown');
   });
 
   it('keeps every cell colour through Yoopta and back', async () => {

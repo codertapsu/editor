@@ -3,7 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import { safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { tocDepth } from '../schema/blocks.js';
 import { dividerVariant } from '../schema/divider-style.js';
-import { YOOPTA_CELL_COLORS, paletteToken, type PaletteToken } from '../schema/palette.js';
+import { PALETTE_COLORS, YOOPTA_CELL_COLORS, paletteToken } from '../schema/palette.js';
 import { cellVerticalAlign } from '../schema/table-presentation.js';
 import { imageRadius, mediaAlign } from '../schema/nodes.js';
 import { embedSrc } from '../schema/embeds.js';
@@ -112,19 +112,6 @@ const MEDIA_BLOCKS: Record<string, string> = {
   video: 'Video',
   file: 'File',
   embed: 'Embed',
-};
-
-/** Yoopta's divider takes a hex colour: one per palette token. */
-const DIVIDER_COLORS: Record<PaletteToken, string> = {
-  gray: '#9CA3AF',
-  brown: '#92400E',
-  orange: '#F97316',
-  yellow: '#EAB308',
-  green: '#22C55E',
-  blue: '#3B82F6',
-  purple: '#A855F7',
-  pink: '#EC4899',
-  red: '#EF4444',
 };
 
 /**
@@ -598,7 +585,8 @@ class YooptaBuilder {
         return this.block('Divider', [
           this.element('divider', [], {
             theme: variant ?? 'solid',
-            color: color ? DIVIDER_COLORS[color] : '#EFEFEE',
+            // Yoopta's divider takes a hex colour: the palette's text one.
+            color: color ? PALETTE_COLORS[color].text : '#EFEFEE',
           }),
         ]);
       }

@@ -16,6 +16,25 @@ export const PALETTE = [
 ] as const;
 export type PaletteToken = (typeof PALETTE)[number];
 
+/**
+ * The value each token is written as where a CSS colour is stored: text
+ * colour and highlight are schema-1 marks that hold one. The UI writes these,
+ * and each reads back as its own token.
+ */
+export const PALETTE_COLORS: Readonly<
+  Record<PaletteToken, Readonly<{ text: string; highlight: string }>>
+> = {
+  gray: { text: '#6B7280', highlight: '#F3F4F6' },
+  brown: { text: '#92400E', highlight: '#F3E8DC' },
+  orange: { text: '#EA580C', highlight: '#FFEDD5' },
+  yellow: { text: '#CA8A04', highlight: '#FEF9C3' },
+  green: { text: '#16A34A', highlight: '#DCFCE7' },
+  blue: { text: '#2563EB', highlight: '#DBEAFE' },
+  purple: { text: '#9333EA', highlight: '#F3E8FF' },
+  pink: { text: '#DB2777', highlight: '#FCE7F3' },
+  red: { text: '#DC2626', highlight: '#FEE2E2' },
+};
+
 /** Yoopta's table cell presets, as its table stored them. */
 export const YOOPTA_CELL_COLORS: Readonly<
   Record<'background' | 'text', Readonly<Record<PaletteToken, string>>>
@@ -46,12 +65,15 @@ export const YOOPTA_CELL_COLORS: Readonly<
 
 const normalized = (color: string) => color.trim().toLowerCase().replace(/\s+/g, ' ');
 
-/** Yoopta's presets: each is its token, whatever its hue says. */
+/** The palette's own values and Yoopta's presets: each is its token, whatever its hue says. */
 const KNOWN = new Map<string, PaletteToken>(
   PALETTE.flatMap((token) =>
-    [YOOPTA_CELL_COLORS.background[token], YOOPTA_CELL_COLORS.text[token]].map(
-      (color) => [normalized(color), token] as const,
-    ),
+    [
+      PALETTE_COLORS[token].text,
+      PALETTE_COLORS[token].highlight,
+      YOOPTA_CELL_COLORS.background[token],
+      YOOPTA_CELL_COLORS.text[token],
+    ].map((color) => [normalized(color), token] as const),
   ),
 );
 
@@ -101,11 +123,12 @@ function hslOf(color: string): [number, number, number] | null {
 }
 
 /**
- * The palette token nearest a stored colour: a token as it is; one of
- * Yoopta's presets as its token; Yoopta's theme grays (`hsl(var(--muted))`,
- * `--muted-foreground`) as gray; any other hex, rgb() or hsl() colour by its
- * hue (a dark orange is brown, a dull one gray); null for none (transparent,
- * inherit) and for what is not a colour.
+ * The palette token nearest a stored colour: a token as it is; one of the
+ * palette's own values (`PALETTE_COLORS`) or Yoopta's presets as its token;
+ * Yoopta's theme grays (`hsl(var(--muted))`, `--muted-foreground`) as gray;
+ * any other hex, rgb() or hsl() colour by its hue (a dark orange is brown, a
+ * dull one gray); null for none (transparent, inherit) and for what is not a
+ * colour.
  */
 export function paletteToken(value: unknown): PaletteToken | null {
   if (typeof value !== 'string') return null;
