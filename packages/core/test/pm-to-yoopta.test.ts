@@ -162,6 +162,79 @@ describe('docToYoopta', () => {
     expect(JSON.stringify(blocks[3])).toContain('"url":"https://myspace.com/x1"');
   });
 
+  describe('media inside a block Yoopta holds as text only', () => {
+    const t = (text: string): JSONContent => ({ type: 'text', text });
+    const p = (text: string): JSONContent => ({ type: 'paragraph', content: [t(text)] });
+    const image: JSONContent = { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } };
+    // No player for it here: a link to it.
+    const map: JSONContent = {
+      type: 'embed',
+      attrs: { provider: 'google-maps', url: 'https://www.google.com/maps/place/Hanoi' },
+    };
+    const typesOf = (value: ReturnType<typeof docToYoopta>) =>
+      Object.values(value)
+        .sort((a, b) => a.meta.order - b.meta.order)
+        .map((block) => block.type);
+
+    it.each<[string, JSONContent, string]>([
+      [
+        'a tab panel',
+        {
+          type: 'tabs',
+          content: [
+            { type: 'tab', content: [{ type: 'tabTitle', content: [t('A')] }, p('x'), image, map] },
+          ],
+        },
+        'Tabs',
+      ],
+      [
+        'a step body',
+        {
+          type: 'steps',
+          content: [
+            { type: 'step', content: [{ type: 'stepTitle', content: [t('A')] }, image, map] },
+          ],
+        },
+        'Steps',
+      ],
+      [
+        'a table cell',
+        {
+          type: 'table',
+          content: [
+            { type: 'tableRow', content: [{ type: 'tableCell', content: [p('x'), image, map] }] },
+          ],
+        },
+        'Table',
+      ],
+    ])('keeps the media in %s, as blocks after it', (_label, block, type) => {
+      const value = docToYoopta({ type: 'doc', content: [block] });
+
+      expect(typesOf(value)).toEqual([type, 'Image', 'Paragraph']);
+      expect(JSON.stringify(value)).toContain('"src":"https://cdn.zira.app/a.png"');
+      expect(JSON.stringify(value)).toContain('"url":"https://www.google.com/maps/place/Hanoi"');
+    });
+
+    it('keeps an embed with no player in a quote, as a line linking to it', () => {
+      const value = docToYoopta({
+        type: 'doc',
+        content: [{ type: 'blockquote', content: [p('Xem'), map] }],
+      });
+
+      expect(typesOf(value)).toEqual(['Blockquote']);
+      expect(JSON.stringify(value)).toContain('"url":"https://www.google.com/maps/place/Hanoi"');
+    });
+
+    it('gives the media of an unknown block their own block type', () => {
+      const value = docToYoopta({
+        type: 'doc',
+        content: [{ type: 'futureColumns', content: [p('x'), image] }],
+      });
+
+      expect(typesOf(value)).toEqual(['Paragraph', 'Image']);
+    });
+  });
+
   it("keeps the text of a table cell's lists, a line each", () => {
     const value = docToYoopta({
       type: 'doc',

@@ -254,13 +254,20 @@ describe('tabs, and code groups as tabs', () => {
     const [block] = Object.values(value);
 
     expect(block?.type).toBe('Tabs');
-    // The list's text stays, as a line; the image has no place in a Yoopta panel.
+    // The list's text stays, as a line; the image, which a Yoopta panel cannot
+    // hold, follows the tabs.
     expect(canonical(yooptaToDoc(value).doc)).toEqual(
       canonical(
-        doc({
-          type: 'tabs',
-          content: [tab('Tóm tắt', p(t('Một'), { type: 'hardBreak' }, t('Hai'))), tab('Ảnh', p())],
-        }),
+        doc(
+          {
+            type: 'tabs',
+            content: [
+              tab('Tóm tắt', p(t('Một'), { type: 'hardBreak' }, t('Hai'))),
+              tab('Ảnh', p()),
+            ],
+          },
+          image('https://cdn.zira.app/a.png'),
+        ),
       ),
     );
   });
@@ -388,19 +395,22 @@ describe('steps', () => {
     const [block] = Object.values(value);
 
     expect(block?.type).toBe('Steps');
-    // Yoopta's step bodies hold text: the image has no place there.
+    // Yoopta's step bodies hold text: the image follows the steps.
     expect(canonical(yooptaToDoc(value).doc)).toEqual(
       canonical(
-        doc({
-          type: 'steps',
-          content: [
-            step(
-              [t('Cài '), { type: 'text', text: 'đặt', marks: [{ type: 'italic' }] }],
-              p(t('Chạy lệnh')),
-            ),
-            step([t('Báo '), mention], p(t('Xong'))),
-          ],
-        }),
+        doc(
+          {
+            type: 'steps',
+            content: [
+              step(
+                [t('Cài '), { type: 'text', text: 'đặt', marks: [{ type: 'italic' }] }],
+                p(t('Chạy lệnh')),
+              ),
+              step([t('Báo '), mention], p(t('Xong'))),
+            ],
+          },
+          image('https://cdn.zira.app/a.png'),
+        ),
       ),
     );
   });

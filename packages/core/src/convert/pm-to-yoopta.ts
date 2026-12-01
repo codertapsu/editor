@@ -226,18 +226,43 @@ class YooptaBuilder {
     return slateChildren(out);
   }
 
-  /** Text blocks and media anywhere inside a container, as elements of their own. */
+  /**
+   * Text blocks and media anywhere inside a container, as elements of their
+   * own; an embed with no player here, as a paragraph linking to it.
+   */
   contained(node: JSONContent | undefined): Json[] {
     const out: Json[] = [];
     for (const child of node?.content ?? []) {
       if (TEXTBLOCKS.has(child.type ?? ''))
         out.push(this.element('paragraph', this.inlines(child.content)));
       else if (MEDIA.has(child.type ?? '')) {
-        const media = this.media(child);
+        const media = this.media(child) ?? (child.type === 'embed' ? this.embedLink(child) : null);
         if (media) out.push(media);
       } else out.push(...this.contained(child));
     }
     return out;
+  }
+
+  /**
+   * The media anywhere inside a block Yoopta holds as text only (a tab's
+   * panel, a step's body, a table's cells), as blocks of their own after it,
+   * as for quotes and callouts: an old client, and the Yoopta value the
+   * server stores while the notes switch is off, keep them.
+   */
+  mediaAfter(nodes: JSONContent[] | undefined): void {
+    for (const node of nodes ?? []) {
+      if (!MEDIA.has(node.type ?? '')) {
+        this.mediaAfter(node.content);
+        continue;
+      }
+      const media = this.media(node);
+      if (media) {
+        this.block(MEDIA_BLOCKS[node.type ?? ''] ?? 'Paragraph', [media], 0, attr(node, 'align'));
+        continue;
+      }
+      const link = node.type === 'embed' ? this.embedLink(node) : null;
+      if (link) this.block('Paragraph', [link]);
+    }
   }
 
   /**
@@ -412,6 +437,8 @@ class YooptaBuilder {
         ...(attr(node, 'compact') === true ? { compact: true } : {}),
       }),
     ]);
+    // Yoopta's cells hold text only.
+    this.mediaAfter(rows);
   }
 
   /** A carousel as Yoopta's: an item per slide, holding its image or its text. */
@@ -493,16 +520,17 @@ class YooptaBuilder {
         activeTabId: ids[0],
       }),
     ]);
+    // Yoopta's panels hold text only.
+    this.mediaAfter(tabs.flatMap(panelOf));
   }
 
   /** Steps as Yoopta's: an item per step, its title the heading, its body text in the content. */
   steps(node: JSONContent): void {
+    const bodyOf = (step: JSONContent) =>
+      (step.content ?? []).filter((child) => child.type !== 'stepTitle');
     const items = (node.content ?? []).map((step, order) => {
       const title = step.content?.find((child) => child.type === 'stepTitle');
-      const lines = textblocksIn({
-        type: 'step',
-        content: (step.content ?? []).filter((child) => child.type !== 'stepTitle'),
-      });
+      const lines = textblocksIn({ type: 'step', content: bodyOf(step) });
       const inlines = lines.flatMap((line, at) => [
         ...(at > 0 ? [{ type: 'hardBreak' }] : []),
         ...(line.content ?? []),
@@ -517,6 +545,8 @@ class YooptaBuilder {
       );
     });
     this.block('Steps', [this.element('step-container', [this.element('step-list', items)])]);
+    // Yoopta's step bodies hold text only.
+    this.mediaAfter((node.content ?? []).flatMap(bodyOf));
   }
 
   details(node: JSONContent): void {
@@ -637,8 +667,10 @@ class YooptaBuilder {
         return;
       }
       default: {
-        // Anything else keeps its text, a paragraph per text block.
-        for (const element of this.contained(node)) this.block('Paragraph', [element]);
+        // Anything else keeps its text, a paragraph per text block, and its media.
+        for (const element of this.contained(node)) {
+          this.block(MEDIA_BLOCKS[String(element['type'])] ?? 'Paragraph', [element]);
+        }
       }
     }
   }
