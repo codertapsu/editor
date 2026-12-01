@@ -61,10 +61,12 @@ blue, purple, pink, red); no colour is null.
 - **Cell and divider colours** (schema 2) are stored as tokens.
 - **Text colour and highlight** are schema-1 marks, which store a CSS colour. The UI writes the
   token's own value, `PALETTE_COLORS[token].text` or `.highlight`.
-- **A reader draws every colour as its token's class**, never as an inline style: classes
-  follow the theme, and a sanitizer that drops `style` keeps them. `paletteToken` gives a
-  palette value's own token, Yoopta's table presets theirs, and any other colour (hex, `rgb()`,
-  `hsl()`, Yoopta's theme greys) the nearest by hue.
+- **Every colour is drawn as its token**, never as an inline style: the editor and `docToHtml`
+  write `<span data-color="red">` and `<mark data-color="yellow">`, and the read view a class.
+  Each app maps the tokens to colours per theme, light and dark, so they stay readable on all of
+  them. `paletteToken` gives a palette value its own token, Yoopta's table presets theirs, and any
+  other colour (hex, `rgb()`, `hsl()`, Yoopta's theme greys) the nearest by hue; reading HTML, a
+  colour becomes its token's palette value.
 
 ## Embeds
 

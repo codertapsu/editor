@@ -84,6 +84,25 @@ describe('docToHtml', () => {
     expect(unsafe).not.toContain('javascript:');
   });
 
+  it('draws text colour and highlight as palette tokens, never as a style', () => {
+    const output = html(
+      doc(
+        p(
+          t('đỏ', [{ type: 'textStyle', attrs: { color: '#DC2626' } }]),
+          t('gần đỏ', [{ type: 'textStyle', attrs: { color: '#ff0000' } }]),
+          t('vàng', [{ type: 'highlight', attrs: { color: '#FEF9C3' } }]),
+          t('không màu', [{ type: 'textStyle', attrs: { color: 'inherit' } }]),
+        ),
+      ),
+    );
+
+    expect(output).toBe(
+      '<p><span data-color="red">đỏ</span><span data-color="red">gần đỏ</span>' +
+        '<mark data-color="yellow">vàng</mark><span>không màu</span></p>',
+    );
+    expect(output).not.toContain('style=');
+  });
+
   it('frames only allowlisted embeds, rebuilt from provider and id', () => {
     const framed = html(
       doc({

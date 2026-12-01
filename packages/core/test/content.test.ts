@@ -9,6 +9,7 @@ import {
   docToHtml,
   getEditorSchema,
   htmlToDoc,
+  paletteToken,
   textToDoc,
   yooptaFromHtml,
   yooptaToDoc,
@@ -145,9 +146,26 @@ describe('htmlToDoc', () => {
     );
   });
 
-  it("parses the renderer's own HTML back to the same document", () => {
+  it("parses the renderer's own HTML back to the same document, colours as their token", () => {
+    // Colours travel as palette tokens: one off the palette comes back as its
+    // nearest token's value.
+    const tokens = (node: JSONContent): JSONContent => ({
+      ...node,
+      ...(node.marks
+        ? {
+            marks: node.marks.map((mark: MarkJson) =>
+              mark.attrs?.['color']
+                ? { ...mark, attrs: { color: paletteToken(mark.attrs['color']) } }
+                : mark,
+            ),
+          }
+        : {}),
+      ...(node.content ? { content: node.content.map(tokens) } : {}),
+    });
     const { doc } = yooptaToDoc(yoopta(RICH));
-    expect(withoutDefaults(htmlToDoc(docToHtml(doc)))).toEqual(withoutDefaults(doc));
+    expect(withoutDefaults(tokens(htmlToDoc(docToHtml(doc))))).toEqual(
+      withoutDefaults(tokens(doc)),
+    );
   });
 });
 

@@ -1,14 +1,13 @@
 import { getSchema, type AnyExtension, type Extensions } from '@tiptap/core';
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details';
-import { Highlight } from '@tiptap/extension-highlight';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { TextAlign } from '@tiptap/extension-text-align';
-import { Color, TextStyle } from '@tiptap/extension-text-style';
 import type { Schema } from '@tiptap/pm/model';
 import { StarterKit } from '@tiptap/starter-kit';
 
 import { Indent } from './attributes.js';
+import { PaletteColor, PaletteHighlight, PaletteTextStyle } from './colors.js';
 import { DividerStyle } from './divider-style.js';
 import { TablePresentation } from './table-presentation.js';
 import {
@@ -67,9 +66,10 @@ export function createSchemaExtensions(options: SchemaExtensionOptions = {}): Ex
     Details.configure({ persist: true }),
     DetailsSummary,
     DetailsContent,
-    Highlight.configure({ multicolor: true }),
-    TextStyle,
-    Color,
+    // As palette tokens, never inline styles (colors.ts).
+    PaletteHighlight.configure({ multicolor: true }),
+    PaletteTextStyle,
+    PaletteColor,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Indent,
     Callout,

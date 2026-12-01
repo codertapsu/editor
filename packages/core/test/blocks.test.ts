@@ -812,6 +812,42 @@ describe('the palette', () => {
   });
 });
 
+describe('colour marks in HTML', () => {
+  const colourOf = (html: string, mark: string) => {
+    const node = htmlToDoc(html).content?.[0]?.content?.[0];
+    return node?.marks?.find((candidate) => candidate.type === mark)?.attrs?.['color'] ?? null;
+  };
+
+  it('reads a token, or a pasted colour, as the palette value of its nearest token', () => {
+    expect(colourOf('<p><span data-color="blue">x</span></p>', 'textStyle')).toBe('#2563EB');
+    expect(colourOf('<p><span style="color: rgb(255, 0, 0)">x</span></p>', 'textStyle')).toBe(
+      '#DC2626',
+    );
+    expect(colourOf('<p><mark data-color="yellow">x</mark></p>', 'highlight')).toBe('#FEF9C3');
+    expect(colourOf('<p><mark style="background-color: #ffff00">x</mark></p>', 'highlight')).toBe(
+      '#FEF9C3',
+    );
+    expect(colourOf('<p><span style="color: inherit">x</span></p>', 'textStyle')).toBeNull();
+  });
+
+  it("keeps the palette's own values through HTML exactly", async () => {
+    const { PALETTE_COLORS } = await import('../src/index.js');
+    for (const token of PALETTE) {
+      const coloured = doc(
+        p({
+          type: 'text',
+          text: token,
+          marks: [
+            { type: 'highlight', attrs: { color: PALETTE_COLORS[token].highlight } },
+            { type: 'textStyle', attrs: { color: PALETTE_COLORS[token].text } },
+          ],
+        }),
+      );
+      expect(canonical(htmlToDoc(docToHtml(coloured)))).toEqual(canonical(coloured));
+    }
+  });
+});
+
 describe('divider styles (schema 2)', () => {
   const styled = doc({ type: 'horizontalRule', attrs: { variant: 'dashed', color: 'blue' } });
 
