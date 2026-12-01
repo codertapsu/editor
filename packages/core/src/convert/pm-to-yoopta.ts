@@ -1,5 +1,8 @@
 import type { JSONContent } from '@tiptap/core';
 
+import { safeHref, safeMediaSrc } from '../safety.js';
+import { embedSrc } from '../schema/embeds.js';
+
 type Json = Record<string, unknown>;
 
 /** A Yoopta block as Zira stores them: keyed by id, each holding one Slate tree. */
@@ -74,11 +77,34 @@ function leafOf(node: JSONContent): Json {
   return leaf;
 }
 
-const hrefOf = (node: JSONContent): string | null => {
-  const link = node.marks?.find((mark) => mark.type === 'link');
-  const href = link?.attrs?.['href'];
-  return typeof href === 'string' ? href : null;
+/** The text leaves of an inline node of unknown type, marks kept. */
+function leavesIn(node: JSONContent): Json[] {
+  return (node.content ?? []).flatMap((child) =>
+    child.type === 'text'
+      ? [leafOf(child)]
+      : child.type === 'hardBreak'
+      ? [{ text: '\n' }]
+      : leavesIn(child),
+  );
+}
+
+/** A text node's link target, only if safe: old clients render it as it is. */
+const hrefOf = (node: JSONContent): string | null =>
+  safeHref(node.marks?.find((mark) => mark.type === 'link')?.attrs?.['href']);
+
+const MEDIA_BLOCKS: Record<string, string> = {
+  image: 'Image',
+  video: 'Video',
+  file: 'File',
+  embed: 'Embed',
 };
+
+/** Every text block inside a node, in order: what is left of a table cell's content. */
+function textblocksIn(node: JSONContent | undefined): JSONContent[] {
+  return (node?.content ?? []).flatMap((child) =>
+    TEXTBLOCKS.has(child.type ?? '') ? [child] : textblocksIn(child),
+  );
+}
 
 class YooptaBuilder {
   readonly value: Record<string, YooptaBlock> = {};
@@ -131,7 +157,10 @@ class YooptaBuilder {
       const into = link ? link.children : out;
       if (node.type === 'text') into.push(leafOf(node));
       else if (node.type === 'hardBreak') into.push({ text: '\n' });
-      else if (node.type === 'mention') {
+      else if (node.type !== 'mention') {
+        // An inline node of a newer schema: its text, not nothing.
+        into.push(...leavesIn(node));
+      } else {
         into.push(
           this.element('mention', [{ text: '' }], {
             id: attr(node, 'id'),
@@ -156,47 +185,82 @@ class YooptaBuilder {
     for (const child of node?.content ?? []) {
       if (TEXTBLOCKS.has(child.type ?? ''))
         out.push(this.element('paragraph', this.inlines(child.content)));
-      else if (MEDIA.has(child.type ?? '')) out.push(this.media(child));
-      else out.push(...this.contained(child));
+      else if (MEDIA.has(child.type ?? '')) {
+        const media = this.media(child);
+        if (media) out.push(media);
+      } else out.push(...this.contained(child));
     }
     return out;
   }
 
-  media(node: JSONContent): Json {
+  /**
+   * A media element, or null when it has no source an old client can safely
+   * use: Yoopta renders src and href as they are. An embed outside the player
+   * allowlist has no frame source either; see `embedLink`.
+   */
+  media(node: JSONContent): Json | null {
     const width = attr(node, 'width');
     const height = attr(node, 'height');
     const sizes = width || height ? { sizes: { width, height } } : {};
     switch (node.type) {
-      case 'image':
-        return this.element('image', [], {
-          src: attr(node, 'src'),
-          alt: attr(node, 'alt'),
-          fit: attr(node, 'fit'),
-          ...sizes,
-        });
-      case 'video':
-        return this.element('video', [], {
-          src: attr(node, 'src'),
-          poster: attr(node, 'poster'),
-          ...sizes,
-        });
-      case 'file':
-        return this.element('file', [], {
-          src: attr(node, 'src'),
-          name: attr(node, 'name'),
-          size: attr(node, 'size'),
-          format: attr(node, 'format'),
-        });
-      default:
-        return this.element('embed', [], {
-          provider: {
-            type: attr(node, 'provider'),
-            id: attr(node, 'providerId'),
-            url: attr(node, 'url'),
-          },
-          ...sizes,
-        });
+      case 'image': {
+        const src = safeMediaSrc(attr(node, 'src'));
+        return src
+          ? this.element('image', [], {
+              src,
+              alt: attr(node, 'alt'),
+              fit: attr(node, 'fit'),
+              ...sizes,
+            })
+          : null;
+      }
+      case 'video': {
+        const src = safeMediaSrc(attr(node, 'src'));
+        return src
+          ? this.element('video', [], {
+              src,
+              poster: safeMediaSrc(attr(node, 'poster')),
+              ...sizes,
+            })
+          : null;
+      }
+      case 'file': {
+        const src = safeMediaSrc(attr(node, 'src'));
+        return src
+          ? this.element('file', [], {
+              src,
+              name: attr(node, 'name'),
+              size: attr(node, 'size'),
+              format: attr(node, 'format'),
+            })
+          : null;
+      }
+      default: {
+        const provider = attr(node, 'provider');
+        const id = attr(node, 'providerId');
+        // Yoopta frames `embedUrl` as it is: only ever one built from the allowlist.
+        const embedUrl = embedSrc(provider, id);
+        return embedUrl
+          ? this.element('embed', [], {
+              provider: { type: provider, id, url: safeHref(attr(node, 'url')), embedUrl },
+              ...sizes,
+            })
+          : null;
+      }
     }
+  }
+
+  /** An embed with no player in the allowlist, as a paragraph linking to it; null without a safe URL. */
+  embedLink(node: JSONContent): Json | null {
+    const url = safeHref(attr(node, 'url'));
+    return url
+      ? this.element(
+          'paragraph',
+          this.inlines([
+            { type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] },
+          ]),
+        )
+      : null;
   }
 
   list(node: JSONContent, depth: number): void {
@@ -236,9 +300,9 @@ class YooptaBuilder {
       this.element(
         'table-row',
         (row.content ?? []).map((cell, columnIndex) => {
-          const paragraphs = (cell.content ?? []).filter((child) =>
-            TEXTBLOCKS.has(child.type ?? ''),
-          );
+          // Yoopta's cells hold text only: every text block in the cell, lists
+          // included, becomes a line of it.
+          const paragraphs = textblocksIn(cell);
           const inlines = paragraphs.flatMap((paragraph, index) => [
             ...(index > 0 ? [{ type: 'hardBreak' }] : []),
             ...(paragraph.content ?? []),
@@ -310,14 +374,20 @@ class YooptaBuilder {
       }
       case 'blockquote':
       case 'callout': {
-        const lines = this.contained(node).filter((element) => element['type'] === 'paragraph');
+        const elements = this.contained(node);
+        const lines = elements.filter((element) => element['type'] === 'paragraph');
         const [first, ...rest] = lines.length > 0 ? lines : [this.element('paragraph', [])];
         const leading = this.element(
           node.type,
           (first?.['children'] as Json[] | undefined) ?? [],
           node.type === 'callout' ? { theme: attr(node, 'variant') ?? 'default' } : undefined,
         );
-        return this.block(node.type === 'callout' ? 'Callout' : 'Blockquote', [leading, ...rest]);
+        this.block(node.type === 'callout' ? 'Callout' : 'Blockquote', [leading, ...rest]);
+        // Yoopta's quote and callout hold text only: their media follows them.
+        for (const media of elements.filter((element) => element['type'] !== 'paragraph')) {
+          this.block(MEDIA_BLOCKS[String(media['type'])] ?? 'Paragraph', [media]);
+        }
+        return;
       }
       case 'codeBlock': {
         const text = (node.content ?? []).map((child) => child.text ?? '').join('');
@@ -337,13 +407,15 @@ class YooptaBuilder {
       case 'details':
         return this.details(node);
       case 'image':
-        return this.block('Image', [this.media(node)]);
       case 'video':
-        return this.block('Video', [this.media(node)]);
       case 'file':
-        return this.block('File', [this.media(node)]);
-      case 'embed':
-        return this.block('Embed', [this.media(node)]);
+      case 'embed': {
+        const media = this.media(node);
+        if (media) return this.block(MEDIA_BLOCKS[node.type] ?? 'Paragraph', [media]);
+        const link = node.type === 'embed' ? this.embedLink(node) : null;
+        if (link) this.block('Paragraph', [link]);
+        return;
+      }
       default: {
         // Anything else keeps its text, a paragraph per text block.
         for (const element of this.contained(node)) this.block('Paragraph', [element]);

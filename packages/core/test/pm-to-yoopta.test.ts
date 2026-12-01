@@ -84,6 +84,130 @@ describe('docToYoopta', () => {
     });
   });
 
+  it('checks every link and media source, as old clients render them as they are', () => {
+    const value = docToYoopta({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'bấm',
+              marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }],
+            },
+          ],
+        },
+        { type: 'image', attrs: { src: 'javascript:alert(1)' } },
+        { type: 'file', attrs: { src: 'data:text/html,<b>x</b>', name: 'x' } },
+        { type: 'video', attrs: { src: 'https://cdn.zira.app/v.mp4', poster: 'javascript:x' } },
+        {
+          type: 'embed',
+          attrs: {
+            provider: 'youtube',
+            providerId: 'dQw4w9WgXcQ',
+            url: 'https://youtu.be/dQw4w9WgXcQ',
+          },
+        },
+        {
+          type: 'embed',
+          attrs: { provider: 'myspace', providerId: 'x1', url: 'https://myspace.com/x1' },
+        },
+        { type: 'embed', attrs: { provider: 'evil', providerId: 'x', url: 'javascript:alert(1)' } },
+      ],
+    });
+    const blocks = Object.values(value);
+
+    expect(blocks.map((block) => block.type)).toEqual(['Paragraph', 'Video', 'Embed', 'Paragraph']);
+    expect(JSON.stringify(value)).not.toMatch(/javascript:|data:/);
+    // The unsafe link keeps its text; the video loses only its poster.
+    expect(blocks[0]?.value[0]?.['children']).toEqual([{ text: 'bấm' }]);
+    expect(blocks[1]?.value[0]?.['props']).toEqual({ src: 'https://cdn.zira.app/v.mp4' });
+    // Yoopta frames embedUrl as it is: it comes from the allowlist only.
+    expect(blocks[2]?.value[0]?.['props']).toEqual({
+      provider: {
+        type: 'youtube',
+        id: 'dQw4w9WgXcQ',
+        url: 'https://youtu.be/dQw4w9WgXcQ',
+        embedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
+      },
+    });
+    // A player outside the allowlist becomes a link to it.
+    expect(JSON.stringify(blocks[3])).toContain('"url":"https://myspace.com/x1"');
+  });
+
+  it("keeps the text of a table cell's lists, a line each", () => {
+    const value = docToYoopta({
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableCell',
+                  content: [
+                    { type: 'paragraph', content: [{ type: 'text', text: 'Việc' }] },
+                    {
+                      type: 'bulletList',
+                      content: ['a', 'b'].map((item) => ({
+                        type: 'listItem',
+                        content: [{ type: 'paragraph', content: [{ type: 'text', text: item }] }],
+                      })),
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const table = Object.values(value)[0]?.value[0] as {
+      children: { children: { children: { text?: string }[] }[] }[];
+    };
+
+    expect(table.children[0]?.children[0]?.children.map((leaf) => leaf.text).join('')).toBe(
+      'Việc\na\nb',
+    );
+  });
+
+  it('keeps media from a quote or a callout as blocks of their own', () => {
+    const value = docToYoopta({
+      type: 'doc',
+      content: [
+        {
+          type: 'blockquote',
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: 'trích' }] },
+            { type: 'image', attrs: { src: 'https://cdn.zira.app/i.png' } },
+          ],
+        },
+      ],
+    });
+
+    expect(Object.values(value).map((block) => block.type)).toEqual(['Blockquote', 'Image']);
+  });
+
+  it('keeps the text of an inline node it does not know', () => {
+    const value = docToYoopta(
+      paragraph([
+        { type: 'text', text: 'x = ' },
+        {
+          type: 'inlineMath',
+          content: [{ type: 'text', text: 'a+b', marks: [{ type: 'italic' }] }],
+        },
+      ]),
+    );
+
+    expect(Object.values(value)[0]?.value[0]?.['children']).toEqual([
+      { text: 'x = ' },
+      { text: 'a+b', italic: true },
+    ]);
+  });
+
   it('flattens nested lists to depths, with an item’s extra paragraphs as roots', () => {
     const value = docToYoopta({
       type: 'doc',
