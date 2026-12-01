@@ -201,6 +201,22 @@ describe('contentToDoc', () => {
     });
   });
 
+  it('stamps an envelope from the document as the schema reads it', () => {
+    // A stray attribute from some extension, which no reader keeps, stamps nothing newer.
+    const doc = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { dir: 'auto', 'data-x': 1 },
+          content: [{ type: 'text', text: 'x' }],
+        },
+      ],
+    };
+    expect(createEnvelope(doc).schema).toBe(1);
+    expect(createEnvelope(doc, 2).schema).toBe(2);
+  });
+
   it('says which schema a stored value was written for, and whether it is newer', () => {
     const doc = {
       type: 'doc',

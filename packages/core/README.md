@@ -51,7 +51,12 @@ The React UI that uses it lives in zira-client (`projects/app-ui/src/components/
 - **In a live room the stamp only rises.** The server watches the room (`watchZdocSchema`); when
   a change needs a newer schema it switches older clients to read-only and raises the stamp
   (`raiseZdocSchema`) before the change reaches them.
-- `SCHEMA_ADDITIONS` lists what each version added; `introducedIn(type, attr?)` reads it.
+- `SCHEMA_ADDITIONS` lists what each version added; `introducedIn(type, attr?)` reads it. A node
+  type or attribute the schema does not have at all counts as newer than any this build knows,
+  as a newer client's would: in a live room the watcher reports it, so the room is raised rather
+  than its content stripped. So **stamps come from validated content**
+  (`requiredSchema(toValidDoc(doc).doc.toJSON())`), never raw JSON, where a stray attribute would
+  stamp a document newer. `createEnvelope`, `docToHtml` and `seedYDoc` do so.
 
 ## Colours
 

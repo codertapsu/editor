@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 
+import { toValidDoc } from './convert/sanitize.js';
 import { requiredSchema } from './schema/version.js';
 
 export const ZDOC_FORMAT = 'zdoc';
@@ -23,7 +24,9 @@ export interface ZdocEnvelope {
  */
 export function createEnvelope(
   doc: JSONContent,
-  schema: number = requiredSchema(doc),
+  // Judged from the document as the schema reads it: an attribute some
+  // extension left on a node, which no reader keeps, must not stamp it newer.
+  schema: number = requiredSchema(toValidDoc(doc).doc.toJSON()),
 ): ZdocEnvelope {
   return { format: ZDOC_FORMAT, v: ENVELOPE_VERSION, schema, doc };
 }

@@ -130,6 +130,11 @@ export function attributeSchema(type: string, attr: string, value: unknown): num
  * stamp it should carry, in the envelope, in a collaboration doc and on its
  * HTML. A document using nothing newer stays at 1, so a client on schema 1
  * keeps editing it even after the schema has grown.
+ *
+ * Stamp from validated content (toValidDoc): in raw JSON, a node type or an
+ * attribute this schema does not have counts as newer than any it knows,
+ * as a newer client's would, so a stray attribute would stamp it newer.
+ * createEnvelope, docToHtml and seedYDoc validate first.
  */
 export function requiredSchema(doc: unknown): number {
   let version = 1;
