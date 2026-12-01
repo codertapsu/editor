@@ -498,7 +498,9 @@ class YooptaBuilder {
   /**
    * Tabs as Yoopta's: a CodeGroup when every panel is one code block, else
    * Tabs, whose panels hold text only (a line per text block in the panel).
-   * A heading's id is its tab's; panels refer to it.
+   * A heading's id is its tab's; panels refer to it. A code group's theme is
+   * always Yoopta's default, github-dark: the per-block theme is not kept
+   * (code follows the app's theme), so a round trip resets it.
    */
   tabs(node: JSONContent): void {
     const tabs = (node.content ?? []).filter((tab) => tab.type === 'tab');

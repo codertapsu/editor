@@ -89,8 +89,12 @@ function hash32(key: string): number {
 /**
  * A Y.Doc update that seeds `doc`, written by a client id derived from
  * `seedKey` (say, the note id and a hash of its legacy state). The same input
- * always yields the same bytes, and Yjs applies an update it already has as a
- * no-op — so a migration that retries, or runs twice, never duplicates content.
+ * yields the same bytes from the same editor-core version, and Yjs applies an
+ * update it already has as a no-op — so a migration that retries, or runs
+ * twice, never duplicates content. Not across versions: 0.3.0 also writes
+ * the epoch, at the clock where 0.2.0 wrote the stamp, so seeds of one key
+ * by two versions collide. Put the version in the key, or never retry a
+ * seed across an upgrade.
  */
 export function seedUpdate(doc: JSONContent, seedKey: string): Uint8Array {
   const scratch = new Y.Doc({ gc: true });

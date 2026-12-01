@@ -139,6 +139,16 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
   environment to keep it that way. The one exception is `htmlToDoc`, which takes a
   parser (the platform `DOMParser` by default) and without one reads HTML as text.
 
+## Releasing and rolling back
+
+- **The server ships a version before any client does.** A server on 0.2.0 must never host a
+  schema-2 room: its write-through runs 0.2.0's `toValidDoc`, which drops schema-2 attributes and
+  flattens schema-2 blocks.
+- **Never roll the server back past the first raise.** 0.2.0 derives a room's epoch from whoever
+  wrote the stamp, so every client of a raised note would go stale once, and its write-through
+  would degrade `notes.content` as above.
+- `seedUpdate` writes the same bytes for a key only within one version (see its comment).
+
 ## Build and release
 
 ```bash
