@@ -319,6 +319,26 @@ describe('the schema stamp in a live zdoc Y.Doc', () => {
     expect(raiseZdocSchema(ydoc, 1)).toBe(false);
   });
 
+  it('never stamps a doc that is not stamped: it may be a Yoopta room', () => {
+    const legacy = new Y.Doc();
+    legacy.getArray('blockOrder').push(['block-1']);
+
+    expect(raiseZdocSchema(legacy, 1)).toBe(false);
+    expect(raiseZdocSchema(legacy, 2)).toBe(false);
+    expect(zdocSchemaOf(legacy)).toBeNull();
+    expect(legacy.getMap('zmeta').size).toBe(0);
+  });
+
+  it('raises only to a whole schema number', () => {
+    const ydoc = new Y.Doc();
+    seedYDoc(ydoc, doc);
+
+    for (const schema of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(raiseZdocSchema(ydoc, schema)).toBe(false);
+    }
+    expect(zdocSchemaOf(ydoc)).toBe(1);
+  });
+
   it('keeps the epoch of a doc seeded before the epoch was stored, whoever raises it', () => {
     // As editor-core 0.2.0 seeded: the stamp only, written by the seed's client.
     const seeded = new Y.Doc();

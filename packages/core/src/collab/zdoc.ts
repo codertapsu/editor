@@ -121,8 +121,10 @@ export function zdocEpochOf(ydoc: Y.Doc): string | null {
  * Raises a zdoc Y.Doc's schema stamp to `schema`, keeping its epoch: the
  * epoch is written down first (a doc seeded before it was stored derives it
  * from the stamp's writer, which raising would change). False, and nothing
- * written, unless `schema` is higher than the stamp. Only the server writes
- * zmeta; clients are refused updates that touch it.
+ * written, unless the doc is stamped already (it holds zdoc content: an
+ * unstamped one may be a Yoopta room, which a stamp would turn into an empty
+ * zdoc one) and `schema` is a whole number higher than its stamp. Only the
+ * server writes zmeta; clients are refused updates that touch it.
  */
 export function raiseZdocSchema(
   ydoc: Y.Doc,
@@ -130,7 +132,9 @@ export function raiseZdocSchema(
   origin: unknown = 'zdoc-raise',
 ): boolean {
   const current = zdocSchemaOf(ydoc);
-  if (!Number.isInteger(schema) || (current !== null && schema <= current)) return false;
+  if (current === null || !Number.isInteger(schema) || schema < 1 || schema <= current) {
+    return false;
+  }
 
   const epoch = zdocEpochOf(ydoc);
   ydoc.transact(() => {
