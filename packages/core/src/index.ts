@@ -30,6 +30,13 @@ export {
 export { Indent, MAX_INDENT, clampIndent } from './schema/attributes.js';
 export { PALETTE, paletteToken, type PaletteToken } from './schema/palette.js';
 export {
+  DIVIDER_VARIANTS,
+  DividerStyle,
+  dividerColor,
+  dividerVariant,
+  type DividerVariant,
+} from './schema/divider-style.js';
+export {
   CELL_VERTICAL_ALIGNS,
   TablePresentation,
   cellVerticalAlign,

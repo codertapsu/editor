@@ -2,7 +2,8 @@ import type { JSONContent } from '@tiptap/core';
 
 import { safeHref, safeMediaSrc } from '../safety.js';
 import { tocDepth } from '../schema/blocks.js';
-import { YOOPTA_CELL_COLORS, paletteToken } from '../schema/palette.js';
+import { dividerVariant } from '../schema/divider-style.js';
+import { YOOPTA_CELL_COLORS, paletteToken, type PaletteToken } from '../schema/palette.js';
 import { cellVerticalAlign } from '../schema/table-presentation.js';
 import { imageRadius, mediaAlign } from '../schema/nodes.js';
 import { embedSrc } from '../schema/embeds.js';
@@ -108,6 +109,19 @@ const MEDIA_BLOCKS: Record<string, string> = {
   video: 'Video',
   file: 'File',
   embed: 'Embed',
+};
+
+/** Yoopta's divider takes a hex colour: one per palette token. */
+const DIVIDER_COLORS: Record<PaletteToken, string> = {
+  gray: '#9CA3AF',
+  brown: '#92400E',
+  orange: '#F97316',
+  yellow: '#EAB308',
+  green: '#22C55E',
+  blue: '#3B82F6',
+  purple: '#A855F7',
+  pink: '#EC4899',
+  red: '#EF4444',
 };
 
 /**
@@ -575,8 +589,16 @@ class YooptaBuilder {
           this.element('code', [{ text }], typeof language === 'string' ? { language } : undefined),
         ]);
       }
-      case 'horizontalRule':
-        return this.block('Divider', [this.element('divider', [])]);
+      case 'horizontalRule': {
+        const variant = dividerVariant(attr(node, 'variant'));
+        const color = paletteToken(attr(node, 'color'));
+        return this.block('Divider', [
+          this.element('divider', [], {
+            theme: variant ?? 'solid',
+            color: color ? DIVIDER_COLORS[color] : '#EFEFEE',
+          }),
+        ]);
+      }
       case 'bulletList':
       case 'orderedList':
       case 'taskList':

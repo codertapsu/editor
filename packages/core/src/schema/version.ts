@@ -11,7 +11,7 @@
  *
  * 1: the first zdoc schema. 2: carousel, tabs, steps, table of contents;
  * media alignment, image radius and video playback settings; table
- * borders and density, cell colours and vertical alignment.
+ * borders and density, cell colours and vertical alignment; divider styles.
  */
 export const SCHEMA_VERSION = 2;
 
@@ -35,6 +35,7 @@ export const SCHEMA_ADDITIONS: SchemaAdditions = {
     table: { borderless: 2, compact: 2 },
     tableCell: { background: 2, color: 2, verticalAlign: 2 },
     tableHeader: { background: 2, color: 2, verticalAlign: 2 },
+    horizontalRule: { variant: 2, color: 2 },
   },
   nodes: {
     carousel: 2,

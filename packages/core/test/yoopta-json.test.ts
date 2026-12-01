@@ -107,7 +107,8 @@ describe('text blocks', () => {
         attrs: { variant: 'default' },
         content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Odd theme' }] }],
       },
-      { type: 'horizontalRule' },
+      // Yoopta's dashed divider, in the reader's colour: no colour given.
+      { type: 'horizontalRule', attrs: { variant: 'dashed' } },
     ]);
   });
 });

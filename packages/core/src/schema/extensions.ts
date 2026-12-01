@@ -9,6 +9,7 @@ import type { Schema } from '@tiptap/pm/model';
 import { StarterKit } from '@tiptap/starter-kit';
 
 import { Indent } from './attributes.js';
+import { DividerStyle } from './divider-style.js';
 import { TablePresentation } from './table-presentation.js';
 import {
   Carousel,
@@ -62,6 +63,7 @@ export function createSchemaExtensions(options: SchemaExtensionOptions = {}): Ex
     TableHeader,
     TableCell,
     TablePresentation,
+    DividerStyle,
     Details.configure({ persist: true }),
     DetailsSummary,
     DetailsContent,

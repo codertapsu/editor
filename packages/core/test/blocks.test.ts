@@ -9,6 +9,7 @@ import {
   getEditorSchema,
   htmlToDoc,
   lowerDoc,
+  PALETTE,
   requiredSchema,
   toValidDoc,
   yooptaToDoc,
@@ -742,5 +743,49 @@ describe('the palette', () => {
       });
       expect(canonical(yooptaToDoc(docToYoopta(coloured)).doc)).toEqual(canonical(coloured));
     }
+  });
+});
+
+describe('divider styles (schema 2)', () => {
+  const styled = doc({ type: 'horizontalRule', attrs: { variant: 'dashed', color: 'blue' } });
+
+  it('needs schema 2 only when styled, and round-trips through HTML', () => {
+    expect(requiredSchema(styled)).toBe(2);
+    expect(requiredSchema(doc({ type: 'horizontalRule' }))).toBe(1);
+    expect(docToHtml(styled)).toContain('<hr data-variant="dashed" data-color="blue"/>');
+    expect(canonical(htmlToDoc(docToHtml(styled)))).toEqual(canonical(styled));
+    expect(requiredSchema(lowerDoc(styled, 1))).toBe(1);
+  });
+
+  it("reads Yoopta's divider, its defaults as a plain one, and writes it back", () => {
+    const read = (props: Record<string, unknown>) =>
+      yooptaToDoc(yoopta([{ type: 'Divider', value: [el('divider', [text('')], props)] }])).doc
+        .content?.[0];
+
+    expect(read({ theme: 'solid', color: '#EFEFEE' })).toEqual({ type: 'horizontalRule' });
+    expect(read({ theme: 'dotted', color: '#ef4444' })).toEqual({
+      type: 'horizontalRule',
+      attrs: { variant: 'dotted', color: 'red' },
+    });
+    expect(canonical(yooptaToDoc(docToYoopta(styled)).doc)).toEqual(canonical(styled));
+  });
+
+  it('keeps every palette colour through Yoopta and back', () => {
+    for (const color of PALETTE) {
+      const coloured = doc({ type: 'horizontalRule', attrs: { color } });
+      expect(canonical(yooptaToDoc(docToYoopta(coloured)).doc)).toEqual(canonical(coloured));
+    }
+  });
+
+  it("reads Yoopta's exported divider HTML", () => {
+    expect(
+      htmlToDoc(
+        '<hr data-meta-theme="gradient" data-meta-color="#EF4444">' +
+          '<hr data-meta-theme="solid" data-meta-color="#EFEFEE">',
+      ).content,
+    ).toEqual([
+      { type: 'horizontalRule', attrs: { variant: 'gradient', color: 'red' } },
+      { type: 'horizontalRule', attrs: { variant: null, color: null } },
+    ]);
   });
 });

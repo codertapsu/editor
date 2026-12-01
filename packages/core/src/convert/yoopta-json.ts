@@ -3,6 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import { positiveInt, safeColor, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { clampIndent } from '../schema/attributes.js';
 import { carouselAspect, tocDepth } from '../schema/blocks.js';
+import { dividerColor, dividerVariant } from '../schema/divider-style.js';
 import { paletteToken } from '../schema/palette.js';
 import { cellVerticalAlign } from '../schema/table-presentation.js';
 import { getEditorSchema } from '../schema/extensions.js';
@@ -711,8 +712,16 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
       return (elements.length > 0 ? elements : [undefined]).map((element) => codeBlock(element));
     case 'CodeGroup':
       return codeGroup(first, ctx);
-    case 'Divider':
-      return [node('horizontalRule')];
+    case 'Divider': {
+      // Yoopta's defaults (solid, #EFEFEE) are a plain divider: schema 1.
+      const props = propsOf(first);
+      return [
+        node('horizontalRule', {
+          variant: dividerVariant(props['theme']),
+          color: dividerColor(props['color']),
+        }),
+      ];
+    }
     case 'Image':
     case 'Video':
     case 'File':
