@@ -178,7 +178,30 @@ describe('contentToDoc', () => {
       source: 'text',
       report: { degraded: {}, dropped: {} },
       repaired: false,
+      schema: null,
+      newer: false,
     });
+  });
+
+  it('says which schema a stored value was written for, and whether it is newer', () => {
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }],
+    };
+
+    expect(contentToDoc({ format: 'zdoc', v: 1, schema: 1, doc })).toEqual(
+      expect.objectContaining({ schema: 1, newer: false }),
+    );
+    expect(contentToDoc({ format: 'zdoc', v: 1, schema: 99, doc })).toEqual(
+      expect.objectContaining({ schema: 99, newer: true }),
+    );
+    expect(contentToDoc('<div data-zdoc-schema="99"><p>x</p></div>')).toEqual(
+      expect.objectContaining({ schema: 99, newer: true }),
+    );
+    expect(contentToDoc(doc)).toEqual(expect.objectContaining({ schema: null, newer: false }));
+    expect(contentToDoc('chữ thường')).toEqual(
+      expect.objectContaining({ schema: null, newer: false }),
+    );
   });
 
   it('repairs a stored document that does not fit the schema', () => {
@@ -202,6 +225,8 @@ describe('contentToDoc', () => {
       source,
       report: { degraded: {}, dropped: {} },
       repaired: false,
+      schema: null,
+      newer: false,
     });
   });
 });

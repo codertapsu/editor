@@ -8,7 +8,7 @@ import * as Y from 'yjs';
 
 import { toValidDoc } from '../convert/sanitize.js';
 import { getEditorSchema } from '../schema/extensions.js';
-import { SCHEMA_VERSION } from '../schema/version.js';
+import { requiredSchema } from '../schema/version.js';
 
 /** The Y.XmlFragment the editor binds to (Tiptap's Collaboration `field`). */
 export const ZDOC_FRAGMENT = 'zdoc';
@@ -27,9 +27,11 @@ export function hasZdoc(ydoc: Y.Doc): boolean {
 }
 
 /**
- * Writes a document into an EMPTY Y.Doc's zdoc fragment and stamps the schema
- * version, in one transaction. Seeding twice would duplicate the content for
- * everyone, so a doc that already has content is refused.
+ * Writes a document into an EMPTY Y.Doc's zdoc fragment and stamps it with
+ * the lowest schema its content needs, in one transaction: a client on an
+ * older schema keeps editing a document that uses nothing newer. Seeding
+ * twice would duplicate the content for everyone, so a doc that already has
+ * content is refused.
  */
 export function seedYDoc(ydoc: Y.Doc, doc: JSONContent, origin: unknown = 'zdoc-seed'): void {
   const fragment = ydoc.getXmlFragment(ZDOC_FRAGMENT);
@@ -40,7 +42,7 @@ export function seedYDoc(ydoc: Y.Doc, doc: JSONContent, origin: unknown = 'zdoc-
   const valid = toValidDoc(doc, schema).doc.toJSON();
   ydoc.transact(() => {
     prosemirrorJSONToYXmlFragment(schema, valid, fragment);
-    ydoc.getMap(ZMETA_MAP).set('schema', SCHEMA_VERSION);
+    ydoc.getMap(ZMETA_MAP).set('schema', requiredSchema(valid));
   }, origin);
 }
 

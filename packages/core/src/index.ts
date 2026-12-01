@@ -1,4 +1,10 @@
-export { SCHEMA_VERSION } from './schema/version.js';
+export {
+  SCHEMA_ADDITIONS,
+  SCHEMA_VERSION,
+  introducedIn,
+  requiredSchema,
+  type SchemaAdditions,
+} from './schema/version.js';
 export {
   createSchemaExtensions,
   getEditorSchema,
@@ -44,6 +50,7 @@ export {
   type YooptaConversion,
 } from './convert/yoopta-json.js';
 export { toValidDoc, type ValidDoc } from './convert/sanitize.js';
+export { NODE_LOWERINGS, lowerDoc, type Lowering } from './convert/lower.js';
 export {
   htmlToDoc,
   textToDoc,

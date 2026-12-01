@@ -10,7 +10,7 @@ import {
   yooptaFromYDoc,
   zdocSchemaOf,
 } from '../src/collab/index.js';
-import { SCHEMA_VERSION, docMentionIds, getEditorSchema, yooptaToDoc } from '../src/index.js';
+import { docMentionIds, getEditorSchema, yooptaToDoc } from '../src/index.js';
 import { RICH, yoopta } from './fixtures.js';
 
 // --- a legacy Y.Doc, as zira-client's Yoopta binding writes it -----------------
@@ -231,15 +231,16 @@ describe('yooptaFromYDoc', () => {
 describe('the zdoc Y.Doc', () => {
   const { doc } = yooptaToDoc(yoopta(RICH));
 
-  it('stamps the schema version and reads back exactly what was seeded', () => {
+  it('stamps the schema its content needs and reads back exactly what was seeded', () => {
     const ydoc = new Y.Doc();
     seedYDoc(ydoc, doc);
     expect(hasZdoc(ydoc)).toBe(true);
-    expect(zdocSchemaOf(ydoc)).toBe(SCHEMA_VERSION);
+    // Nothing in it is newer than schema 1: a schema-1 client keeps editing it.
+    expect(zdocSchemaOf(ydoc)).toBe(1);
     // Both sides in the schema's canonical JSON: every attribute compared.
     expect(readYDoc(ydoc)).toEqual({
       doc: getEditorSchema().nodeFromJSON(doc).toJSON(),
-      schema: SCHEMA_VERSION,
+      schema: 1,
       repaired: false,
     });
   });

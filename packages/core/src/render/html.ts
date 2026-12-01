@@ -5,12 +5,13 @@ import { renderToHTMLString } from '@tiptap/static-renderer/pm/html-string';
 import { toValidDoc } from '../convert/sanitize.js';
 import { isZdocEnvelope, type ZdocEnvelope } from '../envelope.js';
 import { getSchemaExtensions } from '../schema/extensions.js';
-import { SCHEMA_VERSION } from '../schema/version.js';
+import { requiredSchema } from '../schema/version.js';
 
 export interface HtmlOptions {
   /**
    * Wrap the output in `<div data-zdoc-schema="N">`, the marker readers use to
-   * recognise the dialect. Default true.
+   * recognise the dialect; N is the lowest schema the content needs. Default
+   * true.
    */
   wrap?: boolean;
 }
@@ -36,5 +37,7 @@ export function docToHtml(input: RenderableDoc, options: HtmlOptions = {}): stri
   const { doc } = toValidDoc(docJson(input));
   const html = renderToHTMLString({ extensions: getSchemaExtensions(), content: doc });
 
-  return options.wrap === false ? html : `<div data-zdoc-schema="${SCHEMA_VERSION}">${html}</div>`;
+  return options.wrap === false
+    ? html
+    : `<div data-zdoc-schema="${requiredSchema(doc.toJSON())}">${html}</div>`;
 }

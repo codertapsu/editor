@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 
-import { SCHEMA_VERSION } from './schema/version.js';
+import { requiredSchema } from './schema/version.js';
 
 export const ZDOC_FORMAT = 'zdoc';
 export const ENVELOPE_VERSION = 1;
@@ -17,7 +17,14 @@ export interface ZdocEnvelope {
   doc: JSONContent;
 }
 
-export function createEnvelope(doc: JSONContent, schema: number = SCHEMA_VERSION): ZdocEnvelope {
+/**
+ * The envelope for a document, stamped by default with the lowest schema its
+ * content needs, so a client on an older schema keeps editing what it can.
+ */
+export function createEnvelope(
+  doc: JSONContent,
+  schema: number = requiredSchema(doc),
+): ZdocEnvelope {
   return { format: ZDOC_FORMAT, v: ENVELOPE_VERSION, schema, doc };
 }
 

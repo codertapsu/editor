@@ -3,7 +3,14 @@ import { getSchema } from '@tiptap/core';
 import { Extension } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
-import { createSchemaExtensions, getEditorSchema, SCHEMA_VERSION } from '../src/index.js';
+import {
+  createSchemaExtensions,
+  getEditorSchema,
+  introducedIn,
+  lowerDoc,
+  requiredSchema,
+  SCHEMA_VERSION,
+} from '../src/index.js';
 
 /** Everything about a schema the Yjs binding depends on: names, attrs, content. */
 function shape(schema: ReturnType<typeof getEditorSchema>) {
@@ -98,5 +105,42 @@ describe('editor schema', () => {
 
   it('starts at schema version 1', () => {
     expect(SCHEMA_VERSION).toBe(1);
+  });
+});
+
+describe('requiredSchema and lowerDoc', () => {
+  const v1 = {
+    type: 'doc',
+    content: [
+      {
+        type: 'heading',
+        attrs: { level: 2, textAlign: 'center' },
+        content: [{ type: 'text', text: 'Kế hoạch' }],
+      },
+      {
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              { type: 'tableCell', attrs: { colwidth: [120] }, content: [{ type: 'paragraph' }] },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it('stamps a document that uses nothing newer at schema 1', () => {
+    expect(requiredSchema(v1)).toBe(1);
+    expect(requiredSchema({ type: 'doc', content: [{ type: 'paragraph' }] })).toBe(1);
+    expect(introducedIn('paragraph')).toBe(1);
+    expect(introducedIn('image', 'src')).toBe(1);
+  });
+
+  it('gives a document back as it is when the target holds all of it', () => {
+    const canonical = getEditorSchema().nodeFromJSON(v1).toJSON();
+    expect(lowerDoc(v1, 1)).toEqual(canonical);
+    expect(lowerDoc(v1, SCHEMA_VERSION)).toEqual(canonical);
   });
 });

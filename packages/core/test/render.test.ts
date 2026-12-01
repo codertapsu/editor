@@ -17,7 +17,7 @@ const t = (text: string, marks?: JSONContent['marks']): JSONContent =>
 const html = (input: JSONContent) => docToHtml(input, { wrap: false });
 
 describe('docToHtml', () => {
-  it('marks its output with the schema version', () => {
+  it('marks its output with the schema its content needs', () => {
     expect(docToHtml(doc(p(t('x'))))).toBe('<div data-zdoc-schema="1"><p>x</p></div>');
   });
 

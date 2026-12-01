@@ -10,3 +10,49 @@
  * An older client opens a newer document read-only instead.
  */
 export const SCHEMA_VERSION = 1;
+
+/**
+ * What each schema version after the first added, with the version that
+ * added it: node types, and attributes of node types that already existed.
+ * Everything not listed is schema 1. Attributes added later default to null
+ * (y-tiptap removes a null attribute rather than storing it), so "present"
+ * means "needs that version".
+ */
+export interface SchemaAdditions {
+  nodes: Readonly<Record<string, number>>;
+  attrs: Readonly<Record<string, Readonly<Record<string, number>>>>;
+}
+
+export const SCHEMA_ADDITIONS: SchemaAdditions = { nodes: {}, attrs: {} };
+
+/** The version that added a node type, or one of its attributes; 1 for the rest. */
+export function introducedIn(type: string, attr?: string): number {
+  if (attr === undefined) return SCHEMA_ADDITIONS.nodes[type] ?? 1;
+  return SCHEMA_ADDITIONS.attrs[type]?.[attr] ?? 1;
+}
+
+/**
+ * The lowest schema version that can hold a (schema-valid) document: the
+ * stamp it should carry, in the envelope, in a collaboration doc and on its
+ * HTML. A document using nothing newer stays at 1, so a client on schema 1
+ * keeps editing it even after the schema has grown.
+ */
+export function requiredSchema(doc: unknown): number {
+  let version = 1;
+  const visit = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return;
+    const { type, attrs, content } = node as { type?: unknown; attrs?: unknown; content?: unknown };
+    if (typeof type === 'string') {
+      version = Math.max(version, introducedIn(type));
+      if (typeof attrs === 'object' && attrs !== null) {
+        for (const [key, value] of Object.entries(attrs)) {
+          if (value !== null && value !== undefined)
+            version = Math.max(version, introducedIn(type, key));
+        }
+      }
+    }
+    if (Array.isArray(content)) content.forEach(visit);
+  };
+  visit(doc);
+  return version;
+}

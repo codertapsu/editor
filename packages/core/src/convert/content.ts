@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 
 import { detectFormat, isZdocEnvelope } from '../envelope.js';
+import { SCHEMA_VERSION } from '../schema/version.js';
 import { htmlToDoc, textToDoc, yooptaFromHtml, type HtmlImportOptions } from './html.js';
 import { toValidDoc } from './sanitize.js';
 import { yooptaToDoc, type ConversionReport } from './yoopta-json.js';
@@ -23,12 +24,35 @@ export interface ContentConversion {
   report: ConversionReport;
   /** True when a stored document did not fit the schema as-is and was rebuilt. */
   repaired: boolean;
+  /**
+   * The schema the stored value says it was written for: an envelope's
+   * `schema`, or HTML's `data-zdoc-schema`. Null when it says none (Yoopta,
+   * plain text, a bare document).
+   */
+  schema: number | null;
+  /**
+   * Written for a newer schema than this build's: what it read may have lost
+   * what it does not know. An editor should open it read-only rather than
+   * save it back.
+   */
+  newer: boolean;
 }
 
 const emptyDoc = (): JSONContent => ({ type: 'doc', content: [{ type: 'paragraph' }] });
 const noReport = (): ConversionReport => ({ degraded: {}, dropped: {} });
 
-function validated(json: unknown, source: ContentSource): ContentConversion {
+/** The schema an envelope or the editor's HTML dialect declares. */
+function declaredSchema(value: unknown): number | null {
+  if (isZdocEnvelope(value)) return Number.isInteger(value.schema) ? value.schema : null;
+  if (typeof value !== 'string') return null;
+  const match = /data-zdoc-schema="(\d{1,4})"/.exec(value);
+  return match ? Number(match[1]) : null;
+}
+
+function validated(
+  json: unknown,
+  source: ContentSource,
+): Omit<ContentConversion, 'schema' | 'newer'> {
   const { doc, repaired } = toValidDoc(json);
   return { doc: doc.toJSON() as JSONContent, source, report: noReport(), repaired };
 }
@@ -41,6 +65,14 @@ function validated(json: unknown, source: ContentSource): ContentConversion {
  * throws; anything unreadable becomes an empty document marked `unknown`.
  */
 export function contentToDoc(value: unknown, options: HtmlImportOptions = {}): ContentConversion {
+  const schema = declaredSchema(value);
+  return { ...read(value, options), schema, newer: schema !== null && schema > SCHEMA_VERSION };
+}
+
+function read(
+  value: unknown,
+  options: HtmlImportOptions,
+): Omit<ContentConversion, 'schema' | 'newer'> {
   try {
     switch (detectFormat(value)) {
       case 'empty':

@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { createEnvelope, detectFormat, isZdocEnvelope, SCHEMA_VERSION } from '../src/index.js';
+import { createEnvelope, detectFormat, isZdocEnvelope } from '../src/index.js';
 
 const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
 
 describe('envelope', () => {
-  it('wraps a document with its envelope and schema versions', () => {
-    expect(createEnvelope(doc)).toEqual({ format: 'zdoc', v: 1, schema: SCHEMA_VERSION, doc });
+  it('wraps a document with its envelope version and the schema its content needs', () => {
+    expect(createEnvelope(doc)).toEqual({ format: 'zdoc', v: 1, schema: 1, doc });
+    expect(createEnvelope(doc, 7).schema).toBe(7);
     expect(isZdocEnvelope(createEnvelope(doc))).toBe(true);
   });
 
