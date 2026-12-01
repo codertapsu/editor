@@ -4,13 +4,16 @@ import * as Y from 'yjs';
 
 import {
   hasZdoc,
+  raiseZdocSchema,
   readYDoc,
   seedUpdate,
   seedYDoc,
+  watchZdocSchema,
   yooptaFromYDoc,
+  zdocEpochOf,
   zdocSchemaOf,
 } from '../src/collab/index.js';
-import { docMentionIds, getEditorSchema, yooptaToDoc } from '../src/index.js';
+import { SCHEMA_ADDITIONS, docMentionIds, getEditorSchema, yooptaToDoc } from '../src/index.js';
 import { RICH, yoopta } from './fixtures.js';
 
 // --- a legacy Y.Doc, as zira-client's Yoopta binding writes it -----------------
@@ -282,5 +285,98 @@ describe('the zdoc Y.Doc', () => {
     Y.applyUpdate(a, first);
     expect(readYDoc(a).doc).toEqual(readYDoc(b).doc);
     expect(a.getXmlFragment('zdoc').length).toBe(b.getXmlFragment('zdoc').length);
+  });
+});
+
+describe('the schema stamp in a live zdoc Y.Doc', () => {
+  const { doc } = yooptaToDoc(yoopta(RICH));
+
+  /** Registers a node type (and an attribute of image) as added in a later schema, for one test. */
+  function withNewerSchema(run: () => void): void {
+    const nodes = SCHEMA_ADDITIONS.nodes as Record<string, number>;
+    const attrs = SCHEMA_ADDITIONS.attrs as Record<string, Record<string, number>>;
+    nodes['gallery'] = 99;
+    attrs['image'] = { ...attrs['image'], frame: 98 };
+    try {
+      run();
+    } finally {
+      delete nodes['gallery'];
+      if (attrs['image']) delete attrs['image']['frame'];
+    }
+  }
+
+  it('records the epoch when seeding, and keeps it when the stamp is raised', () => {
+    const ydoc = new Y.Doc();
+    seedYDoc(ydoc, doc);
+    const epoch = zdocEpochOf(ydoc);
+    expect(epoch).toBe(String(ydoc.clientID));
+
+    expect(raiseZdocSchema(ydoc, 2)).toBe(true);
+    expect(zdocSchemaOf(ydoc)).toBe(2);
+    expect(zdocEpochOf(ydoc)).toBe(epoch);
+    // Never lowered, and not raised twice.
+    expect(raiseZdocSchema(ydoc, 2)).toBe(false);
+    expect(raiseZdocSchema(ydoc, 1)).toBe(false);
+  });
+
+  it('keeps the epoch of a doc seeded before the epoch was stored, whoever raises it', () => {
+    // As editor-core 0.2.0 seeded: the stamp only, written by the seed's client.
+    const seeded = new Y.Doc();
+    seeded.transact(() => {
+      seeded.getXmlFragment('zdoc').insert(0, [new Y.XmlElement('paragraph')]);
+      seeded.getMap('zmeta').set('schema', 1);
+    });
+    const server = new Y.Doc();
+    Y.applyUpdate(server, Y.encodeStateAsUpdate(seeded));
+    const epoch = zdocEpochOf(server);
+    expect(epoch).toBe(String(seeded.clientID));
+
+    expect(raiseZdocSchema(server, 2)).toBe(true);
+    expect(zdocEpochOf(server)).toBe(epoch);
+  });
+
+  it('reports a change that needs a newer schema before Yjs emits its update', () => {
+    withNewerSchema(() => {
+      const ydoc = new Y.Doc();
+      seedYDoc(ydoc, doc);
+      const heard: string[] = [];
+      const stop = watchZdocSchema(ydoc, (schema) => heard.push(`need ${schema}`));
+      ydoc.on('update', () => heard.push('update'));
+
+      // Typing, and a node of a known type: nothing to report.
+      ydoc.getXmlFragment('zdoc').insert(0, [new Y.XmlElement('paragraph')]);
+      expect(heard).toEqual(['update']);
+
+      // A newer node, nested in what is inserted: reported first.
+      const gallery = new Y.XmlElement('gallery');
+      const wrapper = new Y.XmlElement('blockquote');
+      wrapper.insert(0, [gallery]);
+      ydoc.getXmlFragment('zdoc').insert(0, [wrapper]);
+      expect(heard).toEqual(['update', 'need 99', 'update']);
+
+      // A newer attribute set on an existing node; removing one is no need.
+      const image = new Y.XmlElement('image');
+      ydoc.getXmlFragment('zdoc').insert(0, [image]);
+      heard.length = 0;
+      image.setAttribute('frame', 'polaroid');
+      expect(heard).toEqual(['need 98', 'update']);
+
+      stop();
+      image.setAttribute('frame', 'none');
+      expect(heard).toEqual(['need 98', 'update', 'update']);
+    });
+  });
+
+  it('stays quiet once the stamp is the current version', () => {
+    withNewerSchema(() => {
+      const ydoc = new Y.Doc();
+      seedYDoc(ydoc, doc);
+      raiseZdocSchema(ydoc, 99);
+      const needs: number[] = [];
+      watchZdocSchema(ydoc, (schema) => needs.push(schema));
+
+      ydoc.getXmlFragment('zdoc').insert(0, [new Y.XmlElement('gallery')]);
+      expect(needs).toEqual([]);
+    });
   });
 });

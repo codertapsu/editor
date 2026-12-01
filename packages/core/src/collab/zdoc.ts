@@ -8,16 +8,23 @@ import * as Y from 'yjs';
 
 import { toValidDoc } from '../convert/sanitize.js';
 import { getEditorSchema } from '../schema/extensions.js';
-import { requiredSchema } from '../schema/version.js';
+import {
+  SCHEMA_ADDITIONS,
+  SCHEMA_VERSION,
+  introducedIn,
+  requiredSchema,
+} from '../schema/version.js';
 
 /** The Y.XmlFragment the editor binds to (Tiptap's Collaboration `field`). */
 export const ZDOC_FRAGMENT = 'zdoc';
-/** A Y.Map the server owns: which schema the content was written for. */
+/** A Y.Map the server owns: which schema the content needs, and which seeding it descends from. */
 export const ZMETA_MAP = 'zmeta';
+const SCHEMA_KEY = 'schema';
+const EPOCH_KEY = 'epoch';
 
 /** The schema version a Y.Doc's content was written for, or null if not a zdoc Y.Doc. */
 export function zdocSchemaOf(ydoc: Y.Doc): number | null {
-  const schema = ydoc.getMap(ZMETA_MAP).get('schema');
+  const schema = ydoc.getMap(ZMETA_MAP).get(SCHEMA_KEY);
   return typeof schema === 'number' && Number.isInteger(schema) ? schema : null;
 }
 
@@ -42,7 +49,9 @@ export function seedYDoc(ydoc: Y.Doc, doc: JSONContent, origin: unknown = 'zdoc-
   const valid = toValidDoc(doc, schema).doc.toJSON();
   ydoc.transact(() => {
     prosemirrorJSONToYXmlFragment(schema, valid, fragment);
-    ydoc.getMap(ZMETA_MAP).set('schema', requiredSchema(valid));
+    const zmeta = ydoc.getMap(ZMETA_MAP);
+    zmeta.set(EPOCH_KEY, String(ydoc.clientID));
+    zmeta.set(SCHEMA_KEY, requiredSchema(valid));
   }, origin);
 }
 
@@ -88,4 +97,109 @@ export function seedUpdate(doc: JSONContent, seedKey: string): Uint8Array {
   const update = Y.encodeStateAsUpdate(scratch);
   scratch.destroy();
   return update;
+}
+
+/**
+ * Which seeding a zdoc Y.Doc's content descends from. It changes when the
+ * server seeds the doc again (a REST write reset it), so a client holding Y
+ * state from another epoch drops it instead of syncing it back in; it does
+ * not change when the schema stamp is raised. Seeds write it to zmeta; for a
+ * doc seeded before that, it is the client id that wrote the schema stamp,
+ * as servers derived it until then.
+ */
+export function zdocEpochOf(ydoc: Y.Doc): string | null {
+  const zmeta = ydoc.getMap(ZMETA_MAP);
+  const stored = zmeta.get(EPOCH_KEY);
+  if (typeof stored === 'string' && stored.length > 0) return stored;
+
+  const stamp = zmeta._map.get(SCHEMA_KEY);
+  return stamp ? String(stamp.id.client) : null;
+}
+
+/**
+ * Raises a zdoc Y.Doc's schema stamp to `schema`, keeping its epoch: the
+ * epoch is written down first (a doc seeded before it was stored derives it
+ * from the stamp's writer, which raising would change). False, and nothing
+ * written, unless `schema` is higher than the stamp. Only the server writes
+ * zmeta; clients are refused updates that touch it.
+ */
+export function raiseZdocSchema(
+  ydoc: Y.Doc,
+  schema: number,
+  origin: unknown = 'zdoc-raise',
+): boolean {
+  const current = zdocSchemaOf(ydoc);
+  if (!Number.isInteger(schema) || (current !== null && schema <= current)) return false;
+
+  const epoch = zdocEpochOf(ydoc);
+  ydoc.transact(() => {
+    const zmeta = ydoc.getMap(ZMETA_MAP);
+    if (epoch !== null && zmeta.get(EPOCH_KEY) === undefined) zmeta.set(EPOCH_KEY, epoch);
+    zmeta.set(SCHEMA_KEY, schema);
+  }, origin);
+  return true;
+}
+
+/** The newest schema this build knows of: past it, no change can need more. */
+function newestSchema(): number {
+  let newest = SCHEMA_VERSION;
+  for (const version of Object.values(SCHEMA_ADDITIONS.nodes)) newest = Math.max(newest, version);
+  for (const attrs of Object.values(SCHEMA_ADDITIONS.attrs)) {
+    for (const version of Object.values(attrs)) newest = Math.max(newest, version);
+  }
+  return newest;
+}
+
+/** The highest schema anything in a Y.Xml subtree needs: its node types and the attributes they carry. */
+function subtreeSchema(type: unknown): number {
+  if (!(type instanceof Y.XmlElement)) return 1;
+
+  let version = introducedIn(type.nodeName);
+  for (const [key, value] of Object.entries(type.getAttributes())) {
+    if (value !== null && value !== undefined) {
+      version = Math.max(version, introducedIn(type.nodeName, key));
+    }
+  }
+  for (const child of type.toArray()) version = Math.max(version, subtreeSchema(child));
+  return version;
+}
+
+/**
+ * Calls `onNeed(n)` when a change to a zdoc Y.Doc's content needs schema n,
+ * higher than its stamp: an inserted node of a newer type, or a newer
+ * attribute set on a node. It runs inside the writer's transaction, before
+ * Yjs emits that transaction's update, so a server can switch older clients
+ * to read-only (and raise the stamp, raiseZdocSchema) before the change
+ * reaches them. Typing costs next to nothing: text changes are skipped, and
+ * nothing is checked once the stamp is the newest version. Returns the
+ * function that stops watching.
+ */
+export function watchZdocSchema(
+  ydoc: Y.Doc,
+  onNeed: (schema: number, transaction: Y.Transaction) => void,
+): () => void {
+  const fragment = ydoc.getXmlFragment(ZDOC_FRAGMENT);
+  const newest = newestSchema();
+  const observer = (events: Y.YEvent<Y.AbstractType<unknown>>[], transaction: Y.Transaction) => {
+    const stamp = zdocSchemaOf(ydoc) ?? 1;
+    if (stamp >= newest) return;
+
+    let needed = stamp;
+    for (const event of events) {
+      const { target } = event;
+      if (target instanceof Y.XmlElement) {
+        event.changes.keys.forEach((change, key) => {
+          if (change.action !== 'delete' && target.getAttribute(key) != null) {
+            needed = Math.max(needed, introducedIn(target.nodeName, key));
+          }
+        });
+      }
+      event.changes.added.forEach((item) => {
+        needed = Math.max(needed, subtreeSchema((item.content as { type?: unknown }).type));
+      });
+    }
+    if (needed > stamp) onNeed(needed, transaction);
+  };
+  fragment.observeDeep(observer);
+  return () => fragment.unobserveDeep(observer);
 }
