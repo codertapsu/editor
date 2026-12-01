@@ -3,6 +3,8 @@ import type { JSONContent } from '@tiptap/core';
 import { positiveInt, safeColor, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { clampIndent } from '../schema/attributes.js';
 import { carouselAspect, tocDepth } from '../schema/blocks.js';
+import { paletteToken } from '../schema/palette.js';
+import { cellVerticalAlign } from '../schema/table-presentation.js';
 import { getEditorSchema } from '../schema/extensions.js';
 import { isEmbedId, isEmbedProvider } from '../schema/embeds.js';
 import { IMAGE_FITS, calloutVariant, imageRadius, mediaAlign } from '../schema/nodes.js';
@@ -456,31 +458,41 @@ function table(root: Json | undefined, ctx: Context): JSONContent[] {
   const headerRow = props['headerRow'] === true;
   const headerColumn = props['headerColumn'] === true;
   const widths = asArray(props['columnWidths']);
-  let styled = false;
 
   const rows = asArray(root?.['children'])
     .filter(isElementOf('table-row'))
     .map((row, rowIndex) => {
+      // Yoopta's widths are per column: a cell spanning columns takes each one's.
+      let column = 0;
       const cells = asArray(row['children'])
         .filter(isElementOf('table-data-cell'))
-        .map((cell, columnIndex) => {
+        .map((cell, cellIndex) => {
           const cellProps = propsOf(cell);
           const header =
             cellProps['asHeader'] === true ||
             (headerRow && rowIndex === 0) ||
-            (headerColumn && columnIndex === 0);
-          if (cellProps['backgroundColor'] || cellProps['color'] || cellProps['verticalAlign'])
-            styled = true;
-          const width = rowIndex === 0 ? positiveInt(widths[columnIndex]) : null;
+            (headerColumn && cellIndex === 0);
+          const colspan = spanOf(cellProps['colSpan']);
+          const spanned = Array.from(
+            { length: colspan ?? 1 },
+            (_, offset) => positiveInt(widths[column + offset]) ?? 0,
+          );
+          column += colspan ?? 1;
+          const align = alignOf(cellProps['align']);
 
           return node(
             header ? 'tableHeader' : 'tableCell',
             {
-              colspan: spanOf(cellProps['colSpan']),
+              colspan,
               rowspan: spanOf(cellProps['rowSpan']),
-              colwidth: width ? [width] : null,
+              colwidth: rowIndex === 0 && spanned.some(Boolean) ? spanned : null,
+              // The cell's own alignment (Tiptap's), not its paragraph's.
+              align: align === 'justify' ? null : align,
+              background: paletteToken(cellProps['backgroundColor']),
+              color: paletteToken(cellProps['color']),
+              verticalAlign: cellVerticalAlign(cellProps['verticalAlign']),
             },
-            [textBlock('paragraph', cell, { textAlign: alignOf(cellProps['align']) }, ctx)],
+            [textBlock('paragraph', cell, {}, ctx)],
           );
         });
 
@@ -492,9 +504,17 @@ function table(root: Json | undefined, ctx: Context): JSONContent[] {
     count(ctx.report.dropped, 'block:Table-empty');
     return [];
   }
-  if (styled) count(ctx.report.degraded, 'table:cell-style');
 
-  return [node('table', null, rows)];
+  return [
+    node(
+      'table',
+      {
+        borderless: props['bordered'] === false ? true : null,
+        compact: props['compact'] === true ? true : null,
+      },
+      rows,
+    ),
+  ];
 }
 
 function accordion(root: Json | undefined, ctx: Context): JSONContent[] {

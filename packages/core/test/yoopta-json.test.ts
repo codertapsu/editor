@@ -529,15 +529,10 @@ describe('tables', () => {
               content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Name' }] }],
             },
             {
+              // The alignment is the cell's own (Tiptap's), not its paragraph's.
               type: 'tableHeader',
-              attrs: { colwidth: [80] },
-              content: [
-                {
-                  type: 'paragraph',
-                  attrs: { textAlign: 'center' },
-                  content: [{ type: 'text', text: 'Status' }],
-                },
-              ],
+              attrs: { colwidth: [80], align: 'center' },
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Status' }] }],
             },
           ],
         },
@@ -555,7 +550,7 @@ describe('tables', () => {
     });
   });
 
-  it('honours per-cell headers and reports cell colours it does not keep', () => {
+  it('honours per-cell headers and keeps cell colours as palette tokens', () => {
     const { doc, report } = convert([
       {
         type: 'Table',
@@ -577,7 +572,8 @@ describe('tables', () => {
       'tableHeader',
       'tableCell',
     ]);
-    expect(report.degraded['table:cell-style']).toBe(1);
+    expect(doc.content?.[0]?.content?.[0]?.content?.[1]?.attrs).toEqual({ background: 'gray' });
+    expect(report).toEqual({ degraded: {}, dropped: {} });
   });
 
   it('drops a table with no rows', () => {

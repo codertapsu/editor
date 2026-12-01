@@ -551,3 +551,196 @@ describe('media alignment, image corners and video playback (schema 2)', () => {
     );
   });
 });
+
+describe('table borders, density, cell colours and vertical alignment (schema 2)', () => {
+  const cell = (
+    text: string,
+    attrs: Record<string, unknown> = {},
+    type = 'tableCell',
+  ): JSONContent => ({
+    type,
+    attrs,
+    content: [p(t(text))],
+  });
+  const row = (...cells: JSONContent[]): JSONContent => ({ type: 'tableRow', content: cells });
+  const styled = doc({
+    type: 'table',
+    attrs: { borderless: true, compact: true },
+    content: [
+      row(
+        cell('A', { background: 'blue', color: 'red' }, 'tableHeader'),
+        cell('B', { verticalAlign: 'middle' }, 'tableHeader'),
+      ),
+      row(cell('c', { align: 'center' }), cell('d')),
+    ],
+  });
+
+  it('needs schema 2 only when one is set, and round-trips through HTML', () => {
+    expect(requiredSchema(styled)).toBe(2);
+    // Cell alignment and widths were schema 1 already.
+    expect(
+      requiredSchema(
+        doc({ type: 'table', content: [row(cell('a', { align: 'right', colwidth: [120] }))] }),
+      ),
+    ).toBe(1);
+    expect(canonical(htmlToDoc(docToHtml(styled)))).toEqual(canonical(styled));
+  });
+
+  it('lowers to schema 1 by leaving them out, cell alignment kept', () => {
+    const lowered = lowerDoc(styled, 1);
+
+    expect(requiredSchema(lowered)).toBe(1);
+    expect(lowered).toEqual(
+      canonical(
+        doc({
+          type: 'table',
+          content: [
+            row(cell('A', {}, 'tableHeader'), cell('B', {}, 'tableHeader')),
+            row(cell('c', { align: 'center' }), cell('d')),
+          ],
+        }),
+      ),
+    );
+  });
+
+  it("reads Yoopta's cell colours as palette tokens, and its table options", () => {
+    const { doc: read } = yooptaToDoc(
+      yoopta([
+        {
+          type: 'Table',
+          value: [
+            el(
+              'table',
+              [
+                el('table-row', [
+                  el('table-data-cell', [text('a')], {
+                    backgroundColor: 'hsl(210 70% 95%)',
+                    color: 'hsl(0 70% 50%)',
+                    verticalAlign: 'bottom',
+                  }),
+                  el('table-data-cell', [text('b')], {
+                    backgroundColor: 'transparent',
+                    color: 'inherit',
+                  }),
+                ]),
+              ],
+              { bordered: false, compact: true },
+            ),
+          ],
+        },
+      ]),
+    );
+
+    expect(read.content?.[0]?.attrs).toEqual({ borderless: true, compact: true });
+    expect(read.content?.[0]?.content?.[0]?.content?.map((item) => item.attrs ?? {})).toEqual([
+      { background: 'blue', color: 'red', verticalAlign: 'bottom' },
+      {},
+    ]);
+  });
+
+  it('writes them back for old clients, and reads them back unchanged', () => {
+    expect(canonical(yooptaToDoc(docToYoopta(styled)).doc)).toEqual(canonical(styled));
+  });
+});
+
+describe('tables written back for old clients', () => {
+  const td = (text: string, attrs: Record<string, unknown> = {}): JSONContent => ({
+    type: 'tableCell',
+    attrs,
+    content: [p(t(text))],
+  });
+
+  it('gives Yoopta a width per column, never 0', () => {
+    const value = docToYoopta(
+      doc({
+        type: 'table',
+        content: [
+          { type: 'tableRow', content: [td('ab', { colspan: 2, colwidth: [120, 0] }), td('c')] },
+          { type: 'tableRow', content: [td('d'), td('e'), td('f')] },
+        ],
+      }),
+    );
+    const table = Object.values(value)[0]?.value[0] as { props: { columnWidths: number[] } };
+
+    // Three columns; the ones without a width get Yoopta's default.
+    expect(table.props.columnWidths).toEqual([120, 200, 200]);
+  });
+
+  it('folds away a row that merges left without a cell of its own', () => {
+    // Merge right, then down, in a 2 × 2: one cell spans both rows, the second is empty.
+    const merged = doc({
+      type: 'table',
+      content: [
+        { type: 'tableRow', content: [td('abcd', { colspan: 2, rowspan: 2 })] },
+        { type: 'tableRow', content: [] },
+        { type: 'tableRow', content: [td('e'), td('f')] },
+      ],
+    });
+    const table = Object.values(docToYoopta(merged))[0]?.value[0] as {
+      children: { children: { props?: { rowSpan?: number; colSpan?: number } }[] }[];
+    };
+
+    expect(table.children.map((rowElement) => rowElement.children.length)).toEqual([1, 2]);
+    expect(table.children[0]?.children[0]?.props).toEqual({ colSpan: 2 });
+  });
+});
+
+describe('the palette', () => {
+  it("maps Yoopta's presets, hex, rgb() and hsl() colours to the nearest token", async () => {
+    const { paletteToken } = await import('../src/index.js');
+
+    expect(
+      ['hsl(var(--muted))', 'hsl(var(--muted-foreground))', '#eeeeee'].map(paletteToken),
+    ).toEqual(['gray', 'gray', 'gray']);
+    expect(
+      [
+        'hsl(0 70% 95%)',
+        'hsl(30 70% 95%)',
+        'hsl(60 70% 40%)',
+        'hsl(120 70% 40%)',
+        'hsl(210 70% 50%)',
+        'hsl(270 70% 50%)',
+      ].map(paletteToken),
+    ).toEqual(['red', 'orange', 'yellow', 'green', 'blue', 'purple']);
+    expect(
+      ['#8b4513', 'rgb(255, 105, 180)', 'blue', 'transparent', 'inherit', 'url(x)', 42].map(
+        paletteToken,
+      ),
+    ).toEqual(['brown', 'pink', 'blue', null, null, null, null]);
+  });
+
+  it("reads Yoopta's presets as their token, whatever the hue says", async () => {
+    const { PALETTE, paletteToken } = await import('../src/index.js');
+    const { YOOPTA_CELL_COLORS } = await import('../src/schema/palette.js');
+
+    for (const token of PALETTE) {
+      expect(paletteToken(YOOPTA_CELL_COLORS.background[token])).toBe(token);
+      expect(paletteToken(YOOPTA_CELL_COLORS.text[token])).toBe(token);
+    }
+    // Spelled another way, still the same value.
+    expect(paletteToken(' HSL(30  40%  90%) ')).toBe('brown');
+  });
+
+  it('keeps every cell colour through Yoopta and back', async () => {
+    const { PALETTE } = await import('../src/index.js');
+
+    for (const token of PALETTE) {
+      const coloured = doc({
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                attrs: { background: token, color: token },
+                content: [p(t('x'))],
+              },
+            ],
+          },
+        ],
+      });
+      expect(canonical(yooptaToDoc(docToYoopta(coloured)).doc)).toEqual(canonical(coloured));
+    }
+  });
+});

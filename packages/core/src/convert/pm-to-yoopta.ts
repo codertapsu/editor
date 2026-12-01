@@ -2,6 +2,8 @@ import type { JSONContent } from '@tiptap/core';
 
 import { safeHref, safeMediaSrc } from '../safety.js';
 import { tocDepth } from '../schema/blocks.js';
+import { YOOPTA_CELL_COLORS, paletteToken } from '../schema/palette.js';
+import { cellVerticalAlign } from '../schema/table-presentation.js';
 import { imageRadius, mediaAlign } from '../schema/nodes.js';
 import { embedSrc } from '../schema/embeds.js';
 
@@ -107,6 +109,38 @@ const MEDIA_BLOCKS: Record<string, string> = {
   file: 'File',
   embed: 'Embed',
 };
+
+/**
+ * Rows without a cell of their own (every column taken by a cell above,
+ * after merges) left out, the rowspans that crossed them one shorter:
+ * the same layout, without a row Yoopta could not hold.
+ */
+function withoutEmptyRows(rows: JSONContent[]): JSONContent[] {
+  const empty = new Set(
+    rows.flatMap((row, index) => ((row.content?.length ?? 0) === 0 ? [index] : [])),
+  );
+  if (empty.size === 0) return rows;
+
+  return rows.flatMap((row, rowIndex) =>
+    empty.has(rowIndex)
+      ? []
+      : [
+          {
+            ...row,
+            content: (row.content ?? []).map((cell) => {
+              const span = Number(attr(cell, 'rowspan')) || 1;
+              let crossed = 0;
+              for (let below = rowIndex + 1; below < rowIndex + span; below += 1) {
+                if (empty.has(below)) crossed += 1;
+              }
+              return crossed > 0
+                ? { ...cell, attrs: { ...cell.attrs, rowspan: span - crossed } }
+                : cell;
+            }),
+          },
+        ],
+  );
+}
 
 /** Every text block inside a node, in order: what is left of a table cell's content. */
 function textblocksIn(node: JSONContent | undefined): JSONContent[] {
@@ -307,14 +341,20 @@ class YooptaBuilder {
   }
 
   table(node: JSONContent): void {
-    const rows = node.content ?? [];
+    const rows = withoutEmptyRows(node.content ?? []);
     const isHeader = (cell: JSONContent | undefined) => cell?.type === 'tableHeader';
     const headerRow =
       (rows[0]?.content?.length ?? 0) > 0 && (rows[0]?.content ?? []).every(isHeader);
     const headerColumn = rows.length > 1 && rows.every((row) => isHeader(row.content?.[0]));
-    const widths = (rows[0]?.content ?? []).map((cell) => {
+    // A width per column, as Yoopta keeps them; 0 is prosemirror-tables' "none".
+    const widths = (rows[0]?.content ?? []).flatMap((cell) => {
       const colwidth = attr(cell, 'colwidth');
-      return Array.isArray(colwidth) && typeof colwidth[0] === 'number' ? colwidth[0] : null;
+      const span = Number(attr(cell, 'colspan')) || 1;
+      return Array.from({ length: span }, (_, index) =>
+        Array.isArray(colwidth) && typeof colwidth[index] === 'number' && colwidth[index] > 0
+          ? (colwidth[index] as number)
+          : null,
+      );
     });
 
     const rowElements = rows.map((row, rowIndex) =>
@@ -331,13 +371,21 @@ class YooptaBuilder {
           const colspan = attr(cell, 'colspan');
           const rowspan = attr(cell, 'rowspan');
           const covered = (headerRow && rowIndex === 0) || (headerColumn && columnIndex === 0);
+          const align = [attr(cell, 'align'), attr(paragraphs[0], 'textAlign')].find((value) =>
+            ALIGNMENTS.has(String(value)),
+          );
+          const background = paletteToken(attr(cell, 'background'));
+          const color = paletteToken(attr(cell, 'color'));
           const props: Json = {
             ...(typeof colspan === 'number' && colspan > 1 ? { colSpan: colspan } : {}),
             ...(typeof rowspan === 'number' && rowspan > 1 ? { rowSpan: rowspan } : {}),
-            ...(ALIGNMENTS.has(String(attr(paragraphs[0], 'textAlign')))
-              ? { align: attr(paragraphs[0], 'textAlign') }
-              : {}),
+            ...(align ? { align } : {}),
             ...(isHeader(cell) && !covered ? { asHeader: true } : {}),
+            ...(background ? { backgroundColor: YOOPTA_CELL_COLORS.background[background] } : {}),
+            ...(color ? { color: YOOPTA_CELL_COLORS.text[color] } : {}),
+            ...(cellVerticalAlign(attr(cell, 'verticalAlign'))
+              ? { verticalAlign: attr(cell, 'verticalAlign') }
+              : {}),
           };
           return this.element(
             'table-data-cell',
@@ -352,7 +400,12 @@ class YooptaBuilder {
       this.element('table', rowElements, {
         headerRow,
         headerColumn,
-        ...(widths.some((width) => width !== null) ? { columnWidths: widths } : {}),
+        // Yoopta wants a width for every column: its own default where none is set.
+        ...(widths.some((width) => width !== null)
+          ? { columnWidths: widths.map((width) => width ?? 200) }
+          : {}),
+        ...(attr(node, 'borderless') === true ? { bordered: false } : {}),
+        ...(attr(node, 'compact') === true ? { compact: true } : {}),
       }),
     ]);
   }

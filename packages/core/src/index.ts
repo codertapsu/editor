@@ -28,6 +28,13 @@ export {
   type MediaAlign,
 } from './schema/nodes.js';
 export { Indent, MAX_INDENT, clampIndent } from './schema/attributes.js';
+export { PALETTE, paletteToken, type PaletteToken } from './schema/palette.js';
+export {
+  CELL_VERTICAL_ALIGNS,
+  TablePresentation,
+  cellVerticalAlign,
+  type CellVerticalAlign,
+} from './schema/table-presentation.js';
 export {
   CAROUSEL_ASPECTS,
   Carousel,

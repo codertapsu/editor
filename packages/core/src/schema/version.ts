@@ -10,7 +10,8 @@
  * An older client opens a newer document read-only instead.
  *
  * 1: the first zdoc schema. 2: carousel, tabs, steps, table of contents;
- * media alignment, image radius and video playback settings.
+ * media alignment, image radius and video playback settings; table
+ * borders and density, cell colours and vertical alignment.
  */
 export const SCHEMA_VERSION = 2;
 
@@ -31,6 +32,9 @@ export const SCHEMA_ADDITIONS: SchemaAdditions = {
     image: { align: 2, radius: 2 },
     video: { align: 2, fit: 2, controls: 2, loop: 2, muted: 2, autoplay: 2 },
     embed: { align: 2 },
+    table: { borderless: 2, compact: 2 },
+    tableCell: { background: 2, color: 2, verticalAlign: 2 },
+    tableHeader: { background: 2, color: 2, verticalAlign: 2 },
   },
   nodes: {
     carousel: 2,
