@@ -2,7 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 
 import { positiveInt, safeColor, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { clampIndent } from '../schema/attributes.js';
-import { carouselAspect } from '../schema/blocks.js';
+import { carouselAspect, tocDepth } from '../schema/blocks.js';
 import { getEditorSchema } from '../schema/extensions.js';
 import { isEmbedId, isEmbedProvider } from '../schema/embeds.js';
 import { IMAGE_FITS, calloutVariant } from '../schema/nodes.js';
@@ -674,10 +674,19 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
       return carousel(first, ctx);
     case 'Tabs':
       return tabs(first, ctx);
-    case 'TableOfContents':
-      // Generated from the headings; the new editor builds its own.
-      count(ctx.report.dropped, 'block:TableOfContents');
-      return [];
+    case 'TableOfContents': {
+      const props = propsOf(first);
+      const title = shortString(props['title'], 120);
+      return [
+        node('tableOfContents', {
+          depth: props['depth'] === undefined ? null : tocDepth(props['depth']),
+          // Yoopta's English default: a reader shows its own.
+          title: title === 'Table of Contents' ? null : title,
+          numbered: props['showNumbers'] === true ? true : null,
+          collapsible: props['collapsible'] === true ? true : null,
+        }),
+      ];
+    }
     default: {
       // Anything unknown: text and media, in reading order.
       const blocks = flatten(elements, ctx);

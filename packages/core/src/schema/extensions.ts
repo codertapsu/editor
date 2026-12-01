@@ -9,7 +9,16 @@ import type { Schema } from '@tiptap/pm/model';
 import { StarterKit } from '@tiptap/starter-kit';
 
 import { Indent } from './attributes.js';
-import { Carousel, Step, Steps, StepTitle, Tab, Tabs, TabTitle } from './blocks.js';
+import {
+  Carousel,
+  Step,
+  Steps,
+  StepTitle,
+  Tab,
+  TableOfContents,
+  Tabs,
+  TabTitle,
+} from './blocks.js';
 import { Callout, EmbedNode, FileNode, ImageNode, Mention, VideoNode } from './nodes.js';
 
 /**
@@ -72,6 +81,7 @@ export function createSchemaExtensions(options: SchemaExtensionOptions = {}): Ex
     Steps,
     Step,
     StepTitle,
+    TableOfContents,
   ];
 
   const wrappers = options.extend ?? {};

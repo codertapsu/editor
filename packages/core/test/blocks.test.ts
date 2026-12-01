@@ -355,3 +355,89 @@ describe('steps', () => {
     expect(docToText(steps)).toBe('Cài đặt\nChạy lệnh\nBáo @An\nXong');
   });
 });
+
+describe('table of contents', () => {
+  const toc = (attrs: Record<string, unknown> = {}): JSONContent => ({
+    type: 'tableOfContents',
+    attrs,
+  });
+  const withToc = doc(toc({ depth: 2, title: 'Mục lục', numbered: true }), {
+    type: 'heading',
+    attrs: { level: 1 },
+    content: [t('Một')],
+  });
+
+  it('stores only how it lists the headings, never the entries, and needs schema 2', () => {
+    expect(toValidDoc(withToc).repaired).toBe(false);
+    expect(requiredSchema(withToc)).toBe(2);
+    expect(docToText(withToc)).toBe('Một');
+  });
+
+  it('round-trips through its HTML, an empty element to a schema-1 reader', () => {
+    const html = docToHtml(withToc);
+
+    // Closed, not `<nav/>`: HTML would read that as an opening tag and put the
+    // heading after it inside, where the atom's parse rule drops it.
+    expect(html).toContain(
+      '<div data-type="table-of-contents" data-depth="2" data-title="Mục lục" data-numbered="true"></div><h1>',
+    );
+    expect(canonical(htmlToDoc(html))).toEqual(canonical(withToc));
+  });
+
+  it("reads the nav Yoopta's HTML export wrote", () => {
+    const yoopta =
+      '<nav class="yoopta-table-of-contents" data-type="table-of-contents" data-depth="2" data-show-numbers="true"></nav><h1>Một</h1>';
+
+    expect(canonical(htmlToDoc(yoopta))).toEqual(
+      canonical(
+        doc(toc({ depth: 2, numbered: true }), {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [t('Một')],
+        }),
+      ),
+    );
+  });
+
+  it('keeps a depth of 1 to 3, all three otherwise', () => {
+    const html = (depth: string) =>
+      `<div data-zdoc-schema="2"><div data-type="table-of-contents" data-depth="${depth}"></div></div>`;
+    expect(htmlToDoc(html('1')).content?.[0]?.attrs?.['depth']).toBe(1);
+    expect(htmlToDoc(html('9')).content?.[0]?.attrs?.['depth']).toBe(3);
+    expect(htmlToDoc(html('x')).content?.[0]?.attrs?.['depth']).toBe(3);
+  });
+
+  it('goes for schema 1: the headings it listed are all still there', () => {
+    expect(lowerDoc(withToc, 1)).toEqual(
+      canonical(doc({ type: 'heading', attrs: { level: 1 }, content: [t('Một')] })),
+    );
+  });
+
+  it("reads Yoopta's, leaving Yoopta's English default title to the reader", () => {
+    const read = (props: Record<string, unknown>) =>
+      yooptaToDoc(
+        yoopta([{ type: 'TableOfContents', value: [el('table-of-contents', [text('')], props)] }]),
+      ).doc.content?.[0];
+
+    expect(
+      read({ depth: 3, title: 'Table of Contents', showNumbers: true, collapsible: true }),
+    ).toEqual(toc({ depth: 3, numbered: true, collapsible: true }));
+    expect(read({ depth: 1, title: 'Nội dung' })).toEqual(toc({ depth: 1, title: 'Nội dung' }));
+  });
+
+  it("writes Yoopta's for old clients, and reads it back unchanged", () => {
+    const value = docToYoopta(withToc);
+    const [block] = Object.values(value);
+
+    expect(block?.type).toBe('TableOfContents');
+    expect(block?.value[0]?.['props']).toEqual({
+      depth: 2,
+      title: 'Mục lục',
+      headingTypes: ['HeadingOne', 'HeadingTwo'],
+      showNumbers: true,
+      collapsible: false,
+      nodeType: 'void',
+    });
+    expect(canonical(yooptaToDoc(value).doc)).toEqual(canonical(withToc));
+  });
+});

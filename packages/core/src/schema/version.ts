@@ -9,7 +9,7 @@
  * client must never meet a document written by a schema it only half knows.
  * An older client opens a newer document read-only instead.
  *
- * 1: the first zdoc schema. 2: carousel, tabs, steps.
+ * 1: the first zdoc schema. 2: carousel, tabs, steps, table of contents.
  */
 export const SCHEMA_VERSION = 2;
 
@@ -34,6 +34,7 @@ export const SCHEMA_ADDITIONS: SchemaAdditions = {
     steps: 2,
     step: 2,
     stepTitle: 2,
+    tableOfContents: 2,
   },
   attrs: {},
 };

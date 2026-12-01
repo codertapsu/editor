@@ -1,5 +1,7 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 
+import { shortString } from '../safety.js';
+
 /**
  * Blocks added in schema 2, for what Yoopta's notes had and schema 1 could
  * only flatten. Each one's HTML is written so that a reader on schema 1,
@@ -155,5 +157,73 @@ export const StepTitle = Node.create({
 
   renderHTML() {
     return ['p', { 'data-type': 'step-title' }, 0];
+  },
+});
+
+/** How deep a table of contents goes: headings 1 to 3, all three by default. */
+export function tocDepth(value: unknown): 1 | 2 | 3 {
+  const depth = Number(value);
+  return depth === 1 || depth === 2 ? depth : 3;
+}
+
+/** `true` from a boolean flag in HTML or JSON, else null: the attribute's default. */
+function flag(value: unknown): true | null {
+  return value === true || value === '' || value === 'true' ? true : null;
+}
+
+/**
+ * A table of contents: Yoopta's TableOfContents. Its entries are never
+ * stored: a reader lists the document's headings, down to `depth`, when it
+ * draws it. With no title, the reader shows its own ("Contents", "Mục lục").
+ * Stored as an empty div (the HTML-string renderer would write an empty nav
+ * as `<nav/>`, which HTML reads as an opening tag), nothing to a schema-1
+ * reader. Yoopta's own export, a nav, reads too.
+ */
+export const TableOfContents = Node.create({
+  name: 'tableOfContents',
+  group: 'block',
+  atom: true,
+  draggable: true,
+
+  addAttributes() {
+    return {
+      depth: {
+        default: 3,
+        parseHTML: (element) => tocDepth(element.getAttribute('data-depth')),
+        renderHTML: (attributes) => ({ 'data-depth': String(tocDepth(attributes['depth'])) }),
+      },
+      title: {
+        default: null,
+        parseHTML: (element) => shortString(element.getAttribute('data-title'), 120),
+        renderHTML: (attributes) => {
+          const title = shortString(attributes['title'], 120);
+          return title ? { 'data-title': title } : {};
+        },
+      },
+      numbered: {
+        default: null,
+        parseHTML: (element) =>
+          flag(element.getAttribute('data-numbered') ?? element.getAttribute('data-show-numbers')),
+        renderHTML: (attributes) =>
+          flag(attributes['numbered']) ? { 'data-numbered': 'true' } : {},
+      },
+      collapsible: {
+        default: null,
+        parseHTML: (element) => flag(element.getAttribute('data-collapsible')),
+        renderHTML: (attributes) =>
+          flag(attributes['collapsible']) ? { 'data-collapsible': 'true' } : {},
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      { tag: 'div[data-type="table-of-contents"]' },
+      { tag: 'nav[data-type="table-of-contents"]' },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-type': 'table-of-contents' }, HTMLAttributes)];
   },
 });

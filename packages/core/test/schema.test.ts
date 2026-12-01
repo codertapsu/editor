@@ -100,6 +100,7 @@ describe('editor schema', () => {
         'tab',
         'tabTitle',
         'table',
+        'tableOfContents',
         'tableCell',
         'tableHeader',
         'tableRow',

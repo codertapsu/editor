@@ -706,12 +706,12 @@ describe('containers', () => {
     expect(report).toEqual({ degraded: {}, dropped: {} });
   });
 
-  it('drops the table of contents, which the new editor generates', () => {
+  it('keeps the table of contents, whose entries readers draw from the headings', () => {
     const { doc, report } = convert([
-      { type: 'TableOfContents', value: [el('table-of-contents', [text('')], { depth: 3 })] },
+      { type: 'TableOfContents', value: [el('table-of-contents', [text('')], { depth: 2 })] },
     ]);
-    expect(doc.content).toEqual([{ type: 'paragraph' }]);
-    expect(report.dropped['block:TableOfContents']).toBe(1);
+    expect(doc.content).toEqual([{ type: 'tableOfContents', attrs: { depth: 2 } }]);
+    expect(report).toEqual({ degraded: {}, dropped: {} });
   });
 
   it('keeps the text of an unknown block and reports it', () => {

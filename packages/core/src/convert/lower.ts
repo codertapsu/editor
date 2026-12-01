@@ -22,6 +22,8 @@ export const NODE_LOWERINGS: Record<string, Lowering> = {
   steps: (_node, children) => [{ type: 'orderedList', content: children }],
   step: (_node, children) => [{ type: 'listItem', content: children }],
   stepTitle: (node) => [{ type: 'paragraph', content: bold(node.content ?? []) }],
+  // Generated from the headings, which are all still there.
+  tableOfContents: () => [],
 };
 
 /** Inline content in bold: text gains the mark, mentions and breaks stay as they are. */

@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 
 import { safeHref, safeMediaSrc } from '../safety.js';
+import { tocDepth } from '../schema/blocks.js';
 import { embedSrc } from '../schema/embeds.js';
 
 type Json = Record<string, unknown>;
@@ -524,6 +525,20 @@ class YooptaBuilder {
         return this.tabs(node);
       case 'steps':
         return this.steps(node);
+      case 'tableOfContents': {
+        const depth = tocDepth(attr(node, 'depth'));
+        const title = attr(node, 'title');
+        return this.block('TableOfContents', [
+          this.element('table-of-contents', [], {
+            depth,
+            title: typeof title === 'string' && title ? title : 'Table of Contents',
+            headingTypes: ['HeadingOne', 'HeadingTwo', 'HeadingThree'].slice(0, depth),
+            showNumbers: attr(node, 'numbered') === true,
+            collapsible: attr(node, 'collapsible') === true,
+            nodeType: 'void',
+          }),
+        ]);
+      }
       case 'image':
       case 'video':
       case 'file':

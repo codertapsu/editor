@@ -32,8 +32,10 @@ export {
   Steps,
   Tab,
   TabTitle,
+  TableOfContents,
   Tabs,
   carouselAspect,
+  tocDepth,
   type CarouselAspect,
 } from './schema/blocks.js';
 export {
