@@ -286,16 +286,6 @@ function textBlock(
   return node(type, attrs, element ? convertInlines(element['children'], ctx) : []);
 }
 
-/** Bold every text node that can carry it — a step or tab title. */
-function emphasize(nodes: JSONContent[]): JSONContent[] {
-  return nodes.map((item) =>
-    item.type === 'text' &&
-    !item.marks?.some((mark) => mark.type === 'code' || mark.type === 'bold')
-      ? { ...item, marks: [...(item.marks ?? []), { type: 'bold' }] }
-      : item,
-  );
-}
-
 // --- blocks -------------------------------------------------------------------
 
 function codeBlock(
@@ -496,6 +486,7 @@ function accordion(root: Json | undefined, ctx: Context): JSONContent[] {
   });
 }
 
+/** Yoopta's Steps: a step per item, in place order (Yoopta numbered by position), title over body. */
 function steps(root: Json | undefined, ctx: Context): JSONContent[] {
   const items = findAll(root, 'step-list-item');
   if (items.length === 0) {
@@ -504,21 +495,17 @@ function steps(root: Json | undefined, ctx: Context): JSONContent[] {
     return flat;
   }
 
-  count(ctx.report.degraded, 'block:Steps');
   return [
     node(
-      'orderedList',
+      'steps',
       null,
       items.map((item) => {
         const heading = findFirst(item, 'step-list-item-heading');
         const content = findFirst(item, 'step-list-item-content');
-        return node('listItem', null, [
-          node(
-            'paragraph',
-            null,
-            heading ? emphasize(convertInlines(heading['children'], ctx)) : [],
-          ),
-          ...(content ? flatten([content], ctx) : []),
+        const body = content ? flatten([content], ctx) : [];
+        return node('step', null, [
+          node('stepTitle', null, heading ? convertInlines(heading['children'], ctx) : []),
+          ...(body.length > 0 ? body : [node('paragraph')]),
         ]);
       }),
     ),

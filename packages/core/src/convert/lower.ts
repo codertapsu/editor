@@ -17,15 +17,22 @@ export const NODE_LOWERINGS: Record<string, Lowering> = {
   tabs: (_node, children) => children,
   tab: (_node, children) => children,
   tabTitle: (node) =>
-    node.content?.length
-      ? [
-          {
-            type: 'paragraph',
-            content: node.content.map((text) => ({ ...text, marks: [{ type: 'bold' }] })),
-          },
-        ]
-      : [],
+    node.content?.length ? [{ type: 'paragraph', content: bold(node.content) }] : [],
+  // An ordered list: each title in bold, as its item's first paragraph.
+  steps: (_node, children) => [{ type: 'orderedList', content: children }],
+  step: (_node, children) => [{ type: 'listItem', content: children }],
+  stepTitle: (node) => [{ type: 'paragraph', content: bold(node.content ?? []) }],
 };
+
+/** Inline content in bold: text gains the mark, mentions and breaks stay as they are. */
+function bold(content: JSONContent[]): JSONContent[] {
+  return content.map((child) =>
+    child.type === 'text' &&
+    !child.marks?.some((mark) => mark.type === 'bold' || mark.type === 'code')
+      ? { ...child, marks: [...(child.marks ?? []), { type: 'bold' }] }
+      : child,
+  );
+}
 
 function lowerNode(node: JSONContent, schema: number): JSONContent[] {
   const children = (node.content ?? []).flatMap((child) => lowerNode(child, schema));

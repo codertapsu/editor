@@ -28,7 +28,14 @@ const HEADINGS: Record<number, [string, string]> = {
   2: ['HeadingTwo', 'heading-two'],
   3: ['HeadingThree', 'heading-three'],
 };
-const TEXTBLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'detailsSummary', 'tabTitle']);
+const TEXTBLOCKS = new Set([
+  'paragraph',
+  'heading',
+  'codeBlock',
+  'detailsSummary',
+  'tabTitle',
+  'stepTitle',
+]);
 const MEDIA = new Set(['image', 'video', 'file', 'embed']);
 const ALIGNMENTS = new Set(['center', 'right', 'justify']);
 const LINK_PROPS = { target: '_blank', rel: 'noopener noreferrer nofollow' };
@@ -417,6 +424,30 @@ class YooptaBuilder {
     ]);
   }
 
+  /** Steps as Yoopta's: an item per step, its title the heading, its body text in the content. */
+  steps(node: JSONContent): void {
+    const items = (node.content ?? []).map((step, order) => {
+      const title = step.content?.find((child) => child.type === 'stepTitle');
+      const lines = textblocksIn({
+        type: 'step',
+        content: (step.content ?? []).filter((child) => child.type !== 'stepTitle'),
+      });
+      const inlines = lines.flatMap((line, at) => [
+        ...(at > 0 ? [{ type: 'hardBreak' }] : []),
+        ...(line.content ?? []),
+      ]);
+      return this.element(
+        'step-list-item',
+        [
+          this.element('step-list-item-heading', this.inlines(title?.content)),
+          this.element('step-list-item-content', this.inlines(inlines)),
+        ],
+        { order },
+      );
+    });
+    this.block('Steps', [this.element('step-container', [this.element('step-list', items)])]);
+  }
+
   details(node: JSONContent): void {
     const summary = node.content?.find((child) => child.type === 'detailsSummary');
     const content = node.content?.find((child) => child.type === 'detailsContent');
@@ -491,6 +522,8 @@ class YooptaBuilder {
         return this.carousel(node);
       case 'tabs':
         return this.tabs(node);
+      case 'steps':
+        return this.steps(node);
       case 'image':
       case 'video':
       case 'file':

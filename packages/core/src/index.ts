@@ -27,6 +27,9 @@ export { Indent, MAX_INDENT, clampIndent } from './schema/attributes.js';
 export {
   CAROUSEL_ASPECTS,
   Carousel,
+  Step,
+  StepTitle,
+  Steps,
   Tab,
   TabTitle,
   Tabs,

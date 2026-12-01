@@ -634,7 +634,7 @@ describe('containers', () => {
     });
   });
 
-  it('turns steps into a numbered list with bold titles', () => {
+  it('keeps steps: a title over a body each', () => {
     const { doc, report } = convert([
       {
         type: 'Steps',
@@ -657,22 +657,19 @@ describe('containers', () => {
 
     expect(doc.content).toEqual([
       {
-        type: 'orderedList',
+        type: 'steps',
         content: [
           {
-            type: 'listItem',
+            type: 'step',
             content: [
-              {
-                type: 'paragraph',
-                content: [{ type: 'text', text: 'Install', marks: [{ type: 'bold' }] }],
-              },
+              { type: 'stepTitle', content: [{ type: 'text', text: 'Install' }] },
               { type: 'paragraph', content: [{ type: 'text', text: 'Run it' }] },
             ],
           },
         ],
       },
     ]);
-    expect(report.degraded['block:Steps']).toBe(1);
+    expect(report).toEqual({ degraded: {}, dropped: {} });
   });
 
   it('keeps a carousel: its text and images as slides, in reading order', () => {

@@ -266,3 +266,92 @@ describe('tabs, and code groups as tabs', () => {
     expect(docToText(tabs)).toBe('Tóm tắt\nMột\nHai\nẢnh');
   });
 });
+
+describe('steps', () => {
+  const step = (title: JSONContent[], ...body: JSONContent[]): JSONContent => ({
+    type: 'step',
+    content: [{ type: 'stepTitle', ...(title.length > 0 ? { content: title } : {}) }, ...body],
+  });
+  const mention = { type: 'mention', attrs: { id: 'u-1', label: 'An', kind: 'user' } };
+  const steps = doc({
+    type: 'steps',
+    content: [
+      step(
+        [t('Cài '), { type: 'text', text: 'đặt', marks: [{ type: 'italic' }] }],
+        p(t('Chạy lệnh')),
+      ),
+      step([t('Báo '), mention], p(t('Xong')), image('https://cdn.zira.app/a.png')),
+    ],
+  });
+
+  it('holds steps of a title (marks and mentions allowed) over blocks, and needs schema 2', () => {
+    expect(toValidDoc(steps).repaired).toBe(false);
+    expect(requiredSchema(steps)).toBe(2);
+  });
+
+  it('round-trips through its HTML, an ordered list to a schema-1 reader', () => {
+    const html = docToHtml(steps);
+
+    expect(html).toContain('<ol data-type="steps"><li data-type="step"><p data-type="step-title">');
+    expect(canonical(htmlToDoc(html))).toEqual(canonical(steps));
+  });
+
+  it('lowers to an ordered list, each title in bold, for schema 1', () => {
+    const lowered = lowerDoc(steps, 1);
+
+    expect(lowered).toEqual(
+      canonical(
+        doc({
+          type: 'orderedList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                p(
+                  { type: 'text', text: 'Cài ', marks: [{ type: 'bold' }] },
+                  { type: 'text', text: 'đặt', marks: [{ type: 'italic' }, { type: 'bold' }] },
+                ),
+                p(t('Chạy lệnh')),
+              ],
+            },
+            {
+              type: 'listItem',
+              content: [
+                p({ type: 'text', text: 'Báo ', marks: [{ type: 'bold' }] }, mention),
+                p(t('Xong')),
+                image('https://cdn.zira.app/a.png'),
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+    expect(requiredSchema(lowered)).toBe(1);
+  });
+
+  it("writes Yoopta's Steps for old clients, a body's text as lines, and reads it back", () => {
+    const value = docToYoopta(steps);
+    const [block] = Object.values(value);
+
+    expect(block?.type).toBe('Steps');
+    // Yoopta's step bodies hold text: the image has no place there.
+    expect(canonical(yooptaToDoc(value).doc)).toEqual(
+      canonical(
+        doc({
+          type: 'steps',
+          content: [
+            step(
+              [t('Cài '), { type: 'text', text: 'đặt', marks: [{ type: 'italic' }] }],
+              p(t('Chạy lệnh')),
+            ),
+            step([t('Báo '), mention], p(t('Xong'))),
+          ],
+        }),
+      ),
+    );
+  });
+
+  it('reads as its titles and its lines', () => {
+    expect(docToText(steps)).toBe('Cài đặt\nChạy lệnh\nBáo @An\nXong');
+  });
+});

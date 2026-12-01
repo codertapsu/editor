@@ -104,3 +104,56 @@ export const TabTitle = Node.create({
     return ['p', { 'data-type': 'tab-title' }, 0];
   },
 });
+
+/**
+ * Numbered steps, each a title over a body: Yoopta's Steps. Its numbers come
+ * from the order. To a schema-1 reader it is an ordered list.
+ */
+export const Steps = Node.create({
+  name: 'steps',
+  group: 'block',
+  content: 'step+',
+  isolating: true,
+  defining: true,
+
+  parseHTML() {
+    // Before the ordered list's `ol`.
+    return [{ tag: 'ol[data-type="steps"]', priority: 60 }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['ol', mergeAttributes({ 'data-type': 'steps' }, HTMLAttributes), 0];
+  },
+});
+
+/** One step: its title, then its body. */
+export const Step = Node.create({
+  name: 'step',
+  content: 'stepTitle block+',
+  isolating: true,
+  defining: true,
+
+  parseHTML() {
+    // Before the list items' `li`.
+    return [{ tag: 'li[data-type="step"]', priority: 60 }];
+  },
+
+  renderHTML() {
+    return ['li', { 'data-type': 'step' }, 0];
+  },
+});
+
+/** A step's title: a line of text, marks and mentions allowed. */
+export const StepTitle = Node.create({
+  name: 'stepTitle',
+  content: 'inline*',
+  defining: true,
+
+  parseHTML() {
+    return [{ tag: 'p[data-type="step-title"]', priority: 60 }];
+  },
+
+  renderHTML() {
+    return ['p', { 'data-type': 'step-title' }, 0];
+  },
+});
