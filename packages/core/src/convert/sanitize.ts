@@ -1,4 +1,10 @@
-import { Mark, Node as ProseMirrorNode, type NodeType, type Schema } from '@tiptap/pm/model';
+import {
+  Fragment,
+  Mark,
+  Node as ProseMirrorNode,
+  type NodeType,
+  type Schema,
+} from '@tiptap/pm/model';
 
 import { getEditorSchema } from '../schema/extensions.js';
 
@@ -81,36 +87,132 @@ function paragraphOf(text: string, schema: Schema): ProseMirrorNode[] {
   return text ? [schema.node('paragraph', null, schema.text(text))] : [];
 }
 
+/** Titles (a tab's, a step's): text that, out of place, reads as a paragraph. */
+const TITLES = new Set(['tabTitle', 'stepTitle', 'detailsSummary']);
+
+const holdable = new WeakMap<NodeType, ReadonlySet<NodeType>>();
+
+/** Every node type `container` may hold, wherever in its content. */
+function typesHeldBy(container: NodeType): ReadonlySet<NodeType> {
+  let types = holdable.get(container);
+  if (!types) {
+    const found = new Set<NodeType>();
+    const seen = new Set([container.contentMatch]);
+    const pending = [container.contentMatch];
+    for (let match = pending.pop(); match; match = pending.pop()) {
+      for (let index = 0; index < match.edgeCount; index++) {
+        const { type, next } = match.edge(index);
+        found.add(type);
+        if (!seen.has(next)) {
+          seen.add(next);
+          pending.push(next);
+        }
+      }
+    }
+    types = found;
+    holdable.set(container, types);
+  }
+  return types;
+}
+
+/** The words of an inline node `type` may not hold: a mention's name, a break's space. */
+function inlineText(node: ProseMirrorNode): string {
+  if (node.type.name === 'mention') {
+    const label = node.attrs['label'];
+    return typeof label === 'string' && label ? `@${label}` : '';
+  }
+  return node.type.name === 'hardBreak' ? ' ' : node.textContent;
+}
+
+/** A block's words, blocks apart by a space: what is left of it in a textblock. */
+const blockText = (node: ProseMirrorNode): string =>
+  node.textBetween(0, node.content.size, ' ', inlineText);
+
+/**
+ * Inline content as `type` may hold it: block children reduced to their
+ * words, inline nodes it refuses (a mention in a plain-text title) to theirs,
+ * marks it refuses removed.
+ */
+function fitInline(
+  type: NodeType,
+  children: readonly ProseMirrorNode[],
+  schema: Schema,
+): ProseMirrorNode[] {
+  return children
+    .flatMap((child) => {
+      if (child.isText || (child.isInline && type.contentMatch.matchType(child.type))) {
+        return [child];
+      }
+      const text = child.isInline ? inlineText(child) : blockText(child);
+      return text ? [schema.text(text, child.marks)] : [];
+    })
+    .map((child) => child.mark(child.marks.filter((mark) => type.allowsMarkType(mark.type))));
+}
+
+/**
+ * A block where `container` may hold it. A title out of place becomes a
+ * paragraph; a node that fits in a wrapper the container holds (a list item
+ * in a list, a tab in tabs, a row in a table) is wrapped; anything else gives
+ * up its content, fitted the same way. Only an atom with no place goes.
+ */
+function placeIn(container: NodeType, child: ProseMirrorNode, schema: Schema): ProseMirrorNode[] {
+  const held = typesHeldBy(container);
+  if (held.has(child.type)) return [child];
+
+  const paragraph = schema.nodes['paragraph'] as NodeType;
+  if (TITLES.has(child.type.name) || (child.isTextblock && child.type !== paragraph)) {
+    return child.content.size > 0
+      ? placeIn(
+          container,
+          paragraph.create(null, fitInline(paragraph, child.children, schema)),
+          schema,
+        )
+      : [];
+  }
+
+  const wrapping = container.contentMatch.findWrapping(child.type);
+  if (wrapping && wrapping.length > 0) {
+    let wrapped: ProseMirrorNode | null = child;
+    for (let index = wrapping.length - 1; index >= 0 && wrapped; index--) {
+      wrapped = (wrapping[index] as NodeType).createAndFill(null, wrapped);
+    }
+    if (wrapped) return [wrapped];
+  }
+  // A wrapper that needs more before it (a tab needs its title first).
+  for (const wrapper of held) {
+    const wrapped = wrapper.createAndFill(null, child);
+    if (wrapped) return [wrapped];
+  }
+
+  // Anything else gives up its content, each block placed in turn.
+  if (child.isTextblock || child.isLeaf) return [];
+  return child.children.flatMap((grandchild) => placeIn(container, grandchild, schema));
+}
+
 /**
  * Fit converted children to `type`: a textblock takes only inline nodes (block
- * children are reduced to their text), a container takes only blocks (runs of
- * inline nodes are wrapped in a paragraph), and marks the type does not allow
- * are removed.
+ * children are reduced to their text), a container takes only the blocks it
+ * may hold (runs of inline nodes are wrapped in a paragraph, other blocks
+ * placed as placeIn says), and marks the type does not allow are removed.
  */
 function fitChildren(
   type: NodeType,
   children: ProseMirrorNode[],
   schema: Schema,
 ): ProseMirrorNode[] {
-  if (type.inlineContent) {
-    return children
-      .flatMap((child) =>
-        child.isInline ? [child] : child.textContent ? [schema.text(child.textContent)] : [],
-      )
-      .map((child) => child.mark(child.marks.filter((mark) => type.allowsMarkType(mark.type))));
-  }
+  if (type.inlineContent) return fitInline(type, children, schema);
 
   const fitted: ProseMirrorNode[] = [];
   let run: ProseMirrorNode[] = [];
   const flush = () => {
-    if (run.length > 0) fitted.push(schema.node('paragraph', null, run));
+    if (run.length > 0) fitted.push(...placeIn(type, schema.node('paragraph', null, run), schema));
     run = [];
   };
   for (const child of children) {
     if (child.isInline) run.push(child);
     else {
       flush();
-      fitted.push(child);
+      fitted.push(...placeIn(type, child, schema));
     }
   }
   flush();
@@ -180,12 +282,23 @@ export function toValidDoc(json: unknown, schema: Schema = getEditorSchema()): V
     doc.check();
     return { doc, repaired: false };
   } catch {
-    const blocks = isRecord(json)
-      ? asArray(json['content']).flatMap((child) => repair(child, schema))
-      : [];
+    const top = schema.topNodeType;
+    const blocks = fitChildren(
+      top,
+      isRecord(json) ? asArray(json['content']).flatMap((child) => repair(child, schema)) : [],
+      schema,
+    );
+    // Never an empty document for want of one block: failing as a whole, it
+    // keeps each block it can, and the words of the rest.
     const doc =
-      schema.topNodeType.createAndFill(null, fitChildren(schema.topNodeType, blocks, schema)) ??
-      (schema.topNodeType.createAndFill() as ProseMirrorNode);
+      top.createAndFill(null, blocks) ??
+      top.createAndFill(
+        null,
+        blocks.flatMap((block) =>
+          top.validContent(Fragment.from(block)) ? [block] : paragraphOf(block.textContent, schema),
+        ),
+      ) ??
+      (top.createAndFill() as ProseMirrorNode);
     return { doc, repaired: true };
   }
 }
