@@ -57,6 +57,34 @@ describe('toValidDoc', () => {
     });
   });
 
+  it('keeps a word whole when a node falls back to its text', () => {
+    // A table whose content cannot be made into rows keeps only its words:
+    // "Hel" (bold) and "lo" are one word, the second paragraph another.
+    const result = toValidDoc({
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Hel', marks: [{ type: 'bold' }] },
+                { type: 'text', text: 'lo' },
+                { type: 'hardBreak' },
+                { type: 'text', text: 'there' },
+              ],
+            },
+            { type: 'paragraph', content: [{ type: 'text', text: 'again' }] },
+          ],
+        },
+      ],
+    });
+
+    expect(result.repaired).toBe(true);
+    expect(result.doc.textContent).toBe('Hello there again');
+  });
+
   it('drops unknown marks and keeps their text', () => {
     expect(
       json({

@@ -24,18 +24,38 @@ function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
-/** Plain text of a JSON subtree, blocks separated by a space. */
+const INLINE_TYPES = new Set(['text', 'mention', 'hardBreak']);
+
+function isInlineJson(json: unknown): boolean {
+  return (
+    isRecord(json) && (typeof json['text'] === 'string' || INLINE_TYPES.has(String(json['type'])))
+  );
+}
+
+/**
+ * Plain text of a JSON subtree. Runs of text join as they are (a word split
+ * by marks, `**Hel**lo`, stays one word); blocks are separated by a space,
+ * and so is a hard break.
+ */
 function textOf(json: unknown): string {
   if (!isRecord(json)) return '';
   if (typeof json['text'] === 'string') return json['text'];
+  if (json['type'] === 'hardBreak') return ' ';
   if (json['type'] === 'mention' && isRecord(json['attrs'])) {
     const label = json['attrs']['label'];
     return typeof label === 'string' && label ? `@${label}` : '';
   }
-  return asArray(json['content'])
-    .map(textOf)
-    .filter((text) => text.length > 0)
-    .join(' ');
+
+  let text = '';
+  let afterBlock = false;
+  for (const child of asArray(json['content'])) {
+    const part = textOf(child);
+    if (!part) continue;
+    const inline = isInlineJson(child);
+    text += text && (afterBlock || !inline) ? ` ${part}` : part;
+    afterBlock = !inline;
+  }
+  return text;
 }
 
 function marksFrom(json: unknown, schema: Schema): readonly Mark[] {
