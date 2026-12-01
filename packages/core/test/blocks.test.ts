@@ -1,5 +1,7 @@
 // The blocks schema 2 added. In jsdom: their HTML is parsed back with a real DOM.
 import type { JSONContent } from '@tiptap/core';
+import { joinBackward, joinForward } from '@tiptap/pm/commands';
+import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -265,6 +267,57 @@ describe('tabs, and code groups as tabs', () => {
 
   it('reads as its titles and its lines', () => {
     expect(docToText(tabs)).toBe('Tóm tắt\nMột\nHai\nẢnh');
+  });
+});
+
+describe('a title next to its body', () => {
+  const bold = (value: string): JSONContent => ({
+    type: 'text',
+    text: value,
+    marks: [{ type: 'bold' }],
+  });
+  const mention: JSONContent = { type: 'mention', attrs: { id: 'u-1', label: 'An', kind: 'user' } };
+  // The body's first line holds marks and a mention a plain-text title cannot.
+  const body = [p(bold('bold'), t(' x '), mention), p(t('y'))];
+  const cases: [string, JSONContent][] = [
+    [
+      'a tab',
+      {
+        type: 'tabs',
+        content: [{ type: 'tab', content: [{ type: 'tabTitle', content: [t('Tab')] }, ...body] }],
+      },
+    ],
+    [
+      'a step',
+      {
+        type: 'steps',
+        content: [{ type: 'step', content: [{ type: 'stepTitle', content: [t('Tab')] }, ...body] }],
+      },
+    ],
+  ];
+
+  /** Runs `command` with the caret at `pos` (an offset into the title "Tab", or past it). */
+  function after(block: JSONContent, pos: number, command: typeof joinBackward) {
+    const start = getEditorSchema().nodeFromJSON(doc(block));
+    let state = EditorState.create({ doc: start, selection: TextSelection.create(start, pos) });
+    command(state, (tr) => {
+      state = state.apply(tr);
+    });
+    return { start, end: state.doc };
+  }
+
+  // tabs/steps 0, tab/step 1, title 2, its text 3-6; the body's first line opens at 7, its text at 8.
+  it.each(cases)(
+    'stays apart from the body of %s on Backspace at the body start',
+    (_label, block) => {
+      const { start, end } = after(block, 8, joinBackward);
+      expect(end.eq(start)).toBe(true);
+    },
+  );
+
+  it.each(cases)('stays apart from the body of %s on Delete at the title end', (_label, block) => {
+    const { start, end } = after(block, 6, joinForward);
+    expect(end.eq(start)).toBe(true);
   });
 });
 

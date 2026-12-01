@@ -89,13 +89,16 @@ export const Tab = Node.create({
 
 /**
  * A tab's title, plain text: it labels the tab, and is edited as the first
- * line of its tab. A paragraph to a schema-1 reader.
+ * line of its tab. A paragraph to a schema-1 reader. Isolating: Backspace at
+ * the start of the panel, or Delete at the end of the title, never merges a
+ * line of the panel into it (and its marks and mentions out of it).
  */
 export const TabTitle = Node.create({
   name: 'tabTitle',
   content: 'text*',
   marks: '',
   defining: true,
+  isolating: true,
 
   parseHTML() {
     // Before the paragraph's `p`.
@@ -145,11 +148,12 @@ export const Step = Node.create({
   },
 });
 
-/** A step's title: a line of text, marks and mentions allowed. */
+/** A step's title: a line of text, marks and mentions allowed. Isolating, as a tab's title is. */
 export const StepTitle = Node.create({
   name: 'stepTitle',
   content: 'inline*',
   defining: true,
+  isolating: true,
 
   parseHTML() {
     return [{ tag: 'p[data-type="step-title"]', priority: 60 }];
