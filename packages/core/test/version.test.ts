@@ -2,7 +2,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
-import { SCHEMA_ADDITIONS, attributeSchema, requiredSchema } from '../src/index.js';
+import { SCHEMA_ADDITIONS, SCHEMA_VERSION, attributeSchema, requiredSchema } from '../src/index.js';
 
 const doc = (...content: JSONContent[]): JSONContent => ({ type: 'doc', content });
 const image = (attrs: Record<string, unknown>): JSONContent => ({
@@ -63,6 +63,19 @@ describe('requiredSchema', () => {
     ['a dashed divider', divider({ variant: 'dashed' })],
   ])('needs schema 2 for %s', (_label, node) => {
     expect(requiredSchema(doc(node))).toBe(2);
+  });
+
+  it('needs a newer schema than any it knows for a node type or attribute it does not have', () => {
+    expect(requiredSchema(doc({ type: 'futureColumns', content: [{ type: 'paragraph' }] }))).toBe(
+      SCHEMA_VERSION + 1,
+    );
+    expect(requiredSchema(doc({ type: 'paragraph', attrs: { futureStyle: 'x' } }))).toBe(
+      SCHEMA_VERSION + 1,
+    );
+    // An attribute it has, at its default, needs nothing.
+    expect(requiredSchema(doc({ type: 'paragraph', attrs: { indent: 0, textAlign: null } }))).toBe(
+      1,
+    );
   });
 
   it('reads junk in any schema-2 attribute as drawing nothing new', () => {

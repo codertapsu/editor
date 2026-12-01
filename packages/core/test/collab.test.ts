@@ -13,7 +13,13 @@ import {
   zdocEpochOf,
   zdocSchemaOf,
 } from '../src/collab/index.js';
-import { SCHEMA_ADDITIONS, docMentionIds, getEditorSchema, yooptaToDoc } from '../src/index.js';
+import {
+  SCHEMA_ADDITIONS,
+  SCHEMA_VERSION,
+  docMentionIds,
+  getEditorSchema,
+  yooptaToDoc,
+} from '../src/index.js';
 import { RICH, yoopta } from './fixtures.js';
 
 // --- a legacy Y.Doc, as zira-client's Yoopta binding writes it -----------------
@@ -401,6 +407,21 @@ describe('the schema stamp in a live zdoc Y.Doc', () => {
 
     image.setAttribute('align', 'center');
     expect(needs).toEqual([2]);
+  });
+
+  it('raises even a room at the newest stamp for a node or attribute this build does not know', () => {
+    const ydoc = new Y.Doc();
+    seedYDoc(ydoc, doc);
+    raiseZdocSchema(ydoc, SCHEMA_VERSION);
+    const needs: number[] = [];
+    watchZdocSchema(ydoc, (schema) => needs.push(schema));
+
+    ydoc.getXmlFragment('zdoc').insert(0, [new Y.XmlElement('futureColumns')]);
+    const paragraph = new Y.XmlElement('paragraph');
+    ydoc.getXmlFragment('zdoc').insert(0, [paragraph]);
+    paragraph.setAttribute('futureStyle', 'x');
+
+    expect(needs).toEqual([SCHEMA_VERSION + 1, SCHEMA_VERSION + 1]);
   });
 
   it('stays quiet once the stamp is the current version', () => {

@@ -13,6 +13,7 @@ import {
   SCHEMA_VERSION,
   attributeSchema,
   introducedIn,
+  newestSchema,
   requiredSchema,
 } from '../schema/version.js';
 
@@ -145,16 +146,6 @@ export function raiseZdocSchema(
   return true;
 }
 
-/** The newest schema this build knows of: past it, no change can need more. */
-function newestSchema(): number {
-  let newest = SCHEMA_VERSION;
-  for (const version of Object.values(SCHEMA_ADDITIONS.nodes)) newest = Math.max(newest, version);
-  for (const attrs of Object.values(SCHEMA_ADDITIONS.attrs)) {
-    for (const version of Object.values(attrs)) newest = Math.max(newest, version);
-  }
-  return newest;
-}
-
 /** The highest schema anything in a Y.Xml subtree needs: its node types and the attributes they carry. */
 function subtreeSchema(type: unknown): number {
   if (!(type instanceof Y.XmlElement)) return 1;
@@ -173,8 +164,11 @@ function subtreeSchema(type: unknown): number {
  * attribute set on a node. It runs inside the writer's transaction, before
  * Yjs emits that transaction's update, so a server can switch older clients
  * to read-only (and raise the stamp, raiseZdocSchema) before the change
- * reaches them. Typing costs next to nothing: text changes are skipped, and
- * nothing is checked once the stamp is the newest version. Returns the
+ * reaches them. A node type or an attribute this build does not know counts
+ * as newer than the newest it does (a newer client's), so a room stamped
+ * with that newest one is still raised for it. Typing costs next to
+ * nothing: an event on text adds only text, which needs nothing (a node
+ * embedded in it is checked like any other). Returns the
  * function that stops watching.
  */
 export function watchZdocSchema(
@@ -185,7 +179,8 @@ export function watchZdocSchema(
   const newest = newestSchema();
   const observer = (events: Y.YEvent<Y.AbstractType<unknown>>[], transaction: Y.Transaction) => {
     const stamp = zdocSchemaOf(ydoc) ?? 1;
-    if (stamp >= newest) return;
+    // Stamped past what this build knows: nothing here can tell it more.
+    if (stamp > newest) return;
 
     let needed = stamp;
     for (const event of events) {

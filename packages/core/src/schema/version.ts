@@ -1,4 +1,5 @@
 import { dividerVariant } from './divider-style.js';
+import { getEditorSchema } from './extensions.js';
 import { imageRadius, mediaAlign, mediaFit, mediaFlag, videoControls } from './nodes.js';
 import { paletteToken } from './palette.js';
 import { cellVerticalAlign, tableOption } from './table-presentation.js';
@@ -54,10 +55,32 @@ export const SCHEMA_ADDITIONS: SchemaAdditions = {
   },
 };
 
-/** The version that added a node type, or one of its attributes; 1 for the rest. */
+/** The newest schema this build knows of. */
+export function newestSchema(): number {
+  let newest = SCHEMA_VERSION;
+  for (const version of Object.values(SCHEMA_ADDITIONS.nodes)) newest = Math.max(newest, version);
+  for (const attrs of Object.values(SCHEMA_ADDITIONS.attrs)) {
+    for (const version of Object.values(attrs)) newest = Math.max(newest, version);
+  }
+  return newest;
+}
+
+/**
+ * The version that added a node type, or one of its attributes; 1 for the
+ * rest of this schema. A node type or an attribute this schema does not
+ * have at all comes from a newer one: newer than the newest this build
+ * knows, so it raises a stamp rather than being stripped.
+ */
 export function introducedIn(type: string, attr?: string): number {
-  if (attr === undefined) return SCHEMA_ADDITIONS.nodes[type] ?? 1;
-  return SCHEMA_ADDITIONS.attrs[type]?.[attr] ?? 1;
+  const listed =
+    attr === undefined ? SCHEMA_ADDITIONS.nodes[type] : SCHEMA_ADDITIONS.attrs[type]?.[attr];
+  if (listed !== undefined) return listed;
+
+  const known = getEditorSchema().nodes[type];
+  if (!known || (attr !== undefined && !Object.hasOwn(known.spec.attrs ?? {}, attr))) {
+    return newestSchema() + 1;
+  }
+  return 1;
 }
 
 type Drawn = (value: unknown) => unknown;
