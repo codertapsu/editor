@@ -96,9 +96,12 @@ describe('docToHtml', () => {
       ),
     );
 
+    // The token for the reader's class; its palette value in data-color, which
+    // an older reader takes as a CSS colour (a light highlight, not "yellow").
     expect(output).toBe(
-      '<p><span data-color="red">đỏ</span><span data-color="red">gần đỏ</span>' +
-        '<mark data-color="yellow">vàng</mark><span>không màu</span></p>',
+      '<p><span data-color="#DC2626" data-palette="red">đỏ</span>' +
+        '<span data-color="#DC2626" data-palette="red">gần đỏ</span>' +
+        '<mark data-color="#FEF9C3" data-palette="yellow">vàng</mark><span>không màu</span></p>',
     );
     expect(output).not.toContain('style=');
   });

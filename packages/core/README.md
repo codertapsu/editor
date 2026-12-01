@@ -67,7 +67,9 @@ blue, purple, pink, red); no colour is null.
 - **Text colour and highlight** are schema-1 marks, which store a CSS colour. The UI writes the
   token's own value, `PALETTE_COLORS[token].text` or `.highlight`.
 - **Every colour is drawn as its token**, never as an inline style: the editor and `docToHtml`
-  write `<span data-color="red">` and `<mark data-color="yellow">`, and the read view a class.
+  write `<span data-palette="red" data-color="#DC2626">` and the same on `<mark>`, and the read
+  view a class. `data-color` holds the token's palette value, which an older reader takes as a
+  CSS colour: 0.2.0 draws a highlight light, not as the keyword.
   Each app maps the tokens to colours per theme, light and dark, so they stay readable on all of
   them. `paletteToken` gives a palette value its own token, Yoopta's table presets theirs, and any
   other colour (hex, `rgb()`, `hsl()`, Yoopta's theme greys) the nearest by hue; reading HTML, a

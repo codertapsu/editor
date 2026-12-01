@@ -905,6 +905,10 @@ describe('colour marks in HTML', () => {
   };
 
   it('reads a token, or a pasted colour, as the palette value of its nearest token', () => {
+    expect(
+      colourOf('<p><span data-palette="blue" data-color="#2563EB">x</span></p>', 'textStyle'),
+    ).toBe('#2563EB');
+    expect(colourOf('<p><span data-palette="red">x</span></p>', 'textStyle')).toBe('#DC2626');
     expect(colourOf('<p><span data-color="blue">x</span></p>', 'textStyle')).toBe('#2563EB');
     expect(colourOf('<p><span style="color: rgb(255, 0, 0)">x</span></p>', 'textStyle')).toBe(
       '#DC2626',
