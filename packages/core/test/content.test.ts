@@ -217,6 +217,13 @@ describe('contentToDoc', () => {
       expect.objectContaining({ schema: 99, newer: true }),
     );
     expect(contentToDoc(doc)).toEqual(expect.objectContaining({ schema: null, newer: false }));
+    // Only the editor's own wrapper declares a schema, not the attribute anywhere else.
+    expect(contentToDoc('<p>x</p><div data-zdoc-schema="99"></div>')).toEqual(
+      expect.objectContaining({ schema: null, newer: false }),
+    );
+    expect(contentToDoc('\n <div data-zdoc-schema="2"><p>x</p></div>')).toEqual(
+      expect.objectContaining({ schema: 2, newer: false }),
+    );
     expect(contentToDoc('chữ thường')).toEqual(
       expect.objectContaining({ schema: null, newer: false }),
     );
