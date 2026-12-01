@@ -13,6 +13,18 @@ export type Lowering = (node: JSONContent, children: JSONContent[]) => JSONConte
 export const NODE_LOWERINGS: Record<string, Lowering> = {
   // Its slides, images and lines of text, one after another.
   carousel: (_node, children) => children,
+  // Each tab's title in bold, then its panel.
+  tabs: (_node, children) => children,
+  tab: (_node, children) => children,
+  tabTitle: (node) =>
+    node.content?.length
+      ? [
+          {
+            type: 'paragraph',
+            content: node.content.map((text) => ({ ...text, marks: [{ type: 'bold' }] })),
+          },
+        ]
+      : [],
 };
 
 function lowerNode(node: JSONContent, schema: number): JSONContent[] {

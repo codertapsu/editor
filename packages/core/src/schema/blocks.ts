@@ -47,3 +47,60 @@ export const Carousel = Node.create({
     return ['div', mergeAttributes({ 'data-type': 'carousel' }, HTMLAttributes), 0];
   },
 });
+
+/**
+ * Panels behind a row of titles, one shown at a time: Yoopta's Tabs. A code
+ * group is tabs whose every panel is a single code block. Which tab is shown
+ * is not stored: it is the reader's (Yoopta's activeTabId was UI state too).
+ */
+export const Tabs = Node.create({
+  name: 'tabs',
+  group: 'block',
+  content: 'tab+',
+  isolating: true,
+  defining: true,
+
+  parseHTML() {
+    return [{ tag: 'div[data-type="tabs"]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-type': 'tabs' }, HTMLAttributes), 0];
+  },
+});
+
+/** One tab: its title, then its panel. */
+export const Tab = Node.create({
+  name: 'tab',
+  content: 'tabTitle block+',
+  isolating: true,
+  defining: true,
+
+  parseHTML() {
+    return [{ tag: 'div[data-type="tab"]' }];
+  },
+
+  renderHTML() {
+    return ['div', { 'data-type': 'tab' }, 0];
+  },
+});
+
+/**
+ * A tab's title, plain text: it labels the tab, and is edited as the first
+ * line of its tab. A paragraph to a schema-1 reader.
+ */
+export const TabTitle = Node.create({
+  name: 'tabTitle',
+  content: 'text*',
+  marks: '',
+  defining: true,
+
+  parseHTML() {
+    // Before the paragraph's `p`.
+    return [{ tag: 'p[data-type="tab-title"]', priority: 60 }];
+  },
+
+  renderHTML() {
+    return ['p', { 'data-type': 'tab-title' }, 0];
+  },
+});

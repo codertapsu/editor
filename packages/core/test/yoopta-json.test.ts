@@ -463,7 +463,7 @@ describe('code', () => {
     ).toEqual([{ type: 'codeBlock', content: [{ type: 'text', text: 'x' }] }]);
   });
 
-  it('turns a code group into titled code blocks', () => {
+  it('turns a code group into tabs of code blocks', () => {
     const { doc, report } = convert([
       {
         type: 'CodeGroup',
@@ -480,21 +480,17 @@ describe('code', () => {
       },
     ]);
 
+    const tab = (title: string, code: string) => ({
+      type: 'tab',
+      content: [
+        { type: 'tabTitle', content: [{ type: 'text', text: title }] },
+        { type: 'codeBlock', attrs: { language: 'bash' }, content: [{ type: 'text', text: code }] },
+      ],
+    });
     expect(doc.content).toEqual([
-      { type: 'paragraph', content: [{ type: 'text', text: 'npm', marks: [{ type: 'bold' }] }] },
-      {
-        type: 'codeBlock',
-        attrs: { language: 'bash' },
-        content: [{ type: 'text', text: 'npm i' }],
-      },
-      { type: 'paragraph', content: [{ type: 'text', text: 'yarn', marks: [{ type: 'bold' }] }] },
-      {
-        type: 'codeBlock',
-        attrs: { language: 'bash' },
-        content: [{ type: 'text', text: 'yarn add' }],
-      },
+      { type: 'tabs', content: [tab('npm', 'npm i'), tab('yarn', 'yarn add')] },
     ]);
-    expect(report.degraded['block:CodeGroup']).toBe(1);
+    expect(report).toEqual({ degraded: {}, dropped: {} });
   });
 });
 

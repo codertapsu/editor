@@ -102,3 +102,167 @@ describe('carousel', () => {
     expect(docToText(carousel)).toBe('Chú thích');
   });
 });
+
+describe('tabs, and code groups as tabs', () => {
+  const title = (value: string): JSONContent =>
+    value ? { type: 'tabTitle', content: [t(value)] } : { type: 'tabTitle' };
+  const tab = (name: string, ...panel: JSONContent[]): JSONContent => ({
+    type: 'tab',
+    content: [title(name), ...panel],
+  });
+  const code = (text: string, language: string | null): JSONContent => ({
+    type: 'codeBlock',
+    attrs: { language },
+    content: [t(text)],
+  });
+  const tabs = doc({
+    type: 'tabs',
+    content: [
+      tab('Tóm tắt', p(t('Một')), {
+        type: 'bulletList',
+        content: [{ type: 'listItem', content: [p(t('Hai'))] }],
+      }),
+      tab('Ảnh', image('https://cdn.zira.app/a.png')),
+    ],
+  });
+  const group = doc({
+    type: 'tabs',
+    content: [tab('npm', code('npm i', 'bash')), tab('yarn', code('yarn add', 'bash'))],
+  });
+
+  it('holds tabs of a plain-text title and blocks, and needs schema 2', () => {
+    expect(toValidDoc(tabs).repaired).toBe(false);
+    expect(requiredSchema(tabs)).toBe(2);
+    // A title is plain text: marks are not kept.
+    const bold = doc({
+      type: 'tabs',
+      content: [
+        {
+          type: 'tab',
+          content: [
+            { type: 'tabTitle', content: [{ type: 'text', text: 'A', marks: [{ type: 'bold' }] }] },
+            p(),
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(toValidDoc(bold).doc.toJSON())).not.toContain('bold');
+  });
+
+  it('round-trips through its HTML, whose titles a schema-1 reader reads as paragraphs', () => {
+    const html = docToHtml(tabs);
+
+    expect(html).toContain(
+      '<div data-type="tabs"><div data-type="tab"><p data-type="tab-title">Tóm tắt</p>',
+    );
+    expect(canonical(htmlToDoc(html))).toEqual(canonical(tabs));
+  });
+
+  it('lowers to each title in bold, then its panel, for schema 1', () => {
+    const bold = (value: string) => p({ type: 'text', text: value, marks: [{ type: 'bold' }] });
+    expect(lowerDoc(tabs, 1)).toEqual(
+      canonical(
+        doc(
+          bold('Tóm tắt'),
+          p(t('Một')),
+          { type: 'bulletList', content: [{ type: 'listItem', content: [p(t('Hai'))] }] },
+          bold('Ảnh'),
+          image('https://cdn.zira.app/a.png'),
+        ),
+      ),
+    );
+  });
+
+  it("reads Yoopta's Tabs, each panel matched to its heading by referenceId", () => {
+    const { doc: converted } = yooptaToDoc(
+      yoopta([
+        {
+          type: 'Tabs',
+          value: [
+            el('tabs-container', [
+              el('tabs-list', [
+                { ...el('tabs-item-heading', [text('Một')]), id: 'h1' },
+                { ...el('tabs-item-heading', [text('Hai')]), id: 'h2' },
+              ]),
+              el('tabs-item-content', [text('nội dung hai')], { referenceId: 'h2' }),
+              el('tabs-item-content', [text('nội dung một')], { referenceId: 'h1' }),
+            ]),
+          ],
+        },
+      ]),
+    );
+
+    expect(converted.content).toEqual([
+      {
+        type: 'tabs',
+        content: [tab('Một', p(t('nội dung một'))), tab('Hai', p(t('nội dung hai')))],
+      },
+    ]);
+  });
+
+  it("reads Yoopta's CodeGroup as tabs of code, in both shapes Yoopta stored", () => {
+    const { doc: converted } = yooptaToDoc(
+      yoopta([
+        {
+          type: 'CodeGroup',
+          value: [
+            el('code-group-container', [
+              el('code-group-list', [
+                { ...el('code-group-item-heading', [text('index.ts')]), id: 'a' },
+                { ...el('code-group-item-heading', [text('New Tab')]), id: 'b' },
+              ]),
+              el('code-group-content', [text('let x = 1;')], {
+                referenceId: 'a',
+                language: 'typescript',
+              }),
+              // A tab added in Yoopta's editor nests a code element.
+              el('code-group-content', [el('code', [text('print(1)')], { language: 'python' })], {
+                referenceId: 'b',
+              }),
+            ]),
+          ],
+        },
+      ]),
+    );
+
+    expect(canonical(converted)).toEqual(
+      canonical(
+        doc({
+          type: 'tabs',
+          content: [
+            tab('index.ts', code('let x = 1;', 'typescript')),
+            tab('New Tab', code('print(1)', 'python')),
+          ],
+        }),
+      ),
+    );
+  });
+
+  it('writes a code group back as Yoopta’s CodeGroup, and reads it back unchanged', () => {
+    const value = docToYoopta(group);
+    const [block] = Object.values(value);
+
+    expect(block?.type).toBe('CodeGroup');
+    expect(canonical(yooptaToDoc(value).doc)).toEqual(canonical(group));
+  });
+
+  it("writes other tabs as Yoopta's Tabs, whose panels hold text: a line per block", () => {
+    const value = docToYoopta(tabs);
+    const [block] = Object.values(value);
+
+    expect(block?.type).toBe('Tabs');
+    // The list's text stays, as a line; the image has no place in a Yoopta panel.
+    expect(canonical(yooptaToDoc(value).doc)).toEqual(
+      canonical(
+        doc({
+          type: 'tabs',
+          content: [tab('Tóm tắt', p(t('Một'), { type: 'hardBreak' }, t('Hai'))), tab('Ảnh', p())],
+        }),
+      ),
+    );
+  });
+
+  it('reads as its titles and its lines', () => {
+    expect(docToText(tabs)).toBe('Tóm tắt\nMột\nHai\nẢnh');
+  });
+});

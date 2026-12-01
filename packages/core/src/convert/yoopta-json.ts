@@ -298,8 +298,11 @@ function emphasize(nodes: JSONContent[]): JSONContent[] {
 
 // --- blocks -------------------------------------------------------------------
 
-function codeBlock(element: Json | undefined): JSONContent {
-  const language = shortString(propsOf(element)['language'], 40);
+function codeBlock(
+  element: Json | undefined,
+  languageValue: unknown = propsOf(element)['language'],
+): JSONContent {
+  const language = shortString(languageValue, 40);
   const text = element ? collectText(element['children']).replace(/\r/g, '') : '';
 
   return node(
@@ -522,6 +525,23 @@ function steps(root: Json | undefined, ctx: Context): JSONContent[] {
   ];
 }
 
+/** A tab title: plain text on one line, or nothing. */
+function titleText(element: Json | undefined): JSONContent[] {
+  const title = element ? collectText(element['children']).replace(/\s+/g, ' ').trim() : '';
+  return title ? [{ type: 'text', text: title }] : [];
+}
+
+/** The heading a Yoopta tab panel belongs to: by its referenceId, else by position. */
+function headingFor(headings: Json[], content: Json, index: number): Json | undefined {
+  const reference = propsOf(content)['referenceId'];
+  return headings.find((heading) => heading['id'] === reference) ?? headings[index];
+}
+
+/**
+ * Yoopta's CodeGroup: tabs whose panels are each one code block. A panel's
+ * language is its own (Yoopta's picker sets it there), else that of the code
+ * element inside it (tabs added in Yoopta's editor nest one).
+ */
 function codeGroup(root: Json | undefined, ctx: Context): JSONContent[] {
   const headings = findAll(root, 'code-group-item-heading');
   const contents = findAll(root, 'code-group-content');
@@ -530,14 +550,48 @@ function codeGroup(root: Json | undefined, ctx: Context): JSONContent[] {
     return [];
   }
 
-  count(ctx.report.degraded, 'block:CodeGroup');
-  return contents.flatMap((content, index) => {
-    const title = collectText(headings[index]?.['children']).trim();
-    const code = codeBlock(content);
-    return title
-      ? [node('paragraph', null, [{ type: 'text', text: title, marks: [{ type: 'bold' }] }]), code]
-      : [code];
-  });
+  return [
+    node(
+      'tabs',
+      null,
+      contents.map((content, index) => {
+        const nested = findAll(content, 'code').find((element) => element !== content);
+        const language = propsOf(content)['language'] ?? propsOf(nested)['language'];
+        return node('tab', null, [
+          node('tabTitle', null, titleText(headingFor(headings, content, index))),
+          codeBlock(content, language),
+        ]);
+      }),
+    ),
+  ];
+}
+
+/** Yoopta's Tabs: a tab per heading, its panel matched by referenceId. */
+function tabs(root: Json | undefined, ctx: Context): JSONContent[] {
+  const headings = findAll(root, 'tabs-item-heading');
+  const contents = findAll(root, 'tabs-item-content');
+  if (headings.length === 0) {
+    const flat = flatten(root ? [root] : [], ctx);
+    count(flat.length > 0 ? ctx.report.degraded : ctx.report.dropped, 'block:Tabs');
+    return flat;
+  }
+
+  return [
+    node(
+      'tabs',
+      null,
+      headings.map((heading, index) => {
+        const panel =
+          contents.find((content) => propsOf(content)['referenceId'] === heading['id']) ??
+          contents[index];
+        const body = panel ? flatten([panel], ctx) : [];
+        return node('tab', null, [
+          node('tabTitle', null, titleText(heading)),
+          ...(body.length > 0 ? body : [node('paragraph')]),
+        ]);
+      }),
+    ),
+  ];
 }
 
 /** Elements in Yoopta's `order` prop when every one has it; otherwise as stored. */
@@ -613,7 +667,7 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
         ]),
       ];
     case 'Code':
-      return (elements.length > 0 ? elements : [undefined]).map(codeBlock);
+      return (elements.length > 0 ? elements : [undefined]).map((element) => codeBlock(element));
     case 'CodeGroup':
       return codeGroup(first, ctx);
     case 'Divider':
@@ -631,12 +685,14 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
       return steps(first, ctx);
     case 'Carousel':
       return carousel(first, ctx);
+    case 'Tabs':
+      return tabs(first, ctx);
     case 'TableOfContents':
       // Generated from the headings; the new editor builds its own.
       count(ctx.report.dropped, 'block:TableOfContents');
       return [];
     default: {
-      // Tabs and anything unknown: text and media, in reading order.
+      // Anything unknown: text and media, in reading order.
       const blocks = flatten(elements, ctx);
       count(blocks.length > 0 ? ctx.report.degraded : ctx.report.dropped, `block:${type}`);
       return blocks;

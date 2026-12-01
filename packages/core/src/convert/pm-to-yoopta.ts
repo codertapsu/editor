@@ -28,7 +28,7 @@ const HEADINGS: Record<number, [string, string]> = {
   2: ['HeadingTwo', 'heading-two'],
   3: ['HeadingThree', 'heading-three'],
 };
-const TEXTBLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'detailsSummary']);
+const TEXTBLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'detailsSummary', 'tabTitle']);
 const MEDIA = new Set(['image', 'video', 'file', 'embed']);
 const ALIGNMENTS = new Set(['center', 'right', 'justify']);
 const LINK_PROPS = { target: '_blank', rel: 'noopener noreferrer nofollow' };
@@ -357,6 +357,66 @@ class YooptaBuilder {
     ]);
   }
 
+  /**
+   * Tabs as Yoopta's: a CodeGroup when every panel is one code block, else
+   * Tabs, whose panels hold text only (a line per text block in the panel).
+   * A heading's id is its tab's; panels refer to it.
+   */
+  tabs(node: JSONContent): void {
+    const tabs = (node.content ?? []).filter((tab) => tab.type === 'tab');
+    const titleOf = (tab: JSONContent) => tab.content?.find((child) => child.type === 'tabTitle');
+    const panelOf = (tab: JSONContent) =>
+      (tab.content ?? []).filter((child) => child.type !== 'tabTitle');
+    const code =
+      tabs.length > 0 &&
+      tabs.every((tab) => {
+        const panel = panelOf(tab);
+        return panel.length === 1 && panel[0]?.type === 'codeBlock';
+      });
+
+    const headings = tabs.map((tab) =>
+      this.element(
+        code ? 'code-group-item-heading' : 'tabs-item-heading',
+        this.inlines(titleOf(tab)?.content),
+      ),
+    );
+    const ids = headings.map((heading) => String(heading['id']));
+
+    if (code) {
+      const contents = tabs.map((tab, index) => {
+        const block = panelOf(tab)[0];
+        const text = (block?.content ?? []).map((child) => child.text ?? '').join('');
+        const language = attr(block, 'language');
+        return this.element('code-group-content', [{ text }], {
+          referenceId: ids[index],
+          language: typeof language === 'string' ? language : undefined,
+        });
+      });
+      this.block('CodeGroup', [
+        this.element(
+          'code-group-container',
+          [this.element('code-group-list', headings), ...contents],
+          { activeTabId: ids[0], theme: 'github-dark' },
+        ),
+      ]);
+      return;
+    }
+
+    const contents = tabs.map((tab, index) => {
+      const lines = textblocksIn({ type: 'tab', content: panelOf(tab) });
+      const inlines = lines.flatMap((line, at) => [
+        ...(at > 0 ? [{ type: 'hardBreak' }] : []),
+        ...(line.content ?? []),
+      ]);
+      return this.element('tabs-item-content', this.inlines(inlines), { referenceId: ids[index] });
+    });
+    this.block('Tabs', [
+      this.element('tabs-container', [this.element('tabs-list', headings), ...contents], {
+        activeTabId: ids[0],
+      }),
+    ]);
+  }
+
   details(node: JSONContent): void {
     const summary = node.content?.find((child) => child.type === 'detailsSummary');
     const content = node.content?.find((child) => child.type === 'detailsContent');
@@ -429,6 +489,8 @@ class YooptaBuilder {
         return this.details(node);
       case 'carousel':
         return this.carousel(node);
+      case 'tabs':
+        return this.tabs(node);
       case 'image':
       case 'video':
       case 'file':
