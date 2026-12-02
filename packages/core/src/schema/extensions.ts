@@ -11,6 +11,7 @@ import { linkHref } from '../safety.js';
 import { Indent } from './attributes.js';
 import { PaletteColor, PaletteHighlight, PaletteTextStyle } from './colors.js';
 import { DividerStyle } from './divider-style.js';
+import { KeepStoredMarks } from './stored-marks.js';
 import { TablePresentation } from './table-presentation.js';
 import {
   Carousel,
@@ -95,6 +96,9 @@ export function createSchemaExtensions(options: SchemaExtensionOptions = {}): Ex
     Step,
     StepTitle,
     TableOfContents,
+    // Behaviour only: the marks set for the next character outlive a
+    // collaborator's change (stored-marks.ts).
+    KeepStoredMarks,
   ];
 
   const wrappers = options.extend ?? {};

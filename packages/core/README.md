@@ -143,6 +143,10 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
   edit and strip: bump `SCHEMA_VERSION` with it.
 - **One schema everywhere.** `createSchemaExtensions()` only takes options that change
   behaviour (history, table resizing, node views) — never the schema. A test pins this.
+- **Pending marks outlive a collaborator's change.** `createSchemaExtensions()` keeps the
+  marks set for the next character (a Bold pressed with nothing selected, a colour, a link
+  turned off at the caret) when y-tiptap applies a collaborator's change, which would drop
+  them. The editor's own changes clear them, as ProseMirror does.
 - **Untrusted input.** Stored content is converted and rendered through validators:
   links are http(s)/mailto/tel, media http(s) or same-origin, colours plain values or tokens,
   embeds rebuilt from (provider, id) through an allowlist. Rendered text and attributes
