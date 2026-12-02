@@ -1,7 +1,8 @@
 // @vitest-environment node
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { describe, expect, it } from 'vitest';
 
-import { getEditorSchema, toValidDoc } from '../src/index.js';
+import { getEditorSchema, MAX_NESTING, toValidDoc } from '../src/index.js';
 
 type Json = {
   type?: string;
@@ -305,6 +306,145 @@ describe('toValidDoc', () => {
         { type: 'detailsContent', content: [p('Một'), p('Hai')] },
       ]);
       expect(toValidDoc(toValidDoc(input).doc.toJSON()).repaired).toBe(false);
+    });
+  });
+
+  describe('nested deeply', () => {
+    const p = (text: string): Json => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    /** `type` around `innermost`, `levels` times. */
+    const nested = (type: string, levels: number, innermost: Json): Json =>
+      Array.from({ length: levels }).reduce<Json>(
+        (inner) => ({ type, content: [inner] }),
+        innermost,
+      );
+    /** `levels` blockquotes, one in the other, around a paragraph. */
+    const quoted = (levels: number, innermost: Json): Json =>
+      nested('blockquote', levels, innermost);
+    /** Bullet lists `levels` deep, each item's words "l1", "l2"... before the list it holds. */
+    const lists = (levels: number): Json => {
+      let list: Json | null = null;
+      for (let level = levels; level >= 1; level--) {
+        const item: Json = { type: 'listItem', content: [p(`l${level}`), ...(list ? [list] : [])] };
+        list = { type: 'bulletList', content: [item] };
+      }
+      return { type: 'doc', content: list ? [list] : [] };
+    };
+    /** How deep its deepest node lies, text included: the document's children at 1. */
+    const depthOf = (doc: ProseMirrorNode): number => {
+      let deepest = 0;
+      const pending: [ProseMirrorNode, number][] = [[doc, 0]];
+      for (let next = pending.pop(); next; next = pending.pop()) {
+        const [node, depth] = next;
+        deepest = Math.max(deepest, depth);
+        node.forEach((child) => pending.push([child, depth + 1]));
+      }
+      return deepest;
+    };
+    const wordsOf = (doc: ProseMirrorNode) =>
+      doc
+        .textBetween(0, doc.content.size, ' ')
+        .split(' ')
+        .filter((word) => word !== '');
+    /** toValidDoc's result, checked to lie within MAX_NESTING and to pass a second time as it is. */
+    const repairedOnce = (input: Json, label = '') => {
+      const result = toValidDoc(input);
+      const again = toValidDoc(result.doc.toJSON());
+
+      expect(depthOf(result.doc), label).toBeLessThanOrEqual(MAX_NESTING);
+      expect(again.repaired, label).toBe(false);
+      expect(again.doc.eq(result.doc), label).toBe(true);
+      return result;
+    };
+
+    it('keeps the words of what lies past MAX_NESTING, never overflowing the stack', () => {
+      const words: Json = {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'Hel', marks: [{ type: 'bold' }] },
+          { type: 'text', text: 'lo' },
+        ],
+      };
+      const result = repairedOnce({
+        type: 'doc',
+        content: [
+          quoted(3000, {
+            type: 'bulletList',
+            content: [{ type: 'listItem', content: [words, p('there')] }],
+          }),
+        ],
+      });
+
+      expect(result.repaired).toBe(true);
+      expect(result.doc.textContent).toBe('Hello there');
+    });
+
+    it.each([
+      ['lists 64 deep', lists(64)],
+      ['lists 80 deep', lists(80)],
+      ['a paragraph in 127 quotes', { type: 'doc', content: [quoted(127, p('đáy'))] }],
+      // Garbled: a repair gives each level an item, or a row and a cell.
+      [
+        'a list in a list, 130 deep',
+        { type: 'doc', content: [nested('bulletList', 130, p('đáy'))] },
+      ],
+      ['a table in a table, 130 deep', { type: 'doc', content: [nested('table', 130, p('đáy'))] }],
+    ])('repairs %s within MAX_NESTING, keeping every word, to pass again as it is', (_, input) => {
+      const result = repairedOnce(input);
+
+      expect(result.repaired).toBe(true);
+      expect(wordsOf(result.doc)).toEqual(wordsOf(getEditorSchema().nodeFromJSON(input)));
+    });
+
+    it('repairs any node about the cut within MAX_NESTING, to pass again as it is', () => {
+      const image = { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } };
+      const types = Object.keys(getEditorSchema().nodes).filter((type) => type !== 'text');
+      for (const type of types) {
+        for (let levels = MAX_NESTING - 10; levels <= MAX_NESTING + 4; levels++) {
+          const input = {
+            type: 'doc',
+            content: [quoted(levels, { type, content: [p('đáy'), image] })],
+          };
+          repairedOnce(input, `${type} in ${levels} quotes`);
+        }
+        repairedOnce({ type: 'doc', content: [nested(type, 150, p('đáy'))] }, `${type} in itself`);
+      }
+    });
+
+    it('keeps what lies within MAX_NESTING as it is while it repairs something else', () => {
+      // "l63", bold, at MAX_NESTING; the paragraph after it has a mark no schema knows.
+      const list = JSON.parse(
+        JSON.stringify(lists(63).content?.[0]).replace(
+          '{"type":"text","text":"l63"}',
+          '{"type":"text","text":"l63","marks":[{"type":"bold"}]}',
+        ),
+      ) as Json;
+      const result = repairedOnce({
+        type: 'doc',
+        content: [
+          list,
+          {
+            type: 'paragraph',
+            marks: [{ type: 'mystery' }],
+            content: [{ type: 'text', text: 'lạ' }],
+          },
+        ],
+      });
+
+      expect(result.repaired).toBe(true);
+      expect(result.doc.firstChild?.eq(getEditorSchema().nodeFromJSON(list))).toBe(true);
+      expect(depthOf(result.doc)).toBe(MAX_NESTING);
+      expect(result.doc.lastChild?.toJSON()).toEqual(
+        getEditorSchema().nodeFromJSON(p('lạ')).toJSON(),
+      );
+    });
+
+    it('passes a document within MAX_NESTING through as it is', () => {
+      // Its text at MAX_NESTING.
+      const doc = { type: 'doc', content: [quoted(MAX_NESTING - 2, p('sâu'))] };
+      const result = toValidDoc(doc);
+
+      expect(result.repaired).toBe(false);
+      expect(result.doc.textContent).toBe('sâu');
     });
   });
 

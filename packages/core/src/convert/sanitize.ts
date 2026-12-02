@@ -55,21 +55,75 @@ function ownText(json: Json): string | null {
  * by marks, `**Hel**lo`, stays one word); blocks are separated by a space,
  * and so is a hard break. A node's own words (a text's, a mention's name)
  * come first, then those of anything it holds, even where it may hold
- * nothing.
+ * nothing. Walked without recursion: a subtree nested past the stack (see
+ * MAX_NESTING) still gives up its words.
  */
 function textOf(json: unknown): string {
   if (!isRecord(json)) return '';
 
-  let text = ownText(json) ?? '';
-  let afterBlock = false;
-  for (const child of asArray(json['content'])) {
-    const part = textOf(child);
-    if (!part) continue;
-    const inline = isInlineJson(child);
-    text += text && (afterBlock || !inline) ? ` ${part}` : part;
-    afterBlock = !inline;
+  interface Frame {
+    children: unknown[];
+    index: number;
+    text: string;
+    afterBlock: boolean;
   }
-  return text;
+  const frameOf = (node: Json): Frame => ({
+    children: asArray(node['content']),
+    index: 0,
+    text: ownText(node) ?? '',
+    afterBlock: false,
+  });
+  // A child's words, joined to its parent's as the parent's own runs join.
+  const join = (frame: Frame, part: string, inline: boolean) => {
+    if (!part) return;
+    frame.text += frame.text && (frame.afterBlock || !inline) ? ` ${part}` : part;
+    frame.afterBlock = !inline;
+  };
+
+  const stack: Frame[] = [frameOf(json)];
+  for (;;) {
+    const frame = stack[stack.length - 1] as Frame;
+    if (frame.index < frame.children.length) {
+      const child = frame.children[frame.index++];
+      if (isRecord(child)) stack.push(frameOf(child));
+      continue;
+    }
+    stack.pop();
+    const parent = stack[stack.length - 1];
+    if (!parent) return frame.text;
+    // The finished frame was the child the parent last stepped past.
+    join(parent, frame.text, isInlineJson(parent.children[parent.index - 1]));
+  }
+}
+
+/**
+ * How deeply a document may nest its nodes: deeper, it is never valid as it
+ * is, and its repair keeps what lies deeper as words. Far past any document
+ * the editors write (lists eight deep in tabs in a table come to about 25),
+ * well within the stack of every step that walks a document: parsing,
+ * checking, rendering, this repair.
+ */
+export const MAX_NESTING = 128;
+
+/**
+ * How deep a repair keeps nodes as they are when it has to rebuild what it
+ * built, which nested past MAX_NESTING. A node deeper becomes a paragraph of
+ * its words, which may need a row and a cell to stand where it was (in a
+ * table): that paragraph and its text still fit within MAX_NESTING.
+ */
+const KEPT_NESTING = MAX_NESTING - 4;
+
+/** Whether `json` nests nodes deeper than `limit` levels of `content`, found without recursion. */
+function nestsDeeperThan(json: unknown, limit: number): boolean {
+  const pending: [unknown, number][] = [[json, 0]];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const [node, depth] = next;
+    if (depth > limit) return true;
+    if (isRecord(node)) {
+      for (const child of asArray(node['content'])) pending.push([child, depth + 1]);
+    }
+  }
+  return false;
 }
 
 function marksFrom(json: unknown, schema: Schema): readonly Mark[] {
@@ -277,8 +331,10 @@ function fitChildren(type: NodeType, children: readonly Part[], schema: Schema):
  * content becomes a paragraph, marks and mentions included. Only a node with
  * nothing to unwrap falls back to its text.
  */
-function unwrap(json: Json, schema: Schema): Part[] {
-  const children = asArray(json['content']).flatMap((child) => repair(child, schema));
+function unwrap(json: Json, schema: Schema, depth: number, keep: number): Part[] {
+  const children = asArray(json['content']).flatMap((child) =>
+    repair(child, schema, depth + 1, keep),
+  );
   if (children.length === 0) return partsOf(paragraphOf(textOf(json), schema));
   if (children.some(({ node }) => !node.isInline)) return children;
 
@@ -290,10 +346,15 @@ function unwrap(json: Json, schema: Schema): Part[] {
 /**
  * A JSON node as the parts that stand for it: itself if it can be built,
  * then what had no place in it (fitChildren), hoisted, and the words of
- * content a node that holds none was given.
+ * content a node that holds none was given. Deeper than `keep`, its words only.
  */
-function repair(json: unknown, schema: Schema): Part[] {
+function repair(json: unknown, schema: Schema, depth: number, keep: number): Part[] {
   if (!isRecord(json)) return [];
+  if (depth > keep) {
+    const text = textOf(json);
+    if (!isInlineJson(json)) return partsOf(paragraphOf(text, schema));
+    return partsOf(text ? [schema.text(text)] : []);
+  }
 
   if (json['type'] === 'text') {
     const text = typeof json['text'] === 'string' ? json['text'] : '';
@@ -301,10 +362,12 @@ function repair(json: unknown, schema: Schema): Part[] {
   }
 
   const type = typeof json['type'] === 'string' ? schema.nodes[json['type']] : undefined;
-  if (!type || type === schema.topNodeType) return unwrap(json, schema);
+  if (!type || type === schema.topNodeType) return unwrap(json, schema, depth, keep);
 
   const attrs = isRecord(json['attrs']) ? json['attrs'] : null;
-  const repaired = asArray(json['content']).flatMap((child) => repair(child, schema));
+  const repaired = asArray(json['content']).flatMap((child) =>
+    repair(child, schema, depth + 1, keep),
+  );
   // A node that holds nothing keeps the words of what it was given (below),
   // and its media, a divider: hoisted after it.
   const { content: children, hoisted } = type.isLeaf
@@ -337,36 +400,57 @@ function repair(json: unknown, schema: Schema): Part[] {
   return [...partsOf(kept), ...partsOf(hoisted, true)];
 }
 
+/** `json` rebuilt as a document of its blocks, each repaired, nodes deeper than `keep` as their words. */
+function rebuild(json: unknown, schema: Schema, keep: number): ProseMirrorNode {
+  const top = schema.topNodeType;
+  const fitted = fitChildren(
+    top,
+    isRecord(json)
+      ? asArray(json['content']).flatMap((child) => repair(child, schema, 1, keep))
+      : [],
+    schema,
+  );
+  // The document takes every block; anything still without a place keeps its words.
+  const blocks = [
+    ...fitted.content,
+    ...fitted.hoisted.flatMap((node) => paragraphOf(blockText(node), schema)),
+  ];
+  // Never an empty document for want of one block: failing as a whole, it
+  // keeps each block it can, and the words of the rest.
+  return (
+    top.createAndFill(null, blocks) ??
+    top.createAndFill(
+      null,
+      blocks.flatMap((block) =>
+        top.validContent(Fragment.from(block)) ? [block] : paragraphOf(block.textContent, schema),
+      ),
+    ) ??
+    (top.createAndFill() as ProseMirrorNode)
+  );
+}
+
 export function toValidDoc(json: unknown, schema: Schema = getEditorSchema()): ValidDoc {
+  // Nested past MAX_NESTING, it is never valid as it is: what lies deeper
+  // keeps its words, and the parser never meets a stack it cannot take.
+  const tooDeep = nestsDeeperThan(json, MAX_NESTING);
   try {
+    if (tooDeep) throw new RangeError('nested too deeply');
     const doc = schema.nodeFromJSON(json);
     // A lone valid node (`{ type: 'paragraph' }`) parses fine but is not a document.
     if (doc.type !== schema.topNodeType) throw new RangeError('not a document');
     doc.check();
     return { doc, repaired: false };
   } catch {
-    const top = schema.topNodeType;
-    const fitted = fitChildren(
-      top,
-      isRecord(json) ? asArray(json['content']).flatMap((child) => repair(child, schema)) : [],
-      schema,
-    );
-    // The document takes every block; anything still without a place keeps its words.
-    const blocks = [
-      ...fitted.content,
-      ...fitted.hoisted.flatMap((node) => paragraphOf(blockText(node), schema)),
-    ];
-    // Never an empty document for want of one block: failing as a whole, it
-    // keeps each block it can, and the words of the rest.
-    const doc =
-      top.createAndFill(null, blocks) ??
-      top.createAndFill(
-        null,
-        blocks.flatMap((block) =>
-          top.validContent(Fragment.from(block)) ? [block] : paragraphOf(block.textContent, schema),
-        ),
-      ) ??
-      (top.createAndFill() as ProseMirrorNode);
-    return { doc, repaired: true };
+    // Everything within MAX_NESTING kept as it is, what lies deeper as its words.
+    const doc = rebuild(json, schema, MAX_NESTING);
+    // A repair can nest deeper than it was given: those words where they were
+    // cut, a list item for a paragraph in a list, a row and a cell for one in
+    // a table. Rebuilt once more, from itself, cut at KEPT_NESTING: the words
+    // placed anew there fit.
+    const built: unknown = doc.toJSON();
+    return {
+      doc: nestsDeeperThan(built, MAX_NESTING) ? rebuild(built, schema, KEPT_NESTING) : doc,
+      repaired: true,
+    };
   }
 }

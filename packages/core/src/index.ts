@@ -89,7 +89,7 @@ export {
   type ConversionReport,
   type YooptaConversion,
 } from './convert/yoopta-json.js';
-export { toValidDoc, type ValidDoc } from './convert/sanitize.js';
+export { MAX_NESTING, toValidDoc, type ValidDoc } from './convert/sanitize.js';
 export { NODE_LOWERINGS, lowerDoc, type Lowering } from './convert/lower.js';
 export {
   htmlToDoc,

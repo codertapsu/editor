@@ -146,7 +146,8 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
 - **Untrusted input.** Stored content is converted and rendered through validators:
   links are http(s)/mailto/tel, media http(s) or same-origin, colours plain values or tokens,
   embeds rebuilt from (provider, id) through an allowlist. Rendered text and attributes
-  are escaped.
+  are escaped. `toValidDoc` nests nodes at most `MAX_NESTING` deep and keeps anything
+  deeper as its words.
 - **Node-safe.** Everything here runs without a DOM; the tests run in a `node`
   environment to keep it that way. The one exception is `htmlToDoc`, which takes a
   parser (the platform `DOMParser` by default) and without one reads HTML as text.
