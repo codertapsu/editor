@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { toValidDoc } from '../src/index.js';
+import { getEditorSchema, toValidDoc } from '../src/index.js';
 
 type Json = {
   type?: string;
@@ -110,31 +110,202 @@ describe('toValidDoc', () => {
     expect(table?.textBetween(0, table.content.size, '|')).toBe('Hello|again');
   });
 
-  it('keeps a word whole when a node falls back to its text', () => {
-    // A tab with a second title cannot be built: it keeps only its words.
-    // "Hel" (bold) and "lo" are one word, the title after it another.
-    const tab = (content: Json[]): Json => ({ type: 'tabs', content: [{ type: 'tab', content }] });
+  it("fits a tab's children in order: a second title out of place reads as a paragraph, the tab kept", () => {
+    // "Hel" (bold) and "lo" stay one word.
     const result = toValidDoc({
       type: 'doc',
       content: [
-        tab([
-          { type: 'tabTitle', content: [{ type: 'text', text: 'A' }] },
-          {
-            type: 'paragraph',
-            content: [
-              { type: 'text', text: 'Hel', marks: [{ type: 'bold' }] },
-              { type: 'text', text: 'lo' },
-              { type: 'hardBreak' },
-              { type: 'text', text: 'there' },
-            ],
-          },
-          { type: 'tabTitle', content: [{ type: 'text', text: 'again' }] },
-        ]),
+        {
+          type: 'tabs',
+          content: [
+            {
+              type: 'tab',
+              content: [
+                { type: 'tabTitle', content: [{ type: 'text', text: 'A' }] },
+                {
+                  type: 'paragraph',
+                  content: [
+                    { type: 'text', text: 'Hel', marks: [{ type: 'bold' }] },
+                    { type: 'text', text: 'lo' },
+                    { type: 'hardBreak' },
+                    { type: 'text', text: 'there' },
+                  ],
+                },
+                { type: 'tabTitle', content: [{ type: 'text', text: 'again' }] },
+              ],
+            },
+          ],
+        },
       ],
     });
 
     expect(result.repaired).toBe(true);
-    expect(result.doc.textContent).toBe('A Hello there again');
+    const tab = result.doc.child(0).child(0);
+    expect(tab.children.map((child) => `${child.type.name}: ${child.textContent}`)).toEqual([
+      'tabTitle: A',
+      'paragraph: Hellothere',
+      'paragraph: again',
+    ]);
+  });
+
+  it("keeps a node's words, a word split by marks whole and blocks a space apart, when they are all left of it", () => {
+    const doc = json({
+      type: 'doc',
+      content: [
+        {
+          type: 'image',
+          attrs: { src: 'https://cdn.zira.app/a.png' },
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Hel', marks: [{ type: 'bold' }] },
+                { type: 'text', text: 'lo' },
+              ],
+            },
+            { type: 'paragraph', content: [{ type: 'text', text: 'again' }] },
+          ],
+        },
+      ],
+    });
+
+    expect(doc.content?.[1]).toEqual({
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'Hello again' }],
+    });
+  });
+
+  describe('in content order', () => {
+    it('fits a step whose title comes after its body: the step kept, a title before, the stray title a paragraph', () => {
+      const doc = json({
+        type: 'doc',
+        content: [
+          {
+            type: 'steps',
+            content: [
+              {
+                type: 'step',
+                content: [
+                  { type: 'paragraph', content: [{ type: 'text', text: 'Làm việc này' }] },
+                  { type: 'stepTitle', content: [{ type: 'text', text: 'Bước một' }] },
+                  {
+                    type: 'bulletList',
+                    content: [
+                      {
+                        type: 'listItem',
+                        content: [
+                          { type: 'paragraph', content: [{ type: 'text', text: 'chi tiết' }] },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      const step = doc.content?.[0]?.content?.[0];
+      expect(step?.content?.map((child) => child.type)).toEqual([
+        'stepTitle',
+        'paragraph',
+        'paragraph',
+        'bulletList',
+      ]);
+      expect(step?.content?.[0]?.content).toBeUndefined();
+      expect(step?.content?.[1]?.content).toEqual([{ type: 'text', text: 'Làm việc này' }]);
+      expect(step?.content?.[2]?.content).toEqual([{ type: 'text', text: 'Bước một' }]);
+    });
+
+    it('hoists an atom with no place in its node to the parent: a video out of a carousel, a picture out of a line', () => {
+      const image = { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } };
+      const doc = json({
+        type: 'doc',
+        content: [
+          {
+            type: 'carousel',
+            content: [
+              image,
+              { type: 'video', attrs: { src: 'https://cdn.zira.app/v.mp4' } },
+              { type: 'paragraph', content: [{ type: 'text', text: 'Trang' }] },
+            ],
+          },
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Trước' }, image, { type: 'text', text: ' sau' }],
+          },
+        ],
+      });
+
+      expect(doc.content?.map((node) => node.type)).toEqual([
+        'carousel',
+        'video',
+        'paragraph',
+        'image',
+      ]);
+      expect(doc.content?.[0]?.content?.map((node) => node.type)).toEqual(['image', 'paragraph']);
+      expect(doc.content?.[2]?.content).toEqual([{ type: 'text', text: 'Trước sau' }]);
+    });
+
+    it("hoists a picture out of a step's title into the step, where it may go", () => {
+      const doc = json({
+        type: 'doc',
+        content: [
+          {
+            type: 'steps',
+            content: [
+              {
+                type: 'step',
+                content: [
+                  {
+                    type: 'stepTitle',
+                    content: [
+                      { type: 'text', text: 'Bước' },
+                      { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      const step = doc.content?.[0]?.content?.[0];
+      expect(step?.content?.map((child) => child.type)).toEqual(['stepTitle', 'image']);
+      expect(step?.content?.[0]?.content).toEqual([{ type: 'text', text: 'Bước' }]);
+    });
+
+    it("keeps the details' body in its place, a picture hoisted out of the summary after them", () => {
+      const p = (text: string): Json => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+      const input = {
+        type: 'doc',
+        content: [
+          {
+            type: 'details',
+            content: [
+              {
+                type: 'detailsSummary',
+                content: [
+                  { type: 'text', text: 'Tóm tắt' },
+                  { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } },
+                ],
+              },
+              { type: 'detailsContent', content: [p('Một'), p('Hai')] },
+            ],
+          },
+        ],
+      };
+      const doc = json(input);
+
+      expect(doc.content?.map((node) => node.type)).toEqual(['details', 'image']);
+      expect(doc.content?.[0]?.content).toEqual([
+        { type: 'detailsSummary', content: [{ type: 'text', text: 'Tóm tắt' }] },
+        { type: 'detailsContent', content: [p('Một'), p('Hai')] },
+      ]);
+      expect(toValidDoc(toValidDoc(input).doc.toJSON()).repaired).toBe(false);
+    });
   });
 
   describe('a block out of place', () => {
@@ -369,5 +540,147 @@ describe('toValidDoc', () => {
     ['a non-doc object', { type: 'paragraph' }],
   ])('returns an empty document for %s', (_label, input) => {
     expect(json(input)).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] });
+  });
+});
+
+// --- property: random, garbled documents come out valid, losing nothing -----
+
+/** A small seeded generator (mulberry32): the same documents on every run. */
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Block atoms: media, a divider, a table of contents. Each must come through. */
+const ATOMS = ['image', 'video', 'file', 'embed', 'horizontalRule', 'tableOfContents'];
+
+/**
+ * A garbled document: any node type (known or not) in any other, in any
+ * order, with text, marks, mentions and junk attributes scattered through.
+ */
+function garbled(random: () => number): Json {
+  const types = [
+    ...Object.keys(getEditorSchema().nodes).filter((type) => type !== 'doc' && type !== 'text'),
+    'mystery',
+  ];
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
+  const words = ['An', 'Bình', 'chữ', 'Đức', 'việc', 'one', 'two'];
+  const marks = (): Json[] =>
+    random() < 0.3
+      ? [
+          pick<Json>([
+            { type: 'bold' },
+            { type: 'italic' },
+            { type: 'code' },
+            { type: 'link', attrs: { href: 'https://x.example' } },
+            { type: 'mystery' },
+          ]),
+        ]
+      : [];
+  const node = (depth: number): Json => {
+    if (depth > 4 || random() < 0.25) {
+      return random() < 0.85
+        ? { type: 'text', text: pick(words), marks: marks() }
+        : { type: 'mention', attrs: { id: 'u', label: pick(words), kind: 'user' } };
+    }
+    const type = pick(types);
+    const attrs =
+      random() < 0.2
+        ? pick<Record<string, unknown>>([
+            { level: 7 },
+            { checked: 'x' },
+            { align: 'diagonal' },
+            { src: 'https://cdn.zira.app/a.png' },
+            { aspect: '2:1' },
+          ])
+        : undefined;
+    return {
+      type,
+      ...(attrs ? { attrs } : {}),
+      content: Array.from({ length: Math.floor(random() * 5) }, () => node(depth + 1)),
+    };
+  };
+  return {
+    type: 'doc',
+    content: Array.from({ length: 1 + Math.floor(random() * 4) }, () => node(1)),
+  };
+}
+
+/** The non-space characters of a JSON subtree's words: its texts and its mentions' names, counted. */
+function inputCharacters(json: unknown, counts = new Map<string, number>()): Map<string, number> {
+  if (typeof json !== 'object' || json === null) return counts;
+  const node = json as Json;
+  const own =
+    typeof node['text'] === 'string'
+      ? node['text']
+      : node.type === 'mention' && typeof node.attrs?.['label'] === 'string' && node.attrs['label']
+      ? `@${node.attrs['label']}`
+      : '';
+  for (const character of own.replace(/\s+/g, ''))
+    counts.set(character, (counts.get(character) ?? 0) + 1);
+  for (const child of node.content ?? []) inputCharacters(child, counts);
+  return counts;
+}
+
+function outputCharacters(doc: ReturnType<typeof toValidDoc>['doc']): Map<string, number> {
+  const counts = new Map<string, number>();
+  const text = doc.textBetween(0, doc.content.size, ' ', (leaf) => {
+    if (leaf.type.name !== 'mention') return '';
+    const label = leaf.attrs['label'];
+    return typeof label === 'string' && label ? `@${label}` : '';
+  });
+  for (const character of text.replace(/\s+/g, ''))
+    counts.set(character, (counts.get(character) ?? 0) + 1);
+  return counts;
+}
+
+function count(json: unknown, types: readonly string[]): number {
+  if (typeof json !== 'object' || json === null) return 0;
+  const node = json as Json;
+  return (
+    (types.includes(String(node.type)) ? 1 : 0) +
+    (node.content ?? []).reduce((sum, child) => sum + count(child, types), 0)
+  );
+}
+
+describe('toValidDoc on garbled documents', () => {
+  // FUZZ_DOCS=40000 for a longer run (read without Node's types, which this package does not load).
+  const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
+    ?.env;
+  const runs = Number(env?.['FUZZ_DOCS'] ?? 2000);
+  const seed = Number(env?.['FUZZ_SEED'] ?? 31);
+
+  it(`comes out valid, keeps every character and every atom, and needs no second pass (${runs} documents)`, () => {
+    const random = seeded(seed);
+    const failures: string[] = [];
+    for (let index = 0; index < runs && failures.length < 3; index++) {
+      const input = garbled(random);
+      try {
+        const { doc } = toValidDoc(input);
+        doc.check();
+        const again = toValidDoc(doc.toJSON());
+        if (again.repaired || !again.doc.eq(doc))
+          failures.push(`#${index}: a second pass changed it`);
+        const kept = outputCharacters(doc);
+        for (const [character, times] of inputCharacters(input)) {
+          if ((kept.get(character) ?? 0) < times) failures.push(`#${index}: lost "${character}"`);
+        }
+        let atoms = 0;
+        doc.descendants((node) => {
+          if (ATOMS.includes(node.type.name)) atoms += 1;
+        });
+        if (atoms !== count(input, ATOMS))
+          failures.push(`#${index}: ${count(input, ATOMS)} atoms in, ${atoms} out`);
+      } catch (error) {
+        failures.push(`#${index}: ${(error as Error).message}`);
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });
