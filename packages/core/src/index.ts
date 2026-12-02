@@ -71,7 +71,7 @@ export {
   type EmbedLink,
   type EmbedProvider,
 } from './schema/embeds.js';
-export { safeColor, safeHref, safeMediaSrc } from './safety.js';
+export { linkHref, safeColor, safeHref, safeMediaSrc } from './safety.js';
 
 export { EDITOR_PROFILES, type EditorProfile, type ProfileCapabilities } from './profiles.js';
 export {

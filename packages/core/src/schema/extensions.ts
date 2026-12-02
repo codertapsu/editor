@@ -6,6 +6,8 @@ import { TextAlign } from '@tiptap/extension-text-align';
 import type { Schema } from '@tiptap/pm/model';
 import { StarterKit } from '@tiptap/starter-kit';
 
+import { linkHref } from '../safety.js';
+
 import { Indent } from './attributes.js';
 import { PaletteColor, PaletteHighlight, PaletteTextStyle } from './colors.js';
 import { DividerStyle } from './divider-style.js';
@@ -51,6 +53,13 @@ export function createSchemaExtensions(options: SchemaExtensionOptions = {}): Ex
         openOnClick: false,
         autolink: true,
         defaultProtocol: 'https',
+        // Only what safeHref allows, and a bare host or email address autolink
+        // and paste find (made https, mailto): never ftp, sms, xmpp or a
+        // relative path, which the read view would drop. Parsing, rendering
+        // and setLink check the same, and so does a paste over a selection,
+        // which links it after asking shouldAutoLink alone.
+        isAllowedUri: (url) => linkHref(url) !== null,
+        shouldAutoLink: (url) => linkHref(url) !== null,
         HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
       },
       ...(options.undoRedo === false ? { undoRedo: false } : {}),

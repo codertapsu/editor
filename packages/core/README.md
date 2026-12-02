@@ -147,10 +147,12 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
   links are http(s)/mailto/tel, media http(s) or same-origin, colours plain values or tokens,
   embeds rebuilt from (provider, id) through an allowlist. Rendered text and attributes
   are escaped. `toValidDoc` nests nodes at most `MAX_NESTING` deep and keeps anything
-  deeper as its words.
+  deeper as its words. The link mark (`linkHref`) allows only those links, and a bare host
+  or email address, which autolink stores as https or mailto.
 - **Node-safe.** Everything here runs without a DOM; the tests run in a `node`
   environment to keep it that way. The one exception is `htmlToDoc`, which takes a
   parser (the platform `DOMParser` by default) and without one reads HTML as text.
+  Tests that drive an editor, or parse HTML with `DOMParser`, run in jsdom.
 
 ## Releasing and rolling back
 
