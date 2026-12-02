@@ -216,6 +216,49 @@ describe('marks', () => {
     ]);
     expect(report.dropped['mark:link-unsafe-url']).toBe(1);
   });
+
+  const linkTo = (url: string) =>
+    convert([
+      {
+        type: 'Paragraph',
+        value: [
+          el('paragraph', [text('Xem '), el('link', [text('trang')], { url, nodeType: 'inline' })]),
+        ],
+      },
+    ]);
+
+  it.each([
+    ['a bare host', 'zira.app', 'https://zira.app'],
+    ['a bare email address', 'an@zira.app', 'mailto:an@zira.app'],
+  ])('keeps a link to %s, stored as autolink stores it', (_, url, href) => {
+    const { doc, report } = linkTo(url);
+
+    expect(doc.content?.[0]?.content).toEqual([
+      { type: 'text', text: 'Xem ' },
+      {
+        type: 'text',
+        text: 'trang',
+        marks: [
+          { type: 'link', attrs: { href, target: '_blank', rel: 'noopener noreferrer nofollow' } },
+        ],
+      },
+    ]);
+    expect(report).toEqual({ degraded: {}, dropped: {} });
+  });
+
+  it.each([
+    ['a script', 'javascript:alert(1)'],
+    ['a relative path', '/notes/1'],
+    ['another scheme', 'ftp://zira.app/tep'],
+  ])('keeps only the words of a link to %s, and reports it', (_, url) => {
+    const { doc, report } = linkTo(url);
+
+    expect(doc.content?.[0]?.content).toEqual([
+      { type: 'text', text: 'Xem ' },
+      { type: 'text', text: 'trang' },
+    ]);
+    expect(report).toEqual({ degraded: {}, dropped: { 'mark:link-unsafe-url': 1 } });
+  });
 });
 
 // --- mentions -----------------------------------------------------------------

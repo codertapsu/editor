@@ -1,6 +1,13 @@
 import type { JSONContent } from '@tiptap/core';
 
-import { positiveInt, safeColor, safeHref, safeMediaSrc, shortString } from '../safety.js';
+import {
+  linkHref,
+  positiveInt,
+  safeColor,
+  safeHref,
+  safeMediaSrc,
+  shortString,
+} from '../safety.js';
 import { clampIndent } from '../schema/attributes.js';
 import { carouselAspect, tocDepth } from '../schema/blocks.js';
 import { dividerColor, dividerVariant } from '../schema/divider-style.js';
@@ -262,7 +269,8 @@ function convertInlines(
 
     if (child['type'] === 'link') {
       const props = propsOf(child);
-      const href = safeHref(props['url']);
+      // As autolink stores a link: "zira.app" as https, an email address as mailto.
+      const href = linkHref(props['url']);
       if (!href) count(ctx.report.dropped, 'mark:link-unsafe-url');
       const title = shortString(props['title']);
       const link: MarkJson[] = href
