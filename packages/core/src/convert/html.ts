@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 import { DOMParser as SchemaParser } from '@tiptap/pm/model';
 
 import { getEditorSchema } from '../schema/extensions.js';
+import { withLinkHrefs } from '../schema/link-hrefs.js';
 import { toValidDoc } from './sanitize.js';
 
 type Json = Record<string, unknown>;
@@ -140,5 +141,7 @@ export function htmlToDoc(html: string, options: HtmlImportOptions = {}): JSONCo
 
   const schema = getEditorSchema();
   const parsed = SchemaParser.fromSchema(schema).parse(parse(html).body);
-  return toValidDoc(parsed.toJSON(), schema).doc.toJSON() as JSONContent;
+  // Links as autolink stores them: the parse rules keep "zira.app" as written.
+  const linked = parsed.copy(withLinkHrefs(parsed.content));
+  return toValidDoc(linked.toJSON(), schema).doc.toJSON() as JSONContent;
 }

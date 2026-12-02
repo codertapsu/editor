@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { Editor } from '@tiptap/core';
+import { Editor, type JSONContent } from '@tiptap/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createSchemaExtensions, docToHtml, linkHref } from '../src/index.js';
+import {
+  createSchemaExtensions,
+  docToHtml,
+  getEditorSchema,
+  htmlToDoc,
+  linkHref,
+} from '../src/index.js';
 
 /** jsdom has no ClipboardEvent; paste only reads its clipboard data. */
 function withClipboardEvents(): void {
@@ -138,6 +144,85 @@ describe('the link mark', () => {
     expect(current.commands.setLink({ href: 'ftp://zira.app/f' })).toBe(false);
     expect(current.commands.setLink({ href: 'https://zira.app' })).toBe(true);
     expect(links(current)).toEqual(['chữ -> https://zira.app']);
+  });
+
+  it('stores a link set to a bare host or address as autolink stores it', () => {
+    const current = create('<p>trang và thư</p>');
+
+    current.commands.setTextSelection({ from: 1, to: 6 });
+    expect(current.commands.setLink({ href: 'zira.app' })).toBe(true);
+    current.commands.setTextSelection({ from: 10, to: 13 });
+    expect(current.commands.toggleLink({ href: 'an@zira.app' })).toBe(true);
+    expect(current.commands.toggleLink({ href: 'ftp://zira.app/f' })).toBe(false);
+    expect(links(current)).toEqual(['trang -> https://zira.app', 'thư -> mailto:an@zira.app']);
+
+    // Toggled again with no address, a link comes off.
+    current.commands.setTextSelection({ from: 1, to: 6 });
+    current.commands.toggleLink();
+    expect(links(current)).toEqual(['thư -> mailto:an@zira.app']);
+  });
+});
+
+// An address as imported HTML may write it, and where a link to it points once stored.
+const IMPORTED: [string, string, string | null][] = [
+  ['a relative path', '/notes/1', null],
+  ['a bare host', 'zira.app', 'https://zira.app'],
+  ['a bare email address', 'an@zira.app', 'mailto:an@zira.app'],
+  ['a script', 'javascript:alert(1)', null],
+  ['an https address', 'https://zira.app/ghi-chu', 'https://zira.app/ghi-chu'],
+];
+
+/** Each linked run of text in a document's JSON, as "text -> href". */
+function linksIn(json: JSONContent): string[] {
+  const found: string[] = [];
+  const walk = (node: JSONContent) => {
+    const link = node.marks?.find((mark) => mark.type === 'link');
+    if (node.type === 'text' && link)
+      found.push(`${node.text ?? ''} -> ${String(link.attrs?.['href'])}`);
+    node.content?.forEach(walk);
+  };
+  walk(json);
+  return found;
+}
+
+describe('a link in imported HTML', () => {
+  let editor: Editor | null = null;
+
+  afterEach(() => {
+    editor?.destroy();
+    editor = null;
+  });
+
+  const html = (href: string) => `<p>Xem <a href="${href}">trang</a> nhé</p>`;
+
+  it.each(IMPORTED)('to %s, read by htmlToDoc, points where linkHref says', (_, href, stored) => {
+    const doc = htmlToDoc(html(href));
+
+    expect(linksIn(doc)).toEqual(stored ? [`trang -> ${stored}`] : []);
+    expect(getEditorSchema().nodeFromJSON(doc).textContent).toBe('Xem trang nhé');
+  });
+
+  it.each(IMPORTED)('to %s, pasted, points where linkHref says', (_, href, stored) => {
+    withClipboardEvents();
+    editor = new Editor({
+      element: document.createElement('div'),
+      extensions: createSchemaExtensions(),
+    });
+    editor.view.pasteHTML(html(href));
+
+    expect(linksIn(editor.getJSON())).toEqual(stored ? [`trang -> ${stored}`] : []);
+    expect(editor.state.doc.textContent).toBe('Xem trang nhé');
+  });
+
+  it("leaves a file's same-origin address, which no link may point at, to the file", () => {
+    const doc = htmlToDoc(
+      '<a data-type="file" href="/uploads/hop-dong.pdf" data-name="Hợp đồng">Hợp đồng</a>',
+    );
+
+    expect(doc.content?.[0]).toMatchObject({
+      type: 'file',
+      attrs: { src: '/uploads/hop-dong.pdf' },
+    });
   });
 });
 

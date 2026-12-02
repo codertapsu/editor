@@ -11,6 +11,7 @@ import { linkHref } from '../safety.js';
 import { Indent } from './attributes.js';
 import { PaletteColor, PaletteHighlight, PaletteTextStyle } from './colors.js';
 import { DividerStyle } from './divider-style.js';
+import { LinkHrefs } from './link-hrefs.js';
 import { KeepStoredMarks } from './stored-marks.js';
 import { TablePresentation } from './table-presentation.js';
 import {
@@ -97,8 +98,10 @@ export function createSchemaExtensions(options: SchemaExtensionOptions = {}): Ex
     StepTitle,
     TableOfContents,
     // Behaviour only: the marks set for the next character outlive a
-    // collaborator's change (stored-marks.ts).
+    // collaborator's change (stored-marks.ts), and links pasted or set are
+    // stored where linkHref points them (link-hrefs.ts).
     KeepStoredMarks,
+    LinkHrefs,
   ];
 
   const wrappers = options.extend ?? {};

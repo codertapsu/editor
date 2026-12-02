@@ -152,7 +152,10 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
   embeds rebuilt from (provider, id) through an allowlist. Rendered text and attributes
   are escaped. `toValidDoc` nests nodes at most `MAX_NESTING` deep and keeps anything
   deeper as its words. The link mark (`linkHref`) allows only those links, and a bare host
-  or email address, which autolink stores as https or mailto.
+  or email address, which autolink stores as https or mailto. A link pasted, set
+  (`setLink`, `toggleLink`) or read from HTML (`htmlToDoc`) is stored the same way,
+  `zira.app` as `https://zira.app`, so no reader drops it. HTML handed to `insertContent`
+  keeps a bare host as written.
 - **Node-safe.** Everything here runs without a DOM; the tests run in a `node`
   environment to keep it that way. The one exception is `htmlToDoc`, which takes a
   parser (the platform `DOMParser` by default) and without one reads HTML as text.
