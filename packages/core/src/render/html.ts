@@ -5,6 +5,7 @@ import { renderToHTMLString } from '@tiptap/static-renderer/pm/html-string';
 import { toValidDoc } from '../convert/sanitize.js';
 import { isZdocEnvelope, type ZdocEnvelope } from '../envelope.js';
 import { getSchemaExtensions } from '../schema/extensions.js';
+import { withLinkHrefs } from '../schema/link-hrefs.js';
 import { requiredSchema } from '../schema/version.js';
 
 export interface HtmlOptions {
@@ -30,11 +31,15 @@ export function docJson(input: RenderableDoc): unknown {
  *
  * The schema's own renderHTML drives it, so it matches what the editor would
  * output; text and attribute values are escaped by the renderer, and every URL
- * was validated by the node that renders it. Mentions keep Yoopta's
- * `data-mention-*` dialect, so builds still on Yoopta read the result.
+ * was validated by the node that renders it. Each link points where linkHref
+ * says, as paste and imported HTML store it: a bare host or email address
+ * stored as written (by 0.3.0) as https or mailto, and one linkHref refuses
+ * as its text alone. Mentions keep Yoopta's `data-mention-*` dialect, so
+ * builds still on Yoopta read the result.
  */
 export function docToHtml(input: RenderableDoc, options: HtmlOptions = {}): string {
-  const { doc } = toValidDoc(docJson(input));
+  const valid = toValidDoc(docJson(input)).doc;
+  const doc = valid.copy(withLinkHrefs(valid.content));
   const html = renderToHTMLString({ extensions: getSchemaExtensions(), content: doc });
 
   return options.wrap === false

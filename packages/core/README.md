@@ -155,7 +155,9 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
   or email address, which autolink stores as https or mailto. A link pasted, set
   (`setLink`, `toggleLink`) or read from HTML (`htmlToDoc`) or Yoopta (`yooptaToDoc`) is
   stored the same way, `zira.app` as `https://zira.app`, so no reader drops it. HTML
-  handed to `insertContent` keeps a bare host as written.
+  handed to `insertContent` keeps a bare host as written. `docToHtml` and `docToYoopta`
+  read each stored link through `linkHref` too, so a link stored as written (as 0.3.0 did)
+  points where it would have been stored, and one `linkHref` refuses is kept as its text.
 - **Node-safe.** Everything here runs without a DOM; the tests run in a `node`
   environment to keep it that way. The one exception is `htmlToDoc`, which takes a
   parser (the platform `DOMParser` by default) and without one reads HTML as text.

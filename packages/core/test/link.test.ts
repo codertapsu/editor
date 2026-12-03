@@ -8,6 +8,7 @@ import {
   getEditorSchema,
   htmlToDoc,
   linkHref,
+  safeHref,
 } from '../src/index.js';
 
 /** jsdom has no ClipboardEvent; paste only reads its clipboard data. */
@@ -49,6 +50,48 @@ describe('linkHref', () => {
     'not a link',
   ])('lets no link point at %s', (value) => {
     expect(linkHref(value)).toBeNull();
+  });
+
+  // docToYoopta and docToHtml read links through linkHref: an address
+  // safeHref accepts must come out exactly as it did.
+  it('returns each address safeHref accepts exactly as safeHref returns it', () => {
+    const schemes = [
+      'https://',
+      'http://',
+      'HTTPS://',
+      'Http://',
+      'mailto:',
+      'MAILTO:',
+      'tel:',
+      'Tel:',
+    ];
+    const rests = [
+      'zira.app',
+      'zira.app/a?b=1#c',
+      'www.zira.app/ghi-chú',
+      'zira.app:8443/x',
+      'an@zira.app',
+      '+84901234567',
+      'xn--zira-9ua.vn/%20x',
+      '[::1]:8080/x',
+      '//zira.app',
+      'a b',
+      '',
+    ];
+    const pads = ['', ' ', '\t', '\n ', '  '];
+    let accepted = 0;
+    for (const scheme of schemes) {
+      for (const rest of rests) {
+        for (const pad of pads) {
+          const value = `${pad}${scheme}${rest}${pad}`;
+          const href = safeHref(value);
+          if (href === null) continue;
+          accepted += 1;
+          expect(linkHref(value), JSON.stringify(value)).toBe(href);
+        }
+      }
+    }
+    expect(accepted).toBeGreaterThan(200);
   });
 });
 
@@ -227,7 +270,7 @@ describe('a link in imported HTML', () => {
 });
 
 describe('docToHtml', () => {
-  it('draws no address for a stored link it may not point at, keeping its text', () => {
+  it('draws a stored link it may not point at as its text alone', () => {
     const html = docToHtml({
       type: 'doc',
       content: [
@@ -250,8 +293,33 @@ describe('docToHtml', () => {
       ],
     });
 
-    expect(html).toContain('href="">ftp</a>');
+    expect(html).toContain('<p>ftp <a ');
     expect(html).not.toContain('ftp://');
+    expect(html).not.toContain('href=""');
     expect(html).toContain('href="https://zira.app">web</a>');
+  });
+
+  it('draws a link stored as written (0.3.0) where linkHref points it', () => {
+    const linked = (text: string, href: string): JSONContent => ({
+      type: 'text',
+      text,
+      marks: [{ type: 'link', attrs: { href } }],
+    });
+    const html = docToHtml({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            linked('web', 'zira.app/ghi-chú'),
+            { type: 'text', text: ' ' },
+            linked('thư', 'an@zira.app'),
+          ],
+        },
+      ],
+    });
+
+    expect(html).toContain('href="https://zira.app/ghi-chú">web</a>');
+    expect(html).toContain('href="mailto:an@zira.app">thư</a>');
   });
 });

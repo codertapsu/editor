@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 
-import { positiveInt, safeHref, safeMediaSrc, shortString } from '../safety.js';
+import { linkHref, positiveInt, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { tocDepth } from '../schema/blocks.js';
 import { dividerVariant } from '../schema/divider-style.js';
 import { PALETTE_COLORS, YOOPTA_CELL_COLORS, paletteToken } from '../schema/palette.js';
@@ -132,10 +132,14 @@ function leavesIn(node: JSONContent): Json[] {
   );
 }
 
-/** A text node's link: its target, only if safe (old clients render it as it is), and title. */
+/**
+ * A text node's link and its title: where linkHref points it, as old clients
+ * render it as it is. A bare host or email address stored as written (by
+ * 0.3.0) goes as https or mailto; one linkHref refuses keeps its text alone.
+ */
 function linkOf(node: JSONContent): { href: string; title: string | null } | null {
   const mark = node.marks?.find((candidate) => candidate.type === 'link');
-  const href = oldClientUrl(safeHref(mark?.attrs?.['href']));
+  const href = oldClientUrl(linkHref(mark?.attrs?.['href']));
   return href ? { href, title: oldClientText(mark?.attrs?.['title']) ?? null } : null;
 }
 

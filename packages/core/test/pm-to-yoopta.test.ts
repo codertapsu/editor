@@ -131,6 +131,34 @@ describe('docToYoopta', () => {
     );
   });
 
+  it('lowers a link stored as written to where linkHref points it; one it refuses keeps its text', () => {
+    // As 0.3.0 stored them: a bare host and an email address, and a scheme no link may have.
+    const linked = (text: string, href: string): JSONContent => ({
+      type: 'text',
+      text,
+      marks: [{ type: 'link', attrs: { href } }],
+    });
+    const space: JSONContent = { type: 'text', text: ' ' };
+    const value = docToYoopta(
+      paragraph([
+        linked('web', 'zira.app/ghi-chú'),
+        space,
+        linked('thư', 'an@zira.app'),
+        space,
+        linked('ftp', 'ftp://zira.app/f'),
+      ]),
+    );
+    const children = Object.values(value)[0]?.value[0]?.['children'] as Record<string, unknown>[];
+
+    expect(
+      children
+        .filter((child) => child['type'] === 'link')
+        .map((link) => (link['props'] as Record<string, unknown>)['url']),
+    ).toEqual(['https://zira.app/ghi-chú', 'mailto:an@zira.app']);
+    expect(JSON.stringify(value)).not.toContain('ftp:');
+    expect(children.slice(-2)).toEqual([{ text: ' ' }, { text: 'ftp' }]);
+  });
+
   it('checks every link and media source, as old clients render them as they are', () => {
     const value = docToYoopta({
       type: 'doc',
