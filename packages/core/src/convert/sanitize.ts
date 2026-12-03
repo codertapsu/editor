@@ -201,20 +201,35 @@ const partsOf = (nodes: readonly ProseMirrorNode[], hoisted = false): Part[] =>
  * Inline content as `type` may hold it: block children reduced to their
  * words (their media, a divider, kept: hoisted to the parent), inline nodes
  * it refuses (a mention in a plain-text title) to theirs, marks it refuses
- * removed.
+ * removed. A block's words stand a space apart from what comes before and
+ * after them, as textOf joins blocks, unless a space is there already; runs
+ * of inline content join as they are.
  */
 function fitInline(type: NodeType, children: readonly ProseMirrorNode[], schema: Schema): Fitted {
   const hoisted: ProseMirrorNode[] = [];
-  const content = children
-    .flatMap((child) => {
-      if (child.isText || (child.isInline && type.contentMatch.matchType(child.type))) {
-        return [child];
-      }
+  const content: ProseMirrorNode[] = [];
+  const textIn = (node: ProseMirrorNode | undefined) => (node?.isText ? node.text ?? '' : '');
+  let afterBlock = false;
+  for (const child of children) {
+    let node: ProseMirrorNode | null = child;
+    if (!(child.isText || (child.isInline && type.contentMatch.matchType(child.type)))) {
       if (!child.isInline) hoisted.push(...blockAtomsIn(child));
       const text = child.isInline ? inlineText(child) : blockText(child);
-      return text ? [schema.text(text, child.marks)] : [];
-    })
-    .map((child) => child.mark(child.marks.filter((mark) => type.allowsMarkType(mark.type))));
+      node = text ? schema.text(text, child.marks) : null;
+    }
+    if (!node) continue;
+    const last = content[content.length - 1];
+    if (
+      last &&
+      (afterBlock || !child.isInline) &&
+      !/\s$/.test(textIn(last)) &&
+      !/^\s/.test(textIn(node))
+    ) {
+      content.push(schema.text(' '));
+    }
+    content.push(node.mark(node.marks.filter((mark) => type.allowsMarkType(mark.type))));
+    afterBlock = !child.isInline;
+  }
 
   return { content, hoisted };
 }
@@ -327,20 +342,35 @@ function fitChildren(type: NodeType, children: readonly Part[], schema: Schema):
 
 /**
  * A node this schema does not know (a newer schema's, or junk) keeps what is
- * inside it: its blocks, unwrapped, with their structure and media; inline
- * content becomes a paragraph, marks and mentions included. Only a node with
- * nothing to unwrap falls back to its text.
+ * inside it: its blocks, unwrapped, with their structure and media; each run
+ * of inline content becomes a paragraph, marks and mentions included, so it
+ * never joins the words beside the node. Only a node with nothing to unwrap
+ * falls back to its text.
  */
 function unwrap(json: Json, schema: Schema, depth: number, keep: number): Part[] {
   const children = asArray(json['content']).flatMap((child) =>
     repair(child, schema, depth + 1, keep),
   );
   if (children.length === 0) return partsOf(paragraphOf(textOf(json), schema));
-  if (children.some(({ node }) => !node.isInline)) return children;
 
   const paragraph = schema.nodes['paragraph'] as NodeType;
-  const inline = children.map(({ node }) => node);
-  return partsOf([paragraph.create(null, fitInline(paragraph, inline, schema).content)]);
+  const parts: Part[] = [];
+  let run: ProseMirrorNode[] = [];
+  const flush = () => {
+    if (run.length > 0) {
+      parts.push(...partsOf([paragraph.create(null, fitInline(paragraph, run, schema).content)]));
+    }
+    run = [];
+  };
+  for (const part of children) {
+    if (part.node.isInline) run.push(part.node);
+    else {
+      flush();
+      parts.push(part);
+    }
+  }
+  flush();
+  return parts;
 }
 
 /**

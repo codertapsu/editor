@@ -90,6 +90,36 @@ describe('toValidDoc', () => {
     });
   });
 
+  it('keeps the words of a node this schema does not know apart from the words beside it', () => {
+    // Its inline runs, before and after its picture, each a paragraph of their own.
+    const doc = json({
+      type: 'doc',
+      content: [
+        { type: 'text', text: 'Trước' },
+        {
+          type: 'gallery',
+          content: [
+            { type: 'mention', attrs: { id: 'u1', label: 'An', kind: 'user' } },
+            { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } },
+            { type: 'text', text: 'Chú thích' },
+          ],
+        },
+        { type: 'text', text: 'Sau' },
+      ],
+    });
+
+    expect(doc.content).toEqual([
+      { type: 'paragraph', content: [{ type: 'text', text: 'Trước' }] },
+      {
+        type: 'paragraph',
+        content: [{ type: 'mention', attrs: { id: 'u1', label: 'An', kind: 'user' } }],
+      },
+      { type: 'image', attrs: { src: 'https://cdn.zira.app/a.png' } },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Chú thích' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Sau' }] },
+    ]);
+  });
+
   it("gives a table's stray paragraphs a row and a cell each", () => {
     const result = toValidDoc({
       type: 'doc',
@@ -645,6 +675,32 @@ describe('toValidDoc', () => {
     });
   });
 
+  it('keeps the words of blocks in a text block a space apart, and apart from the text around them', () => {
+    const heading = json({
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [
+            { type: 'text', text: 'Một' },
+            { type: 'paragraph', content: [{ type: 'text', text: 'Hai' }] },
+            { type: 'paragraph', content: [{ type: 'text', text: 'Ba' }] },
+            { type: 'text', text: 'Bốn', marks: [{ type: 'bold' }] },
+            { type: 'text', text: 'năm' },
+          ],
+        },
+      ],
+    }).content?.[0];
+
+    // A word split by marks ("**Bốn**năm") stays whole.
+    expect(heading?.content).toEqual([
+      { type: 'text', text: 'Một Hai Ba ' },
+      { type: 'text', text: 'Bốn', marks: [{ type: 'bold' }] },
+      { type: 'text', text: 'năm' },
+    ]);
+  });
+
   it('removes marks a node does not allow, such as marks in code', () => {
     expect(
       json({
@@ -703,6 +759,7 @@ const ATOMS = ['image', 'video', 'file', 'embed', 'horizontalRule', 'tableOfCont
 /**
  * A garbled document: any node type (known or not) in any other, in any
  * order, with text, marks, mentions and junk attributes scattered through.
+ * Each word and mention name is numbered ("An3"), so no two are alike.
  */
 function garbled(random: () => number): Json {
   const types = [
@@ -711,6 +768,8 @@ function garbled(random: () => number): Json {
   ];
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
   const words = ['An', 'Bình', 'chữ', 'Đức', 'việc', 'one', 'two'];
+  let serial = 0;
+  const word = () => `${pick(words)}${++serial}`;
   const marks = (): Json[] =>
     random() < 0.3
       ? [
@@ -726,8 +785,8 @@ function garbled(random: () => number): Json {
   const node = (depth: number): Json => {
     if (depth > 4 || random() < 0.25) {
       return random() < 0.85
-        ? { type: 'text', text: pick(words), marks: marks() }
-        : { type: 'mention', attrs: { id: 'u', label: pick(words), kind: 'user' } };
+        ? { type: 'text', text: word(), marks: marks() }
+        : { type: 'mention', attrs: { id: 'u', label: word(), kind: 'user' } };
     }
     const type = pick(types);
     const attrs =
@@ -752,32 +811,61 @@ function garbled(random: () => number): Json {
   };
 }
 
-/** The non-space characters of a JSON subtree's words: its texts and its mentions' names, counted. */
-function inputCharacters(json: unknown, counts = new Map<string, number>()): Map<string, number> {
-  if (typeof json !== 'object' || json === null) return counts;
-  const node = json as Json;
-  const own =
-    typeof node['text'] === 'string'
-      ? node['text']
-      : node.type === 'mention' && typeof node.attrs?.['label'] === 'string' && node.attrs['label']
-      ? `@${node.attrs['label']}`
-      : '';
-  for (const character of own.replace(/\s+/g, ''))
-    counts.set(character, (counts.get(character) ?? 0) + 1);
-  for (const child of node.content ?? []) inputCharacters(child, counts);
-  return counts;
+const isInline = (node: Json) =>
+  typeof node['text'] === 'string' || ['mention', 'hardBreak'].includes(String(node.type));
+const mentionText = (label: unknown) => (typeof label === 'string' && label ? `@${label}` : '');
+const wordsIn = (text: string) => text.split(/\s+/).filter((word) => word !== '');
+
+/**
+ * A JSON subtree's words: its texts, a mention's name, a break's space; runs
+ * of inline content join as they are (`**Hel**lo` is one word), blocks stand
+ * a space apart, as toValidDoc reads them.
+ */
+function inputWords(json: Json): string[] {
+  const textOf = (node: Json): string => {
+    let text =
+      typeof node['text'] === 'string'
+        ? node['text']
+        : node.type === 'mention'
+        ? mentionText(node.attrs?.['label'])
+        : node.type === 'hardBreak'
+        ? ' '
+        : '';
+    let afterBlock = false;
+    for (const child of node.content ?? []) {
+      const part = typeof child === 'object' && child !== null ? textOf(child) : '';
+      if (!part) continue;
+      text += text && (afterBlock || !isInline(child)) ? ` ${part}` : part;
+      afterBlock = !isInline(child);
+    }
+    return text;
+  };
+  return wordsIn(textOf(json));
 }
 
-function outputCharacters(doc: ReturnType<typeof toValidDoc>['doc']): Map<string, number> {
-  const counts = new Map<string, number>();
-  const text = doc.textBetween(0, doc.content.size, ' ', (leaf) => {
-    if (leaf.type.name !== 'mention') return '';
-    const label = leaf.attrs['label'];
-    return typeof label === 'string' && label ? `@${label}` : '';
-  });
-  for (const character of text.replace(/\s+/g, ''))
-    counts.set(character, (counts.get(character) ?? 0) + 1);
-  return counts;
+function outputWords(doc: ReturnType<typeof toValidDoc>['doc']): string[] {
+  const text = doc.textBetween(0, doc.content.size, ' ', (leaf) =>
+    leaf.type.name === 'mention'
+      ? mentionText(leaf.attrs['label'])
+      : leaf.type.name === 'hardBreak'
+      ? ' '
+      : '',
+  );
+  return wordsIn(text);
+}
+
+/** The numbered words garbled() wrote that make up `word`: "An3@Bình4" is "An3" and "@Bình4" run together. */
+const numbered = (word: string): string[] => word.match(/@?[^\d\s@]+\d+/g) ?? [];
+
+/** Each pair of numbered words that run together, one right after the other, in `words`. */
+function runTogether(words: readonly string[]): Set<string> {
+  const pairs = new Set<string>();
+  for (const word of words) {
+    const parts = numbered(word);
+    for (let index = 1; index < parts.length; index++)
+      pairs.add(`${parts[index - 1]}${parts[index]}`);
+  }
+  return pairs;
 }
 
 function count(json: unknown, types: readonly string[]): number {
@@ -796,7 +884,7 @@ describe('toValidDoc on garbled documents', () => {
   const runs = Number(env?.['FUZZ_DOCS'] ?? 2000);
   const seed = Number(env?.['FUZZ_SEED'] ?? 31);
 
-  it(`comes out valid, keeps every character and every atom, and needs no second pass (${runs} documents)`, () => {
+  it(`comes out valid, keeps every word, none run together, and every atom, and needs no second pass (${runs} documents)`, () => {
     const random = seeded(seed);
     const failures: string[] = [];
     for (let index = 0; index < runs && failures.length < 3; index++) {
@@ -807,10 +895,14 @@ describe('toValidDoc on garbled documents', () => {
         const again = toValidDoc(doc.toJSON());
         if (again.repaired || !again.doc.eq(doc))
           failures.push(`#${index}: a second pass changed it`);
-        const kept = outputCharacters(doc);
-        for (const [character, times] of inputCharacters(input)) {
-          if ((kept.get(character) ?? 0) < times) failures.push(`#${index}: lost "${character}"`);
-        }
+        // Every word kept, and none run into another it stood apart from. A
+        // word may come out split from one it ran into (a picture between them).
+        const [given, kept] = [inputWords(input), outputWords(doc)];
+        if (kept.flatMap(numbered).sort().join(' ') !== given.flatMap(numbered).sort().join(' '))
+          failures.push(`#${index}: its words changed`);
+        const apart = runTogether(given);
+        const joined = [...runTogether(kept)].filter((pair) => !apart.has(pair));
+        if (joined.length > 0) failures.push(`#${index}: "${joined[0]}" run together`);
         let atoms = 0;
         doc.descendants((node) => {
           if (ATOMS.includes(node.type.name)) atoms += 1;
