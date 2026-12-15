@@ -47,7 +47,7 @@ export const LinkHrefs = Extension.create({
   name: 'linkHrefs',
 
   // The link mark's own setLink and toggleLink store an address as written
-  // once linkHref allows it: "zira.app", a relative path. Tiptap takes each
+  // once linkHref allows it: "example.com", a relative path. Tiptap takes each
   // command from the last extension, by priority, to name it; the mark's
   // priority (1000) puts these after it, in its place.
   addCommands() {

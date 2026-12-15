@@ -326,8 +326,8 @@ export type EmbedFramePolicy = Readonly<Record<string, string>>;
  *   No forms, modals, downloads or navigating the page.
  * - `allow`: playback features only; never camera, microphone, location,
  *   payment or the clipboard.
- * - `referrerpolicy`: a frame inherits the page's policy, and zira's gateway
- *   sends no-referrer, which YouTube rejects (error 153).
+ * - `referrerpolicy`: a frame inherits the page's policy, and a page served
+ *   with no-referrer gets YouTube's error 153.
  */
 const PLATFORM_POLICY: EmbedFramePolicy = {
   sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox',

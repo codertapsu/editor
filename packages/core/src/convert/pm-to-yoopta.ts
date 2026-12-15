@@ -10,7 +10,7 @@ import { embedSrc } from '../schema/embeds.js';
 
 type Json = Record<string, unknown>;
 
-/** A Yoopta block as Zira stores them: keyed by id, each holding one Slate tree. */
+/** A Yoopta block, as a Yoopta value keys it by id: each holds one Slate tree. */
 export interface YooptaBlock {
   id: string;
   type: string;

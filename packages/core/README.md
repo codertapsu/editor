@@ -1,8 +1,8 @@
 # @codertapsu/editor-core
 
-The framework-free half of Zira's single-surface editor (ProseMirror via Tiptap 3),
-the replacement for the Yoopta-based editor. It holds what the client editors and
-the server must agree on, and nothing that needs a browser:
+The framework-free half of [@codertapsu/editor](https://github.com/codertapsu/editor), a rich-text
+editor on ProseMirror via Tiptap 3. It holds what the editors, the read views and a server must
+agree on, and nothing that needs a browser:
 
 | Module                 | What it does                                                                                                                                     |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -31,7 +31,8 @@ the server must agree on, and nothing that needs a browser:
 
 `yjs` and `@tiptap/y-tiptap` are optional peers, needed only by `./collab`.
 
-The React UI that uses it lives in zira-client (`projects/app-ui/src/components/rich-editor`).
+The editor is [`@codertapsu/editor-react`](../react), and the read view
+[`@codertapsu/editor-render`](../render).
 
 ## Schema versions
 
@@ -125,8 +126,8 @@ Google Maps, which Yoopta also framed, is left out on purpose: a Maps link stays
 headings, lists, quotes, code, media, mentions, tables, callouts, details, embeds, `colors`
 (text colour and highlight), and the schema-2 blocks `carousel`, `tabs`, `steps` and
 `tableOfContents`. Notes offer everything; comments and descriptions the composer set. An app
-offers a schema-2 block only where it also allows schema 2 (in zira, the
-`rich_editor.blocks_v2.enabled` switch).
+offers a schema-2 block only where it also allows schema 2 (for example, behind a feature
+switch while its readers roll out).
 
 ## Rules
 
@@ -154,7 +155,7 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
   deeper as its words. The link mark (`linkHref`) allows only those links, and a bare host
   or email address, which autolink stores as https or mailto. A link pasted, set
   (`setLink`, `toggleLink`) or read from HTML (`htmlToDoc`) or Yoopta (`yooptaToDoc`) is
-  stored the same way, `zira.app` as `https://zira.app`, so no reader drops it. HTML
+  stored the same way, `example.com` as `https://example.com`, so no reader drops it. HTML
   handed to `insertContent` keeps a bare host as written. `docToHtml` and `docToYoopta`
   read each stored link through `linkHref` too, so a link stored as written (as 0.3.0 did)
   points where it would have been stored, and one `linkHref` refuses is kept as its text.
@@ -170,18 +171,19 @@ offers a schema-2 block only where it also allows schema 2 (in zira, the
   flattens schema-2 blocks.
 - **Never roll the server back past the first raise.** 0.2.0 derives a room's epoch from whoever
   wrote the stamp, so every client of a raised note would go stale once, and its write-through
-  would degrade `notes.content` as above.
+  would degrade the stored content as above.
 - `seedUpdate` writes the same bytes for a key only within one version (see its comment).
 
 ## Build and release
 
 ```bash
-yarn workspace @codertapsu/editor-core build      # dist/cjs (require) + dist/esm (import), tsc only
-yarn workspace @codertapsu/editor-core typecheck
-yarn vitest run packages/next/core
-yarn fork:pack --track zdoc                       # on `next`; see FORK.md "Release tracks"
+pnpm --filter @codertapsu/editor-core build      # dist/cjs (require) + dist/esm (import), tsc only
+pnpm --filter @codertapsu/editor-core typecheck
+pnpm vitest run --project core
 ```
 
-Nothing is bundled. Every `@tiptap/*` package is a peer dependency pinned to an exact
-version; install them all in the app at those versions, and keep a single copy of each
-ProseMirror package and of Yjs.
+Releases go through Changesets (see the repository's CONTRIBUTING.md).
+
+Nothing is bundled. Every `@tiptap/*` package is a peer dependency, and Tiptap's packages
+require each other's exact version: keep every `@tiptap/*` package in the app on one
+version, and a single copy of each ProseMirror package and of Yjs.

@@ -34,7 +34,7 @@ const BARE_EMAIL = /^[^\s@/:]+@[\p{L}\p{N}][\p{L}\p{N}.-]*\.\p{L}{2,}$/u;
 /**
  * Where a link to `value` points, if a link may: what safeHref allows
  * (http, https, mailto, tel), and what autolink and paste find written
- * without a scheme, a bare host ("zira.app", "zira.app:8443/x", as https)
+ * without a scheme, a bare host ("example.com", "example.com:8443/x", as https)
  * or an email address (as mailto). Never another scheme (ftp, sms, xmpp...),
  * a relative path or a fragment. The link mark's allowlist (isAllowedUri).
  */

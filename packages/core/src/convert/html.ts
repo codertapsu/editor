@@ -47,7 +47,7 @@ function decodeEntities(value: string): string {
   });
 }
 
-/** zira-client's rules for a block worth restoring: id, type, value and a sane order. */
+/** What makes a block worth restoring: id, type, value and a sane order. */
 function isRestorableBlock(block: unknown): block is Json & { id: string } {
   if (!isRecord(block)) return false;
   if (typeof block['id'] !== 'string' || block['id'].length === 0) return false;
@@ -65,8 +65,8 @@ const BLOB_ATTRIBUTE = /\sdata-yoopta-json\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
 /**
  * The Yoopta value a Yoopta build embedded in its HTML (the `data-yoopta-json`
  * attribute, blocks as an array), keyed by block id — or null when there is
- * none or it fails validation. The blob, not the visible HTML, is what Zira
- * reads today: Yoopta's HTML drops mentions and other inline elements.
+ * none or it fails validation. The blob, not the visible HTML, is what to
+ * read: Yoopta's HTML drops mentions and other inline elements.
  */
 export function yooptaFromHtml(html: string): Json | null {
   if (typeof html !== 'string' || html.length > MAX_BLOB_LENGTH) return null;
@@ -137,7 +137,7 @@ export function htmlToDoc(html: string, options: HtmlImportOptions = {}): JSONCo
 
   const schema = getEditorSchema();
   const parsed = SchemaParser.fromSchema(schema).parse(parse(html).body);
-  // Links as autolink stores them: the parse rules keep "zira.app" as written.
+  // Links as autolink stores them: the parse rules keep "example.com" as written.
   const linked = parsed.copy(withLinkHrefs(parsed.content));
   return toValidDoc(linked.toJSON(), schema).doc.toJSON() as JSONContent;
 }

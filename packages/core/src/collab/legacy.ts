@@ -7,7 +7,7 @@ import * as Y from 'yjs';
 type Json = Record<string, unknown>;
 
 /**
- * The shared types Yoopta's collaboration binding (zira-client) writes:
+ * The shared types a Yoopta collaboration binding writes:
  * `blockOrder` (Y.Array of block ids), `blockMeta` (Y.Map of Y.Maps: type,
  * depth, align) and `blockContents` (Y.Map of one Y.XmlFragment per block).
  */

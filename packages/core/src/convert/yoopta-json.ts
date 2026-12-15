@@ -253,7 +253,7 @@ function convertInlines(
 
     if (child['type'] === 'link') {
       const props = propsOf(child);
-      // As autolink stores a link: "zira.app" as https, an email address as mailto.
+      // As autolink stores a link: "example.com" as https, an email address as mailto.
       const href = linkHref(props['url']);
       if (!href) count(ctx.report.dropped, 'mark:link-unsafe-url');
       const title = shortString(props['title']);
@@ -661,7 +661,7 @@ function inOrder(items: Json[]): Json[] {
 
 /**
  * Yoopta's Carousel: a slide per image and per line of text, in the slides'
- * order (Zira's slides held one or the other). Other media a slide held,
+ * order (a slide holds one or the other). Other media a slide held,
  * which a carousel cannot, follows it.
  */
 function carousel(root: Json | undefined, ctx: Context): JSONContent[] {

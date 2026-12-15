@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Builds the package twice with tsc — CommonJS (zira-server and its Jest suites
- * `require()` it) and ESM (webpack) — and bundles nothing: every ProseMirror,
+ * Builds the package twice with tsc — CommonJS (for Node and Jest suites that
+ * `require()` it) and ESM (for bundlers) — and bundles nothing: every ProseMirror,
  * Tiptap and Yjs import stays external, so the app keeps a single copy of each.
  */
 import { execFileSync } from 'node:child_process';
