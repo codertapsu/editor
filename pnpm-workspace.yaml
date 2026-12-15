@@ -2,5 +2,10 @@ packages:
   - packages/*
   - apps/*
 
+# Dependencies whose install scripts may run. @parcel/watcher is sass's
+# optional file watcher, which no script here uses.
+allowBuilds:
+  '@parcel/watcher': false
+
 # Exact versions for every dependency added from the command line.
 savePrefix: ''

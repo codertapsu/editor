@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "types": ["node", "vitest/globals"],
+    "paths": {
+      "@codertapsu/editor-core": ["../core/src/index.ts"],
+      "@codertapsu/editor-core/collab": ["../core/src/collab/index.ts"],
+      "@testing/*": ["../../testing/*"]
+    }
+  },
+  "include": ["src", "../../testing"]
+}

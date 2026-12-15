@@ -1,0 +1,197 @@
+@use "sass:color";
+@use "sass:list";
+@use "sass:math";
+@use "scheme";
+
+// editor-core's palette (PALETTE: 9 tokens) as the editor and the read view
+// draw it. A document stores a token, or a color that reads as one; each
+// reader gives it its theme's color: a text color and a highlight per token,
+// one set for light bases and one for dark ones, which set
+// data-theme="dark" (_scheme.scss).
+//
+// Contrast: each light text color keeps 5.4:1 or more on the light surfaces
+// the stylesheets default to (#ffffff, #f8fafc, #f3f4f6), and each dark one
+// 5.5:1 or more on dark surfaces up to #3a3f4b. Where a token's text color
+// falls under 4.5:1 on a highlight (unreadable-pairs), the text is drawn in
+// --ze-text, whose default keeps 4.5:1 on every highlight
+// (palette-contrast.spec.ts). A host that maps --ze-* to surfaces of its own
+// checks them. Change a value, check again.
+//
+// Per token: light text, light highlight, dark text, dark highlight. The
+// tokens are quoted: unquoted, Sass reads `gray` or `red` as a color.
+$colors: (
+  "gray": #4b5563 #e5e7eb #d1d5db #4b5563,
+  "brown": #8a4a1c #ecd9c6 #e2b78f #6b3d1e,
+  "orange": #9a3412 #fed7aa #fdba74 #9a3412,
+  "yellow": #854d0e #fef08a #fde047 #854d0e,
+  "green": #166534 #bbf7d0 #86efac #166534,
+  "blue": #1d4ed8 #bfdbfe #93c5fd #1e40af,
+  "purple": #7e22ce #e9d5ff #d8b4fe #6b21a8,
+  "pink": #be185d #fbcfe8 #f9a8d4 #9d174d,
+  "red": #b91c1c #fecaca #fca5a5 #991b1b,
+);
+
+/// Each token with its light text color and highlight, then again with its
+/// dark ones, nested under :root[data-theme="dark"]. Literal colors, no
+/// custom properties: the rules stay where they are used.
+///
+///   .zre__doc {
+///     @include palette.each-token using ($token, $text, $highlight) {
+///       span[data-palette="#{$token}"] { color: $text; }
+///     }
+///   }
+@mixin each-token {
+  @each $token, $set in $colors {
+    @content ($token, list.nth($set, 1), list.nth($set, 2));
+  }
+
+  #{scheme.$dark} & {
+    @each $token, $set in $colors {
+      @content ($token, list.nth($set, 3), list.nth($set, 4));
+    }
+  }
+}
+
+/// WCAG 2's relative luminance of a color.
+@function -luminance($color) {
+  $sum: 0;
+  @each $channel, $weight in ("red": 0.2126, "green": 0.7152, "blue": 0.0722) {
+    $value: math.div(color.channel($color, $channel, $space: rgb), 255);
+    $linear: 0;
+    @if $value <= 0.04045 {
+      $linear: math.div($value, 12.92);
+    } @else {
+      $linear: math.pow(math.div($value + 0.055, 1.055), 2.4);
+    }
+    $sum: $sum + $weight * $linear;
+  }
+  @return $sum;
+}
+
+/// WCAG 2's contrast ratio of two colors, 1 to 21.
+@function contrast($a, $b) {
+  $lighter: math.max(-luminance($a), -luminance($b));
+  $darker: math.min(-luminance($a), -luminance($b));
+  @return math.div($lighter + 0.05, $darker + 0.05);
+}
+
+/// The (text, highlight) token pairs of the "light" or "dark" bases whose
+/// text color falls under 4.5:1 on the highlight: 7 of 81 on the light
+/// bases, 30 of 81 on the dark ones with the colors above (worst red text on
+/// a yellow highlight, dark, 3.61:1). palette-contrast.spec.ts recomputes
+/// them from this map, so a color change cannot make them drift.
+@function unreadable-pairs($base) {
+  $text-at: 1;
+  $highlight-at: 2;
+  @if $base == "dark" {
+    $text-at: 3;
+    $highlight-at: 4;
+  }
+  $pairs: ();
+  @each $text, $text-set in $colors {
+    @each $highlight, $highlight-set in $colors {
+      @if contrast(list.nth($text-set, $text-at), list.nth($highlight-set, $highlight-at)) < 4.5 {
+        $pairs: list.append($pairs, ($text $highlight), $separator: comma);
+      }
+    }
+  }
+  @return $pairs;
+}
+
+/// Each text color and highlight that read poorly together, for the base on
+/// screen: the light pairs where no dark theme is set, the dark ones under
+/// :root[data-theme="dark"]. Such text is drawn in the theme's own text
+/// color, which keeps 4.5:1 on every highlight; the color stays in the data.
+/// `$fallback` is the base's text color, for a page without the theme's.
+///
+///   @include palette.each-unreadable-pair using ($text, $highlight, $fallback) {
+///     mark[data-palette="#{$highlight}"] span[data-palette="#{$text}"] {
+///       color: var(--ze-text, $fallback);
+///     }
+///   }
+@mixin each-unreadable-pair {
+  #{scheme.$light} & {
+    @each $pair in unreadable-pairs("light") {
+      @content (list.nth($pair, 1), list.nth($pair, 2), #1f2328);
+    }
+  }
+
+  #{scheme.$dark} & {
+    @each $pair in unreadable-pairs("dark") {
+      @content (list.nth($pair, 1), list.nth($pair, 2), #f7f9fc);
+    }
+  }
+}
+
+/// A table cell's own background and text color (schema 2), from palette
+/// tokens, as both views draw them. `$background` and `$color` select a
+/// cell by its token: each a list of what goes before and after the token
+/// (the read view's classes, the editor's data attributes).
+///
+///   @include palette.cell-colors((".zdoc-cell-bg-", ""), (".zdoc-cell-color-", ""));
+@mixin cell-colors($background, $color) {
+  @include each-token using ($token, $text, $highlight) {
+    #{list.nth($background, 1)}#{$token}#{list.nth($background, 2)} {
+      background: $highlight;
+    }
+
+    #{list.nth($color, 1)}#{$token}#{list.nth($color, 2)} {
+      color: $text;
+    }
+  }
+}
+
+/// The cell colors that fall under 4.5:1 together (unreadable-pairs), drawn
+/// in the theme's text color instead, as text on a highlight is: a cell's
+/// text color on its own background, a cell's text color on a highlight in
+/// it (`$highlight-mark`; `$plain-highlight` is one with no color, which is
+/// yellow), and a text-color mark (`$text-mark`) on a cell's background.
+/// Selectors as cell-colors takes them. Include it after the view's own
+/// color rules: a dark theme's rule has the same specificity.
+@mixin cell-unreadable-pairs($background, $color, $text-mark, $highlight-mark, $plain-highlight) {
+  @include each-unreadable-pair using ($text, $highlight, $fallback) {
+    $cell-color: "#{list.nth($color, 1)}#{$text}#{list.nth($color, 2)}";
+    $cell-background: "#{list.nth($background, 1)}#{$highlight}#{list.nth($background, 2)}";
+
+    #{$cell-color} #{list.nth($highlight-mark, 1)}#{$highlight}#{list.nth($highlight-mark, 2)},
+    #{$cell-color}#{$cell-background},
+    #{$cell-background} #{list.nth($text-mark, 1)}#{$text}#{list.nth($text-mark, 2)} {
+      color: var(--ze-text, $fallback);
+    }
+
+    @if $highlight == "yellow" {
+      #{$cell-color} #{$plain-highlight} {
+        color: var(--ze-text, $fallback);
+      }
+    }
+  }
+}
+
+/// A divider's line (schema 2: dashed, dotted, fading) and color (a palette
+/// token: its text shade in each theme), as both views draw them. `$variant`
+/// and `$color` select a divider by its value, as cell-colors takes them;
+/// `$default` is the view's own line color, for a divider with none. The
+/// line itself is the view's: a 1 px top border in
+/// var(--zdoc-rule-color, $default).
+@mixin divider-lines($variant, $color, $default) {
+  #{list.nth($variant, 1)}dashed#{list.nth($variant, 2)} {
+    border-top-style: dashed;
+  }
+
+  #{list.nth($variant, 1)}dotted#{list.nth($variant, 2)} {
+    border-top-style: dotted;
+    border-top-width: 2px;
+  }
+
+  #{list.nth($variant, 1)}gradient#{list.nth($variant, 2)} {
+    height: 1px;
+    border-top: 0;
+    background: linear-gradient(90deg, transparent, var(--zdoc-rule-color, #{$default}), transparent);
+  }
+
+  @include each-token using ($token, $text, $highlight) {
+    #{list.nth($color, 1)}#{$token}#{list.nth($color, 2)} {
+      --zdoc-rule-color: #{$text};
+    }
+  }
+}

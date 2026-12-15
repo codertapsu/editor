@@ -1,0 +1,91 @@
+{
+  "name": "@codertapsu/editor-render",
+  "version": "0.0.0",
+  "description": "Read-only HTML for @codertapsu/editor documents, its stylesheet, and what makes a read view interactive: carousels, tabs, embeds and highlighted code. Framework-free; the HTML renders on Node too.",
+  "keywords": [
+    "tiptap",
+    "prosemirror",
+    "rich-text",
+    "renderer",
+    "html",
+    "read-only"
+  ],
+  "homepage": "https://github.com/codertapsu/editor/tree/main/packages/render#readme",
+  "bugs": "https://github.com/codertapsu/editor/issues",
+  "license": "MIT AND Apache-2.0",
+  "author": "codertapsu",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./interactive": {
+      "import": {
+        "types": "./dist/esm/interactive-blocks.d.ts",
+        "default": "./dist/esm/interactive-blocks.js"
+      },
+      "require": {
+        "types": "./dist/cjs/interactive-blocks.d.ts",
+        "default": "./dist/cjs/interactive-blocks.js"
+      }
+    },
+    "./code-highlighter": {
+      "import": {
+        "types": "./dist/esm/code-highlighter.d.ts",
+        "default": "./dist/esm/code-highlighter.js"
+      },
+      "require": {
+        "types": "./dist/cjs/code-highlighter.d.ts",
+        "default": "./dist/cjs/code-highlighter.js"
+      }
+    },
+    "./content.css": "./dist/content.css",
+    "./scss/*": "./scss/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/",
+    "scss/",
+    "NOTICE"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "build": "node ./scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@codertapsu/editor-core": "workspace:^",
+    "@tiptap/core": "^3.35.1"
+  },
+  "dependencies": {
+    "highlight.js": "^11.11.2",
+    "lowlight": "^3.3.0"
+  },
+  "devDependencies": {
+    "@codertapsu/editor-core": "workspace:*",
+    "@tiptap/core": "3.35.1",
+    "sass": "1.109.0",
+    "typescript": "6.0.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codertapsu/editor.git",
+    "directory": "packages/render"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

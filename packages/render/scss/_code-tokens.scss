@@ -1,0 +1,115 @@
+@use "sass:map";
+@use "scheme";
+
+// Code highlighting: highlight.js's token classes (hljs-*, the only
+// classes the highlighter writes), colored after GitHub's own code colors,
+// one set for light bases and one for dark ones, which set
+// data-theme="dark". Tokens never nest: each run of code carries its
+// innermost token's class alone (code-highlighter.ts).
+//
+// A code block sits on --ze-surface-subtle. Contrast on it, the lowest on
+// the light surfaces the stylesheets default to (#ffffff, #f8fafc, #f3f4f6)
+// and on the dark surfaces #1f2328, #252c38, #2e2238 and #26201c:
+//
+//   token     light            dark
+//   keyword   #cf222e  4.87    #ff7b72  5.57
+//   title     #8250df  4.58    #d2a8ff  7.21
+//   constant  #0550ae  6.90    #79c0ff  7.22
+//   string    #0a3069 11.64    #a5d6ff  9.13
+//   built-in  #953800  6.71    #ffa657  7.25
+//   comment   #57606a  5.81    #9da5b0  5.64
+//   tag       #116329  6.72    #7ee787  9.14
+//
+// Every token keeps 4.5:1. Change a value, check again.
+$light: (
+  "keyword": #cf222e,
+  "title": #8250df,
+  "constant": #0550ae,
+  "string": #0a3069,
+  "built-in": #953800,
+  "comment": #57606a,
+  "tag": #116329,
+);
+$dark: (
+  "keyword": #ff7b72,
+  "title": #d2a8ff,
+  "constant": #79c0ff,
+  "string": #a5d6ff,
+  "built-in": #ffa657,
+  "comment": #9da5b0,
+  "tag": #7ee787,
+);
+
+@mixin _colors($set) {
+  .hljs-doctag,
+  .hljs-keyword,
+  .hljs-template-tag,
+  .hljs-template-variable,
+  .hljs-type,
+  .hljs-deletion {
+    color: map.get($set, "keyword");
+  }
+
+  .hljs-title {
+    color: map.get($set, "title");
+  }
+
+  .hljs-attr,
+  .hljs-attribute,
+  .hljs-literal,
+  .hljs-meta,
+  .hljs-number,
+  .hljs-operator,
+  .hljs-variable,
+  .hljs-selector-attr,
+  .hljs-selector-class,
+  .hljs-selector-id,
+  .hljs-section {
+    color: map.get($set, "constant");
+  }
+
+  .hljs-regexp,
+  .hljs-string {
+    color: map.get($set, "string");
+  }
+
+  .hljs-built_in,
+  .hljs-symbol,
+  .hljs-bullet {
+    color: map.get($set, "built-in");
+  }
+
+  .hljs-comment,
+  .hljs-code,
+  .hljs-formula {
+    color: map.get($set, "comment");
+  }
+
+  .hljs-name,
+  .hljs-quote,
+  .hljs-selector-tag,
+  .hljs-selector-pseudo,
+  .hljs-addition {
+    color: map.get($set, "tag");
+  }
+}
+
+/// The token rules, included in a code block's own selector:
+///
+///   pre { @include code-tokens.tokens; }
+@mixin tokens {
+  @include _colors($light);
+
+  #{scheme.$dark} & {
+    @include _colors($dark);
+  }
+
+  .hljs-section,
+  .hljs-strong {
+    font-weight: 600;
+  }
+
+  .hljs-emphasis {
+    font-style: italic;
+  }
+}

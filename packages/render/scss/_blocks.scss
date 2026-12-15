@@ -1,0 +1,132 @@
+// Schema 2's steps and table of contents as both views draw them: the read
+// view with its classes (content.scss), the editor with editor-core's
+// markup for steps and the same classes for the contents, which its view
+// draws (editor-react's editor.scss). One definition, so both
+// number alike: steps 1, 2, 3; contents 1., 1.1., 2.
+
+/// Steps: each numbered in a circle, from the order, a line down to the
+/// next, its title over its body. `$list`, `$step` and `$title` are the
+/// view's selectors for the steps, each step and a step's title.
+@mixin steps($list, $step, $title) {
+  #{$list} {
+    margin: 0.5em 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: zdoc-step;
+  }
+
+  #{$step} {
+    position: relative;
+    min-height: 28px;
+    padding-bottom: 12px;
+    padding-inline-start: 40px;
+    counter-increment: zdoc-step;
+
+    &::before {
+      content: counter(zdoc-step);
+      position: absolute;
+      top: 0;
+      inset-inline-start: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.14));
+      // An edge: in the light themes the surface is the page's own white.
+      box-shadow: inset 0 0 0 1px var(--ze-border, #e5e7eb);
+      color: var(--ze-text, #1f2328);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+    }
+
+    // None after the last step, which in the editor a button may follow
+    // (its "＋ Thêm bước").
+    &:not(:last-of-type)::after {
+      content: "";
+      position: absolute;
+      top: 32px;
+      bottom: 4px;
+      inset-inline-start: 13.5px;
+      width: 1px;
+      background: var(--ze-border, #e5e7eb);
+    }
+
+    > #{$title} {
+      min-height: 24px;
+      margin: 2px 0 4px;
+      font-weight: 600;
+    }
+  }
+}
+
+/// A table of contents: the document's headings, nested by level, numbered
+/// when it says so (zdoc-toc--numbered). Its entries are text, or buttons
+/// to their headings.
+@mixin contents {
+  .zdoc-toc {
+    margin: 0.75em 0;
+    padding: 6px 14px;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 12px;
+  }
+
+  .zdoc-toc__title {
+    margin: 0;
+    padding: 4px 0;
+    font-weight: 600;
+  }
+
+  summary.zdoc-toc__title {
+    min-height: 32px;
+    cursor: pointer;
+  }
+
+  .zdoc-toc__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: zdoc-toc;
+
+    .zdoc-toc__list {
+      padding-inline-start: 18px;
+    }
+  }
+
+  .zdoc-toc__item {
+    counter-increment: zdoc-toc;
+  }
+
+  .zdoc-toc__entry {
+    display: inline-block;
+    padding: 4px 0;
+  }
+
+  .zdoc-toc--numbered .zdoc-toc__entry::before {
+    content: counters(zdoc-toc, ".") ". ";
+    color: var(--ze-text-muted, #57606a);
+  }
+
+  button.zdoc-toc__entry {
+    min-height: 36px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ze-link, #0a7cff);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      border-radius: 4px;
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+}

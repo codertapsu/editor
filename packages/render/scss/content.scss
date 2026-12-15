@@ -1,0 +1,889 @@
+// Read-only rich content (docToDisplayHtml's class-based markup).
+//
+// Every rule is scoped under the element the markup is put in, `$scope`
+// (class zdoc-view unless the app names another). Colours come from the
+// host's --ze-* tokens, each with a default where it is used, so an app
+// that maps its theme's tokens to them has the content follow every theme.
+// No layer: an app that layers its styles loads this into its own.
+
+@use "code-tokens";
+@use "palette";
+@use "./blocks";
+@use "./icon-masks";
+
+/// The element the rendered markup is put in.
+$scope: ".zdoc-view" !default;
+
+#{$scope} {
+  display: block;
+  min-width: 0;
+  color: var(--ze-text, #1f2328);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+
+  .zdoc > :first-child {
+    margin-top: 0;
+  }
+
+  .zdoc > :last-child {
+    margin-bottom: 0;
+  }
+
+  p {
+    margin: 0.25em 0;
+  }
+
+  h1,
+  h2,
+  h3 {
+    margin: 0.8em 0 0.3em;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  h1 {
+    font-size: 1.5em;
+  }
+
+  h2 {
+    font-size: 1.25em;
+  }
+
+  h3 {
+    font-size: 1.1em;
+  }
+
+  // A heading a table of contents goes to (interactive-blocks): clear of a
+  // page's sticky bar, ringed while the keyboard put it there.
+  h1,
+  h2,
+  h3 {
+    scroll-margin-top: calc(var(--ze-safe-area-top, 0px) + 64px);
+
+    &:focus-visible {
+      border-radius: 4px;
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+
+  .zdoc-align-center {
+    text-align: center;
+  }
+
+  .zdoc-align-right {
+    text-align: right;
+  }
+
+  .zdoc-align-justify {
+    text-align: justify;
+  }
+
+  // Eight steps (editor-core's MAX_INDENT); a narrow screen keeps most of
+  // its width for the text.
+  @for $level from 1 through 8 {
+    .zdoc-indent-#{$level} {
+      margin-inline-start: min($level * 1.5em, $level * 5%);
+    }
+  }
+
+  a.zdoc-link {
+    color: var(--ze-link, #0a7cff);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  // The read view's icons (_icon-masks.scss: Material Symbols' outlines): the
+  // text's color through the outline, one em square, 24px as the app's icon
+  // font drew them. -webkit- beside each mask property: WebViews before
+  // Chrome 120 know only that one.
+  .zdoc-icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    font-size: 24px;
+    background-color: currentColor;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+  }
+
+  .zdoc-icon--play-circle {
+    -webkit-mask-image: icon-masks.$play-circle;
+    mask-image: icon-masks.$play-circle;
+  }
+
+  .zdoc-icon--chevron-left {
+    -webkit-mask-image: icon-masks.$chevron-left;
+    mask-image: icon-masks.$chevron-left;
+  }
+
+  .zdoc-icon--chevron-right {
+    -webkit-mask-image: icon-masks.$chevron-right;
+    mask-image: icon-masks.$chevron-right;
+  }
+
+  // Forced colors (Windows High Contrast) would paint an icon's background
+  // in the page's color: each takes the color the font's glyph was forced
+  // to instead, the text's, a button's or a link's.
+  @media (forced-colors: active) {
+    .zdoc-icon {
+      forced-color-adjust: none;
+      background-color: CanvasText;
+    }
+
+    button .zdoc-icon {
+      background-color: ButtonText;
+    }
+
+    a .zdoc-icon {
+      background-color: LinkText;
+    }
+  }
+
+  // An embed: a card to tap; the component then puts its player in place.
+  a.zdoc-embed {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "icon name"
+      "icon link";
+    align-items: center;
+    column-gap: 12px;
+    min-height: 64px;
+    padding: 10px 14px;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 12px;
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.1));
+    color: var(--ze-text, #1f2328);
+    line-height: 1.35;
+    text-decoration: none;
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+
+  .zdoc-embed__icon {
+    grid-area: icon;
+    color: var(--ze-accent, #2563eb);
+  }
+
+  .zdoc-embed__name {
+    grid-area: name;
+    font-weight: 600;
+  }
+
+  .zdoc-embed__link {
+    grid-area: link;
+    overflow: hidden;
+    color: var(--ze-text-muted, #57606a);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // An embed: a card to tap, then its player (buildEmbedPlayer), the frame
+  // filling the card's width at the provider's ratio or height.
+  .zdoc-embed-player {
+    width: 100%;
+    margin: 0.5em 0;
+
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      border-radius: 12px;
+    }
+  }
+
+  // reset.scss removes every outline; links here still need a visible focus.
+  a:focus-visible {
+    outline: 2px solid var(--ze-link, #0a7cff);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  .zdoc-mention {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--ze-accent-soft, rgba(10, 124, 255, 0.12));
+    color: var(--ze-accent, #0a7cff);
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  strong {
+    font-weight: 700;
+  }
+
+  em {
+    font-style: italic;
+  }
+
+  code {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.12));
+    font-family: var(--ze-font-mono, ui-monospace, monospace);
+    font-size: 0.9em;
+  }
+
+  // Text color and highlight, as palette classes (the sanitizer keeps
+  // classes, not data-* or style): the editor's colors, in every theme
+  // (_palette.scss). A highlight with no color is yellow.
+  @include palette.each-token using ($token, $text, $highlight) {
+    .zdoc-color-#{$token} {
+      color: $text;
+    }
+  }
+
+  mark {
+    border-radius: 2px;
+    color: inherit;
+
+    @include palette.each-token using ($token, $text, $highlight) {
+      @if $token == "yellow" {
+        & {
+          background-color: $highlight;
+        }
+      }
+
+      &.zdoc-highlight-#{$token} {
+        background-color: $highlight;
+      }
+    }
+  }
+
+  .zdoc-list {
+    margin: 0.25em 0;
+    padding-inline-start: 1.4em;
+  }
+
+  ul.zdoc-list {
+    list-style: disc;
+  }
+
+  ol.zdoc-list {
+    list-style: decimal;
+  }
+
+  .zdoc-list .zdoc-list {
+    margin: 0;
+  }
+
+  ul.zdoc-list ul.zdoc-list {
+    list-style: circle;
+  }
+
+  li > p {
+    margin: 0;
+  }
+
+  .zdoc-tasks {
+    margin: 0.25em 0;
+    padding-inline-start: 0;
+    list-style: none;
+  }
+
+  .zdoc-tasks .zdoc-tasks {
+    margin: 0;
+    padding-inline-start: 1.5em;
+  }
+
+  .zdoc-task {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  // A to-do's box shows its state, so its edge keeps 3:1 on every theme's
+  // surface: the secondary text color, not a decorative border's.
+  .zdoc-task__box {
+    position: relative;
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin-top: 0.3em;
+    border: 1.5px solid var(--ze-text-muted, #6b7280);
+    border-radius: 4px;
+  }
+
+  .zdoc-task--checked > .zdoc-task__box {
+    border-color: var(--ze-accent, #0a7cff);
+    background: var(--ze-accent, #0a7cff);
+  }
+
+  .zdoc-task--checked > .zdoc-task__box::after {
+    content: "";
+    position: absolute;
+    top: 1px;
+    left: 4px;
+    width: 4px;
+    height: 8px;
+    border: solid var(--ze-on-accent, #ffffff);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  .zdoc-task__body {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .zdoc-task--checked > .zdoc-task__body > p {
+    color: var(--ze-text-muted, #6b7280);
+    text-decoration: line-through;
+  }
+
+  .zdoc-quote {
+    margin: 0.5em 0;
+    padding-inline-start: 12px;
+    border-inline-start: 3px solid var(--ze-border, #e5e7eb);
+    color: var(--ze-text-muted, #57606a);
+  }
+
+  // Drawn as the editor draws it (editor-react's editor.scss): a tinted box
+  // with an edge in its style's colour, as Yoopta's callout had.
+  .zdoc-callout {
+    margin: 0.5em 0;
+    padding: 10px 12px;
+    border-inline-start: 4px solid var(--ze-border, #e5e7eb);
+    border-radius: 10px;
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.1));
+  }
+
+  .zdoc-callout--info {
+    border-inline-start-color: var(--ze-accent, #2563eb);
+    background: var(--ze-accent-soft, rgba(10, 124, 255, 0.12));
+  }
+
+  .zdoc-callout--success {
+    border-inline-start-color: var(--ze-success, #1a7f37);
+    background: var(--ze-success-soft, rgba(26, 127, 55, 0.12));
+  }
+
+  .zdoc-callout--warning {
+    border-inline-start-color: var(--ze-warning, #bf8700);
+    background: var(--ze-warning-soft, rgba(255, 200, 0, 0.18));
+  }
+
+  .zdoc-callout--error {
+    border-inline-start-color: var(--ze-danger, #cf222e);
+    background: var(--ze-danger-soft, rgba(207, 34, 46, 0.12));
+  }
+
+  // An edge: in the light themes the code surface is the card's own white.
+  .zdoc-code {
+    margin: 0.5em 0;
+    padding: 8px 12px;
+    overflow-x: auto;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 8px;
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.12));
+    font-family: var(--ze-font-mono, ui-monospace, monospace);
+    font-size: 13px;
+    white-space: pre;
+
+    code {
+      padding: 0;
+      background: none;
+      font-size: inherit;
+    }
+
+    // Highlighted by the component, lazily: token classes only (_code-tokens.scss).
+    @include code-tokens.tokens;
+  }
+
+  .zdoc-rule {
+    margin: 0.75em 0;
+    border: 0;
+    border-top: 1px solid var(--zdoc-rule-color, var(--ze-border, #e5e7eb));
+  }
+
+  // A divider's line and color (schema 2): a palette token, in the theme's
+  // color, as the editor's (_palette.scss).
+  @include palette.divider-lines((".zdoc-rule--", ""), (".zdoc-rule-color-", ""), var(--ze-border, #e5e7eb));
+
+  @supports (animation-timeline: scroll()) {
+    .zdoc-table {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--zdoc-fade-start, 0px),
+        #000 calc(100% - var(--zdoc-fade-end, 0px)),
+        transparent
+      );
+      animation: zdoc-scroll-fade linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
+
+  // Wide tables scroll sideways inside the content instead of widening the page.
+  .zdoc-table {
+    margin: 0.5em 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+
+    table {
+      border-collapse: collapse;
+    }
+
+    // As in the editor: without column widths a table fills the width and
+    // its columns size to their content. With widths the layout is fixed:
+    // those columns keep theirs, the automatic ones share the rest. The
+    // table's width attribute is its narrowest; with automatic columns it
+    // stretches to the content's width.
+    table:not([width]) {
+      width: 100%;
+    }
+
+    table[width] {
+      table-layout: fixed;
+    }
+
+    table.zdoc-fill {
+      min-width: 100%;
+    }
+
+    th,
+    td {
+      min-width: 80px;
+      padding: 4px 8px;
+      border: 1px solid var(--ze-border, #e5e7eb);
+      text-align: start;
+      vertical-align: top;
+
+      // A cell's own alignment beats the default above.
+      &.zdoc-align-center {
+        text-align: center;
+      }
+
+      &.zdoc-align-right {
+        text-align: right;
+      }
+    }
+
+    th {
+      background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.1));
+      font-weight: 600;
+    }
+
+    th > p,
+    td > p {
+      margin: 0;
+    }
+
+    // A cell's own vertical alignment (schema 2); top is the default.
+    .zdoc-valign-middle {
+      vertical-align: middle;
+    }
+
+    .zdoc-valign-bottom {
+      vertical-align: bottom;
+    }
+
+    // A cell's background and text color (schema 2): palette tokens, the
+    // highlight's and the text's shades of each theme, as the editor's.
+    @include palette.cell-colors((".zdoc-cell-bg-", ""), (".zdoc-cell-color-", ""));
+  }
+
+  // A table without borders, or compact (schema 2).
+  .zdoc-table--borderless {
+    th,
+    td {
+      border-color: transparent;
+    }
+  }
+
+  .zdoc-table--compact {
+    th,
+    td {
+      padding: 2px 6px;
+    }
+  }
+
+  .zdoc-details {
+    margin: 0.5em 0;
+    padding: 4px 10px;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 8px;
+
+    summary {
+      min-height: 32px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+  }
+
+  // Steps (schema 2), numbered from the order as the editor numbers them
+  // (_blocks.scss).
+  @include blocks.steps(".zdoc-steps", ".zdoc-step", ".zdoc-step__title");
+
+  // A table of contents (schema 2), numbered as the editor numbers it
+  // (_blocks.scss): plain text without script, buttons once the component
+  // wires them.
+  @include blocks.contents;
+
+  // Tabs (schema 2), and a code group (tabs of code). Without script each
+  // tab's title over its panel; wired (interactive-blocks), a row of tabs
+  // over the one panel shown.
+  .zdoc-tabs {
+    margin: 0.5em 0;
+    overflow: hidden;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 12px;
+  }
+
+  .zdoc-tab + .zdoc-tab {
+    border-top: 1px solid var(--ze-border, #e5e7eb);
+  }
+
+  .zdoc-tab__title {
+    margin: 0;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--ze-border, #e5e7eb);
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.1));
+    font-weight: 600;
+  }
+
+  .zdoc-tab__panel {
+    padding: 4px 12px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: -2px;
+    }
+  }
+
+  .zdoc-tabs--wired {
+    .zdoc-tab__title {
+      display: none;
+    }
+
+    .zdoc-tab + .zdoc-tab {
+      border-top: 0;
+    }
+  }
+
+  .zdoc-tabs__list {
+    display: flex;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--ze-border, #e5e7eb);
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.1));
+    scrollbar-width: thin;
+  }
+
+  .zdoc-tabs__tab {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--ze-text-muted, #57606a);
+    font: inherit;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &[aria-selected="true"] {
+      border-bottom-color: var(--ze-accent, #0a7cff);
+      color: var(--ze-text, #1f2328);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: -2px;
+    }
+  }
+
+  // A code group: each panel its one code block, flush.
+  .zdoc-tabs--code .zdoc-tab__panel {
+    padding: 0;
+
+    > .zdoc-code {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+
+  // A carousel (schema 2): slides side by side in a strip to swipe, which
+  // snaps to each; every slide the carousel's shape, a picture cut to fill
+  // a fixed shape and shown whole in its own (auto), a longer text growing
+  // the strip rather than cut. Wired
+  // (interactive-blocks): buttons and a count under it, and the strip's
+  // scrollbar gone, the buttons doing its work.
+  .zdoc-carousel {
+    margin: 0.5em 0;
+  }
+
+  .zdoc-carousel__track {
+    display: flex;
+    overflow-x: auto;
+    border-radius: 12px;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+
+    @media (prefers-reduced-motion: no-preference) {
+      scroll-behavior: smooth;
+    }
+  }
+
+  .zdoc-carousel__slide {
+    display: flex;
+    flex: 0 0 100%;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.1));
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+
+    > .zdoc-image {
+      width: 100%;
+      max-width: none;
+      margin: 0;
+      border-radius: 0;
+    }
+
+    > p {
+      margin: 0;
+      padding: 16px;
+      text-align: center;
+    }
+  }
+
+  @each $aspect, $ratio in ("1-1": "1 / 1", "4-3": "4 / 3", "16-9": "16 / 9") {
+    .zdoc-carousel--#{$aspect} .zdoc-carousel__slide {
+      aspect-ratio: #{$ratio};
+
+      > .zdoc-image {
+        height: 100%;
+        object-fit: cover;
+      }
+    }
+  }
+
+  .zdoc-carousel--auto .zdoc-carousel__slide > .zdoc-image {
+    height: auto;
+    object-fit: contain;
+  }
+
+  .zdoc-carousel--wired .zdoc-carousel__track {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .zdoc-carousel__controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .zdoc-carousel__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 50%;
+    background: none;
+    color: var(--ze-text, #1f2328);
+    cursor: pointer;
+
+    &[aria-disabled="true"] {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+
+  .zdoc-carousel__count {
+    min-width: 4em;
+    margin: 0;
+    color: var(--ze-text-muted, #57606a);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .zdoc-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  // Square, as Yoopta drew them and the editor does, unless a picture has
+  // corners of its own (schema 2).
+  .zdoc-image,
+  .zdoc-video {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0.5em 0;
+  }
+
+  .zdoc-image--cover {
+    object-fit: cover;
+  }
+
+  // Where a picture or a video sits (schema 2); at the start by default.
+  .zdoc-media--center {
+    margin-inline: auto;
+  }
+
+  .zdoc-media--right {
+    margin-right: 0;
+    margin-left: auto;
+  }
+
+  // An embed aligned: its card at its content's width, where the row puts
+  // it. Its player, once tapped, fills the column as before.
+  .zdoc-embed-row--center {
+    text-align: center;
+  }
+
+  .zdoc-embed-row--right {
+    text-align: right;
+  }
+
+  .zdoc-embed-row--center,
+  .zdoc-embed-row--right {
+    a.zdoc-embed {
+      display: inline-grid;
+      max-width: 100%;
+      text-align: start;
+    }
+  }
+
+  // A picture's corners, 1 to 50 px (schema 2); square otherwise.
+  @for $radius from 1 through 50 {
+    .zdoc-radius-#{$radius} {
+      border-radius: #{$radius}px;
+    }
+  }
+
+  // A video without controls: a button that plays or pauses it
+  // (interactive-blocks).
+  .zdoc-video--bare[role="button"] {
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+
+  // How a video fills its box (schema 2).
+  .zdoc-video--contain {
+    object-fit: contain;
+  }
+
+  .zdoc-video--cover {
+    object-fit: cover;
+  }
+
+  .zdoc-video--fill {
+    object-fit: fill;
+  }
+
+  .zdoc-file {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.1));
+    color: var(--ze-text, #1f2328);
+    text-decoration: none;
+
+    &::before {
+      content: "📎";
+    }
+  }
+
+  // A text color on a background it falls under 4.5:1 against, a
+  // highlight's or a table cell's (schema 2): drawn in the theme's text
+  // color instead (_palette.scss). The span wraps the mark here; a highlight
+  // with no color (no class) is yellow. Last on purpose: a dark theme's
+  // cell color above has the same specificity as a cell's rule here.
+  @include palette.each-unreadable-pair using ($text, $highlight, $fallback) {
+    .zdoc-color-#{$text} mark.zdoc-highlight-#{$highlight} {
+      color: var(--ze-text, $fallback);
+    }
+
+    @if $highlight == "yellow" {
+      .zdoc-color-#{$text} mark:not([class]) {
+        color: var(--ze-text, $fallback);
+      }
+    }
+  }
+
+  @include palette.cell-unreadable-pairs(
+    (".zdoc-cell-bg-", ""),
+    (".zdoc-cell-color-", ""),
+    (".zdoc-color-", ""),
+    ("mark.zdoc-highlight-", ""),
+    "mark:not([class])"
+  );
+}
+
+// A table wider than its space fades at the edge it can scroll towards, so a
+// table that happens to end on a column border still shows there is more.
+// CSS only, driven by the scroll itself (animation-timeline: Chrome 115+,
+// Safari 26+); elsewhere the table just scrolls. While nothing scrolls the
+// timeline is inactive and the mask stays fully opaque.
+@property --zdoc-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --zdoc-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes zdoc-scroll-fade {
+  from {
+    --zdoc-fade-start: 0px;
+    --zdoc-fade-end: 24px;
+  }
+
+  8%,
+  92% {
+    --zdoc-fade-start: 24px;
+    --zdoc-fade-end: 24px;
+  }
+
+  to {
+    --zdoc-fade-start: 24px;
+    --zdoc-fade-end: 0px;
+  }
+}

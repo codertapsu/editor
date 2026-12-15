@@ -1,0 +1,6 @@
+// How the editor tells the host's dark base from its light one: the host
+// marks a dark base with data-theme="dark" on <html>. Only the palette and
+// the code colors switch on it, as they are the editor's own literal colors;
+// every other color is one of the host's tokens, which follow its theme.
+$dark: ':root[data-theme="dark"]';
+$light: ':root:not([data-theme="dark"])';
