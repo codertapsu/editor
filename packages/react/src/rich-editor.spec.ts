@@ -23,6 +23,7 @@ vi.mock('./rich-editor-root.js', () => ({
     }
     useEffect(() => {
       built.push(props.initialValue);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- records what each mount was built from
     }, []);
     return createElement('div', { className: 'stand-in' });
   },

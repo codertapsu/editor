@@ -95,7 +95,7 @@ export function EmojiSheet({ open, container, coarse, onPick, onClose, translate
       cancelled = true;
       picker?.remove();
     };
-    // Built on each opening, for the theme and language of the moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- built on each opening, for the theme and language of the moment
   }, [open]);
 
   // Escape on the way in, before emoji-mart's search stops it.

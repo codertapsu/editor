@@ -3,19 +3,13 @@ import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@t
 // yjs declares its types as ESM only, so the CommonJS build (module node16)
 // rejects this import (TS1479) though yjs ships a CJS build that require()
 // loads fine. A no-op for the ESM build.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- @ts-expect-error would fail the ESM build
 // @ts-ignore TS1479
 import * as Y from 'yjs';
 
 import { toValidDoc } from '../convert/sanitize.js';
 import { getEditorSchema } from '../schema/extensions.js';
-import {
-  SCHEMA_ADDITIONS,
-  SCHEMA_VERSION,
-  attributeSchema,
-  introducedIn,
-  newestSchema,
-  requiredSchema,
-} from '../schema/version.js';
+import { attributeSchema, introducedIn, newestSchema, requiredSchema } from '../schema/version.js';
 
 /** The Y.XmlFragment the editor binds to (Tiptap's Collaboration `field`). */
 export const ZDOC_FRAGMENT = 'zdoc';

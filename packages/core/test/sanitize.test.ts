@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest';
 
 import { getEditorSchema, MAX_NESTING, toValidDoc } from '../src/index.js';
 
-type Json = {
+interface Json {
   type?: string;
   attrs?: Record<string, unknown>;
   content?: Json[];
   [key: string]: unknown;
-};
+}
 
 /** toJSON() spells out every default attribute; drop those so expectations stay readable. */
 function withoutDefaults(node: Json): Json {

@@ -2,3 +2,6 @@
 
 # style(core): format editor-core at the workspace's 120 columns
 421da44891cc78fa72bec8c95861bc96532c0502
+
+# style(core): brace every if, else and loop body
+759bc74ebcee1717107642d262fe642f492547a3

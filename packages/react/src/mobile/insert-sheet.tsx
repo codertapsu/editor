@@ -281,7 +281,7 @@ export function InsertSheet({
     if (open) {
       setView(startWithTable ? 'table' : 'list');
     }
-    // Only on opening: Back from the size stays on the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on opening: Back from the size stays on the list
   }, [open]);
 
   // Focus follows the view: the first item on opening, the table's Insert

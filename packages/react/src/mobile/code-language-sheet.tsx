@@ -68,7 +68,7 @@ export function CodeLanguageSheet({
       panel.current?.querySelector<HTMLElement>('.zre-language-sheet__option');
     option?.focus({ preventScroll: true });
     option?.scrollIntoView?.({ block: 'nearest' });
-    // Only on opening: the same sheet keeps its focus while the search filters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on opening: the same sheet keeps its focus while the search filters
   }, [open]);
 
   if (!open) {

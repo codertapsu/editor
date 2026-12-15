@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    name: Format, types, tests, build
+    name: Format, lint, types, tests, build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,6 +38,9 @@ jobs:
 
       - name: Check formatting
         run: pnpm run format:check
+
+      - name: Lint
+        run: pnpm run lint
 
       - name: Check types
         run: pnpm run typecheck

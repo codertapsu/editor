@@ -49,7 +49,7 @@ export function TextFieldSheet({
     }
     setValue(current ?? '');
     field.current?.focus({ preventScroll: true });
-    // Only on opening: what is typed afterwards is the sheet's own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on opening: what is typed afterwards is the sheet's own
   }, [open]);
 
   if (!open) {

@@ -150,7 +150,7 @@ describe('enhanceRichContent: videos', () => {
       expect(video.paused).toBe(true);
 
       // Played by the reader: it pauses off screen and plays on again.
-      video.play();
+      void video.play();
       observer.show(video, 0);
       expect(video.paused).toBe(true);
       observer.show(video, 1);
