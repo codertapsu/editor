@@ -18,6 +18,7 @@ pnpm install
 | `pnpm run typecheck` | Every package, strict                                                                      |
 | `pnpm run build`     | core, then render, then react, into each package's `dist/`                                 |
 | `pnpm run consumers` | Installs the built packages in clean projects and checks them (see [consumers](consumers)) |
+| `pnpm run size`      | What each built entry adds to an app, against its budget in `.size-limit.mjs`              |
 | `pnpm run format`    | Prettier, 120 columns                                                                      |
 | `pnpm run lint`      | ESLint, with type-aware rules; CI allows no warnings                                       |
 | `pnpm run icons`     | Redraws the icons from the Material Symbols font                                           |

@@ -54,6 +54,9 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      - name: Check the sizes
+        run: pnpm run size
+
       - name: Pack
         run: |
           for package in packages/*; do
