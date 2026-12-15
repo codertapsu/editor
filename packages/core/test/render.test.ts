@@ -2,13 +2,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
-import {
-  createEnvelope,
-  docMentionIds,
-  docToHtml,
-  docToText,
-  getEditorSchema,
-} from '../src/index.js';
+import { createEnvelope, docMentionIds, docToHtml, docToText, getEditorSchema } from '../src/index.js';
 
 const doc = (...content: JSONContent[]): JSONContent => ({ type: 'doc', content });
 const p = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
@@ -75,9 +69,7 @@ describe('docToHtml', () => {
 
   it('renders links with safe attributes and neutralises unsafe hrefs', () => {
     const safe = html(doc(p(t('site', [{ type: 'link', attrs: { href: 'https://zira.app' } }]))));
-    const unsafe = html(
-      doc(p(t('bad', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))),
-    );
+    const unsafe = html(doc(p(t('bad', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))));
 
     expect(safe).toContain('href="https://zira.app"');
     expect(safe).toContain('rel="noopener noreferrer nofollow"');
@@ -117,9 +109,7 @@ describe('docToHtml', () => {
         },
       }),
     );
-    expect(framed).toContain(
-      '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="YouTube"',
-    );
+    expect(framed).toContain('<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="YouTube"');
     expect(framed).toContain('referrerpolicy="strict-origin-when-cross-origin"');
     expect(framed).toContain(
       'sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"',
@@ -135,9 +125,7 @@ describe('docToHtml', () => {
     expect(linked).not.toContain('<iframe');
     expect(linked).toContain('<a href="https://www.google.com/maps/place/Hanoi"');
 
-    const forged = html(
-      doc({ type: 'embed', attrs: { provider: 'youtube', providerId: 'x" onload="alert(1)' } }),
-    );
+    const forged = html(doc({ type: 'embed', attrs: { provider: 'youtube', providerId: 'x" onload="alert(1)' } }));
     expect(forged).not.toContain('<iframe');
   });
 
@@ -196,9 +184,7 @@ describe('docToHtml', () => {
   });
 
   it('renders indent as a data attribute, not an inline style', () => {
-    expect(html(doc({ type: 'paragraph', attrs: { indent: 2 }, content: [t('x')] }))).toBe(
-      '<p data-indent="2">x</p>',
-    );
+    expect(html(doc({ type: 'paragraph', attrs: { indent: 2 }, content: [t('x')] }))).toBe('<p data-indent="2">x</p>');
   });
 
   it('repairs invalid input instead of throwing', () => {
@@ -261,9 +247,7 @@ describe('docMentionIds', () => {
       { type: 'mystery', content: [p(mention('unwrapped'))] },
       p(mention('page-1', 'page')),
     );
-    const shown = [
-      ...html(input).matchAll(/data-mention-id="([^"]+)" [^>]*data-mention-type="user"/g),
-    ];
+    const shown = [...html(input).matchAll(/data-mention-id="([^"]+)" [^>]*data-mention-type="user"/g)];
 
     expect(docMentionIds(input)).toEqual(['shown', 'unwrapped']);
     expect(shown.map((match) => match[1])).toEqual(['shown', 'unwrapped']);

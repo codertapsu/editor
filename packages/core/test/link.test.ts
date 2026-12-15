@@ -2,14 +2,7 @@
 import { Editor, type JSONContent } from '@tiptap/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  createSchemaExtensions,
-  docToHtml,
-  getEditorSchema,
-  htmlToDoc,
-  linkHref,
-  safeHref,
-} from '../src/index.js';
+import { createSchemaExtensions, docToHtml, getEditorSchema, htmlToDoc, linkHref, safeHref } from '../src/index.js';
 
 /** jsdom has no ClipboardEvent; paste only reads its clipboard data. */
 function withClipboardEvents(): void {
@@ -55,16 +48,7 @@ describe('linkHref', () => {
   // docToYoopta and docToHtml read links through linkHref: an address
   // safeHref accepts must come out exactly as it did.
   it('returns each address safeHref accepts exactly as safeHref returns it', () => {
-    const schemes = [
-      'https://',
-      'http://',
-      'HTTPS://',
-      'Http://',
-      'mailto:',
-      'MAILTO:',
-      'tel:',
-      'Tel:',
-    ];
+    const schemes = ['https://', 'http://', 'HTTPS://', 'Http://', 'mailto:', 'MAILTO:', 'tel:', 'Tel:'];
     const rests = [
       'zira.app',
       'zira.app/a?b=1#c',
@@ -138,10 +122,7 @@ describe('the link mark', () => {
     current.commands.insertContent('xmpp:an@zira.app ');
     current.commands.insertContent('an@zira.app ');
 
-    expect(links(current)).toEqual([
-      'zira.app -> https://zira.app',
-      'an@zira.app -> mailto:an@zira.app',
-    ]);
+    expect(links(current)).toEqual(['zira.app -> https://zira.app', 'an@zira.app -> mailto:an@zira.app']);
   });
 
   it('links only allowed addresses in pasted text', () => {
@@ -220,8 +201,7 @@ function linksIn(json: JSONContent): string[] {
   const found: string[] = [];
   const walk = (node: JSONContent) => {
     const link = node.marks?.find((mark) => mark.type === 'link');
-    if (node.type === 'text' && link)
-      found.push(`${node.text ?? ''} -> ${String(link.attrs?.['href'])}`);
+    if (node.type === 'text' && link) found.push(`${node.text ?? ''} -> ${String(link.attrs?.['href'])}`);
     node.content?.forEach(walk);
   };
   walk(json);
@@ -258,9 +238,7 @@ describe('a link in imported HTML', () => {
   });
 
   it("leaves a file's same-origin address, which no link may point at, to the file", () => {
-    const doc = htmlToDoc(
-      '<a data-type="file" href="/uploads/hop-dong.pdf" data-name="Hợp đồng">Hợp đồng</a>',
-    );
+    const doc = htmlToDoc('<a data-type="file" href="/uploads/hop-dong.pdf" data-name="Hợp đồng">Hợp đồng</a>');
 
     expect(doc.content?.[0]).toMatchObject({
       type: 'file',
@@ -310,11 +288,7 @@ describe('docToHtml', () => {
       content: [
         {
           type: 'paragraph',
-          content: [
-            linked('web', 'zira.app/ghi-chú'),
-            { type: 'text', text: ' ' },
-            linked('thư', 'an@zira.app'),
-          ],
+          content: [linked('web', 'zira.app/ghi-chú'), { type: 'text', text: ' ' }, linked('thư', 'an@zira.app')],
         },
       ],
     });

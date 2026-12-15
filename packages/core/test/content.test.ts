@@ -28,10 +28,7 @@ type MarkJson = NonNullable<JSONContent['marks']>[number];
 /** Drops every node and mark attribute that holds the schema's default. */
 function withoutDefaults(node: JSONContent): JSONContent {
   const schema = getEditorSchema();
-  const prune = (
-    attrs: Record<string, unknown> | undefined,
-    specs: Record<string, { default?: unknown }>,
-  ) =>
+  const prune = (attrs: Record<string, unknown> | undefined, specs: Record<string, { default?: unknown }>) =>
     Object.fromEntries(
       Object.entries(attrs ?? {}).filter(
         ([key, value]) => JSON.stringify(value) !== JSON.stringify(specs[key]?.default ?? null),
@@ -46,9 +43,7 @@ function withoutDefaults(node: JSONContent): JSONContent {
       ? {
           marks: marks.map((mark: MarkJson) => {
             const markAttrs = prune(mark.attrs, schema.marks[mark.type]?.spec.attrs ?? {});
-            return Object.keys(markAttrs).length > 0
-              ? { type: mark.type, attrs: markAttrs }
-              : { type: mark.type };
+            return Object.keys(markAttrs).length > 0 ? { type: mark.type, attrs: markAttrs } : { type: mark.type };
           }),
         }
       : {}),
@@ -61,18 +56,14 @@ afterEach(() => {
 });
 
 describe('yooptaFromHtml', () => {
-  const value = yoopta([
-    { type: 'Paragraph', value: [el('paragraph', [text('Gửi '), mention('u-1', 'An')])] },
-  ]);
+  const value = yoopta([{ type: 'Paragraph', value: [el('paragraph', [text('Gửi '), mention('u-1', 'An')])] }]);
 
   it('reads the JSON blob Yoopta embeds, keyed by block id', () => {
     expect(yooptaFromHtml(yooptaHtml(value))).toEqual(value);
   });
 
   it('decodes each entity once', () => {
-    const tricky = yoopta([
-      { type: 'Paragraph', value: [el('paragraph', [text('a &quot; b < c > "d" & e')])] },
-    ]);
+    const tricky = yoopta([{ type: 'Paragraph', value: [el('paragraph', [text('a &quot; b < c > "d" & e')])] }]);
     expect(yooptaFromHtml(yooptaHtml(tricky))).toEqual(tricky);
   });
 
@@ -133,9 +124,7 @@ describe('htmlToDoc', () => {
   });
 
   it('reads the mention dialect the renderer writes', () => {
-    const doc = htmlToDoc(
-      '<p>Gửi <span data-mention-id="u-1" data-mention-name="An">@An</span></p>',
-    );
+    const doc = htmlToDoc('<p>Gửi <span data-mention-id="u-1" data-mention-name="An">@An</span></p>');
     expect(docMentionIds(doc)).toEqual(['u-1']);
   });
 
@@ -154,25 +143,19 @@ describe('htmlToDoc', () => {
       ...(node.marks
         ? {
             marks: node.marks.map((mark: MarkJson) =>
-              mark.attrs?.['color']
-                ? { ...mark, attrs: { color: paletteToken(mark.attrs['color']) } }
-                : mark,
+              mark.attrs?.['color'] ? { ...mark, attrs: { color: paletteToken(mark.attrs['color']) } } : mark,
             ),
           }
         : {}),
       ...(node.content ? { content: node.content.map(tokens) } : {}),
     });
     const { doc } = yooptaToDoc(yoopta(RICH));
-    expect(withoutDefaults(tokens(htmlToDoc(docToHtml(doc))))).toEqual(
-      withoutDefaults(tokens(doc)),
-    );
+    expect(withoutDefaults(tokens(htmlToDoc(docToHtml(doc))))).toEqual(withoutDefaults(tokens(doc)));
   });
 });
 
 describe('contentToDoc', () => {
-  const value = yoopta([
-    { type: 'Paragraph', value: [el('paragraph', [text('Gửi '), mention('u-1', 'An')])] },
-  ]);
+  const value = yoopta([{ type: 'Paragraph', value: [el('paragraph', [text('Gửi '), mention('u-1', 'An')])] }]);
   const converted = yooptaToDoc(value).doc;
 
   it.each([
@@ -188,9 +171,7 @@ describe('contentToDoc', () => {
 
   it('reads blob-less HTML and plain text', () => {
     expect(contentToDoc('<p>Một</p><p>Hai</p>')).toMatchObject({ source: 'html' });
-    expect(withoutDefaults(contentToDoc('<p>Một</p><p>Hai</p>').doc)).toEqual(
-      paragraphs('Một', 'Hai'),
-    );
+    expect(withoutDefaults(contentToDoc('<p>Một</p><p>Hai</p>').doc)).toEqual(paragraphs('Một', 'Hai'));
     expect(contentToDoc('Một\nHai')).toEqual({
       doc: paragraphs('Một', 'Hai'),
       source: 'text',
@@ -240,9 +221,7 @@ describe('contentToDoc', () => {
     expect(contentToDoc('\n <div data-zdoc-schema="2"><p>x</p></div>')).toEqual(
       expect.objectContaining({ schema: 2, newer: false }),
     );
-    expect(contentToDoc('chữ thường')).toEqual(
-      expect.objectContaining({ schema: null, newer: false }),
-    );
+    expect(contentToDoc('chữ thường')).toEqual(expect.objectContaining({ schema: null, newer: false }));
   });
 
   it('repairs a stored document that does not fit the schema', () => {

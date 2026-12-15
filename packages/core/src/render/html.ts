@@ -21,9 +21,7 @@ export type RenderableDoc = JSONContent | ZdocEnvelope | ProseMirrorNode;
 
 export function docJson(input: RenderableDoc): unknown {
   if (isZdocEnvelope(input)) return input.doc;
-  return typeof (input as ProseMirrorNode).toJSON === 'function'
-    ? (input as ProseMirrorNode).toJSON()
-    : input;
+  return typeof (input as ProseMirrorNode).toJSON === 'function' ? (input as ProseMirrorNode).toJSON() : input;
 }
 
 /**
@@ -42,7 +40,5 @@ export function docToHtml(input: RenderableDoc, options: HtmlOptions = {}): stri
   const doc = valid.copy(withLinkHrefs(valid.content));
   const html = renderToHTMLString({ extensions: getSchemaExtensions(), content: doc });
 
-  return options.wrap === false
-    ? html
-    : `<div data-zdoc-schema="${requiredSchema(doc.toJSON())}">${html}</div>`;
+  return options.wrap === false ? html : `<div data-zdoc-schema="${requiredSchema(doc.toJSON())}">${html}</div>`;
 }

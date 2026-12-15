@@ -7,9 +7,7 @@ export const DIVIDER_VARIANTS = ['dashed', 'dotted', 'gradient'] as const;
 export type DividerVariant = (typeof DIVIDER_VARIANTS)[number];
 
 export function dividerVariant(value: unknown): DividerVariant | null {
-  return (DIVIDER_VARIANTS as readonly unknown[]).includes(value)
-    ? (value as DividerVariant)
-    : null;
+  return (DIVIDER_VARIANTS as readonly unknown[]).includes(value) ? (value as DividerVariant) : null;
 }
 
 /** The colour Yoopta gives a divider nobody coloured: a plain one here. */
@@ -17,9 +15,7 @@ const YOOPTA_DEFAULT_COLOR = '#efefee';
 
 /** A divider's colour as a palette token; none for Yoopta's default grey. */
 export function dividerColor(value: unknown): PaletteToken | null {
-  return typeof value === 'string' && value.trim().toLowerCase() === YOOPTA_DEFAULT_COLOR
-    ? null
-    : paletteToken(value);
+  return typeof value === 'string' && value.trim().toLowerCase() === YOOPTA_DEFAULT_COLOR ? null : paletteToken(value);
 }
 
 /**
@@ -39,9 +35,7 @@ export const DividerStyle = Extension.create({
           variant: {
             default: null,
             parseHTML: (element) =>
-              dividerVariant(
-                element.getAttribute('data-variant') ?? element.getAttribute('data-meta-theme'),
-              ),
+              dividerVariant(element.getAttribute('data-variant') ?? element.getAttribute('data-meta-theme')),
             renderHTML: (attributes) => {
               const variant = dividerVariant(attributes['variant']);
               return variant ? { 'data-variant': variant } : {};
@@ -50,9 +44,7 @@ export const DividerStyle = Extension.create({
           color: {
             default: null,
             parseHTML: (element) =>
-              dividerColor(
-                element.getAttribute('data-color') ?? element.getAttribute('data-meta-color'),
-              ),
+              dividerColor(element.getAttribute('data-color') ?? element.getAttribute('data-meta-color')),
             renderHTML: (attributes) => {
               const token = paletteToken(attributes['color']);
               return token ? { 'data-color': token } : {};

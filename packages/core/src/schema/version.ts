@@ -72,8 +72,7 @@ export function newestSchema(): number {
  * knows, so it raises a stamp rather than being stripped.
  */
 export function introducedIn(type: string, attr?: string): number {
-  const listed =
-    attr === undefined ? SCHEMA_ADDITIONS.nodes[type] : SCHEMA_ADDITIONS.attrs[type]?.[attr];
+  const listed = attr === undefined ? SCHEMA_ADDITIONS.nodes[type] : SCHEMA_ADDITIONS.attrs[type]?.[attr];
   if (listed !== undefined) return listed;
 
   const known = getEditorSchema().nodes[type];

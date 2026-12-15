@@ -79,7 +79,7 @@ function runs(editor: Editor): string[] {
   editor.state.doc.descendants((node) => {
     if (!node.isText) return;
     const marks = node.marks.map(label).join(', ');
-    found.push(marks ? `${node.text ?? ''} (${marks})` : node.text ?? '');
+    found.push(marks ? `${node.text ?? ''} (${marks})` : (node.text ?? ''));
   });
   return found;
 }
@@ -154,18 +154,14 @@ describe('the marks set for the next character', () => {
   it.each([
     [
       'deletes the block',
-      (theirs: Editor) =>
-        theirs.commands.deleteRange({ from: 0, to: theirs.state.doc.child(0).nodeSize }),
+      (theirs: Editor) => theirs.commands.deleteRange({ from: 0, to: theirs.state.doc.child(0).nodeSize }),
     ],
     // y-tiptap moves the caret on when its block changes type.
     [
       'turns the block into a heading',
       (theirs: Editor) => theirs.chain().setTextSelection(2).setHeading({ level: 1 }).run(),
     ],
-    [
-      'turns the block into code',
-      (theirs: Editor) => theirs.chain().setTextSelection(2).setCodeBlock().run(),
-    ],
+    ['turns the block into code', (theirs: Editor) => theirs.chain().setTextSelection(2).setCodeBlock().run()],
   ])('are dropped when a collaborator %s, taking the caret out of it', (_, change) => {
     const { mine, theirs } = pair('<p>Một</p><p>Hai</p>');
     mine.commands.setTextSelection(after(mine, 'Một'));

@@ -7,9 +7,7 @@ export const CELL_VERTICAL_ALIGNS = ['middle', 'bottom'] as const;
 export type CellVerticalAlign = (typeof CELL_VERTICAL_ALIGNS)[number];
 
 export function cellVerticalAlign(value: unknown): CellVerticalAlign | null {
-  return (CELL_VERTICAL_ALIGNS as readonly unknown[]).includes(value)
-    ? (value as CellVerticalAlign)
-    : null;
+  return (CELL_VERTICAL_ALIGNS as readonly unknown[]).includes(value) ? (value as CellVerticalAlign) : null;
 }
 
 const flag = (on: boolean): true | null => (on ? true : null);
@@ -38,14 +36,12 @@ export const TablePresentation = Extension.create({
           borderless: {
             default: null,
             parseHTML: (element) => flag(element.hasAttribute('data-borderless')),
-            renderHTML: (attributes) =>
-              tableOption(attributes['borderless']) ? { 'data-borderless': 'true' } : {},
+            renderHTML: (attributes) => (tableOption(attributes['borderless']) ? { 'data-borderless': 'true' } : {}),
           },
           compact: {
             default: null,
             parseHTML: (element) => flag(element.hasAttribute('data-compact')),
-            renderHTML: (attributes) =>
-              tableOption(attributes['compact']) ? { 'data-compact': 'true' } : {},
+            renderHTML: (attributes) => (tableOption(attributes['compact']) ? { 'data-compact': 'true' } : {}),
           },
         },
       },

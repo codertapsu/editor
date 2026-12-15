@@ -33,14 +33,7 @@ const HEADINGS: Record<number, [string, string]> = {
   2: ['HeadingTwo', 'heading-two'],
   3: ['HeadingThree', 'heading-three'],
 };
-const TEXTBLOCKS = new Set([
-  'paragraph',
-  'heading',
-  'codeBlock',
-  'detailsSummary',
-  'tabTitle',
-  'stepTitle',
-]);
+const TEXTBLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'detailsSummary', 'tabTitle', 'stepTitle']);
 const MEDIA = new Set(['image', 'video', 'file', 'embed']);
 const ALIGNMENTS = new Set(['center', 'right', 'justify']);
 const LINK_PROPS = { target: '_blank', rel: 'noopener noreferrer nofollow' };
@@ -104,8 +97,7 @@ function leafOf(node: JSONContent): Json {
   const leaf: Json = { text: node.text ?? '' };
   const highlight: Json = {};
   for (const mark of node.marks ?? []) {
-    if (['bold', 'italic', 'underline', 'strike', 'code'].includes(mark.type))
-      leaf[mark.type] = true;
+    if (['bold', 'italic', 'underline', 'strike', 'code'].includes(mark.type)) leaf[mark.type] = true;
     // Old clients write these into a style attribute as they are: only the
     // palette's own value of the colour's token goes, else no colour.
     if (mark.type === 'highlight') {
@@ -124,11 +116,7 @@ function leafOf(node: JSONContent): Json {
 /** The text leaves of an inline node of unknown type, marks kept. */
 function leavesIn(node: JSONContent): Json[] {
   return (node.content ?? []).flatMap((child) =>
-    child.type === 'text'
-      ? [leafOf(child)]
-      : child.type === 'hardBreak'
-      ? [{ text: '\n' }]
-      : leavesIn(child),
+    child.type === 'text' ? [leafOf(child)] : child.type === 'hardBreak' ? [{ text: '\n' }] : leavesIn(child),
   );
 }
 
@@ -156,9 +144,7 @@ const MEDIA_BLOCKS: Record<string, string> = {
  * the same layout, without a row Yoopta could not hold.
  */
 function withoutEmptyRows(rows: JSONContent[]): JSONContent[] {
-  const empty = new Set(
-    rows.flatMap((row, index) => ((row.content?.length ?? 0) === 0 ? [index] : [])),
-  );
+  const empty = new Set(rows.flatMap((row, index) => ((row.content?.length ?? 0) === 0 ? [index] : [])));
   if (empty.size === 0) return rows;
 
   return rows.flatMap((row, rowIndex) =>
@@ -173,9 +159,7 @@ function withoutEmptyRows(rows: JSONContent[]): JSONContent[] {
               for (let below = rowIndex + 1; below < rowIndex + span; below += 1) {
                 if (empty.has(below)) crossed += 1;
               }
-              return crossed > 0
-                ? { ...cell, attrs: { ...cell.attrs, rowspan: span - crossed } }
-                : cell;
+              return crossed > 0 ? { ...cell, attrs: { ...cell.attrs, rowspan: span - crossed } } : cell;
             }),
           },
         ],
@@ -184,9 +168,7 @@ function withoutEmptyRows(rows: JSONContent[]): JSONContent[] {
 
 /** Every text block inside a node, in order: what is left of a table cell's content. */
 function textblocksIn(node: JSONContent | undefined): JSONContent[] {
-  return (node?.content ?? []).flatMap((child) =>
-    TEXTBLOCKS.has(child.type ?? '') ? [child] : textblocksIn(child),
-  );
+  return (node?.content ?? []).flatMap((child) => (TEXTBLOCKS.has(child.type ?? '') ? [child] : textblocksIn(child)));
 }
 
 class YooptaBuilder {
@@ -269,8 +251,7 @@ class YooptaBuilder {
   contained(node: JSONContent | undefined): Json[] {
     const out: Json[] = [];
     for (const child of node?.content ?? []) {
-      if (TEXTBLOCKS.has(child.type ?? ''))
-        out.push(this.element('paragraph', this.inlines(child.content)));
+      if (TEXTBLOCKS.has(child.type ?? '')) out.push(this.element('paragraph', this.inlines(child.content)));
       else if (MEDIA.has(child.type ?? '')) {
         const media = this.media(child) ?? (child.type === 'embed' ? this.embedLink(child) : null);
         if (media) out.push(media);
@@ -381,9 +362,7 @@ class YooptaBuilder {
     return url
       ? this.element(
           'paragraph',
-          this.inlines([
-            { type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] },
-          ]),
+          this.inlines([{ type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] }]),
         )
       : null;
   }
@@ -401,7 +380,7 @@ class YooptaBuilder {
         ),
       ];
       const nested: JSONContent[] = [];
-      for (const child of leading ? rest : item.content ?? []) {
+      for (const child of leading ? rest : (item.content ?? [])) {
         if (LISTS[child.type ?? '']) nested.push(child);
         else roots.push(...this.contained({ type: 'doc', content: [child] }));
       }
@@ -413,8 +392,7 @@ class YooptaBuilder {
   table(node: JSONContent): void {
     const rows = withoutEmptyRows(node.content ?? []);
     const isHeader = (cell: JSONContent | undefined) => cell?.type === 'tableHeader';
-    const headerRow =
-      (rows[0]?.content?.length ?? 0) > 0 && (rows[0]?.content ?? []).every(isHeader);
+    const headerRow = (rows[0]?.content?.length ?? 0) > 0 && (rows[0]?.content ?? []).every(isHeader);
     const headerColumn = rows.length > 1 && rows.every((row) => isHeader(row.content?.[0]));
     // A width per column, as Yoopta keeps them; 0 is prosemirror-tables' "none".
     const widths = (rows[0]?.content ?? []).flatMap((cell) => {
@@ -453,9 +431,7 @@ class YooptaBuilder {
             ...(isHeader(cell) && !covered ? { asHeader: true } : {}),
             ...(background ? { backgroundColor: YOOPTA_CELL_COLORS.background[background] } : {}),
             ...(color ? { color: YOOPTA_CELL_COLORS.text[color] } : {}),
-            ...(cellVerticalAlign(attr(cell, 'verticalAlign'))
-              ? { verticalAlign: attr(cell, 'verticalAlign') }
-              : {}),
+            ...(cellVerticalAlign(attr(cell, 'verticalAlign')) ? { verticalAlign: attr(cell, 'verticalAlign') } : {}),
           };
           return this.element(
             'table-data-cell',
@@ -471,9 +447,7 @@ class YooptaBuilder {
         headerRow,
         headerColumn,
         // Yoopta wants a width for every column: its own default where none is set.
-        ...(widths.some((width) => width !== null)
-          ? { columnWidths: widths.map((width) => width ?? 200) }
-          : {}),
+        ...(widths.some((width) => width !== null) ? { columnWidths: widths.map((width) => width ?? 200) } : {}),
         ...(attr(node, 'borderless') === true ? { bordered: false } : {}),
         ...(attr(node, 'compact') === true ? { compact: true } : {}),
       }),
@@ -495,11 +469,7 @@ class YooptaBuilder {
     // Yoopta ignores, so converting back keeps it.
     const aspect = attr(node, 'aspect');
     this.block('Carousel', [
-      this.element(
-        'carousel-container',
-        items,
-        aspect && aspect !== '1:1' ? { aspect } : undefined,
-      ),
+      this.element('carousel-container', items, aspect && aspect !== '1:1' ? { aspect } : undefined),
     ]);
   }
 
@@ -513,8 +483,7 @@ class YooptaBuilder {
   tabs(node: JSONContent): void {
     const tabs = (node.content ?? []).filter((tab) => tab.type === 'tab');
     const titleOf = (tab: JSONContent) => tab.content?.find((child) => child.type === 'tabTitle');
-    const panelOf = (tab: JSONContent) =>
-      (tab.content ?? []).filter((child) => child.type !== 'tabTitle');
+    const panelOf = (tab: JSONContent) => (tab.content ?? []).filter((child) => child.type !== 'tabTitle');
     const code =
       tabs.length > 0 &&
       tabs.every((tab) => {
@@ -523,10 +492,7 @@ class YooptaBuilder {
       });
 
     const headings = tabs.map((tab) =>
-      this.element(
-        code ? 'code-group-item-heading' : 'tabs-item-heading',
-        this.inlines(titleOf(tab)?.content),
-      ),
+      this.element(code ? 'code-group-item-heading' : 'tabs-item-heading', this.inlines(titleOf(tab)?.content)),
     );
     const ids = headings.map((heading) => String(heading['id']));
 
@@ -541,11 +507,10 @@ class YooptaBuilder {
         });
       });
       this.block('CodeGroup', [
-        this.element(
-          'code-group-container',
-          [this.element('code-group-list', headings), ...contents],
-          { activeTabId: ids[0], theme: 'github-dark' },
-        ),
+        this.element('code-group-container', [this.element('code-group-list', headings), ...contents], {
+          activeTabId: ids[0],
+          theme: 'github-dark',
+        }),
       ]);
       return;
     }
@@ -569,8 +534,7 @@ class YooptaBuilder {
 
   /** Steps as Yoopta's: an item per step, its title the heading, its body text in the content. */
   steps(node: JSONContent): void {
-    const bodyOf = (step: JSONContent) =>
-      (step.content ?? []).filter((child) => child.type !== 'stepTitle');
+    const bodyOf = (step: JSONContent) => (step.content ?? []).filter((child) => child.type !== 'stepTitle');
     const items = (node.content ?? []).map((step, order) => {
       const title = step.content?.find((child) => child.type === 'stepTitle');
       const lines = textblocksIn({ type: 'step', content: bodyOf(step) });
@@ -617,12 +581,7 @@ class YooptaBuilder {
 
     switch (node.type) {
       case 'paragraph':
-        return this.block(
-          'Paragraph',
-          [this.element('paragraph', this.inlines(node.content))],
-          depth,
-          align,
-        );
+        return this.block('Paragraph', [this.element('paragraph', this.inlines(node.content))], depth, align);
       case 'heading': {
         const level = Number(attr(node, 'level'));
         const [block, element] = HEADINGS[Math.min(3, Math.max(1, level || 1))] ?? HEADINGS[3]!;
@@ -698,12 +657,7 @@ class YooptaBuilder {
         const media = this.media(node);
         // Yoopta's HTML export read a block's alignment from its meta.
         if (media) {
-          return this.block(
-            MEDIA_BLOCKS[node.type] ?? 'Paragraph',
-            [media],
-            0,
-            attr(node, 'align'),
-          );
+          return this.block(MEDIA_BLOCKS[node.type] ?? 'Paragraph', [media], 0, attr(node, 'align'));
         }
         const link = node.type === 'embed' ? this.embedLink(node) : null;
         if (link) this.block('Paragraph', [link]);
@@ -726,10 +680,7 @@ class YooptaBuilder {
  * that adjacent lists of one kind merge and an item's paragraphs move before
  * its nested list.
  */
-export function docToYoopta(
-  doc: JSONContent,
-  options: DocToYooptaOptions = {},
-): Record<string, YooptaBlock> {
+export function docToYoopta(doc: JSONContent, options: DocToYooptaOptions = {}): Record<string, YooptaBlock> {
   const builder = new YooptaBuilder(options.idPrefix ?? '');
   for (const node of doc.content ?? []) builder.top(node);
   return builder.value;

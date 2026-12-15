@@ -22,8 +22,7 @@ const WISTIA = 'https://fast.wistia.net/embed/iframe/e4a27b971d';
 const TWEET = 'https://platform.twitter.com/embed/Tweet.html?id=1790000000000000000&dnt=true';
 const INSTAGRAM = 'https://www.instagram.com/p/C7xYz12AbCd/embed';
 const FIGMA_KEY = 'AbCdEfGhIjKlMnOpQrStUv';
-const figmaSrc = (file: string) =>
-  `https://www.figma.com/embed?embed_host=share&url=${encodeURIComponent(file)}`;
+const figmaSrc = (file: string) => `https://www.figma.com/embed?embed_host=share&url=${encodeURIComponent(file)}`;
 const CODEPEN = 'https://codepen.io/zira-dev/embed/abcXYZ1?default-tab=result';
 const CODESANDBOX = 'https://codesandbox.io/embed/react-new-abc12';
 const SPOTIFY_TRACK = 'track/4uLU6hMCjMI75M1A2tKUQC';
@@ -43,28 +42,13 @@ const LINKS: [string, EmbedProvider, string, string][] = [
   ['https://vimeo.com/76979871', 'vimeo', '76979871', VIMEO],
   ['https://vimeo.com/channels/staffpicks/76979871', 'vimeo', '76979871', VIMEO],
   ['https://vimeo.com/showcase/123/video/76979871', 'vimeo', '76979871', VIMEO],
-  [
-    'https://vimeo.com/76979871/8272103f6e',
-    'vimeo',
-    '76979871/8272103f6e',
-    `${VIMEO}?h=8272103f6e`,
-  ],
-  [
-    'https://player.vimeo.com/video/76979871?h=8272103f6e',
-    'vimeo',
-    '76979871/8272103f6e',
-    `${VIMEO}?h=8272103f6e`,
-  ],
+  ['https://vimeo.com/76979871/8272103f6e', 'vimeo', '76979871/8272103f6e', `${VIMEO}?h=8272103f6e`],
+  ['https://player.vimeo.com/video/76979871?h=8272103f6e', 'vimeo', '76979871/8272103f6e', `${VIMEO}?h=8272103f6e`],
   ['https://www.dailymotion.com/video/x7tgad0', 'dailymotion', 'x7tgad0', DAILYMOTION],
   ['https://www.dailymotion.com/video/x7tgad0_a-title', 'dailymotion', 'x7tgad0', DAILYMOTION],
   ['https://dai.ly/x7tgad0', 'dailymotion', 'x7tgad0', DAILYMOTION],
   ['https://geo.dailymotion.com/player.html?video=x7tgad0', 'dailymotion', 'x7tgad0', DAILYMOTION],
-  [
-    'https://www.loom.com/share/5bbdeb480ba84e65b1b3de8c190e2003',
-    'loom',
-    '5bbdeb480ba84e65b1b3de8c190e2003',
-    LOOM,
-  ],
+  ['https://www.loom.com/share/5bbdeb480ba84e65b1b3de8c190e2003', 'loom', '5bbdeb480ba84e65b1b3de8c190e2003', LOOM],
   [
     'https://www.loom.com/share/Weekly-demo-5bbdeb480ba84e65b1b3de8c190e2003?sid=1',
     'loom',
@@ -72,19 +56,9 @@ const LINKS: [string, EmbedProvider, string, string][] = [
     LOOM,
   ],
   ['https://home.wistia.com/medias/e4a27b971d', 'wistia', 'e4a27b971d', WISTIA],
-  [
-    'https://fast.wistia.net/embed/iframe/e4a27b971d?videoFoam=true',
-    'wistia',
-    'e4a27b971d',
-    WISTIA,
-  ],
+  ['https://fast.wistia.net/embed/iframe/e4a27b971d?videoFoam=true', 'wistia', 'e4a27b971d', WISTIA],
   ['https://x.com/zira/status/1790000000000000000', 'twitter', '1790000000000000000', TWEET],
-  [
-    'https://twitter.com/zira/status/1790000000000000000/photo/1',
-    'twitter',
-    '1790000000000000000',
-    TWEET,
-  ],
+  ['https://twitter.com/zira/status/1790000000000000000/photo/1', 'twitter', '1790000000000000000', TWEET],
   ['https://x.com/i/web/status/1790000000000000000', 'twitter', '1790000000000000000', TWEET],
   ['https://www.instagram.com/p/C7xYz12AbCd/', 'instagram', 'C7xYz12AbCd', INSTAGRAM],
   ['https://www.instagram.com/reel/C7xYz12AbCd/?igsh=x', 'instagram', 'C7xYz12AbCd', INSTAGRAM],
@@ -118,12 +92,7 @@ const LINKS: [string, EmbedProvider, string, string][] = [
   ['https://codepen.io/zira-dev/full/abcXYZ1', 'codepen', 'zira-dev/abcXYZ1', CODEPEN],
   ['https://codepen.io/zira-dev/embed/preview/abcXYZ1', 'codepen', 'zira-dev/abcXYZ1', CODEPEN],
   ['https://codesandbox.io/s/react-new-abc12', 'codesandbox', 'react-new-abc12', CODESANDBOX],
-  [
-    'https://codesandbox.io/p/sandbox/react-new-abc12',
-    'codesandbox',
-    'react-new-abc12',
-    CODESANDBOX,
-  ],
+  ['https://codesandbox.io/p/sandbox/react-new-abc12', 'codesandbox', 'react-new-abc12', CODESANDBOX],
   [
     `https://open.spotify.com/${SPOTIFY_TRACK}?si=x`,
     'spotify',
@@ -136,12 +105,7 @@ const LINKS: [string, EmbedProvider, string, string][] = [
     'album/1DFixLWuPkv3KT3TnV35m3',
     'https://open.spotify.com/embed/album/1DFixLWuPkv3KT3TnV35m3',
   ],
-  [
-    'https://soundcloud.com/forss/flickermood',
-    'soundcloud',
-    'forss/flickermood',
-    soundcloudSrc('forss/flickermood'),
-  ],
+  ['https://soundcloud.com/forss/flickermood', 'soundcloud', 'forss/flickermood', soundcloudSrc('forss/flickermood')],
   [
     'https://m.soundcloud.com/forss/sets/soulhack',
     'soundcloud',
@@ -266,20 +230,16 @@ describe('embeds', () => {
       'sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"',
     );
 
-    const linked = docToHtml(
-      embed({ provider: 'spotify', providerId: 'track/x', url: 'https://open.spotify.com/x' }),
-      { wrap: false },
-    );
+    const linked = docToHtml(embed({ provider: 'spotify', providerId: 'track/x', url: 'https://open.spotify.com/x' }), {
+      wrap: false,
+    });
     expect(linked).not.toContain('<iframe');
     expect(linked).toContain('<a href="https://open.spotify.com/x"');
   });
 
   it('keeps code its author wrote in the sandbox: no escaping popups, full screen or features', () => {
     const frameOf = (provider: EmbedProvider, providerId: string) =>
-      docToHtml(
-        { type: 'doc', content: [{ type: 'embed', attrs: { provider, providerId } }] },
-        { wrap: false },
-      );
+      docToHtml({ type: 'doc', content: [{ type: 'embed', attrs: { provider, providerId } }] }, { wrap: false });
 
     for (const [provider, id] of [
       ['codepen', 'zira-dev/abcXYZ1'],
@@ -313,9 +273,7 @@ describe('embeds', () => {
     const sources = Object.values(value)
       .sort((a, b) => a.meta.order - b.meta.order)
       .map(
-        (block) =>
-          (block.value[0]?.['props'] as { provider?: { embedUrl?: string } } | undefined)?.provider
-            ?.embedUrl,
+        (block) => (block.value[0]?.['props'] as { provider?: { embedUrl?: string } } | undefined)?.provider?.embedUrl,
       );
     expect(sources).toEqual(LINKS.map(([, , , src]) => src));
   });

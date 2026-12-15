@@ -41,8 +41,7 @@ describe('carousel', () => {
     expect(requiredSchema(carousel)).toBe(2);
     // Nothing else is a slide.
     expect(
-      toValidDoc(doc({ type: 'carousel', content: [{ type: 'blockquote', content: [p(t('x'))] }] }))
-        .repaired,
+      toValidDoc(doc({ type: 'carousel', content: [{ type: 'blockquote', content: [p(t('x'))] }] })).repaired,
     ).toBe(true);
   });
 
@@ -78,9 +77,7 @@ describe('carousel', () => {
       ]),
     );
 
-    expect(converted.content).toEqual([
-      { type: 'carousel', content: [image(A), p(t('Hai')), p(t('Ba'))] },
-    ]);
+    expect(converted.content).toEqual([{ type: 'carousel', content: [image(A), p(t('Hai')), p(t('Ba'))] }]);
     expect(report).toEqual({ degraded: {}, dropped: {} });
   });
 
@@ -94,9 +91,7 @@ describe('carousel', () => {
       props: { aspect: '16:9' },
     });
     expect(
-      (block?.value[0]?.['children'] as { props?: { order?: number } }[]).map(
-        (item) => item.props?.order,
-      ),
+      (block?.value[0]?.['children'] as { props?: { order?: number } }[]).map((item) => item.props?.order),
     ).toEqual([0, 1, 2]);
     expect(canonical(yooptaToDoc(value).doc)).toEqual(canonical(carousel));
   });
@@ -142,10 +137,7 @@ describe('tabs, and code groups as tabs', () => {
       content: [
         {
           type: 'tab',
-          content: [
-            { type: 'tabTitle', content: [{ type: 'text', text: 'A', marks: [{ type: 'bold' }] }] },
-            p(),
-          ],
+          content: [{ type: 'tabTitle', content: [{ type: 'text', text: 'A', marks: [{ type: 'bold' }] }] }, p()],
         },
       ],
     });
@@ -155,9 +147,7 @@ describe('tabs, and code groups as tabs', () => {
   it('round-trips through its HTML, whose titles a schema-1 reader reads as paragraphs', () => {
     const html = docToHtml(tabs);
 
-    expect(html).toContain(
-      '<div data-type="tabs"><div data-type="tab"><p data-type="tab-title">Tóm tắt</p>',
-    );
+    expect(html).toContain('<div data-type="tabs"><div data-type="tab"><p data-type="tab-title">Tóm tắt</p>');
     expect(canonical(htmlToDoc(html))).toEqual(canonical(tabs));
   });
 
@@ -292,10 +282,7 @@ describe('tabs, and code groups as tabs', () => {
       canonical(
         doc({
           type: 'tabs',
-          content: [
-            tab('index.ts', code('let x = 1;', 'typescript')),
-            tab('New Tab', code('print(1)', 'python')),
-          ],
+          content: [tab('index.ts', code('let x = 1;', 'typescript')), tab('New Tab', code('print(1)', 'python'))],
         }),
       ),
     );
@@ -321,10 +308,7 @@ describe('tabs, and code groups as tabs', () => {
         doc(
           {
             type: 'tabs',
-            content: [
-              tab('Tóm tắt', p(t('Một'), { type: 'hardBreak' }, t('Hai'))),
-              tab('Ảnh', p()),
-            ],
+            content: [tab('Tóm tắt', p(t('Một'), { type: 'hardBreak' }, t('Hai'))), tab('Ảnh', p())],
           },
           image('https://cdn.zira.app/a.png'),
         ),
@@ -374,13 +358,10 @@ describe('a title next to its body', () => {
   }
 
   // tabs/steps 0, tab/step 1, title 2, its text 3-6; the body's first line opens at 7, its text at 8.
-  it.each(cases)(
-    'stays apart from the body of %s on Backspace at the body start',
-    (_label, block) => {
-      const { start, end } = after(block, 8, joinBackward);
-      expect(end.eq(start)).toBe(true);
-    },
-  );
+  it.each(cases)('stays apart from the body of %s on Backspace at the body start', (_label, block) => {
+    const { start, end } = after(block, 8, joinBackward);
+    expect(end.eq(start)).toBe(true);
+  });
 
   it.each(cases)('stays apart from the body of %s on Delete at the title end', (_label, block) => {
     const { start, end } = after(block, 6, joinForward);
@@ -397,10 +378,7 @@ describe('steps', () => {
   const steps = doc({
     type: 'steps',
     content: [
-      step(
-        [t('Cài '), { type: 'text', text: 'đặt', marks: [{ type: 'italic' }] }],
-        p(t('Chạy lệnh')),
-      ),
+      step([t('Cài '), { type: 'text', text: 'đặt', marks: [{ type: 'italic' }] }], p(t('Chạy lệnh'))),
       step([t('Báo '), mention], p(t('Xong')), image('https://cdn.zira.app/a.png')),
     ],
   });
@@ -462,10 +440,7 @@ describe('steps', () => {
           {
             type: 'steps',
             content: [
-              step(
-                [t('Cài '), { type: 'text', text: 'đặt', marks: [{ type: 'italic' }] }],
-                p(t('Chạy lệnh')),
-              ),
+              step([t('Cài '), { type: 'text', text: 'đặt', marks: [{ type: 'italic' }] }], p(t('Chạy lệnh'))),
               step([t('Báo '), mention], p(t('Xong'))),
             ],
           },
@@ -557,13 +532,12 @@ describe('table of contents', () => {
 
   it("reads Yoopta's, leaving Yoopta's English default title to the reader", () => {
     const read = (props: Record<string, unknown>) =>
-      yooptaToDoc(
-        yoopta([{ type: 'TableOfContents', value: [el('table-of-contents', [text('')], props)] }]),
-      ).doc.content?.[0];
+      yooptaToDoc(yoopta([{ type: 'TableOfContents', value: [el('table-of-contents', [text('')], props)] }])).doc
+        .content?.[0];
 
-    expect(
-      read({ depth: 3, title: 'Table of Contents', showNumbers: true, collapsible: true }),
-    ).toEqual(toc({ depth: 3, numbered: true, collapsible: true }));
+    expect(read({ depth: 3, title: 'Table of Contents', showNumbers: true, collapsible: true })).toEqual(
+      toc({ depth: 3, numbered: true, collapsible: true }),
+    );
     expect(read({ depth: 1, title: 'Nội dung' })).toEqual(toc({ depth: 1, title: 'Nội dung' }));
   });
 
@@ -619,9 +593,7 @@ describe('media alignment, image corners and video playback (schema 2)', () => {
   });
 
   it('reads pasted media as schema 1: only its own markers set these', () => {
-    const pasted = htmlToDoc(
-      `<p>x</p><img src="${A}" align="left"><video src="${V}" controls="true"></video>`,
-    );
+    const pasted = htmlToDoc(`<p>x</p><img src="${A}" align="left"><video src="${V}" controls="true"></video>`);
 
     expect(requiredSchema(pasted)).toBe(1);
   });
@@ -629,11 +601,7 @@ describe('media alignment, image corners and video playback (schema 2)', () => {
   it('never stores left, the default: an image aligned left stays schema 1', () => {
     expect(
       requiredSchema(
-        yooptaToDoc(
-          yoopta([
-            { type: 'Image', value: [el('image', [text('')], { src: A, alignment: 'left' })] },
-          ]),
-        ).doc,
+        yooptaToDoc(yoopta([{ type: 'Image', value: [el('image', [text('')], { src: A, alignment: 'left' })] }])).doc,
       ),
     ).toBe(1);
   });
@@ -695,11 +663,7 @@ describe('media alignment, image corners and video playback (schema 2)', () => {
 });
 
 describe('table borders, density, cell colours and vertical alignment (schema 2)', () => {
-  const cell = (
-    text: string,
-    attrs: Record<string, unknown> = {},
-    type = 'tableCell',
-  ): JSONContent => ({
+  const cell = (text: string, attrs: Record<string, unknown> = {}, type = 'tableCell'): JSONContent => ({
     type,
     attrs,
     content: [p(t(text))],
@@ -720,11 +684,9 @@ describe('table borders, density, cell colours and vertical alignment (schema 2)
   it('needs schema 2 only when one is set, and round-trips through HTML', () => {
     expect(requiredSchema(styled)).toBe(2);
     // Cell alignment and widths were schema 1 already.
-    expect(
-      requiredSchema(
-        doc({ type: 'table', content: [row(cell('a', { align: 'right', colwidth: [120] }))] }),
-      ),
-    ).toBe(1);
+    expect(requiredSchema(doc({ type: 'table', content: [row(cell('a', { align: 'right', colwidth: [120] }))] }))).toBe(
+      1,
+    );
     expect(canonical(htmlToDoc(docToHtml(styled)))).toEqual(canonical(styled));
   });
 
@@ -831,9 +793,11 @@ describe('the palette', () => {
   it("maps Yoopta's presets, hex, rgb() and hsl() colours to the nearest token", async () => {
     const { paletteToken } = await import('../src/index.js');
 
-    expect(
-      ['hsl(var(--muted))', 'hsl(var(--muted-foreground))', '#eeeeee'].map(paletteToken),
-    ).toEqual(['gray', 'gray', 'gray']);
+    expect(['hsl(var(--muted))', 'hsl(var(--muted-foreground))', '#eeeeee'].map(paletteToken)).toEqual([
+      'gray',
+      'gray',
+      'gray',
+    ]);
     expect(
       [
         'hsl(0 70% 95%)',
@@ -844,11 +808,9 @@ describe('the palette', () => {
         'hsl(270 70% 50%)',
       ].map(paletteToken),
     ).toEqual(['red', 'orange', 'yellow', 'green', 'blue', 'purple']);
-    expect(
-      ['#8b4513', 'rgb(255, 105, 180)', 'blue', 'transparent', 'inherit', 'url(x)', 42].map(
-        paletteToken,
-      ),
-    ).toEqual(['brown', 'pink', 'blue', null, null, null, null]);
+    expect(['#8b4513', 'rgb(255, 105, 180)', 'blue', 'transparent', 'inherit', 'url(x)', 42].map(paletteToken)).toEqual(
+      ['brown', 'pink', 'blue', null, null, null, null],
+    );
   });
 
   it("reads its own values and Yoopta's presets as their token, whatever the hue says", async () => {
@@ -905,18 +867,12 @@ describe('colour marks in HTML', () => {
   };
 
   it('reads a token, or a pasted colour, as the palette value of its nearest token', () => {
-    expect(
-      colourOf('<p><span data-palette="blue" data-color="#2563EB">x</span></p>', 'textStyle'),
-    ).toBe('#2563EB');
+    expect(colourOf('<p><span data-palette="blue" data-color="#2563EB">x</span></p>', 'textStyle')).toBe('#2563EB');
     expect(colourOf('<p><span data-palette="red">x</span></p>', 'textStyle')).toBe('#DC2626');
     expect(colourOf('<p><span data-color="blue">x</span></p>', 'textStyle')).toBe('#2563EB');
-    expect(colourOf('<p><span style="color: rgb(255, 0, 0)">x</span></p>', 'textStyle')).toBe(
-      '#DC2626',
-    );
+    expect(colourOf('<p><span style="color: rgb(255, 0, 0)">x</span></p>', 'textStyle')).toBe('#DC2626');
     expect(colourOf('<p><mark data-color="yellow">x</mark></p>', 'highlight')).toBe('#FEF9C3');
-    expect(colourOf('<p><mark style="background-color: #ffff00">x</mark></p>', 'highlight')).toBe(
-      '#FEF9C3',
-    );
+    expect(colourOf('<p><mark style="background-color: #ffff00">x</mark></p>', 'highlight')).toBe('#FEF9C3');
     expect(colourOf('<p><span style="color: inherit">x</span></p>', 'textStyle')).toBeNull();
   });
 
@@ -951,8 +907,7 @@ describe('divider styles (schema 2)', () => {
 
   it("reads Yoopta's divider, its defaults as a plain one, and writes it back", () => {
     const read = (props: Record<string, unknown>) =>
-      yooptaToDoc(yoopta([{ type: 'Divider', value: [el('divider', [text('')], props)] }])).doc
-        .content?.[0];
+      yooptaToDoc(yoopta([{ type: 'Divider', value: [el('divider', [text('')], props)] }])).doc.content?.[0];
 
     expect(read({ theme: 'solid', color: '#EFEFEE' })).toEqual({ type: 'horizontalRule' });
     expect(read({ theme: 'dotted', color: '#ef4444' })).toEqual({

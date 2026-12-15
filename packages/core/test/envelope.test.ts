@@ -13,9 +13,7 @@ describe('envelope', () => {
   });
 
   it('rejects look-alikes', () => {
-    expect(isZdocEnvelope({ format: 'zdoc', v: 1, schema: 1, doc: { type: 'paragraph' } })).toBe(
-      false,
-    );
+    expect(isZdocEnvelope({ format: 'zdoc', v: 1, schema: 1, doc: { type: 'paragraph' } })).toBe(false);
     expect(isZdocEnvelope({ format: 'other', v: 1, schema: 1, doc })).toBe(false);
     expect(isZdocEnvelope(null)).toBe(false);
   });
@@ -29,11 +27,7 @@ describe('detectFormat', () => {
     ['the notes.content default', {}, 'empty'],
     ['an envelope', createEnvelope(doc), 'zdoc'],
     ['a bare ProseMirror doc', doc, 'pm'],
-    [
-      'a Yoopta value',
-      { b1: { id: 'b1', type: 'Paragraph', value: [], meta: { order: 0, depth: 0 } } },
-      'yoopta',
-    ],
+    ['a Yoopta value', { b1: { id: 'b1', type: 'Paragraph', value: [], meta: { order: 0, depth: 0 } } }, 'yoopta'],
     ['Yoopta HTML', '<body id="yoopta-clipboard" data-yoopta-json="{}"><p>x</p></body>', 'html'],
     ['plain markup', '<p>Hello</p>', 'html'],
     ['a quick-create draft', 'Call the supplier tomorrow', 'text'],

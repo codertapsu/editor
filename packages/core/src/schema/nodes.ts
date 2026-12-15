@@ -21,9 +21,7 @@ export const CALLOUT_VARIANTS = ['default', 'info', 'success', 'warning', 'error
 export type CalloutVariant = (typeof CALLOUT_VARIANTS)[number];
 
 export function calloutVariant(value: unknown): CalloutVariant {
-  return (CALLOUT_VARIANTS as readonly unknown[]).includes(value)
-    ? (value as CalloutVariant)
-    : 'default';
+  return (CALLOUT_VARIANTS as readonly unknown[]).includes(value) ? (value as CalloutVariant) : 'default';
 }
 
 /** A highlighted box of blocks (Yoopta's Callout). */
@@ -43,8 +41,7 @@ export const Callout = Node.create({
       emoji: {
         default: null,
         parseHTML: (element) => shortString(element.getAttribute('data-emoji'), 16),
-        renderHTML: (attributes) =>
-          attributes['emoji'] ? { 'data-emoji': attributes['emoji'] } : {},
+        renderHTML: (attributes) => (attributes['emoji'] ? { 'data-emoji': attributes['emoji'] } : {}),
       },
     };
   },
@@ -84,9 +81,7 @@ export function mediaFlag(value: unknown): true | null {
 
 /** How a picture or video fills its box; null for the default. */
 export function mediaFit(value: unknown): (typeof IMAGE_FITS)[number] | null {
-  return (IMAGE_FITS as readonly unknown[]).includes(value)
-    ? (value as (typeof IMAGE_FITS)[number])
-    : null;
+  return (IMAGE_FITS as readonly unknown[]).includes(value) ? (value as (typeof IMAGE_FITS)[number]) : null;
 }
 
 /** `false` when a video's controls are hidden; null when shown, the default. */
@@ -187,9 +182,7 @@ export const VideoNode = Node.create({
       fit: newer((element) => mediaFit(element.getAttribute('data-fit'))),
       // Only the dialect's own marker: any pasted <video> without `controls`
       // would otherwise turn them off.
-      controls: newer((element) =>
-        element.getAttribute('data-controls') === 'false' ? false : null,
-      ),
+      controls: newer((element) => (element.getAttribute('data-controls') === 'false' ? false : null)),
       loop: newer((element) => (element.hasAttribute('loop') ? true : null)),
       muted: newer((element) => (element.hasAttribute('muted') ? true : null)),
       autoplay: newer((element) => (element.hasAttribute('autoplay') ? true : null)),
@@ -266,8 +259,7 @@ export const FileNode = Node.create({
           if (!src) return false;
           return {
             src,
-            name:
-              shortString(element.getAttribute('data-name')) ?? shortString(element.textContent),
+            name: shortString(element.getAttribute('data-name')) ?? shortString(element.textContent),
             size: positiveInt(element.getAttribute('data-size')),
             format: shortString(element.getAttribute('data-format'), 32),
           };
@@ -363,11 +355,7 @@ export const EmbedNode = Node.create({
     }
 
     return href
-      ? [
-          'div',
-          wrapper,
-          ['a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, href],
-        ]
+      ? ['div', wrapper, ['a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, href]]
       : ['div', wrapper];
   },
 });

@@ -137,11 +137,7 @@ export function zdocEpochOf(ydoc: Y.Doc): string | null {
  * zdoc one) and `schema` is a whole number higher than its stamp. Only the
  * server writes zmeta; clients are refused updates that touch it.
  */
-export function raiseZdocSchema(
-  ydoc: Y.Doc,
-  schema: number,
-  origin: unknown = 'zdoc-raise',
-): boolean {
+export function raiseZdocSchema(ydoc: Y.Doc, schema: number, origin: unknown = 'zdoc-raise'): boolean {
   const current = zdocSchemaOf(ydoc);
   if (current === null || !Number.isInteger(schema) || schema < 1 || schema <= current) {
     return false;
@@ -182,10 +178,7 @@ function subtreeSchema(type: unknown): number {
  * embedded in it is checked like any other). Returns the
  * function that stops watching.
  */
-export function watchZdocSchema(
-  ydoc: Y.Doc,
-  onNeed: (schema: number, transaction: Y.Transaction) => void,
-): () => void {
+export function watchZdocSchema(ydoc: Y.Doc, onNeed: (schema: number, transaction: Y.Transaction) => void): () => void {
   const fragment = ydoc.getXmlFragment(ZDOC_FRAGMENT);
   const newest = newestSchema();
   const observer = (events: Y.YEvent<Y.AbstractType<unknown>>[], transaction: Y.Transaction) => {
@@ -199,10 +192,7 @@ export function watchZdocSchema(
       if (target instanceof Y.XmlElement) {
         event.changes.keys.forEach((change, key) => {
           if (change.action !== 'delete') {
-            needed = Math.max(
-              needed,
-              attributeSchema(target.nodeName, key, target.getAttribute(key)),
-            );
+            needed = Math.max(needed, attributeSchema(target.nodeName, key, target.getAttribute(key)));
           }
         });
       }

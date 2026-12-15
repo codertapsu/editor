@@ -14,9 +14,7 @@ export type CarouselAspect = (typeof CAROUSEL_ASPECTS)[number];
 
 /** A carousel's slide shape; square, like Yoopta's cards, by default. */
 export function carouselAspect(value: unknown): CarouselAspect {
-  return (CAROUSEL_ASPECTS as readonly unknown[]).includes(value)
-    ? (value as CarouselAspect)
-    : '1:1';
+  return (CAROUSEL_ASPECTS as readonly unknown[]).includes(value) ? (value as CarouselAspect) : '1:1';
 }
 
 /**
@@ -208,23 +206,18 @@ export const TableOfContents = Node.create({
         default: null,
         parseHTML: (element) =>
           flag(element.getAttribute('data-numbered') ?? element.getAttribute('data-show-numbers')),
-        renderHTML: (attributes) =>
-          flag(attributes['numbered']) ? { 'data-numbered': 'true' } : {},
+        renderHTML: (attributes) => (flag(attributes['numbered']) ? { 'data-numbered': 'true' } : {}),
       },
       collapsible: {
         default: null,
         parseHTML: (element) => flag(element.getAttribute('data-collapsible')),
-        renderHTML: (attributes) =>
-          flag(attributes['collapsible']) ? { 'data-collapsible': 'true' } : {},
+        renderHTML: (attributes) => (flag(attributes['collapsible']) ? { 'data-collapsible': 'true' } : {}),
       },
     };
   },
 
   parseHTML() {
-    return [
-      { tag: 'div[data-type="table-of-contents"]' },
-      { tag: 'nav[data-type="table-of-contents"]' },
-    ];
+    return [{ tag: 'div[data-type="table-of-contents"]' }, { tag: 'nav[data-type="table-of-contents"]' }];
   },
 
   renderHTML({ HTMLAttributes }) {

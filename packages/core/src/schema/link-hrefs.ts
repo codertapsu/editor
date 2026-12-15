@@ -86,9 +86,7 @@ export const LinkHrefs = Extension.create({
         props: {
           transformPasted: (slice) => {
             const content = withLinkHrefs(slice.content);
-            return content === slice.content
-              ? slice
-              : new Slice(content, slice.openStart, slice.openEnd);
+            return content === slice.content ? slice : new Slice(content, slice.openStart, slice.openEnd);
           },
         },
       }),

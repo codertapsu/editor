@@ -3,17 +3,7 @@
  * maps each to its theme (light, dark) and to classes, which a sanitizer
  * that drops `style` keeps. The default colour is null, not a token.
  */
-export const PALETTE = [
-  'gray',
-  'brown',
-  'orange',
-  'yellow',
-  'green',
-  'blue',
-  'purple',
-  'pink',
-  'red',
-] as const;
+export const PALETTE = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const;
 export type PaletteToken = (typeof PALETTE)[number];
 
 /**
@@ -21,9 +11,7 @@ export type PaletteToken = (typeof PALETTE)[number];
  * colour and highlight are schema-1 marks that hold one. The UI writes these,
  * and each reads back as its own token.
  */
-export const PALETTE_COLORS: Readonly<
-  Record<PaletteToken, Readonly<{ text: string; highlight: string }>>
-> = {
+export const PALETTE_COLORS: Readonly<Record<PaletteToken, Readonly<{ text: string; highlight: string }>>> = {
   gray: { text: '#6B7280', highlight: '#F3F4F6' },
   brown: { text: '#92400E', highlight: '#F3E8DC' },
   orange: { text: '#EA580C', highlight: '#FFEDD5' },
@@ -36,9 +24,7 @@ export const PALETTE_COLORS: Readonly<
 };
 
 /** Yoopta's table cell presets, as its table stored them. */
-export const YOOPTA_CELL_COLORS: Readonly<
-  Record<'background' | 'text', Readonly<Record<PaletteToken, string>>>
-> = {
+export const YOOPTA_CELL_COLORS: Readonly<Record<'background' | 'text', Readonly<Record<PaletteToken, string>>>> = {
   background: {
     gray: 'hsl(var(--muted))',
     brown: 'hsl(30 40% 90%)',
@@ -105,16 +91,12 @@ function rgbToHsl([r, g, b]: [number, number, number]): [number, number, number]
     max === red
       ? ((green - blue) / delta + (green < blue ? 6 : 0)) * 60
       : max === green
-      ? ((blue - red) / delta + 2) * 60
-      : ((red - green) / delta + 4) * 60;
+        ? ((blue - red) / delta + 2) * 60
+        : ((red - green) / delta + 4) * 60;
   return [hue, saturation * 100, lightness * 100];
 }
 
-function hslToRgb([hue, saturation, lightness]: [number, number, number]): [
-  number,
-  number,
-  number,
-] {
+function hslToRgb([hue, saturation, lightness]: [number, number, number]): [number, number, number] {
   const light = lightness / 100;
   const chroma = (1 - Math.abs(2 * light - 1)) * (saturation / 100);
   const sector = (((hue % 360) + 360) % 360) / 60;
@@ -123,20 +105,16 @@ function hslToRgb([hue, saturation, lightness]: [number, number, number]): [
     sector < 1
       ? [chroma, second, 0]
       : sector < 2
-      ? [second, chroma, 0]
-      : sector < 3
-      ? [0, chroma, second]
-      : sector < 4
-      ? [0, second, chroma]
-      : sector < 5
-      ? [second, 0, chroma]
-      : [chroma, 0, second];
+        ? [second, chroma, 0]
+        : sector < 3
+          ? [0, chroma, second]
+          : sector < 4
+            ? [0, second, chroma]
+            : sector < 5
+              ? [second, 0, chroma]
+              : [chroma, 0, second];
   const base = light - chroma / 2;
-  return [red, green, blue].map((channel) => Math.round((channel + base) * 255)) as [
-    number,
-    number,
-    number,
-  ];
+  return [red, green, blue].map((channel) => Math.round((channel + base) * 255)) as [number, number, number];
 }
 
 /** A hex, rgb() or hsl() colour as red, green and blue, 0 to 255; null for anything else. */
@@ -154,19 +132,17 @@ function rgbOf(color: string): [number, number, number] | null {
  * 90%)`, `hsl(30deg 40% 90%)`, `rgb(240, 230, 219)`) is the same colour:
  * each channel within 2 of it.
  */
-const KNOWN_RGB: readonly { rgb: [number, number, number]; token: PaletteToken }[] = [
-  ...KNOWN,
-].flatMap(([color, token]) => {
-  const rgb = rgbOf(color);
-  return rgb ? [{ rgb, token }] : [];
-});
+const KNOWN_RGB: readonly { rgb: [number, number, number]; token: PaletteToken }[] = [...KNOWN].flatMap(
+  ([color, token]) => {
+    const rgb = rgbOf(color);
+    return rgb ? [{ rgb, token }] : [];
+  },
+);
 
 function knownByValue(color: string): PaletteToken | null {
   const rgb = rgbOf(color);
   if (!rgb) return null;
-  const near = KNOWN_RGB.find((known) =>
-    known.rgb.every((channel, at) => Math.abs(channel - rgb[at]!) <= 2),
-  );
+  const near = KNOWN_RGB.find((known) => known.rgb.every((channel, at) => Math.abs(channel - rgb[at]!) <= 2));
   return near?.token ?? null;
 }
 

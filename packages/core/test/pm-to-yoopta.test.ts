@@ -2,14 +2,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
-import {
-  docMentionIds,
-  docToText,
-  docToYoopta,
-  getEditorSchema,
-  toValidDoc,
-  yooptaToDoc,
-} from '../src/index.js';
+import { docMentionIds, docToText, docToYoopta, getEditorSchema, toValidDoc, yooptaToDoc } from '../src/index.js';
 import { el, mention, plainTextOf, RICH, text, yoopta, type BlockSpec } from './fixtures.js';
 
 /** The schema's canonical JSON: every attribute present, marks in order. */
@@ -36,10 +29,7 @@ describe('docToYoopta', () => {
       ],
     });
     const value = docToYoopta(
-      paragraph([
-        coloured('a', '#ff0000', 'rgb(255, 255, 0)'),
-        coloured('b', 'red" onmouseover="alert(1)', 'url(x)'),
-      ]),
+      paragraph([coloured('a', '#ff0000', 'rgb(255, 255, 0)'), coloured('b', 'red" onmouseover="alert(1)', 'url(x)')]),
     );
     const leaves = Object.values(value)[0]?.value[0]?.['children'] as Record<string, unknown>[];
 
@@ -126,9 +116,7 @@ describe('docToYoopta', () => {
       },
       { url: 'https://a.example', target: '_blank', rel: 'noopener noreferrer nofollow' },
     ]);
-    expect(canonical(yooptaToDoc(value).doc)).toEqual(
-      canonical(paragraph([linked('một ', 'Trang A'), linked('hai')])),
-    );
+    expect(canonical(yooptaToDoc(value).doc)).toEqual(canonical(paragraph([linked('một ', 'Trang A'), linked('hai')])));
   });
 
   it('lowers a link stored as written to where linkHref points it; one it refuses keeps its text', () => {
@@ -292,9 +280,7 @@ describe('docToYoopta', () => {
       sizes: { height: 480 },
     });
     expect(props(0)['fit']).toBeUndefined();
-    expect(String(props(0)['src'])).toContain(
-      '%22%20onerror=%22alert(1)%22%3E%3Cscript%3E'.replace(/%20/g, ' '),
-    );
+    expect(String(props(0)['src'])).toContain('%22%20onerror=%22alert(1)%22%3E%3Cscript%3E'.replace(/%20/g, ' '));
     expect(props(1)).toMatchObject({
       name: 'img src=xbáo cáo',
       format: 'pdf onerror=alert(1)script',
@@ -321,9 +307,7 @@ describe('docToYoopta', () => {
         'a tab panel',
         {
           type: 'tabs',
-          content: [
-            { type: 'tab', content: [{ type: 'tabTitle', content: [t('A')] }, p('x'), image, map] },
-          ],
+          content: [{ type: 'tab', content: [{ type: 'tabTitle', content: [t('A')] }, p('x'), image, map] }],
         },
         'Tabs',
       ],
@@ -331,9 +315,7 @@ describe('docToYoopta', () => {
         'a step body',
         {
           type: 'steps',
-          content: [
-            { type: 'step', content: [{ type: 'stepTitle', content: [t('A')] }, image, map] },
-          ],
+          content: [{ type: 'step', content: [{ type: 'stepTitle', content: [t('A')] }, image, map] }],
         },
         'Steps',
       ],
@@ -341,9 +323,7 @@ describe('docToYoopta', () => {
         'a table cell',
         {
           type: 'table',
-          content: [
-            { type: 'tableRow', content: [{ type: 'tableCell', content: [p('x'), image, map] }] },
-          ],
+          content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('x'), image, map] }] }],
         },
         'Table',
       ],
@@ -408,9 +388,7 @@ describe('docToYoopta', () => {
       children: { children: { children: { text?: string }[] }[] }[];
     };
 
-    expect(table.children[0]?.children[0]?.children.map((leaf) => leaf.text).join('')).toBe(
-      'Việc\na\nb',
-    );
+    expect(table.children[0]?.children[0]?.children.map((leaf) => leaf.text).join('')).toBe('Việc\na\nb');
   });
 
   it('keeps media from a quote or a callout as blocks of their own', () => {
@@ -441,10 +419,7 @@ describe('docToYoopta', () => {
       ]),
     );
 
-    expect(Object.values(value)[0]?.value[0]?.['children']).toEqual([
-      { text: 'x = ' },
-      { text: 'a+b', italic: true },
-    ]);
+    expect(Object.values(value)[0]?.value[0]?.['children']).toEqual([{ text: 'x = ' }, { text: 'a+b', italic: true }]);
   });
 
   it('flattens nested lists to depths, with an item’s extra paragraphs as roots', () => {
@@ -509,29 +484,15 @@ function prng(seed: number) {
   };
 }
 
-const WORDS = [
-  'Tiếng',
-  'Việt',
-  'có',
-  'dấu',
-  'đã',
-  'xong',
-  'họp',
-  'nhóm',
-  'báo cáo',
-  'thứ Sáu',
-  '9 giờ',
-];
+const WORDS = ['Tiếng', 'Việt', 'có', 'dấu', 'đã', 'xong', 'họp', 'nhóm', 'báo cáo', 'thứ Sáu', '9 giờ'];
 
 function randomDoc(random: () => number): BlockSpec[] {
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
   const chance = (p: number) => random() < p;
-  const words = () =>
-    Array.from({ length: 1 + Math.floor(random() * 4) }, () => pick(WORDS)).join(' ');
+  const words = () => Array.from({ length: 1 + Math.floor(random() * 4) }, () => pick(WORDS)).join(' ');
   const inlines = () =>
     Array.from({ length: 1 + Math.floor(random() * 4) }, () => {
-      if (chance(0.15))
-        return mention(`u-${Math.floor(random() * 5)}`, pick(['An', 'Bình', 'Đức']));
+      if (chance(0.15)) return mention(`u-${Math.floor(random() * 5)}`, pick(['An', 'Bình', 'Đức']));
       if (chance(0.1))
         return el('link', [text(words())], {
           url: `https://x.example/${Math.floor(random() * 9)}`,
@@ -621,9 +582,7 @@ describe('property: 300 random Yoopta documents', () => {
 
       expect(toValidDoc(doc).repaired, `seed ${seed}: valid as produced`).toBe(false);
       expect(squash(docToText(doc)), `seed ${seed}: text`).toBe(squash(plainTextOf(value)));
-      const oracleMentions = [
-        ...new Set([...JSON.stringify(value).matchAll(/"id":"(u-\d)"/g)].map((m) => m[1])),
-      ];
+      const oracleMentions = [...new Set([...JSON.stringify(value).matchAll(/"id":"(u-\d)"/g)].map((m) => m[1]))];
       expect(docMentionIds(doc), `seed ${seed}: mentions`).toEqual(oracleMentions);
 
       const again = yooptaToDoc(docToYoopta(doc)).doc;

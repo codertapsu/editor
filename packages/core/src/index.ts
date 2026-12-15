@@ -84,20 +84,10 @@ export {
   type ZdocEnvelope,
 } from './envelope.js';
 
-export {
-  yooptaToDoc,
-  type ConversionReport,
-  type YooptaConversion,
-} from './convert/yoopta-json.js';
+export { yooptaToDoc, type ConversionReport, type YooptaConversion } from './convert/yoopta-json.js';
 export { MAX_NESTING, toValidDoc, type ValidDoc } from './convert/sanitize.js';
 export { NODE_LOWERINGS, lowerDoc, type Lowering } from './convert/lower.js';
-export {
-  htmlToDoc,
-  textToDoc,
-  yooptaFromHtml,
-  type HtmlImportOptions,
-  type HtmlParser,
-} from './convert/html.js';
+export { htmlToDoc, textToDoc, yooptaFromHtml, type HtmlImportOptions, type HtmlParser } from './convert/html.js';
 export { contentToDoc, type ContentConversion, type ContentSource } from './convert/content.js';
 export { docToYoopta, type DocToYooptaOptions, type YooptaBlock } from './convert/pm-to-yoopta.js';
 

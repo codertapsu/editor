@@ -1,13 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 
-import {
-  linkHref,
-  positiveInt,
-  safeColor,
-  safeHref,
-  safeMediaSrc,
-  shortString,
-} from '../safety.js';
+import { linkHref, positiveInt, safeColor, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { clampIndent } from '../schema/attributes.js';
 import { carouselAspect, tocDepth } from '../schema/blocks.js';
 import { dividerColor, dividerVariant } from '../schema/divider-style.js';
@@ -107,9 +100,7 @@ function count(bucket: Record<string, number>, key: string): void {
 
 /** Drop null/undefined values so attributes fall back to their defaults. */
 function clean(values: Json): Json {
-  return Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value !== null && value !== undefined),
-  );
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined));
 }
 
 function node(type: string, attrs?: Json | null, content?: JSONContent[]): JSONContent {
@@ -200,12 +191,7 @@ function canonicalMarks(marks: MarkJson[]): MarkJson[] {
   return [...marks].sort((a, b) => rank(a.type) - rank(b.type));
 }
 
-function pushText(
-  out: JSONContent[],
-  raw: string,
-  unordered: MarkJson[],
-  options: InlineOptions,
-): void {
+function pushText(out: JSONContent[], raw: string, unordered: MarkJson[], options: InlineOptions): void {
   const text = raw.replace(/\r/g, '');
   if (text.length === 0) return;
   const marks = canonicalMarks(unordered);
@@ -215,9 +201,7 @@ function pushText(
   parts.forEach((part, index) => {
     if (index > 0) out.push({ type: 'hardBreak' });
     if (part.length > 0)
-      out.push(
-        marks.length > 0 ? { type: 'text', text: part, marks } : { type: 'text', text: part },
-      );
+      out.push(marks.length > 0 ? { type: 'text', text: part, marks } : { type: 'text', text: part });
   });
 }
 
@@ -292,21 +276,13 @@ function convertInlines(
   return out;
 }
 
-function textBlock(
-  type: 'paragraph' | 'heading',
-  element: Json | undefined,
-  attrs: Json,
-  ctx: Context,
-): JSONContent {
+function textBlock(type: 'paragraph' | 'heading', element: Json | undefined, attrs: Json, ctx: Context): JSONContent {
   return node(type, attrs, element ? convertInlines(element['children'], ctx) : []);
 }
 
 // --- blocks -------------------------------------------------------------------
 
-function codeBlock(
-  element: Json | undefined,
-  languageValue: unknown = propsOf(element)['language'],
-): JSONContent {
+function codeBlock(element: Json | undefined, languageValue: unknown = propsOf(element)['language']): JSONContent {
   const language = shortString(languageValue, 40);
   const text = element ? collectText(element['children']).replace(/\r/g, '') : '';
 
@@ -500,9 +476,7 @@ function table(root: Json | undefined, ctx: Context): JSONContent[] {
         .map((cell, cellIndex) => {
           const cellProps = propsOf(cell);
           const header =
-            cellProps['asHeader'] === true ||
-            (headerRow && rowIndex === 0) ||
-            (headerColumn && cellIndex === 0);
+            cellProps['asHeader'] === true || (headerRow && rowIndex === 0) || (headerColumn && cellIndex === 0);
           const colspan = spanOf(cellProps['colSpan']);
           const spanned = Array.from(
             { length: colspan ?? 1 },
@@ -561,11 +535,7 @@ function accordion(root: Json | undefined, ctx: Context): JSONContent[] {
     const body = content ? flatten([content], ctx) : [];
 
     return node('details', { open: propsOf(item)['isExpanded'] === true }, [
-      node(
-        'detailsSummary',
-        null,
-        heading ? convertInlines(heading['children'], ctx, { plain: true }) : [],
-      ),
+      node('detailsSummary', null, heading ? convertInlines(heading['children'], ctx, { plain: true }) : []),
       node('detailsContent', null, body.length > 0 ? body : [node('paragraph')]),
     ]);
   });
@@ -660,24 +630,15 @@ function tabs(root: Json | undefined, ctx: Context): JSONContent[] {
   };
   // Unclaimed only: two headings sharing an id get a panel each.
   const referenced = headings.map((heading) =>
-    claim(
-      contents.find(
-        (content) => !claimed.has(content) && propsOf(content)['referenceId'] === heading['id'],
-      ),
-    ),
+    claim(contents.find((content) => !claimed.has(content) && propsOf(content)['referenceId'] === heading['id'])),
   );
-  const panels = referenced.map(
-    (panel) => panel ?? claim(contents.find((content) => !claimed.has(content))),
-  );
+  const panels = referenced.map((panel) => panel ?? claim(contents.find((content) => !claimed.has(content))));
   const leftovers = contents.filter((content) => !claimed.has(content));
   if (leftovers.length > 0) count(ctx.report.degraded, 'block:Tabs-panel-without-heading');
 
   const tab = (title: JSONContent[], panel: Json | undefined) => {
     const body = panel ? flatten([panel], ctx) : [];
-    return node('tab', null, [
-      node('tabTitle', null, title),
-      ...(body.length > 0 ? body : [node('paragraph')]),
-    ]);
+    return node('tab', null, [node('tabTitle', null, title), ...(body.length > 0 ? body : [node('paragraph')])]);
   };
   return [
     node('tabs', null, [
@@ -718,10 +679,7 @@ function carousel(root: Json | undefined, ctx: Context): JSONContent[] {
   }
   // `aspect` is not Yoopta's: docToYoopta keeps it there so a round trip keeps it.
   const aspect = propsOf(root)['aspect'];
-  return [
-    node('carousel', { aspect: aspect === undefined ? null : carouselAspect(aspect) }, slides),
-    ...after,
-  ];
+  return [node('carousel', { aspect: aspect === undefined ? null : carouselAspect(aspect) }, slides), ...after];
 }
 
 function convertBlock(block: Json, ctx: Context): JSONContent[] {
@@ -734,9 +692,7 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
 
   // Extra root elements are text the user typed after an Enter that Yoopta
   // mishandled on Android; the old exporters dropped them, keep them here.
-  const rest = elements
-    .slice(1)
-    .map((element) => textBlock('paragraph', element, { textAlign, indent }, ctx));
+  const rest = elements.slice(1).map((element) => textBlock('paragraph', element, { textAlign, indent }, ctx));
 
   if (type === 'Paragraph') {
     return [textBlock('paragraph', first, { textAlign, indent }, ctx), ...rest];
@@ -749,9 +705,7 @@ function convertBlock(block: Json, ctx: Context): JSONContent[] {
 
   switch (type) {
     case 'Blockquote':
-      return [
-        node('blockquote', null, [textBlock('paragraph', first, { textAlign }, ctx), ...rest]),
-      ];
+      return [node('blockquote', null, [textBlock('paragraph', first, { textAlign }, ctx), ...rest])];
     case 'Callout':
       return [
         node('callout', { variant: calloutVariant(propsOf(first)['theme']) }, [
@@ -941,7 +895,7 @@ export function yooptaToDoc(content: unknown): YooptaConversion {
   const blocks = collectBlocks(content, ctx);
   const out: JSONContent[] = [];
 
-  for (let index = 0; index < blocks.length; ) {
+  for (let index = 0; index < blocks.length;) {
     const block = blocks[index] as Json;
     if (isListBlock(block)) {
       const run: ListEntry[] = [];

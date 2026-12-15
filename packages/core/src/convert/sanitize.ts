@@ -34,9 +34,7 @@ function asArray(value: unknown): unknown[] {
 const INLINE_TYPES = new Set(['text', 'mention', 'hardBreak']);
 
 function isInlineJson(json: unknown): boolean {
-  return (
-    isRecord(json) && (typeof json['text'] === 'string' || INLINE_TYPES.has(String(json['type'])))
-  );
+  return isRecord(json) && (typeof json['text'] === 'string' || INLINE_TYPES.has(String(json['type'])));
 }
 
 /** The words of a JSON node holding none of its own: a text's, a break's space, a mention's name. */
@@ -129,12 +127,7 @@ function nestsDeeperThan(json: unknown, limit: number): boolean {
 function marksFrom(json: unknown, schema: Schema): readonly Mark[] {
   let marks: readonly Mark[] = Mark.none;
   for (const markJson of asArray(json)) {
-    if (
-      !isRecord(markJson) ||
-      typeof markJson['type'] !== 'string' ||
-      !schema.marks[markJson['type']]
-    )
-      continue;
+    if (!isRecord(markJson) || typeof markJson['type'] !== 'string' || !schema.marks[markJson['type']]) continue;
     try {
       // addToSet keeps the set valid: a mark that excludes others replaces them.
       marks = schema.markFromJSON(markJson).addToSet(marks);
@@ -159,8 +152,7 @@ function inlineText(node: ProseMirrorNode): string {
 }
 
 /** A block's words, blocks apart by a space: what is left of it in a textblock. */
-const blockText = (node: ProseMirrorNode): string =>
-  node.textBetween(0, node.content.size, ' ', inlineText);
+const blockText = (node: ProseMirrorNode): string => node.textBetween(0, node.content.size, ' ', inlineText);
 
 /** Media, a divider, a table of contents: a block that holds nothing, whose words cannot stand for it. */
 const isBlockAtom = (node: ProseMirrorNode): boolean => node.isBlock && node.isAtom;
@@ -208,7 +200,7 @@ const partsOf = (nodes: readonly ProseMirrorNode[], hoisted = false): Part[] =>
 function fitInline(type: NodeType, children: readonly ProseMirrorNode[], schema: Schema): Fitted {
   const hoisted: ProseMirrorNode[] = [];
   const content: ProseMirrorNode[] = [];
-  const textIn = (node: ProseMirrorNode | undefined) => (node?.isText ? node.text ?? '' : '');
+  const textIn = (node: ProseMirrorNode | undefined) => (node?.isText ? (node.text ?? '') : '');
   let afterBlock = false;
   for (const child of children) {
     let node: ProseMirrorNode | null = child;
@@ -219,12 +211,7 @@ function fitInline(type: NodeType, children: readonly ProseMirrorNode[], schema:
     }
     if (!node) continue;
     const last = content[content.length - 1];
-    if (
-      last &&
-      (afterBlock || !child.isInline) &&
-      !/\s$/.test(textIn(last)) &&
-      !/^\s/.test(textIn(node))
-    ) {
+    if (last && (afterBlock || !child.isInline) && !/\s$/.test(textIn(last)) && !/^\s/.test(textIn(node))) {
       content.push(schema.text(' '));
     }
     content.push(node.mark(node.marks.filter((mark) => type.allowsMarkType(mark.type))));
@@ -348,9 +335,7 @@ function fitChildren(type: NodeType, children: readonly Part[], schema: Schema):
  * falls back to its text.
  */
 function unwrap(json: Json, schema: Schema, depth: number, keep: number): Part[] {
-  const children = asArray(json['content']).flatMap((child) =>
-    repair(child, schema, depth + 1, keep),
-  );
+  const children = asArray(json['content']).flatMap((child) => repair(child, schema, depth + 1, keep));
   if (children.length === 0) return partsOf(paragraphOf(textOf(json), schema));
 
   const paragraph = schema.nodes['paragraph'] as NodeType;
@@ -395,9 +380,7 @@ function repair(json: unknown, schema: Schema, depth: number, keep: number): Par
   if (!type || type === schema.topNodeType) return unwrap(json, schema, depth, keep);
 
   const attrs = isRecord(json['attrs']) ? json['attrs'] : null;
-  const repaired = asArray(json['content']).flatMap((child) =>
-    repair(child, schema, depth + 1, keep),
-  );
+  const repaired = asArray(json['content']).flatMap((child) => repair(child, schema, depth + 1, keep));
   // A node that holds nothing keeps the words of what it was given (below),
   // and its media, a divider: hoisted after it.
   const { content: children, hoisted } = type.isLeaf
@@ -435,16 +418,11 @@ function rebuild(json: unknown, schema: Schema, keep: number): ProseMirrorNode {
   const top = schema.topNodeType;
   const fitted = fitChildren(
     top,
-    isRecord(json)
-      ? asArray(json['content']).flatMap((child) => repair(child, schema, 1, keep))
-      : [],
+    isRecord(json) ? asArray(json['content']).flatMap((child) => repair(child, schema, 1, keep)) : [],
     schema,
   );
   // The document takes every block; anything still without a place keeps its words.
-  const blocks = [
-    ...fitted.content,
-    ...fitted.hoisted.flatMap((node) => paragraphOf(blockText(node), schema)),
-  ];
+  const blocks = [...fitted.content, ...fitted.hoisted.flatMap((node) => paragraphOf(blockText(node), schema))];
   // Never an empty document for want of one block: failing as a whole, it
   // keeps each block it can, and the words of the rest.
   return (

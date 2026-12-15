@@ -41,9 +41,7 @@ function decodeEntities(value: string): string {
     if (name.startsWith('#')) {
       const hex = name[1] === 'x' || name[1] === 'X';
       const code = Number.parseInt(name.slice(hex ? 2 : 1), hex ? 16 : 10);
-      return Number.isInteger(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : entity;
+      return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
     }
     return NAMED_ENTITIES[name.toLowerCase()] ?? entity;
   });
@@ -105,9 +103,7 @@ export function textToDoc(text: string): JSONContent {
   while (lines.length > 0 && lines.at(-1)?.trim() === '') lines.pop();
 
   const content: JSONContent[] = lines.map((line) =>
-    line.length > 0
-      ? { type: 'paragraph', content: [{ type: 'text', text: line }] }
-      : { type: 'paragraph' },
+    line.length > 0 ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph' },
   );
   return { type: 'doc', content: content.length > 0 ? content : [{ type: 'paragraph' }] };
 }

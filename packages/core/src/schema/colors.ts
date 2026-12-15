@@ -35,15 +35,13 @@ const named = (element: HTMLElement, style: string): string | null =>
 /** Tiptap's TextStyle, which also reads a span whose only attribute is its colour token. */
 export const PaletteTextStyle = TextStyle.extend({
   parseHTML() {
-    return ((this.parent?.() ?? []) as TagParseRule[]).map(
-      (rule): TagParseRule => ({
-        ...rule,
-        getAttrs: (element) =>
-          element.hasAttribute('data-palette') || element.hasAttribute('data-color')
-            ? {}
-            : rule.getAttrs?.(element) ?? {},
-      }),
-    );
+    return ((this.parent?.() ?? []) as TagParseRule[]).map((rule): TagParseRule => ({
+      ...rule,
+      getAttrs: (element) =>
+        element.hasAttribute('data-palette') || element.hasAttribute('data-color')
+          ? {}
+          : (rule.getAttrs?.(element) ?? {}),
+    }));
   },
 });
 
@@ -71,8 +69,7 @@ export const PaletteHighlight = Highlight.extend({
     return {
       color: {
         default: null,
-        parseHTML: (element) =>
-          fromHtml(named(element, element.style.backgroundColor), 'highlight'),
+        parseHTML: (element) => fromHtml(named(element, element.style.backgroundColor), 'highlight'),
         renderHTML: (attributes) => toHtml(attributes['color'], 'highlight'),
       },
     };

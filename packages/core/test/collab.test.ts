@@ -13,13 +13,7 @@ import {
   zdocEpochOf,
   zdocSchemaOf,
 } from '../src/collab/index.js';
-import {
-  SCHEMA_ADDITIONS,
-  SCHEMA_VERSION,
-  docMentionIds,
-  getEditorSchema,
-  yooptaToDoc,
-} from '../src/index.js';
+import { SCHEMA_ADDITIONS, SCHEMA_VERSION, docMentionIds, getEditorSchema, yooptaToDoc } from '../src/index.js';
 import { RICH, yoopta } from './fixtures.js';
 
 // --- a legacy Y.Doc, as zira-client's Yoopta binding writes it -----------------
@@ -38,10 +32,7 @@ function writeElement(spec: ElementSpec): Y.XmlElement {
   const element = new Y.XmlElement(spec.type);
   if (spec.id) element.setAttribute('id', spec.id);
   if (spec.props !== undefined) {
-    element.setAttribute(
-      'props',
-      typeof spec.props === 'string' ? spec.props : JSON.stringify(spec.props),
-    );
+    element.setAttribute('props', typeof spec.props === 'string' ? spec.props : JSON.stringify(spec.props));
   }
   return element;
 }
@@ -190,9 +181,7 @@ describe('yooptaFromYDoc', () => {
         id: 't',
         type: 'TodoList',
         meta: { order: 1, depth: 1 },
-        value: [
-          { type: 'todo-list', id: 'e2', props: { checked: true }, children: [{ text: 'Xong' }] },
-        ],
+        value: [{ type: 'todo-list', id: 'e2', props: { checked: true }, children: [{ text: 'Xong' }] }],
       },
       i: {
         id: 'i',

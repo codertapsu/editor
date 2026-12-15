@@ -224,9 +224,7 @@ describe('toValidDoc', () => {
                     content: [
                       {
                         type: 'listItem',
-                        content: [
-                          { type: 'paragraph', content: [{ type: 'text', text: 'chi tiết' }] },
-                        ],
+                        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'chi tiết' }] }],
                       },
                     ],
                   },
@@ -238,12 +236,7 @@ describe('toValidDoc', () => {
       });
 
       const step = doc.content?.[0]?.content?.[0];
-      expect(step?.content?.map((child) => child.type)).toEqual([
-        'stepTitle',
-        'paragraph',
-        'paragraph',
-        'bulletList',
-      ]);
+      expect(step?.content?.map((child) => child.type)).toEqual(['stepTitle', 'paragraph', 'paragraph', 'bulletList']);
       expect(step?.content?.[0]?.content).toBeUndefined();
       expect(step?.content?.[1]?.content).toEqual([{ type: 'text', text: 'Làm việc này' }]);
       expect(step?.content?.[2]?.content).toEqual([{ type: 'text', text: 'Bước một' }]);
@@ -269,12 +262,7 @@ describe('toValidDoc', () => {
         ],
       });
 
-      expect(doc.content?.map((node) => node.type)).toEqual([
-        'carousel',
-        'video',
-        'paragraph',
-        'image',
-      ]);
+      expect(doc.content?.map((node) => node.type)).toEqual(['carousel', 'video', 'paragraph', 'image']);
       expect(doc.content?.[0]?.content?.map((node) => node.type)).toEqual(['image', 'paragraph']);
       expect(doc.content?.[2]?.content).toEqual([{ type: 'text', text: 'Trước sau' }]);
     });
@@ -343,13 +331,9 @@ describe('toValidDoc', () => {
     const p = (text: string): Json => ({ type: 'paragraph', content: [{ type: 'text', text }] });
     /** `type` around `innermost`, `levels` times. */
     const nested = (type: string, levels: number, innermost: Json): Json =>
-      Array.from({ length: levels }).reduce<Json>(
-        (inner) => ({ type, content: [inner] }),
-        innermost,
-      );
+      Array.from({ length: levels }).reduce<Json>((inner) => ({ type, content: [inner] }), innermost);
     /** `levels` blockquotes, one in the other, around a paragraph. */
-    const quoted = (levels: number, innermost: Json): Json =>
-      nested('blockquote', levels, innermost);
+    const quoted = (levels: number, innermost: Json): Json => nested('blockquote', levels, innermost);
     /** Bullet lists `levels` deep, each item's words "l1", "l2"... before the list it holds. */
     const lists = (levels: number): Json => {
       let list: Json | null = null;
@@ -413,10 +397,7 @@ describe('toValidDoc', () => {
       ['lists 80 deep', lists(80)],
       ['a paragraph in 127 quotes', { type: 'doc', content: [quoted(127, p('đáy'))] }],
       // Garbled: a repair gives each level an item, or a row and a cell.
-      [
-        'a list in a list, 130 deep',
-        { type: 'doc', content: [nested('bulletList', 130, p('đáy'))] },
-      ],
+      ['a list in a list, 130 deep', { type: 'doc', content: [nested('bulletList', 130, p('đáy'))] }],
       ['a table in a table, 130 deep', { type: 'doc', content: [nested('table', 130, p('đáy'))] }],
     ])('repairs %s within MAX_NESTING, keeping every word, to pass again as it is', (_, input) => {
       const result = repairedOnce(input);
@@ -463,9 +444,7 @@ describe('toValidDoc', () => {
       expect(result.repaired).toBe(true);
       expect(result.doc.firstChild?.eq(getEditorSchema().nodeFromJSON(list))).toBe(true);
       expect(depthOf(result.doc)).toBe(MAX_NESTING);
-      expect(result.doc.lastChild?.toJSON()).toEqual(
-        getEditorSchema().nodeFromJSON(p('lạ')).toJSON(),
-      );
+      expect(result.doc.lastChild?.toJSON()).toEqual(getEditorSchema().nodeFromJSON(p('lạ')).toJSON());
     });
 
     it('passes a document within MAX_NESTING through as it is', () => {
@@ -484,26 +463,19 @@ describe('toValidDoc', () => {
       type: 'tabTitle',
       content: [{ type: 'text', text }],
     });
-    const types = (input: Json[]) =>
-      json({ type: 'doc', content: input }).content?.map((node) => node.type);
+    const types = (input: Json[]) => json({ type: 'doc', content: input }).content?.map((node) => node.type);
 
     it('never empties the document: a tab among paragraphs is kept, in tabs', () => {
       const result = toValidDoc({
         type: 'doc',
-        content: [
-          p('Keep me'),
-          { type: 'tab', content: [tabTitle('Tab'), p('Panel')] },
-          p('And me'),
-        ],
+        content: [p('Keep me'), { type: 'tab', content: [tabTitle('Tab'), p('Panel')] }, p('And me')],
       });
 
       expect(result.repaired).toBe(true);
       expect(result.doc.childCount).toBe(3);
       expect(result.doc.child(0).textContent).toBe('Keep me');
       expect(result.doc.child(1).type.name).toBe('tabs');
-      expect(result.doc.child(1).textBetween(0, result.doc.child(1).content.size, '|')).toBe(
-        'Tab|Panel',
-      );
+      expect(result.doc.child(1).textBetween(0, result.doc.child(1).content.size, '|')).toBe('Tab|Panel');
       expect(result.doc.child(2).textContent).toBe('And me');
     });
 
@@ -511,10 +483,7 @@ describe('toValidDoc', () => {
       const mention = { type: 'mention', attrs: { id: 'u-1', label: 'An', kind: 'user' } };
       const doc = json({
         type: 'doc',
-        content: [
-          { type: 'stepTitle', content: [{ type: 'text', text: 'Bước ' }, mention] },
-          tabTitle('Tiêu đề'),
-        ],
+        content: [{ type: 'stepTitle', content: [{ type: 'text', text: 'Bước ' }, mention] }, tabTitle('Tiêu đề')],
       });
 
       expect(doc.content).toEqual([
@@ -569,16 +538,12 @@ describe('toValidDoc', () => {
         content: [
           {
             type: 'carousel',
-            content: [
-              { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Slide' }] },
-            ],
+            content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Slide' }] }],
           },
         ],
       });
 
-      expect(doc.content?.[0]?.content).toEqual([
-        { type: 'paragraph', content: [{ type: 'text', text: 'Slide' }] },
-      ]);
+      expect(doc.content?.[0]?.content).toEqual([{ type: 'paragraph', content: [{ type: 'text', text: 'Slide' }] }]);
     });
   });
 
@@ -635,9 +600,7 @@ describe('toValidDoc', () => {
       }),
     ).toEqual({
       type: 'doc',
-      content: [
-        { type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }] }] },
-      ],
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }] }] }],
     });
   });
 
@@ -720,13 +683,9 @@ describe('toValidDoc', () => {
   });
 
   it('fills required structure that is missing', () => {
-    expect(
-      json({ type: 'doc', content: [{ type: 'details', content: [{ type: 'detailsContent' }] }] }),
-    ).toMatchObject({
+    expect(json({ type: 'doc', content: [{ type: 'details', content: [{ type: 'detailsContent' }] }] })).toMatchObject({
       type: 'doc',
-      content: [
-        { type: 'details', content: [{ type: 'detailsSummary' }, { type: 'detailsContent' }] },
-      ],
+      content: [{ type: 'details', content: [{ type: 'detailsSummary' }, { type: 'detailsContent' }] }],
     });
   });
 
@@ -827,10 +786,10 @@ function inputWords(json: Json): string[] {
       typeof node['text'] === 'string'
         ? node['text']
         : node.type === 'mention'
-        ? mentionText(node.attrs?.['label'])
-        : node.type === 'hardBreak'
-        ? ' '
-        : '';
+          ? mentionText(node.attrs?.['label'])
+          : node.type === 'hardBreak'
+            ? ' '
+            : '';
     let afterBlock = false;
     for (const child of node.content ?? []) {
       const part = typeof child === 'object' && child !== null ? textOf(child) : '';
@@ -845,11 +804,7 @@ function inputWords(json: Json): string[] {
 
 function outputWords(doc: ReturnType<typeof toValidDoc>['doc']): string[] {
   const text = doc.textBetween(0, doc.content.size, ' ', (leaf) =>
-    leaf.type.name === 'mention'
-      ? mentionText(leaf.attrs['label'])
-      : leaf.type.name === 'hardBreak'
-      ? ' '
-      : '',
+    leaf.type.name === 'mention' ? mentionText(leaf.attrs['label']) : leaf.type.name === 'hardBreak' ? ' ' : '',
   );
   return wordsIn(text);
 }
@@ -862,8 +817,7 @@ function runTogether(words: readonly string[]): Set<string> {
   const pairs = new Set<string>();
   for (const word of words) {
     const parts = numbered(word);
-    for (let index = 1; index < parts.length; index++)
-      pairs.add(`${parts[index - 1]}${parts[index]}`);
+    for (let index = 1; index < parts.length; index++) pairs.add(`${parts[index - 1]}${parts[index]}`);
   }
   return pairs;
 }
@@ -879,8 +833,7 @@ function count(json: unknown, types: readonly string[]): number {
 
 describe('toValidDoc on garbled documents', () => {
   // FUZZ_DOCS=40000 for a longer run (read without Node's types, which this package does not load).
-  const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
-    ?.env;
+  const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
   const runs = Number(env?.['FUZZ_DOCS'] ?? 2000);
   const seed = Number(env?.['FUZZ_SEED'] ?? 31);
 
@@ -893,8 +846,7 @@ describe('toValidDoc on garbled documents', () => {
         const { doc } = toValidDoc(input);
         doc.check();
         const again = toValidDoc(doc.toJSON());
-        if (again.repaired || !again.doc.eq(doc))
-          failures.push(`#${index}: a second pass changed it`);
+        if (again.repaired || !again.doc.eq(doc)) failures.push(`#${index}: a second pass changed it`);
         // Every word kept, and none run into another it stood apart from. A
         // word may come out split from one it ran into (a picture between them).
         const [given, kept] = [inputWords(input), outputWords(doc)];
@@ -907,8 +859,7 @@ describe('toValidDoc on garbled documents', () => {
         doc.descendants((node) => {
           if (ATOMS.includes(node.type.name)) atoms += 1;
         });
-        if (atoms !== count(input, ATOMS))
-          failures.push(`#${index}: ${count(input, ATOMS)} atoms in, ${atoms} out`);
+        if (atoms !== count(input, ATOMS)) failures.push(`#${index}: ${count(input, ATOMS)} atoms in, ${atoms} out`);
       } catch (error) {
         failures.push(`#${index}: ${(error as Error).message}`);
       }

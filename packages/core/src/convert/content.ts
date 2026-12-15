@@ -7,15 +7,7 @@ import { toValidDoc } from './sanitize.js';
 import { yooptaToDoc, type ConversionReport } from './yoopta-json.js';
 
 /** Where a document came from. `yoopta-html` is Yoopta's HTML read through its JSON blob. */
-export type ContentSource =
-  | 'zdoc'
-  | 'pm'
-  | 'yoopta'
-  | 'yoopta-html'
-  | 'html'
-  | 'text'
-  | 'empty'
-  | 'unknown';
+export type ContentSource = 'zdoc' | 'pm' | 'yoopta' | 'yoopta-html' | 'html' | 'text' | 'empty' | 'unknown';
 
 export interface ContentConversion {
   doc: JSONContent;
@@ -50,10 +42,7 @@ function declaredSchema(value: unknown): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function validated(
-  json: unknown,
-  source: ContentSource,
-): Omit<ContentConversion, 'schema' | 'newer'> {
+function validated(json: unknown, source: ContentSource): Omit<ContentConversion, 'schema' | 'newer'> {
   const { doc, repaired } = toValidDoc(json);
   return { doc: doc.toJSON() as JSONContent, source, report: noReport(), repaired };
 }
@@ -70,10 +59,7 @@ export function contentToDoc(value: unknown, options: HtmlImportOptions = {}): C
   return { ...read(value, options), schema, newer: schema !== null && schema > SCHEMA_VERSION };
 }
 
-function read(
-  value: unknown,
-  options: HtmlImportOptions,
-): Omit<ContentConversion, 'schema' | 'newer'> {
+function read(value: unknown, options: HtmlImportOptions): Omit<ContentConversion, 'schema' | 'newer'> {
   try {
     switch (detectFormat(value)) {
       case 'empty':

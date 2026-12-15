@@ -181,8 +181,7 @@ export function plainTextOf(value: Record<string, unknown>): string {
       children?: unknown;
     };
     if (typeof element.text === 'string') return element.text;
-    if (element.type === 'mention')
-      return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
+    if (element.type === 'mention') return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
     return Array.isArray(element.children) ? element.children.map(visit).join('') : '';
   };
   const order = (block: unknown) => (block as { meta: { order: number } }).meta.order;

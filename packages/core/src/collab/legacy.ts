@@ -17,9 +17,7 @@ function parseProps(raw: unknown): Json | undefined {
   if (typeof raw !== 'string' || raw.length === 0) return undefined;
   try {
     const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Json)
-      : undefined;
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Json) : undefined;
   } catch {
     return undefined;
   }
@@ -45,8 +43,7 @@ function textToSlate(text: Y.XmlText): Json[] {
   if (deltas.length === 0) return [{ text: '' }];
 
   return deltas.map((delta) => {
-    if (typeof delta.insert === 'string')
-      return { text: delta.insert, ...(delta.attributes ?? {}) };
+    if (typeof delta.insert === 'string') return { text: delta.insert, ...(delta.attributes ?? {}) };
     // An inline element (mention, link) is embedded in the text.
     if (delta.insert instanceof Y.XmlElement) return elementToSlate(delta.insert);
     return { text: '' };

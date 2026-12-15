@@ -49,17 +49,12 @@ const youtube: Provider = {
   src: (id) => `https://www.youtube.com/embed/${id}`,
   read: (url, host, path) => {
     if (host === 'youtu.be') return path[0];
-    if (
-      !isHost(host, 'youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtube-nocookie.com')
-    ) {
+    if (!isHost(host, 'youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtube-nocookie.com')) {
       return null;
     }
     if (path[0] === 'watch') return url.searchParams.get('v');
     // A playlist's frame is /embed/videoseries: not a video.
-    return ['embed', 'shorts', 'live', 'v', 'e'].includes(path[0] ?? '') &&
-      path[1] !== 'videoseries'
-      ? path[1]
-      : null;
+    return ['embed', 'shorts', 'live', 'v', 'e'].includes(path[0] ?? '') && path[1] !== 'videoseries' ? path[1] : null;
   },
   frame: () => VIDEO,
 };
@@ -335,8 +330,7 @@ export type EmbedFramePolicy = Readonly<Record<string, string>>;
  *   sends no-referrer, which YouTube rejects (error 153).
  */
 const PLATFORM_POLICY: EmbedFramePolicy = {
-  sandbox:
-    'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox',
+  sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox',
   allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
   allowfullscreen: 'true',
   referrerpolicy: 'strict-origin-when-cross-origin',
@@ -364,10 +358,7 @@ export function embedFramePolicy(provider: unknown): EmbedFramePolicy | null {
 }
 
 /** A frame's title (the provider's name) and shape; null where there is no frame. */
-export function embedFrame(
-  provider: unknown,
-  id: unknown,
-): ({ title: string } & EmbedFrame) | null {
+export function embedFrame(provider: unknown, id: unknown): ({ title: string } & EmbedFrame) | null {
   if (!isEmbedId(provider, id)) return null;
   const known = PROVIDERS[provider as EmbedProvider];
   return { title: known.name, ...known.frame(id as string) };

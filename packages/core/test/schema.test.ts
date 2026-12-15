@@ -56,10 +56,7 @@ function shape(schema: ReturnType<typeof getEditorSchema>) {
       ]),
     ),
     marks: Object.fromEntries(
-      Object.entries(schema.marks).map(([name, type]) => [
-        name,
-        Object.keys(type.spec.attrs ?? {}).sort(),
-      ]),
+      Object.entries(schema.marks).map(([name, type]) => [name, Object.keys(type.spec.attrs ?? {}).sort()]),
     ),
   };
 }
@@ -149,9 +146,7 @@ describe('editor schema', () => {
     const schema = getEditorSchema();
     for (const [name, attrs] of Object.entries(SCHEMA_1)) {
       expect(schema.nodes[name], name).toBeDefined();
-      expect(Object.keys(schema.nodes[name]?.spec.attrs ?? {})).toEqual(
-        expect.arrayContaining([...attrs]),
-      );
+      expect(Object.keys(schema.nodes[name]?.spec.attrs ?? {})).toEqual(expect.arrayContaining([...attrs]));
     }
   });
 
@@ -185,9 +180,7 @@ describe('requiredSchema and lowerDoc', () => {
         content: [
           {
             type: 'tableRow',
-            content: [
-              { type: 'tableCell', attrs: { colwidth: [120] }, content: [{ type: 'paragraph' }] },
-            ],
+            content: [{ type: 'tableCell', attrs: { colwidth: [120] }, content: [{ type: 'paragraph' }] }],
           },
         ],
       },

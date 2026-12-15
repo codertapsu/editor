@@ -46,15 +46,11 @@ describe('text blocks', () => {
   });
 
   it('keeps an empty paragraph as a blank line', () => {
-    expect(blocksOf([{ type: 'Paragraph', value: [el('paragraph', [text('')])] }])).toEqual([
-      { type: 'paragraph' },
-    ]);
+    expect(blocksOf([{ type: 'Paragraph', value: [el('paragraph', [text('')])] }])).toEqual([{ type: 'paragraph' }]);
   });
 
   it('turns Slate soft breaks into hard breaks', () => {
-    expect(
-      blocksOf([{ type: 'Paragraph', value: [el('paragraph', [text('one\ntwo\r\n')])] }]),
-    ).toEqual([
+    expect(blocksOf([{ type: 'Paragraph', value: [el('paragraph', [text('one\ntwo\r\n')])] }])).toEqual([
       {
         type: 'paragraph',
         content: [
@@ -72,10 +68,7 @@ describe('text blocks', () => {
       blocksOf([
         {
           type: 'HeadingTwo',
-          value: [
-            el('heading-two', [text('Heading')]),
-            el('heading-two', [text('typed after Enter')]),
-          ],
+          value: [el('heading-two', [text('Heading')]), el('heading-two', [text('typed after Enter')])],
         },
       ]),
     ).toEqual([
@@ -133,10 +126,7 @@ describe('marks', () => {
   });
 
   it('splits a Yoopta highlight into a highlight and a text colour', () => {
-    expect(
-      first(text('x', { highlight: { color: '#ff0000', backgroundColor: 'rgb(255, 255, 0)' } }))
-        ?.marks,
-    ).toEqual([
+    expect(first(text('x', { highlight: { color: '#ff0000', backgroundColor: 'rgb(255, 255, 0)' } }))?.marks).toEqual([
       { type: 'textStyle', attrs: { color: '#ff0000' } },
       { type: 'highlight', attrs: { color: 'rgb(255, 255, 0)' } },
     ]);
@@ -221,9 +211,7 @@ describe('marks', () => {
     convert([
       {
         type: 'Paragraph',
-        value: [
-          el('paragraph', [text('Xem '), el('link', [text('trang')], { url, nodeType: 'inline' })]),
-        ],
+        value: [el('paragraph', [text('Xem '), el('link', [text('trang')], { url, nodeType: 'inline' })])],
       },
     ]);
 
@@ -238,9 +226,7 @@ describe('marks', () => {
       {
         type: 'text',
         text: 'trang',
-        marks: [
-          { type: 'link', attrs: { href, target: '_blank', rel: 'noopener noreferrer nofollow' } },
-        ],
+        marks: [{ type: 'link', attrs: { href, target: '_blank', rel: 'noopener noreferrer nofollow' } }],
       },
     ]);
     expect(report).toEqual({ degraded: {}, dropped: {} });
@@ -289,20 +275,14 @@ describe('mentions', () => {
     };
     const [paragraph] = blocksOf([{ type: 'Paragraph', value: [el('paragraph', [flattened])] }]);
 
-    expect(paragraph?.content).toEqual([
-      { type: 'mention', attrs: { id: 'u-7', label: 'Alice', kind: 'user' } },
-    ]);
+    expect(paragraph?.content).toEqual([{ type: 'mention', attrs: { id: 'u-7', label: 'Alice', kind: 'user' } }]);
   });
 
   it('keeps the name of a mention that has no id, as text', () => {
     const { doc, report } = convert([
       {
         type: 'Paragraph',
-        value: [
-          el('paragraph', [
-            el('mention', [text('')], { id: '', name: 'Ghost', nodeType: 'inlineVoid' }),
-          ]),
-        ],
+        value: [el('paragraph', [el('mention', [text('')], { id: '', name: 'Ghost', nodeType: 'inlineVoid' })])],
       },
     ]);
     expect(doc.content?.[0]?.content).toEqual([{ type: 'text', text: '@Ghost' }]);
@@ -504,9 +484,9 @@ describe('code', () => {
   });
 
   it('drops a language that is not a plain identifier', () => {
-    expect(
-      blocksOf([{ type: 'Code', value: [el('code', [text('x')], { language: '"><script>' })] }]),
-    ).toEqual([{ type: 'codeBlock', content: [{ type: 'text', text: 'x' }] }]);
+    expect(blocksOf([{ type: 'Code', value: [el('code', [text('x')], { language: '"><script>' })] }])).toEqual([
+      { type: 'codeBlock', content: [{ type: 'text', text: 'x' }] },
+    ]);
   });
 
   it('turns a code group into tabs of code blocks', () => {
@@ -533,9 +513,7 @@ describe('code', () => {
         { type: 'codeBlock', attrs: { language: 'bash' }, content: [{ type: 'text', text: code }] },
       ],
     });
-    expect(doc.content).toEqual([
-      { type: 'tabs', content: [tab('npm', 'npm i'), tab('yarn', 'yarn add')] },
-    ]);
+    expect(doc.content).toEqual([{ type: 'tabs', content: [tab('npm', 'npm i'), tab('yarn', 'yarn add')] }]);
     expect(report).toEqual({ degraded: {}, dropped: {} });
   });
 });
@@ -543,8 +521,7 @@ describe('code', () => {
 // --- tables -------------------------------------------------------------------
 
 describe('tables', () => {
-  const cell = (label: string, props?: Record<string, unknown>) =>
-    el('table-data-cell', [text(label)], props);
+  const cell = (label: string, props?: Record<string, unknown>) => el('table-data-cell', [text(label)], props);
 
   it('maps header rows, header columns, spans, widths and cell alignment', () => {
     const [table] = blocksOf([
@@ -601,23 +578,13 @@ describe('tables', () => {
       {
         type: 'Table',
         value: [
-          el(
-            'table',
-            [
-              el('table-row', [
-                cell('h', { asHeader: true }),
-                cell('c', { backgroundColor: '#eee' }),
-              ]),
-            ],
-            { headerColumn: false },
-          ),
+          el('table', [el('table-row', [cell('h', { asHeader: true }), cell('c', { backgroundColor: '#eee' })])], {
+            headerColumn: false,
+          }),
         ],
       },
     ]);
-    expect(doc.content?.[0]?.content?.[0]?.content?.map((item) => item.type)).toEqual([
-      'tableHeader',
-      'tableCell',
-    ]);
+    expect(doc.content?.[0]?.content?.[0]?.content?.map((item) => item.type)).toEqual(['tableHeader', 'tableCell']);
     expect(doc.content?.[0]?.content?.[0]?.content?.[1]?.attrs).toEqual({ background: 'gray' });
     expect(report).toEqual({ degraded: {}, dropped: {} });
   });
@@ -641,11 +608,7 @@ describe('containers', () => {
             el(
               'accordion-list-item',
               [
-                el('accordion-list-item-heading', [
-                  text('Ask '),
-                  mention('u-1', 'Bình'),
-                  text('\nlater'),
-                ]),
+                el('accordion-list-item-heading', [text('Ask '), mention('u-1', 'Bình'), text('\nlater')]),
                 el('accordion-list-item-content', [text('Answer')]),
               ],
               { isExpanded: true },
@@ -685,10 +648,7 @@ describe('containers', () => {
             el('step-list', [
               el(
                 'step-list-item',
-                [
-                  el('step-list-item-heading', [text('Install')]),
-                  el('step-list-item-content', [text('Run it')]),
-                ],
+                [el('step-list-item-heading', [text('Install')]), el('step-list-item-content', [text('Run it')])],
                 { order: 0 },
               ),
             ]),
@@ -757,9 +717,7 @@ describe('containers', () => {
   });
 
   it('keeps the text of an unknown block and reports it', () => {
-    const { doc, report } = convert([
-      { type: 'Kanban', value: [el('kanban', [el('lane', [text('Todo')])])] },
-    ]);
+    const { doc, report } = convert([{ type: 'Kanban', value: [el('kanban', [el('lane', [text('Todo')])])] }]);
     expect(doc.content).toEqual([{ type: 'paragraph', content: [{ type: 'text', text: 'Todo' }] }]);
     expect(report.degraded['block:Kanban']).toBe(1);
   });
@@ -1039,16 +997,11 @@ function yooptaText(value: Record<string, unknown>): string {
       children?: unknown;
     };
     if (typeof element.text === 'string') return element.text;
-    if (element.type === 'mention')
-      return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
+    if (element.type === 'mention') return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
     return Array.isArray(element.children) ? element.children.map(visit).join('') : '';
   };
   return Object.values(value)
-    .sort(
-      (a, b) =>
-        (a as { meta: { order: number } }).meta.order -
-        (b as { meta: { order: number } }).meta.order,
-    )
+    .sort((a, b) => (a as { meta: { order: number } }).meta.order - (b as { meta: { order: number } }).meta.order)
     .map((block) => ((block as { value: unknown[] }).value ?? []).map(visit).join(''))
     .join('\n');
 }
@@ -1059,13 +1012,7 @@ describe('fidelity', () => {
     {
       type: 'Paragraph',
       value: [
-        el('paragraph', [
-          text('Gửi '),
-          mention('u-1', 'An'),
-          text(' và '),
-          mention('u-2', 'Bình'),
-          text(' bản nháp.'),
-        ]),
+        el('paragraph', [text('Gửi '), mention('u-1', 'An'), text(' và '), mention('u-2', 'Bình'), text(' bản nháp.')]),
       ],
     },
     { type: 'TodoList', value: [el('todo-list', [text('Viết báo cáo')], { checked: true })] },
@@ -1076,21 +1023,12 @@ describe('fidelity', () => {
     },
     {
       type: 'NumberedList',
-      value: [
-        el('numbered-list', [
-          text('Họp '),
-          el('link', [text('nhóm')], { url: 'https://meet.example/x' }),
-        ]),
-      ],
+      value: [el('numbered-list', [text('Họp '), el('link', [text('nhóm')], { url: 'https://meet.example/x' })])],
     },
     { type: 'Code', value: [el('code', [text('npm run build')], { language: 'bash' })] },
     {
       type: 'Table',
-      value: [
-        el('table', [
-          el('table-row', [el('table-data-cell', [text('A')]), el('table-data-cell', [text('B')])]),
-        ]),
-      ],
+      value: [el('table', [el('table-row', [el('table-data-cell', [text('A')]), el('table-data-cell', [text('B')])])])],
     },
     {
       type: 'Callout',

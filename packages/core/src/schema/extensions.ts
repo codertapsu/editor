@@ -14,16 +14,7 @@ import { DividerStyle } from './divider-style.js';
 import { LinkHrefs } from './link-hrefs.js';
 import { KeepStoredMarks } from './stored-marks.js';
 import { TablePresentation } from './table-presentation.js';
-import {
-  Carousel,
-  Step,
-  Steps,
-  StepTitle,
-  Tab,
-  TableOfContents,
-  Tabs,
-  TabTitle,
-} from './blocks.js';
+import { Carousel, Step, Steps, StepTitle, Tab, TableOfContents, Tabs, TabTitle } from './blocks.js';
 import { Callout, EmbedNode, FileNode, ImageNode, Mention, VideoNode } from './nodes.js';
 
 /**
