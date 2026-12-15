@@ -12,17 +12,25 @@ Node 22.14 or later (`.nvmrc` has the version CI uses) and pnpm, at the version 
 pnpm install
 ```
 
-| Command              | What it does                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------ |
-| `pnpm test`          | Every package's Vitest specs, against the sources (no build)                               |
-| `pnpm run typecheck` | Every package, strict                                                                      |
-| `pnpm run build`     | core, then render, then react, into each package's `dist/`                                 |
-| `pnpm run consumers` | Installs the built packages in clean projects and checks them (see [consumers](consumers)) |
-| `pnpm run size`      | What each built entry adds to an app, against its budget in `.size-limit.mjs`              |
-| `pnpm run format`    | Prettier, 120 columns                                                                      |
-| `pnpm run lint`      | ESLint, with type-aware rules; CI allows no warnings                                       |
-| `pnpm run icons`     | Redraws the icons from the Material Symbols font                                           |
-| `pnpm changeset`     | Describes your change for the next release (see below)                                     |
+| Command               | What it does                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `pnpm test`           | Every package's Vitest specs, against the sources (no build)                                  |
+| `pnpm run typecheck`  | Every package and app, strict                                                                 |
+| `pnpm run build`      | core, then render, then react, into each package's `dist/`                                    |
+| `pnpm run consumers`  | Installs the built packages in clean projects and checks them (see [consumers](consumers))    |
+| `pnpm run playground` | The demo site on http://localhost:5173, from the built packages: build them first             |
+| `pnpm run e2e`        | Builds the playground and tests its pages in Chromium and WebKit, as a desktop and as a phone |
+| `pnpm run size`       | What each built entry adds to an app, against its budget in `.size-limit.mjs`                 |
+| `pnpm run format`     | Prettier, 120 columns                                                                         |
+| `pnpm run lint`       | ESLint, with type-aware rules; CI allows no warnings                                          |
+| `pnpm run icons`      | Redraws the icons from the Material Symbols font                                              |
+| `pnpm changeset`      | Describes your change for the next release (see below)                                        |
+
+The end-to-end tests need Playwright's browsers, once:
+`pnpm --filter e2e exec playwright install chromium webkit`. They drive the playground's built pages,
+so run `pnpm run build` after changing a package. The phone projects tap with a finger in Chromium.
+WebKit's phone presses with the mouse: its emulated tap sends no click after a prevented `pointerdown`,
+though Safari on an iPhone does.
 
 ## Changes
 

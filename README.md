@@ -77,9 +77,11 @@ editor is drawn in.
 
 ```sh
 pnpm install
-pnpm test          # Vitest, every package
+pnpm test             # Vitest, every package
 pnpm run typecheck
-pnpm run build     # core, then render, then react
+pnpm run build        # core, then render, then react
+pnpm run playground   # every block, a shared document and mountEditor, on the built packages
+pnpm run e2e          # the playground in Chromium and WebKit, as a desktop and as a phone
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Report a vulnerability as [SECURITY.md](SECURITY.md) says.
