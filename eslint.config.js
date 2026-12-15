@@ -59,4 +59,15 @@ export default defineConfig(
     files: ['consumers/*/src/**'],
     languageOptions: { globals: globals.browser },
   },
+  {
+    // The playground's pages.
+    files: ['apps/playground/src/**/*.{ts,tsx}'],
+    extends: [reactHooks.configs.flat['recommended-latest']],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    // The playground's service worker, which serves its uploads.
+    files: ['apps/playground/public/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
 );

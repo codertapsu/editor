@@ -1,0 +1,44 @@
+{
+  "name": "playground",
+  "private": true,
+  "description": "The editor's demo site: every block, a shared document and mountEditor, with stand-in uploads and people. It runs on the built packages.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@codertapsu/editor-core": "workspace:*",
+    "@codertapsu/editor-react": "workspace:*",
+    "@codertapsu/editor-render": "workspace:*",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-collaboration": "3.35.1",
+    "@tiptap/extension-collaboration-caret": "3.35.1",
+    "@tiptap/extension-details": "3.35.1",
+    "@tiptap/extension-highlight": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-text-align": "3.35.1",
+    "@tiptap/extension-text-style": "3.35.1",
+    "@tiptap/extensions": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/static-renderer": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
+    "@tiptap/y-tiptap": "3.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.29"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  }
+}

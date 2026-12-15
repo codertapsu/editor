@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="The editor in a page whose own code has no React, through mountEditor." />
+    <title>Without React · Editor playground</title>
+    <link rel="icon" href="data:," />
+    <script>
+      // Before the first paint: the theme the address names, else the system's.
+      (() => {
+        const named = new URLSearchParams(location.search).get('theme');
+        const dark = named === 'dark' || (named !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body data-page="mount">
+    <header class="pg-header">
+      <a class="pg-title" href="./">Editor playground</a>
+      <nav class="pg-nav" aria-label="Pages">
+        <a href="./" data-page="editor">Editor</a>
+        <a href="./shared.html" data-page="shared">Shared document</a>
+        <a href="./mount.html" data-page="mount">Without React</a>
+      </nav>
+      <div class="pg-settings">
+        <label>
+          Editor language
+          <select id="pg-language">
+            <option value="en">English</option>
+            <option value="vi" lang="vi">Tiếng Việt</option>
+          </select>
+        </label>
+        <label>
+          Theme
+          <select id="pg-theme">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <a class="pg-source" href="https://github.com/codertapsu/editor">Source</a>
+      </div>
+    </header>
+    <main class="pg-main">
+      <section class="pg-intro">
+        <h1>Without React</h1>
+        <p>
+          <code>mountEditor(element, props)</code> puts the editor in any element, for pages built with Angular, Vue,
+          Svelte or none of them. It returns <code>update(props)</code> and <code>destroy()</code>.
+        </p>
+      </section>
+      <div class="pg-controls" role="group" aria-label="Editor settings">
+        <label class="pg-check"><input type="checkbox" id="pg-read-only" /> Read-only</label>
+        <button type="button" id="pg-toggle">Remove the editor</button>
+      </div>
+      <section class="pg-panel pg-single" aria-label="Notes">
+        <div id="pg-editor"></div>
+        <p class="pg-hint">Words: <output id="pg-words" aria-live="polite">0</output></p>
+      </section>
+    </main>
+    <script type="module" src="/src/mount-page.ts"></script>
+  </body>
+</html>

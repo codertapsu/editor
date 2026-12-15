@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "types": ["vite/client"],
+    // Types come from the packages' sources, as in each package, so this runs before a build. The pages
+    // themselves are built from the packages' builds, as any app would.
+    "paths": {
+      "@codertapsu/editor-core": ["../../packages/core/src/index.ts"],
+      "@codertapsu/editor-core/collab": ["../../packages/core/src/collab/index.ts"],
+      "@codertapsu/editor-render": ["../../packages/render/src/index.ts"],
+      "@codertapsu/editor-render/code-highlighter": ["../../packages/render/src/code-highlighter.ts"],
+      "@codertapsu/editor-render/interactive": ["../../packages/render/src/interactive-blocks.ts"],
+      "@codertapsu/editor-react": ["../../packages/react/src/index.ts"],
+      "@codertapsu/editor-react/collab": ["../../packages/react/src/collab.ts"]
+    }
+  },
+  "include": ["src"]
+}
