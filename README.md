@@ -7,6 +7,10 @@ no text logic runs on key presses, and suggestions are matched from the document
 Documents are plain JSON with a versioned, additive schema, and a separate read view draws them
 without the editor.
 
+**Try it:** [the playground](https://codertapsu.github.io/editor/) has every block, a shared
+document and `mountEditor`, built from `main`. Its people and texts are made up, and uploads stay in
+your browser.
+
 | Package                                        | What it is                                                                                                             |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [`@codertapsu/editor-core`](packages/core)     | The schema, storage format and converters (Yoopta, HTML, text), with no DOM needed; collaboration helpers for Yjs      |
