@@ -14,6 +14,33 @@
 /// The element the rendered markup is put in.
 $scope: ".zdoc-view" !default;
 
+// What a page's reset gives the content's elements, given here so that it
+// looks the same on a page with none: every box sized with its border, no
+// border the browser draws, and controls in the text's font and color. Inside
+// :where() these weigh nothing, so any rule of the page's or the content's
+// own wins.
+:where(#{$scope}),
+:where(#{$scope}) *,
+:where(#{$scope}) ::before,
+:where(#{$scope}) ::after {
+  box-sizing: border-box;
+  border: 0 solid;
+}
+
+:where(button, input, select, textarea):where(#{$scope} *) {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+:where(button):where(#{$scope} *) {
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+  cursor: pointer;
+}
+
 #{$scope} {
   display: block;
   min-width: 0;
