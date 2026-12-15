@@ -1,5 +1,11 @@
 # @codertapsu/editor-render
 
+## 0.5.0
+
+### Patch Changes
+
+- @codertapsu/editor-core@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
