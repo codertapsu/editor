@@ -6,9 +6,9 @@
  *
  * Prettier and its plugins load on the press, per language, as Yoopta's
  * code block loaded them: this loader and its options are adapted from
- * Yoopta-Editor's code plugin (MIT; see NOTICE). Only the `./prettier`
- * entry imports this module, so an app that lends no formatter bundles no
- * Prettier.
+ * Yoopta-Editor's code plugin (MIT; see NOTICE). Prettier is an optional
+ * peer, so only the `./prettier` entry may import this module: the editor's
+ * other entries reach no Prettier import, and build without it.
  */
 import type { CodeFormatResult } from '../models/code-format-result.model.js';
 

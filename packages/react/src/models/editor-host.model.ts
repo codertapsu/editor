@@ -34,7 +34,8 @@ export interface EditorHost {
   /**
    * Formats a code block's code for its Beautify button. Without it, code
    * blocks have no Beautify. `prettierFormatter`, from
-   * `@codertapsu/editor-react/prettier`, formats with Prettier.
+   * `@codertapsu/editor-react/prettier`, formats with Prettier, which the app
+   * then installs.
    */
   codeFormatter?: CodeFormatter;
 }

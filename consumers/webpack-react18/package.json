@@ -1,7 +1,7 @@
 {
   "name": "consumer-webpack-react18",
   "private": true,
-  "description": "The same in plain JavaScript, built by webpack 5 with React 18.2 and the oldest Tiptap the packages allow; the editor's Sass with its host set.",
+  "description": "The same in plain JavaScript, built by webpack 5 with React 18.2 and the oldest Tiptap the packages allow, without Prettier, which webpack would fail to build had the editor reached it; the editor's Sass with its host set.",
   "type": "module",
   "scripts": {
     "check": "webpack && node check-build.mjs"

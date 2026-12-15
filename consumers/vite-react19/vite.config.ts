@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react()],
-  // The editor's lazy pieces (Beautify's formatter, the emoji data) are large on their own.
+  // The first chunk (React, Tiptap, ProseMirror and the editor) and Prettier's TypeScript plugin
+  // are past Vite's warning on their own.
   build: { chunkSizeWarningLimit: 2000 },
 });

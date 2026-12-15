@@ -11,6 +11,7 @@ export default {
     ],
   },
   plugins: [new MiniCssExtractPlugin()],
-  // The editor's lazy pieces (Beautify's formatter, the emoji data) are large on their own.
+  // The first chunk (React, Tiptap, ProseMirror and the editor) and the editor's lazy emoji
+  // data are past webpack's size hints on their own.
   performance: { hints: false },
 };

@@ -1,7 +1,7 @@
 {
   "name": "consumer-vite-react19",
   "private": true,
-  "description": "The READMEs' React use, mountEditor and the read view, built by Vite with React 19, the newest Tiptap 3 and TypeScript 7, without the optional collaboration packages; the read view's Sass with its scope set.",
+  "description": "The READMEs' React use, mountEditor and the read view, Beautify with Prettier among it, built by Vite with React 19, the newest Tiptap 3, Prettier 3 and TypeScript 7, without the optional collaboration packages; the read view's Sass with its scope set.",
   "type": "module",
   "scripts": {
     "check": "tsc -p tsconfig.json && vite build && node check-build.mjs"
@@ -23,6 +23,7 @@
     "@tiptap/starter-kit": "^3.35.1",
     "@tiptap/static-renderer": "^3.35.1",
     "@tiptap/suggestion": "^3.35.1",
+    "prettier": "^3.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

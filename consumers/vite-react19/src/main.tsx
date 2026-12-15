@@ -1,5 +1,6 @@
 import { SCHEMA_VERSION } from '@codertapsu/editor-core';
-import { RichEditor, mountEditor, writeEditorValue } from '@codertapsu/editor-react';
+import { RichEditor, mountEditor, writeEditorValue, type EditorHost } from '@codertapsu/editor-react';
+import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 import { ENGLISH_TEXTS, renderRichContent } from '@codertapsu/editor-render';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -9,6 +10,8 @@ import './content.scss';
 
 const stored =
   '<h2>Notes</h2><p>Hello <strong>world</strong>.</p><pre><code class="language-typescript">const x: number = 1;</code></pre>';
+
+const host: EditorHost = { codeFormatter: prettierFormatter };
 
 function Notes({ initial }: { initial: string }) {
   const [saved, save] = useState(initial);
@@ -20,6 +23,7 @@ function Notes({ initial }: { initial: string }) {
         onChange={(doc) => save(writeEditorValue(doc, SCHEMA_VERSION))}
         placeholder="Write something"
         ariaLabel="Notes"
+        host={host}
       />
       <output>{saved.length}</output>
     </>

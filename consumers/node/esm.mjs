@@ -2,6 +2,7 @@
 // converts and draws documents, and can import the editor (to render a page
 // that loads it in the browser) without it reaching for `window`.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 
 import { SCHEMA_VERSION, contentToDoc, docToHtml, docToText } from '@codertapsu/editor-core';
 import { readYDoc, seedYDoc } from '@codertapsu/editor-core/collab';
@@ -10,6 +11,7 @@ import { highlightRanges } from '@codertapsu/editor-render/code-highlighter';
 import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
 import { RichEditor, mountEditor, writeEditorValue } from '@codertapsu/editor-react';
 import { collaborationExtensions } from '@codertapsu/editor-react/collab';
+import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 import * as Y from 'yjs';
 
 import sample from './sample.json' with { type: 'json' };
@@ -39,4 +41,11 @@ for (const entry of [enhanceRichContent, RichEditor, mountEditor, collaborationE
   assert.equal(typeof entry, 'function');
 }
 
-console.log('esm: every entry imported; documents converted, drawn and shared without a DOM');
+// Beautify's formatter, without Prettier: an optional peer this project leaves
+// out. Its entry imports all the same, and says the formatter could not load.
+assert.equal(existsSync('node_modules/prettier'), false);
+assert.equal(prettierFormatter.canFormat('typescript'), true);
+assert.equal(prettierFormatter.canFormat(''), false);
+assert.deepEqual(await prettierFormatter.format('const x=1', 'typescript'), { failed: 'unavailable' });
+
+console.log('esm: every entry imported; documents converted, drawn and shared without a DOM; no Prettier needed');

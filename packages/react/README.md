@@ -28,6 +28,7 @@ npm install @codertapsu/editor-react @codertapsu/editor-render @codertapsu/edito
 React 18 or 19. Tiptap from 3.35.1: keep every `@tiptap/*` package on one version, as Tiptap's
 packages require each other's exact version. For shared documents, also `yjs`, `y-protocols`,
 `@tiptap/y-tiptap`, `@tiptap/extension-collaboration` and `@tiptap/extension-collaboration-caret`.
+For [Beautify](#beautify) with `prettierFormatter`, also `prettier`.
 
 ## RichEditor
 
@@ -114,9 +115,10 @@ Pass it as `host`, or once for many editors with `<EditorHostProvider host={host
 
 A code block's Beautify button formats its code with the host's `codeFormatter`. Without one, code
 blocks have no Beautify. `prettierFormatter`, from the `./prettier` entry, formats JavaScript, JSX,
-TypeScript, TSX, JSON, CSS, SCSS, Less, HTML, YAML and Markdown with Prettier. Prettier loads on the
-first press, so until then the entry adds under a kilobyte to the page. Any `CodeFormatter` will do:
-`canFormat(language)` says which blocks get the button, and `format(code, language)` formats one.
+TypeScript, TSX, JSON, CSS, SCSS, Less, HTML, YAML and Markdown with Prettier 3, an optional peer
+that an app using it installs (`npm install prettier`). Prettier loads on the first press, so until
+then the entry adds under a kilobyte to the page. Any `CodeFormatter` will do: `canFormat(language)`
+says which blocks get the button, and `format(code, language)` formats one.
 
 ## Values
 

@@ -1,8 +1,10 @@
-// Prettier comes only with the `./prettier` entry, so an app that lends no
-// formatter bundles none of it: the editor's other entries never reach an
-// import of it. The entry imports the formatter module, and only that module
-// imports Prettier. No module imports the entry's own, so an app reaches it
-// only by importing `@codertapsu/editor-react/prettier`.
+// Prettier is an optional peer. webpack fails a build on an import it cannot
+// resolve, even a dynamic one (Vite builds a stub that throws instead), so an
+// app without Prettier builds only if the editor's other entries never reach
+// an import of it. Only the `./prettier` entry may: it imports the formatter
+// module, and only that module imports Prettier. No module imports the
+// entry's own, so an app reaches it only by importing
+// `@codertapsu/editor-react/prettier`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
