@@ -79,6 +79,20 @@ describe("Beautify, with the host's code formatter", () => {
     expect(format).not.toHaveBeenCalled();
   });
 
+  it('is not offered when canFormat throws, and the dock still draws its row', async () => {
+    const format = vi.fn<CodeFormatter['format']>();
+    await openCodeRow({
+      canFormat: () => {
+        throw new Error('broken');
+      },
+      format,
+    });
+
+    expect(button('Copy code')).not.toBeNull();
+    expect(button('Beautify code')).toBeNull();
+    expect(format).not.toHaveBeenCalled();
+  });
+
   it("puts the formatter's code in the block, given the code and its language", async () => {
     const format = vi.fn<CodeFormatter['format']>(async () => ({ code: 'const a = { b: 1 };' }));
     await openCodeRow({ canFormat: (language) => language === 'javascript', format });

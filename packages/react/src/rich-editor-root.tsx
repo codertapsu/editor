@@ -938,6 +938,16 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       () => setNotice(t('rich-editor.code-copy-failed', "Couldn't copy the code. Select it and copy it yourself.")),
     );
   };
+  // Asked as the dock draws: a formatter whose canFormat throws offers no
+  // Beautify, and the dock still draws (one whose format throws reads as one
+  // that could not load, below).
+  const canFormatCode = (language: string): boolean => {
+    try {
+      return host.codeFormatter?.canFormat(language) ?? false;
+    } catch {
+      return false;
+    }
+  };
   // The host's formatter, which may load on the first press (Prettier does).
   // The block is formatted where it was pressed, only if it is unchanged
   // since and the editor still takes edits.
@@ -1611,7 +1621,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       onColors={openColors}
       onCodeLanguage={openLanguages}
       onCopyCode={copyCode}
-      canFormatCode={(language) => host.codeFormatter?.canFormat(language) ?? false}
+      canFormatCode={canFormatCode}
       onBeautifyCode={() => void beautifyCode()}
       onMediaSize={sizeMedia}
       noteSettings={props.profile === 'note'}
