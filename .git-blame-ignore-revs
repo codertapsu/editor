@@ -1,0 +1,4 @@
+# Formatting-only commits, skipped by `git blame` (git config blame.ignoreRevsFile .git-blame-ignore-revs).
+
+# style(core): format editor-core at the workspace's 120 columns
+421da44891cc78fa72bec8c95861bc96532c0502
