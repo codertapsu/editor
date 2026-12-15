@@ -30,7 +30,9 @@ interface ElementSpec {
 
 function writeElement(spec: ElementSpec): Y.XmlElement {
   const element = new Y.XmlElement(spec.type);
-  if (spec.id) element.setAttribute('id', spec.id);
+  if (spec.id) {
+    element.setAttribute('id', spec.id);
+  }
   if (spec.props !== undefined) {
     element.setAttribute('props', typeof spec.props === 'string' ? spec.props : JSON.stringify(spec.props));
   }
@@ -85,8 +87,12 @@ function legacyDoc(blocks: LegacyBlock[]): Y.Doc {
         const meta = new Y.Map<unknown>();
         metas.set(block.id, meta);
         meta.set('type', block.type);
-        if (block.depth !== undefined) meta.set('depth', block.depth);
-        if (block.align !== undefined) meta.set('align', block.align);
+        if (block.depth !== undefined) {
+          meta.set('depth', block.depth);
+        }
+        if (block.align !== undefined) {
+          meta.set('align', block.align);
+        }
       }
       if (block.value) {
         const fragment = new Y.XmlFragment();
@@ -296,7 +302,9 @@ describe('the schema stamp in a live zdoc Y.Doc', () => {
       run();
     } finally {
       delete nodes['gallery'];
-      if (attrs['image']) delete attrs['image']['frame'];
+      if (attrs['image']) {
+        delete attrs['image']['frame'];
+      }
     }
   }
 

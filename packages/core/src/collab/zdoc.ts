@@ -44,7 +44,9 @@ export function hasZdoc(ydoc: Y.Doc): boolean {
  */
 export function seedYDoc(ydoc: Y.Doc, doc: JSONContent, origin: unknown = 'zdoc-seed'): void {
   const fragment = ydoc.getXmlFragment(ZDOC_FRAGMENT);
-  if (fragment.length > 0) throw new Error('seedYDoc: the Y.Doc already has zdoc content');
+  if (fragment.length > 0) {
+    throw new Error('seedYDoc: the Y.Doc already has zdoc content');
+  }
 
   const schema = getEditorSchema();
   // Only a schema-valid document: y-tiptap deletes what the schema cannot build.
@@ -122,7 +124,9 @@ function storedEpoch(zmeta: Y.Map<unknown>): string | null {
 export function zdocEpochOf(ydoc: Y.Doc): string | null {
   const zmeta = ydoc.getMap(ZMETA_MAP);
   const stored = storedEpoch(zmeta);
-  if (stored !== null) return stored;
+  if (stored !== null) {
+    return stored;
+  }
 
   const stamp = zmeta._map.get(SCHEMA_KEY);
   return stamp ? String(stamp.id.client) : null;
@@ -147,7 +151,9 @@ export function raiseZdocSchema(ydoc: Y.Doc, schema: number, origin: unknown = '
   ydoc.transact(() => {
     const zmeta = ydoc.getMap(ZMETA_MAP);
     // Written down unless zmeta holds one zdocEpochOf reads: one test, both places.
-    if (epoch !== null && storedEpoch(zmeta) === null) zmeta.set(EPOCH_KEY, epoch);
+    if (epoch !== null && storedEpoch(zmeta) === null) {
+      zmeta.set(EPOCH_KEY, epoch);
+    }
     zmeta.set(SCHEMA_KEY, schema);
   }, origin);
   return true;
@@ -155,13 +161,17 @@ export function raiseZdocSchema(ydoc: Y.Doc, schema: number, origin: unknown = '
 
 /** The highest schema anything in a Y.Xml subtree needs: its node types and the attributes they carry. */
 function subtreeSchema(type: unknown): number {
-  if (!(type instanceof Y.XmlElement)) return 1;
+  if (!(type instanceof Y.XmlElement)) {
+    return 1;
+  }
 
   let version = introducedIn(type.nodeName);
   for (const [key, value] of Object.entries(type.getAttributes())) {
     version = Math.max(version, attributeSchema(type.nodeName, key, value));
   }
-  for (const child of type.toArray()) version = Math.max(version, subtreeSchema(child));
+  for (const child of type.toArray()) {
+    version = Math.max(version, subtreeSchema(child));
+  }
   return version;
 }
 
@@ -184,7 +194,9 @@ export function watchZdocSchema(ydoc: Y.Doc, onNeed: (schema: number, transactio
   const observer = (events: Y.YEvent<Y.AbstractType<unknown>>[], transaction: Y.Transaction) => {
     const stamp = zdocSchemaOf(ydoc) ?? 1;
     // Stamped past what this build knows: nothing here can tell it more.
-    if (stamp > newest) return;
+    if (stamp > newest) {
+      return;
+    }
 
     let needed = stamp;
     for (const event of events) {
@@ -200,7 +212,9 @@ export function watchZdocSchema(ydoc: Y.Doc, onNeed: (schema: number, transactio
         needed = Math.max(needed, subtreeSchema((item.content as { type?: unknown }).type));
       });
     }
-    if (needed > stamp) onNeed(needed, transaction);
+    if (needed > stamp) {
+      onNeed(needed, transaction);
+    }
   };
   fragment.observeDeep(observer);
   return () => fragment.unobserveDeep(observer);

@@ -49,14 +49,26 @@ function decodeEntities(value: string): string {
 
 /** What makes a block worth restoring: id, type, value and a sane order. */
 function isRestorableBlock(block: unknown): block is Json & { id: string } {
-  if (!isRecord(block)) return false;
-  if (typeof block['id'] !== 'string' || block['id'].length === 0) return false;
-  if (typeof block['type'] !== 'string' || block['type'].length === 0) return false;
-  if (!Array.isArray(block['value']) || block['value'].length === 0) return false;
+  if (!isRecord(block)) {
+    return false;
+  }
+  if (typeof block['id'] !== 'string' || block['id'].length === 0) {
+    return false;
+  }
+  if (typeof block['type'] !== 'string' || block['type'].length === 0) {
+    return false;
+  }
+  if (!Array.isArray(block['value']) || block['value'].length === 0) {
+    return false;
+  }
 
   const meta = block['meta'];
-  if (meta === undefined || meta === null) return true;
-  if (!isRecord(meta)) return false;
+  if (meta === undefined || meta === null) {
+    return true;
+  }
+  if (!isRecord(meta)) {
+    return false;
+  }
   return meta['order'] === undefined || Number.isFinite(meta['order']);
 }
 
@@ -69,12 +81,18 @@ const BLOB_ATTRIBUTE = /\sdata-yoopta-json\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
  * read: Yoopta's HTML drops mentions and other inline elements.
  */
 export function yooptaFromHtml(html: string): Json | null {
-  if (typeof html !== 'string' || html.length > MAX_BLOB_LENGTH) return null;
-  if (!html.includes('data-yoopta-json')) return null;
+  if (typeof html !== 'string' || html.length > MAX_BLOB_LENGTH) {
+    return null;
+  }
+  if (!html.includes('data-yoopta-json')) {
+    return null;
+  }
 
   const match = BLOB_ATTRIBUTE.exec(html);
   const raw = match?.[1] ?? match?.[2];
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
 
   let parsed: unknown;
   try {
@@ -82,12 +100,18 @@ export function yooptaFromHtml(html: string): Json | null {
   } catch {
     return null;
   }
-  if (!isRecord(parsed) || !Array.isArray(parsed['blocks'])) return null;
-  if (parsed['blocks'].length === 0 || parsed['blocks'].length > MAX_BLOCKS) return null;
+  if (!isRecord(parsed) || !Array.isArray(parsed['blocks'])) {
+    return null;
+  }
+  if (parsed['blocks'].length === 0 || parsed['blocks'].length > MAX_BLOCKS) {
+    return null;
+  }
 
   const value: Json = {};
   for (const block of parsed['blocks']) {
-    if (isRestorableBlock(block)) value[block.id] = block;
+    if (isRestorableBlock(block)) {
+      value[block.id] = block;
+    }
   }
   return Object.keys(value).length > 0 ? value : null;
 }
@@ -99,8 +123,12 @@ export function yooptaFromHtml(html: string): Json | null {
  */
 export function textToDoc(text: string): JSONContent {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
-  while (lines.length > 0 && lines[0]?.trim() === '') lines.shift();
-  while (lines.length > 0 && lines.at(-1)?.trim() === '') lines.pop();
+  while (lines.length > 0 && lines[0]?.trim() === '') {
+    lines.shift();
+  }
+  while (lines.length > 0 && lines.at(-1)?.trim() === '') {
+    lines.pop();
+  }
 
   const content: JSONContent[] = lines.map((line) =>
     line.length > 0 ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph' },
@@ -133,7 +161,9 @@ function platformParser(): HtmlParser | null {
  */
 export function htmlToDoc(html: string, options: HtmlImportOptions = {}): JSONContent {
   const parse = options.parseHtml ?? platformParser();
-  if (!parse) return textToDoc(htmlAsText(html));
+  if (!parse) {
+    return textToDoc(htmlAsText(html));
+  }
 
   const schema = getEditorSchema();
   const parsed = SchemaParser.fromSchema(schema).parse(parse(html).body);

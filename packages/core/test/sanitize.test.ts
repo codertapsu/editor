@@ -793,7 +793,9 @@ function inputWords(json: Json): string[] {
     let afterBlock = false;
     for (const child of node.content ?? []) {
       const part = typeof child === 'object' && child !== null ? textOf(child) : '';
-      if (!part) continue;
+      if (!part) {
+        continue;
+      }
       text += text && (afterBlock || !isInline(child)) ? ` ${part}` : part;
       afterBlock = !isInline(child);
     }
@@ -817,13 +819,17 @@ function runTogether(words: readonly string[]): Set<string> {
   const pairs = new Set<string>();
   for (const word of words) {
     const parts = numbered(word);
-    for (let index = 1; index < parts.length; index++) pairs.add(`${parts[index - 1]}${parts[index]}`);
+    for (let index = 1; index < parts.length; index++) {
+      pairs.add(`${parts[index - 1]}${parts[index]}`);
+    }
   }
   return pairs;
 }
 
 function count(json: unknown, types: readonly string[]): number {
-  if (typeof json !== 'object' || json === null) return 0;
+  if (typeof json !== 'object' || json === null) {
+    return 0;
+  }
   const node = json as Json;
   return (
     (types.includes(String(node.type)) ? 1 : 0) +
@@ -846,20 +852,29 @@ describe('toValidDoc on garbled documents', () => {
         const { doc } = toValidDoc(input);
         doc.check();
         const again = toValidDoc(doc.toJSON());
-        if (again.repaired || !again.doc.eq(doc)) failures.push(`#${index}: a second pass changed it`);
+        if (again.repaired || !again.doc.eq(doc)) {
+          failures.push(`#${index}: a second pass changed it`);
+        }
         // Every word kept, and none run into another it stood apart from. A
         // word may come out split from one it ran into (a picture between them).
         const [given, kept] = [inputWords(input), outputWords(doc)];
-        if (kept.flatMap(numbered).sort().join(' ') !== given.flatMap(numbered).sort().join(' '))
+        if (kept.flatMap(numbered).sort().join(' ') !== given.flatMap(numbered).sort().join(' ')) {
           failures.push(`#${index}: its words changed`);
+        }
         const apart = runTogether(given);
         const joined = [...runTogether(kept)].filter((pair) => !apart.has(pair));
-        if (joined.length > 0) failures.push(`#${index}: "${joined[0]}" run together`);
+        if (joined.length > 0) {
+          failures.push(`#${index}: "${joined[0]}" run together`);
+        }
         let atoms = 0;
         doc.descendants((node) => {
-          if (ATOMS.includes(node.type.name)) atoms += 1;
+          if (ATOMS.includes(node.type.name)) {
+            atoms += 1;
+          }
         });
-        if (atoms !== count(input, ATOMS)) failures.push(`#${index}: ${count(input, ATOMS)} atoms in, ${atoms} out`);
+        if (atoms !== count(input, ATOMS)) {
+          failures.push(`#${index}: ${count(input, ATOMS)} atoms in, ${atoms} out`);
+        }
       } catch (error) {
         failures.push(`#${index}: ${(error as Error).message}`);
       }

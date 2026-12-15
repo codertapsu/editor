@@ -75,7 +75,9 @@ function hexToRgb(hex: string): [number, number, number] | null {
           .map((digit) => digit + digit)
           .join('')
       : digits.slice(0, 6);
-  if (!/^[0-9a-f]{6}$/i.test(full)) return null;
+  if (!/^[0-9a-f]{6}$/i.test(full)) {
+    return null;
+  }
   return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
 }
 
@@ -84,7 +86,9 @@ function rgbToHsl([r, g, b]: [number, number, number]): [number, number, number]
   const max = Math.max(red, green, blue);
   const min = Math.min(red, green, blue);
   const lightness = (max + min) / 2;
-  if (max === min) return [0, 0, lightness * 100];
+  if (max === min) {
+    return [0, 0, lightness * 100];
+  }
   const delta = max - min;
   const saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
   const hue =
@@ -119,11 +123,19 @@ function hslToRgb([hue, saturation, lightness]: [number, number, number]): [numb
 
 /** A hex, rgb() or hsl() colour as red, green and blue, 0 to 255; null for anything else. */
 function rgbOf(color: string): [number, number, number] | null {
-  if (color.startsWith('#')) return hexToRgb(color);
+  if (color.startsWith('#')) {
+    return hexToRgb(color);
+  }
   const numbers = color.match(/-?\d+(?:\.\d+)?/g)?.map(Number);
-  if (!numbers || numbers.length < 3) return null;
-  if (/^rgba?\(/.test(color)) return [numbers[0]!, numbers[1]!, numbers[2]!];
-  if (/^hsla?\(/.test(color)) return hslToRgb([numbers[0]!, numbers[1]!, numbers[2]!]);
+  if (!numbers || numbers.length < 3) {
+    return null;
+  }
+  if (/^rgba?\(/.test(color)) {
+    return [numbers[0]!, numbers[1]!, numbers[2]!];
+  }
+  if (/^hsla?\(/.test(color)) {
+    return hslToRgb([numbers[0]!, numbers[1]!, numbers[2]!]);
+  }
   return null;
 }
 
@@ -141,7 +153,9 @@ const KNOWN_RGB: readonly { rgb: [number, number, number]; token: PaletteToken }
 
 function knownByValue(color: string): PaletteToken | null {
   const rgb = rgbOf(color);
-  if (!rgb) return null;
+  if (!rgb) {
+    return null;
+  }
   const near = KNOWN_RGB.find((known) => known.rgb.every((channel, at) => Math.abs(channel - rgb[at]!) <= 2));
   return near?.token ?? null;
 }
@@ -152,9 +166,15 @@ function hslOf(color: string): [number, number, number] | null {
     return rgb ? rgbToHsl(rgb) : null;
   }
   const numbers = color.match(/-?\d+(?:\.\d+)?/g)?.map(Number);
-  if (!numbers || numbers.length < 3) return null;
-  if (/^rgba?\(/.test(color)) return rgbToHsl([numbers[0]!, numbers[1]!, numbers[2]!]);
-  if (/^hsla?\(/.test(color)) return [numbers[0]!, numbers[1]!, numbers[2]!];
+  if (!numbers || numbers.length < 3) {
+    return null;
+  }
+  if (/^rgba?\(/.test(color)) {
+    return rgbToHsl([numbers[0]!, numbers[1]!, numbers[2]!]);
+  }
+  if (/^hsla?\(/.test(color)) {
+    return [numbers[0]!, numbers[1]!, numbers[2]!];
+  }
   return null;
 }
 
@@ -168,23 +188,49 @@ function hslOf(color: string): [number, number, number] | null {
  * colour.
  */
 export function paletteToken(value: unknown): PaletteToken | null {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string') {
+    return null;
+  }
   const color = normalized(value);
-  if ((PALETTE as readonly string[]).includes(color)) return color as PaletteToken;
-  if (NONE.has(color)) return null;
+  if ((PALETTE as readonly string[]).includes(color)) {
+    return color as PaletteToken;
+  }
+  if (NONE.has(color)) {
+    return null;
+  }
   const known = KNOWN.get(color) ?? knownByValue(color);
-  if (known) return known;
-  if (/^hsl\(\s*var\(--muted(?:-foreground)?\)\s*\)$/.test(color)) return 'gray';
+  if (known) {
+    return known;
+  }
+  if (/^hsl\(\s*var\(--muted(?:-foreground)?\)\s*\)$/.test(color)) {
+    return 'gray';
+  }
 
   const hsl = hslOf(color);
-  if (!hsl) return null;
+  if (!hsl) {
+    return null;
+  }
   const [hue, saturation, lightness] = [((hsl[0] % 360) + 360) % 360, hsl[1], hsl[2]];
-  if (saturation < 15) return 'gray';
-  if (hue < 15 || hue >= 345) return 'red';
-  if (hue < 45) return lightness < 35 ? 'brown' : 'orange';
-  if (hue < 70) return 'yellow';
-  if (hue < 170) return 'green';
-  if (hue < 250) return 'blue';
-  if (hue < 290) return 'purple';
+  if (saturation < 15) {
+    return 'gray';
+  }
+  if (hue < 15 || hue >= 345) {
+    return 'red';
+  }
+  if (hue < 45) {
+    return lightness < 35 ? 'brown' : 'orange';
+  }
+  if (hue < 70) {
+    return 'yellow';
+  }
+  if (hue < 170) {
+    return 'green';
+  }
+  if (hue < 250) {
+    return 'blue';
+  }
+  if (hue < 290) {
+    return 'purple';
+  }
   return 'pink';
 }

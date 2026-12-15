@@ -12,10 +12,14 @@ const MEDIA_PROTOCOLS = /^https?:/i;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 function cleanUrl(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string') {
+    return null;
+  }
 
   const url = value.trim();
-  if (url.length === 0 || url.length > 4096 || CONTROL_CHARS.test(url)) return null;
+  if (url.length === 0 || url.length > 4096 || CONTROL_CHARS.test(url)) {
+    return null;
+  }
 
   return url;
 }
@@ -40,13 +44,19 @@ const BARE_EMAIL = /^[^\s@/:]+@[\p{L}\p{N}][\p{L}\p{N}.-]*\.\p{L}{2,}$/u;
  */
 export function linkHref(value: unknown): string | null {
   const href = safeHref(value);
-  if (href || typeof value !== 'string') return href;
+  if (href || typeof value !== 'string') {
+    return href;
+  }
 
   const url = value.trim();
   const scheme = SCHEME.exec(url)?.[1];
   // A "scheme" with a dot in it is a host with a port.
-  if (scheme && !scheme.includes('.')) return null;
-  if (BARE_EMAIL.test(url)) return safeHref(`mailto:${url}`);
+  if (scheme && !scheme.includes('.')) {
+    return null;
+  }
+  if (BARE_EMAIL.test(url)) {
+    return safeHref(`mailto:${url}`);
+  }
   return BARE_HOST.test(url) ? safeHref(`https://${url}`) : null;
 }
 
@@ -57,8 +67,12 @@ export function linkHref(value: unknown): string | null {
  */
 export function safeMediaSrc(value: unknown): string | null {
   const url = cleanUrl(value);
-  if (!url) return null;
-  if (MEDIA_PROTOCOLS.test(url)) return url;
+  if (!url) {
+    return null;
+  }
+  if (MEDIA_PROTOCOLS.test(url)) {
+    return url;
+  }
 
   return url.startsWith('/') && !url.startsWith('//') ? url : null;
 }
@@ -68,7 +82,9 @@ const FUNCTIONAL_COLOR = /^(?:rgba?|hsla?)\(\s*[-\d.%]+(?:\s*[,/\s]\s*[-\d.%]+){
 
 /** A colour safe to put in a style: hex or rgb()/hsl() with numeric arguments only. */
 export function safeColor(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string') {
+    return null;
+  }
 
   const color = value.trim();
   return HEX_COLOR.test(color) || FUNCTIONAL_COLOR.test(color) ? color : null;
@@ -77,14 +93,18 @@ export function safeColor(value: unknown): string | null {
 /** A positive pixel size, from a number or a numeric string. Percentages are not sizes. */
 export function positiveInt(value: unknown): number | null {
   const number = typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : value;
-  if (typeof number !== 'number' || !Number.isFinite(number) || number <= 0) return null;
+  if (typeof number !== 'number' || !Number.isFinite(number) || number <= 0) {
+    return null;
+  }
 
   return Math.min(Math.round(number), 100_000);
 }
 
 /** A non-empty string of at most `max` characters, else null. */
 export function shortString(value: unknown, max = 512): string | null {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string') {
+    return null;
+  }
 
   const text = value.trim();
   return text.length > 0 ? text.slice(0, max) : null;

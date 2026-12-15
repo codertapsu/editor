@@ -67,21 +67,33 @@ function looksLikeYooptaBlock(value: unknown): boolean {
 export type ContentFormat = 'zdoc' | 'pm' | 'yoopta' | 'html' | 'text' | 'empty' | 'unknown';
 
 export function detectFormat(value: unknown): ContentFormat {
-  if (value === null || value === undefined) return 'empty';
+  if (value === null || value === undefined) {
+    return 'empty';
+  }
 
   if (typeof value === 'string') {
     const text = value.trim();
-    if (text.length === 0) return 'empty';
+    if (text.length === 0) {
+      return 'empty';
+    }
 
     return /^<[a-z!]/i.test(text) || text.includes('data-yoopta-json') ? 'html' : 'text';
   }
 
-  if (!isRecord(value)) return 'unknown';
-  if (isZdocEnvelope(value)) return 'zdoc';
-  if (value['type'] === 'doc') return 'pm';
+  if (!isRecord(value)) {
+    return 'unknown';
+  }
+  if (isZdocEnvelope(value)) {
+    return 'zdoc';
+  }
+  if (value['type'] === 'doc') {
+    return 'pm';
+  }
 
   const entries = Object.values(value);
-  if (entries.length === 0) return 'empty';
+  if (entries.length === 0) {
+    return 'empty';
+  }
 
   return entries.every(looksLikeYooptaBlock) ? 'yoopta' : 'unknown';
 }

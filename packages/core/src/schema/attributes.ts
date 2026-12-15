@@ -5,7 +5,9 @@ export const MAX_INDENT = 8;
 
 export function clampIndent(value: unknown): number {
   const number = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(number) || number <= 0) return 0;
+  if (!Number.isFinite(number) || number <= 0) {
+    return 0;
+  }
 
   return Math.min(Math.floor(number), MAX_INDENT);
 }

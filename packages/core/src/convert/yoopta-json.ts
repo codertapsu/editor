@@ -90,7 +90,9 @@ function isElementOf(type: string) {
  * write-through, which spread props onto the element itself.
  */
 function propsOf(element: Json | undefined): Json {
-  if (!element) return {};
+  if (!element) {
+    return {};
+  }
   return isRecord(element['props']) ? element['props'] : element;
 }
 
@@ -107,9 +109,13 @@ function node(type: string, attrs?: Json | null, content?: JSONContent[]): JSONC
   const result: JSONContent = { type };
   if (attrs) {
     const kept = clean(attrs);
-    if (Object.keys(kept).length > 0) result.attrs = kept;
+    if (Object.keys(kept).length > 0) {
+      result.attrs = kept;
+    }
   }
-  if (content && content.length > 0) result.content = content;
+  if (content && content.length > 0) {
+    result.content = content;
+  }
   return result;
 }
 
@@ -118,9 +124,15 @@ function alignOf(value: unknown): string | null {
 }
 
 function findAll(root: unknown, type: string, found: Json[] = []): Json[] {
-  if (!isRecord(root)) return found;
-  if (root['type'] === type) found.push(root);
-  for (const child of asArray(root['children'])) findAll(child, type, found);
+  if (!isRecord(root)) {
+    return found;
+  }
+  if (root['type'] === type) {
+    found.push(root);
+  }
+  for (const child of asArray(root['children'])) {
+    findAll(child, type, found);
+  }
   return found;
 }
 
@@ -132,12 +144,17 @@ function findFirst(root: unknown, type: string): Json | undefined {
 function collectText(children: unknown): string {
   let text = '';
   for (const child of asArray(children)) {
-    if (isTextLeaf(child)) text += child.text;
-    else if (isRecord(child)) {
+    if (isTextLeaf(child)) {
+      text += child.text;
+    } else if (isRecord(child)) {
       if (isMention(child)) {
         const name = shortString(propsOf(child)['name']);
-        if (name) text += `@${name}`;
-      } else text += collectText(child['children']);
+        if (name) {
+          text += `@${name}`;
+        }
+      } else {
+        text += collectText(child['children']);
+      }
     }
   }
   return text;
@@ -152,28 +169,46 @@ interface InlineOptions {
 
 function marksOf(leaf: Json, ctx: Context): MarkJson[] {
   // Tiptap's code mark excludes every other mark.
-  if (leaf['code'] === true) return [{ type: 'code' }];
+  if (leaf['code'] === true) {
+    return [{ type: 'code' }];
+  }
 
   const marks: MarkJson[] = [];
-  if (leaf['bold'] === true) marks.push({ type: 'bold' });
-  if (leaf['italic'] === true) marks.push({ type: 'italic' });
-  if (leaf['underline'] === true) marks.push({ type: 'underline' });
-  if (leaf['strike'] === true) marks.push({ type: 'strike' });
+  if (leaf['bold'] === true) {
+    marks.push({ type: 'bold' });
+  }
+  if (leaf['italic'] === true) {
+    marks.push({ type: 'italic' });
+  }
+  if (leaf['underline'] === true) {
+    marks.push({ type: 'underline' });
+  }
+  if (leaf['strike'] === true) {
+    marks.push({ type: 'strike' });
+  }
 
   const highlight = leaf['highlight'];
   if (isRecord(highlight)) {
     const background = safeColor(highlight['backgroundColor']);
     const color = safeColor(highlight['color']);
-    if (background) marks.push({ type: 'highlight', attrs: { color: background } });
-    if (color) marks.push({ type: 'textStyle', attrs: { color } });
-    if (highlight['backgroundImage']) count(ctx.report.degraded, 'mark:highlight-gradient');
+    if (background) {
+      marks.push({ type: 'highlight', attrs: { color: background } });
+    }
+    if (color) {
+      marks.push({ type: 'textStyle', attrs: { color } });
+    }
+    if (highlight['backgroundImage']) {
+      count(ctx.report.degraded, 'mark:highlight-gradient');
+    }
   }
 
   return marks;
 }
 
 function combineMarks(inherited: MarkJson[], own: MarkJson[]): MarkJson[] {
-  if (own.some((mark) => mark.type === 'code')) return [{ type: 'code' }];
+  if (own.some((mark) => mark.type === 'code')) {
+    return [{ type: 'code' }];
+  }
   return [...inherited, ...own];
 }
 
@@ -193,20 +228,27 @@ function canonicalMarks(marks: MarkJson[]): MarkJson[] {
 
 function pushText(out: JSONContent[], raw: string, unordered: MarkJson[], options: InlineOptions): void {
   const text = raw.replace(/\r/g, '');
-  if (text.length === 0) return;
+  if (text.length === 0) {
+    return;
+  }
   const marks = canonicalMarks(unordered);
 
   // A Slate soft break is a "\n" inside the text; ProseMirror needs a node.
   const parts = options.plain ? [text.replace(/\n/g, ' ')] : text.split('\n');
   parts.forEach((part, index) => {
-    if (index > 0) out.push({ type: 'hardBreak' });
-    if (part.length > 0)
+    if (index > 0) {
+      out.push({ type: 'hardBreak' });
+    }
+    if (part.length > 0) {
       out.push(marks.length > 0 ? { type: 'text', text: part, marks } : { type: 'text', text: part });
+    }
   });
 }
 
 function isMention(element: Json): boolean {
-  if (element['type'] === 'mention') return true;
+  if (element['type'] === 'mention') {
+    return true;
+  }
   // Flattened by the old write-through: `type` became the mention kind.
   return element['nodeType'] === 'inlineVoid' && typeof element['name'] === 'string';
 }
@@ -240,14 +282,20 @@ function convertInlines(
       pushText(out, child.text, combineMarks(inherited, marksOf(child, ctx)), options);
       continue;
     }
-    if (!isRecord(child)) continue;
+    if (!isRecord(child)) {
+      continue;
+    }
 
     if (isMention(child)) {
       const mention = convertMention(child, ctx);
-      if (!mention) continue;
+      if (!mention) {
+        continue;
+      }
       if (options.plain && mention.type === 'mention') {
         pushText(out, `@${String(mention.attrs?.['label'] ?? '')}`, inherited, options);
-      } else out.push(mention);
+      } else {
+        out.push(mention);
+      }
       continue;
     }
 
@@ -255,7 +303,9 @@ function convertInlines(
       const props = propsOf(child);
       // As autolink stores a link: "example.com" as https, an email address as mailto.
       const href = linkHref(props['url']);
-      if (!href) count(ctx.report.dropped, 'mark:link-unsafe-url');
+      if (!href) {
+        count(ctx.report.dropped, 'mark:link-unsafe-url');
+      }
       const title = shortString(props['title']);
       const link: MarkJson[] = href
         ? [{ type: 'link', attrs: { href, ...LINK_ATTRS, ...(title ? { title } : {}) } }]
@@ -299,9 +349,13 @@ function codeBlock(element: Json | undefined, languageValue: unknown = propsOf(e
  * the id for Figma and SoundCloud, so that is read as a link too.
  */
 function playerOf(provider: Json | null): { provider: EmbedProvider; id: string } | null {
-  if (!provider) return null;
+  if (!provider) {
+    return null;
+  }
   const { type, id } = provider;
-  if (isEmbedId(type, id)) return { provider: type as EmbedProvider, id: id as string };
+  if (isEmbedId(type, id)) {
+    return { provider: type as EmbedProvider, id: id as string };
+  }
   return parseEmbedUrl(provider['url']) ?? parseEmbedUrl(id);
 }
 
@@ -435,7 +489,9 @@ function flatten(elements: unknown[], ctx: Context): JSONContent[] {
   const out: JSONContent[] = [];
 
   for (const element of elements) {
-    if (!isRecord(element)) continue;
+    if (!isRecord(element)) {
+      continue;
+    }
 
     if (MEDIA_ELEMENTS.has(String(element['type']))) {
       out.push(...mediaNode(element, ctx));
@@ -445,7 +501,9 @@ function flatten(elements: unknown[], ctx: Context): JSONContent[] {
     const children = asArray(element['children']);
     if (children.some(isTextLeaf)) {
       const inlines = convertInlines(children, ctx);
-      if (inlines.length > 0) out.push(node('paragraph', null, inlines));
+      if (inlines.length > 0) {
+        out.push(node('paragraph', null, inlines));
+      }
       continue;
     }
 
@@ -625,7 +683,9 @@ function tabs(root: Json | undefined, ctx: Context): JSONContent[] {
 
   const claimed = new Set<Json>();
   const claim = (panel: Json | undefined) => {
-    if (panel) claimed.add(panel);
+    if (panel) {
+      claimed.add(panel);
+    }
     return panel;
   };
   // Unclaimed only: two headings sharing an id get a panel each.
@@ -634,7 +694,9 @@ function tabs(root: Json | undefined, ctx: Context): JSONContent[] {
   );
   const panels = referenced.map((panel) => panel ?? claim(contents.find((content) => !claimed.has(content))));
   const leftovers = contents.filter((content) => !claimed.has(content));
-  if (leftovers.length > 0) count(ctx.report.degraded, 'block:Tabs-panel-without-heading');
+  if (leftovers.length > 0) {
+    count(ctx.report.degraded, 'block:Tabs-panel-without-heading');
+  }
 
   const tab = (title: JSONContent[], panel: Json | undefined) => {
     const body = panel ? flatten([panel], ctx) : [];
@@ -651,7 +713,9 @@ function tabs(root: Json | undefined, ctx: Context): JSONContent[] {
 /** Elements in Yoopta's `order` prop when every one has it; otherwise as stored. */
 function inOrder(items: Json[]): Json[] {
   const orders = items.map((item) => propsOf(item)['order']);
-  if (!orders.every((order) => typeof order === 'number' && Number.isFinite(order))) return items;
+  if (!orders.every((order) => typeof order === 'number' && Number.isFinite(order))) {
+    return items;
+  }
 
   return items
     .map((item, index) => ({ item, index, order: orders[index] as number }))
@@ -672,7 +736,9 @@ function carousel(root: Json | undefined, ctx: Context): JSONContent[] {
       (piece.type === 'image' || piece.type === 'paragraph' ? slides : after).push(piece);
     }
   }
-  if (after.length > 0) count(ctx.report.degraded, 'carousel:media-after');
+  if (after.length > 0) {
+    count(ctx.report.degraded, 'carousel:media-after');
+  }
   if (slides.length === 0) {
     count(ctx.report.dropped, 'block:Carousel-empty');
     return after;
@@ -804,10 +870,15 @@ function listEntries(block: Json, ctx: Context): ListEntry[] {
     .filter(isRecord)
     .forEach((element, index) => {
       const previous = entries.at(-1);
-      if (index === 0 || element['type'] === ownElement || !previous) startItem(element);
-      else previous.item.content?.push(textBlock('paragraph', element, { textAlign }, ctx));
+      if (index === 0 || element['type'] === ownElement || !previous) {
+        startItem(element);
+      } else {
+        previous.item.content?.push(textBlock('paragraph', element, { textAlign }, ctx));
+      }
     });
-  if (entries.length === 0) startItem(undefined);
+  if (entries.length === 0) {
+    startItem(undefined);
+  }
 
   return entries;
 }
@@ -835,8 +906,9 @@ function buildLists(entries: ListEntry[]): JSONContent[] {
 
     if (!level || level.kind !== entry.kind) {
       const list: JSONContent = { type: entry.kind, content: [] };
-      if (entry.depth === 0) roots.push(list);
-      else {
+      if (entry.depth === 0) {
+        roots.push(list);
+      } else {
         // Depth is clamped, so the level above always exists and has an item.
         const parentItem = stack[entry.depth - 1]?.list.content?.at(-1);
         parentItem?.content?.push(list);
@@ -865,13 +937,17 @@ function orderOf(block: Json): number {
 
 /** Blocks in document order, de-duplicated by id, malformed entries skipped. */
 function collectBlocks(content: unknown, ctx: Context): Json[] {
-  if (!isRecord(content)) return [];
+  if (!isRecord(content)) {
+    return [];
+  }
 
   const candidates: { key: string; block: Json; index: number }[] = [];
   Object.entries(content).forEach(([key, block], index) => {
     if (isRecord(block) && typeof block['type'] === 'string' && Array.isArray(block['value'])) {
       candidates.push({ key, block, index });
-    } else count(ctx.report.dropped, 'block:malformed');
+    } else {
+      count(ctx.report.dropped, 'block:malformed');
+    }
   });
   candidates.sort((a, b) => orderOf(a.block) - orderOf(b.block) || a.index - b.index);
 

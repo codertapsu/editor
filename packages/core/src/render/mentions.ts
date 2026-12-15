@@ -13,9 +13,13 @@ export function docMentionIds(input: RenderableDoc): string[] {
   const ids = new Set<string>();
 
   doc.descendants((node) => {
-    if (node.type.name !== 'mention') return true;
+    if (node.type.name !== 'mention') {
+      return true;
+    }
     const { id, kind } = node.attrs;
-    if (typeof id === 'string' && id.length > 0 && kind === 'user') ids.add(id);
+    if (typeof id === 'string' && id.length > 0 && kind === 'user') {
+      ids.add(id);
+    }
     return false;
   });
   return [...ids];

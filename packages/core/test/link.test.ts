@@ -69,7 +69,9 @@ describe('linkHref', () => {
         for (const pad of pads) {
           const value = `${pad}${scheme}${rest}${pad}`;
           const href = safeHref(value);
-          if (href === null) continue;
+          if (href === null) {
+            continue;
+          }
           accepted += 1;
           expect(linkHref(value), JSON.stringify(value)).toBe(href);
         }
@@ -100,7 +102,9 @@ describe('the link mark', () => {
     const found: string[] = [];
     current.state.doc.descendants((node) => {
       const link = node.marks.find((mark) => mark.type.name === 'link');
-      if (node.isText && link) found.push(`${node.text} -> ${String(link.attrs['href'])}`);
+      if (node.isText && link) {
+        found.push(`${node.text} -> ${String(link.attrs['href'])}`);
+      }
     });
     return found;
   };
@@ -201,7 +205,9 @@ function linksIn(json: JSONContent): string[] {
   const found: string[] = [];
   const walk = (node: JSONContent) => {
     const link = node.marks?.find((mark) => mark.type === 'link');
-    if (node.type === 'text' && link) found.push(`${node.text ?? ''} -> ${String(link.attrs?.['href'])}`);
+    if (node.type === 'text' && link) {
+      found.push(`${node.text ?? ''} -> ${String(link.attrs?.['href'])}`);
+    }
     node.content?.forEach(walk);
   };
   walk(json);

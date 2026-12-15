@@ -39,7 +39,9 @@ function pair(html: string, { keep = true } = {}) {
   const theirDoc = new Y.Doc();
   const relay = (from: Y.Doc, to: Y.Doc) =>
     from.on('update', (update: Uint8Array, origin: unknown) => {
-      if (origin !== 'remote') Y.applyUpdate(to, update, 'remote');
+      if (origin !== 'remote') {
+        Y.applyUpdate(to, update, 'remote');
+      }
     });
   relay(mineDoc, theirDoc);
   relay(theirDoc, mineDoc);
@@ -54,9 +56,13 @@ function after(editor: Editor, text: string): number {
   let found = -1;
   editor.state.doc.descendants((node, pos) => {
     const at = node.isText ? (node.text ?? '').indexOf(text) : -1;
-    if (found < 0 && at >= 0) found = pos + at + text.length;
+    if (found < 0 && at >= 0) {
+      found = pos + at + text.length;
+    }
   });
-  if (found < 0) throw new Error(`no "${text}" in the document`);
+  if (found < 0) {
+    throw new Error(`no "${text}" in the document`);
+  }
   return found;
 }
 
@@ -77,7 +83,9 @@ const label = (mark: Mark) =>
 function runs(editor: Editor): string[] {
   const found: string[] = [];
   editor.state.doc.descendants((node) => {
-    if (!node.isText) return;
+    if (!node.isText) {
+      return;
+    }
     const marks = node.marks.map(label).join(', ');
     found.push(marks ? `${node.text ?? ''} (${marks})` : (node.text ?? ''));
   });

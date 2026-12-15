@@ -173,15 +173,21 @@ export const RICH: BlockSpec[] = [
 /** Every text of a Yoopta value, in order: the oracle for "no text lost or reordered". */
 export function plainTextOf(value: Record<string, unknown>): string {
   const visit = (node: unknown): string => {
-    if (!node || typeof node !== 'object') return '';
+    if (!node || typeof node !== 'object') {
+      return '';
+    }
     const element = node as {
       type?: unknown;
       text?: unknown;
       props?: { name?: unknown };
       children?: unknown;
     };
-    if (typeof element.text === 'string') return element.text;
-    if (element.type === 'mention') return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
+    if (typeof element.text === 'string') {
+      return element.text;
+    }
+    if (element.type === 'mention') {
+      return typeof element.props?.name === 'string' ? `@${element.props.name}` : '';
+    }
     return Array.isArray(element.children) ? element.children.map(visit).join('') : '';
   };
   const order = (block: unknown) => (block as { meta: { order: number } }).meta.order;

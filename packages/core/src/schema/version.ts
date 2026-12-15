@@ -58,9 +58,13 @@ export const SCHEMA_ADDITIONS: SchemaAdditions = {
 /** The newest schema this build knows of. */
 export function newestSchema(): number {
   let newest = SCHEMA_VERSION;
-  for (const version of Object.values(SCHEMA_ADDITIONS.nodes)) newest = Math.max(newest, version);
+  for (const version of Object.values(SCHEMA_ADDITIONS.nodes)) {
+    newest = Math.max(newest, version);
+  }
   for (const attrs of Object.values(SCHEMA_ADDITIONS.attrs)) {
-    for (const version of Object.values(attrs)) newest = Math.max(newest, version);
+    for (const version of Object.values(attrs)) {
+      newest = Math.max(newest, version);
+    }
   }
   return newest;
 }
@@ -73,7 +77,9 @@ export function newestSchema(): number {
  */
 export function introducedIn(type: string, attr?: string): number {
   const listed = attr === undefined ? SCHEMA_ADDITIONS.nodes[type] : SCHEMA_ADDITIONS.attrs[type]?.[attr];
-  if (listed !== undefined) return listed;
+  if (listed !== undefined) {
+    return listed;
+  }
 
   const known = getEditorSchema().nodes[type];
   if (!known || (attr !== undefined && !Object.hasOwn(known.spec.attrs ?? {}, attr))) {
@@ -120,7 +126,9 @@ const DRAWN: Readonly<Record<string, Readonly<Record<string, Drawn>>>> = {
  * 'solid'…), which a schema-1 reader shows the same and needs no stamp.
  */
 export function attributeSchema(type: string, attr: string, value: unknown): number {
-  if (value === null || value === undefined) return 1;
+  if (value === null || value === undefined) {
+    return 1;
+  }
   const since = introducedIn(type, attr);
   const drawn = DRAWN[type]?.[attr];
   return since > 1 && drawn && drawn(value) === null ? 1 : since;
@@ -140,7 +148,9 @@ export function attributeSchema(type: string, attr: string, value: unknown): num
 export function requiredSchema(doc: unknown): number {
   let version = 1;
   const visit = (node: unknown): void => {
-    if (typeof node !== 'object' || node === null) return;
+    if (typeof node !== 'object' || node === null) {
+      return;
+    }
     const { type, attrs, content } = node as { type?: unknown; attrs?: unknown; content?: unknown };
     if (typeof type === 'string') {
       version = Math.max(version, introducedIn(type));
@@ -150,7 +160,9 @@ export function requiredSchema(doc: unknown): number {
         }
       }
     }
-    if (Array.isArray(content)) content.forEach(visit);
+    if (Array.isArray(content)) {
+      content.forEach(visit);
+    }
   };
   visit(doc);
   return version;

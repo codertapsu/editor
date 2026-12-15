@@ -39,8 +39,12 @@ function isInlineJson(json: unknown): boolean {
 
 /** The words of a JSON node holding none of its own: a text's, a break's space, a mention's name. */
 function ownText(json: Json): string | null {
-  if (typeof json['text'] === 'string') return json['text'];
-  if (json['type'] === 'hardBreak') return ' ';
+  if (typeof json['text'] === 'string') {
+    return json['text'];
+  }
+  if (json['type'] === 'hardBreak') {
+    return ' ';
+  }
   if (json['type'] === 'mention') {
     const label = isRecord(json['attrs']) ? json['attrs']['label'] : null;
     return typeof label === 'string' && label ? `@${label}` : '';
@@ -57,7 +61,9 @@ function ownText(json: Json): string | null {
  * MAX_NESTING) still gives up its words.
  */
 function textOf(json: unknown): string {
-  if (!isRecord(json)) return '';
+  if (!isRecord(json)) {
+    return '';
+  }
 
   interface Frame {
     children: unknown[];
@@ -73,7 +79,9 @@ function textOf(json: unknown): string {
   });
   // A child's words, joined to its parent's as the parent's own runs join.
   const join = (frame: Frame, part: string, inline: boolean) => {
-    if (!part) return;
+    if (!part) {
+      return;
+    }
     frame.text += frame.text && (frame.afterBlock || !inline) ? ` ${part}` : part;
     frame.afterBlock = !inline;
   };
@@ -83,12 +91,16 @@ function textOf(json: unknown): string {
     const frame = stack[stack.length - 1] as Frame;
     if (frame.index < frame.children.length) {
       const child = frame.children[frame.index++];
-      if (isRecord(child)) stack.push(frameOf(child));
+      if (isRecord(child)) {
+        stack.push(frameOf(child));
+      }
       continue;
     }
     stack.pop();
     const parent = stack[stack.length - 1];
-    if (!parent) return frame.text;
+    if (!parent) {
+      return frame.text;
+    }
     // The finished frame was the child the parent last stepped past.
     join(parent, frame.text, isInlineJson(parent.children[parent.index - 1]));
   }
@@ -116,9 +128,13 @@ function nestsDeeperThan(json: unknown, limit: number): boolean {
   const pending: [unknown, number][] = [[json, 0]];
   for (let next = pending.pop(); next; next = pending.pop()) {
     const [node, depth] = next;
-    if (depth > limit) return true;
+    if (depth > limit) {
+      return true;
+    }
     if (isRecord(node)) {
-      for (const child of asArray(node['content'])) pending.push([child, depth + 1]);
+      for (const child of asArray(node['content'])) {
+        pending.push([child, depth + 1]);
+      }
     }
   }
   return false;
@@ -127,7 +143,9 @@ function nestsDeeperThan(json: unknown, limit: number): boolean {
 function marksFrom(json: unknown, schema: Schema): readonly Mark[] {
   let marks: readonly Mark[] = Mark.none;
   for (const markJson of asArray(json)) {
-    if (!isRecord(markJson) || typeof markJson['type'] !== 'string' || !schema.marks[markJson['type']]) continue;
+    if (!isRecord(markJson) || typeof markJson['type'] !== 'string' || !schema.marks[markJson['type']]) {
+      continue;
+    }
     try {
       // addToSet keeps the set valid: a mark that excludes others replaces them.
       marks = schema.markFromJSON(markJson).addToSet(marks);
@@ -159,10 +177,14 @@ const isBlockAtom = (node: ProseMirrorNode): boolean => node.isBlock && node.isA
 
 /** The block atoms in `node`, itself included: what reducing it to words would lose. */
 function blockAtomsIn(node: ProseMirrorNode): ProseMirrorNode[] {
-  if (isBlockAtom(node)) return [node];
+  if (isBlockAtom(node)) {
+    return [node];
+  }
   const atoms: ProseMirrorNode[] = [];
   node.descendants((child) => {
-    if (isBlockAtom(child)) atoms.push(child);
+    if (isBlockAtom(child)) {
+      atoms.push(child);
+    }
     return !child.isAtom;
   });
   return atoms;
@@ -205,11 +227,15 @@ function fitInline(type: NodeType, children: readonly ProseMirrorNode[], schema:
   for (const child of children) {
     let node: ProseMirrorNode | null = child;
     if (!(child.isText || (child.isInline && type.contentMatch.matchType(child.type)))) {
-      if (!child.isInline) hoisted.push(...blockAtomsIn(child));
+      if (!child.isInline) {
+        hoisted.push(...blockAtomsIn(child));
+      }
       const text = child.isInline ? inlineText(child) : blockText(child);
       node = text ? schema.text(text, child.marks) : null;
     }
-    if (!node) continue;
+    if (!node) {
+      continue;
+    }
     const last = content[content.length - 1];
     if (last && (afterBlock || !child.isInline) && !/\s$/.test(textIn(last)) && !/^\s/.test(textIn(node))) {
       content.push(schema.text(' '));
@@ -229,12 +255,16 @@ function wrapFor(match: ContentMatch, child: ProseMirrorNode): ProseMirrorNode |
     for (let index = wrapping.length - 1; index >= 0 && wrapped; index--) {
       wrapped = (wrapping[index] as NodeType).createAndFill(null, wrapped);
     }
-    if (wrapped) return wrapped;
+    if (wrapped) {
+      return wrapped;
+    }
   }
   // A wrapper that needs more before the child (a tab its title first).
   for (let index = 0; index < match.edgeCount; index++) {
     const wrapped = match.edge(index).type.createAndFill(null, child);
-    if (wrapped) return wrapped;
+    if (wrapped) {
+      return wrapped;
+    }
   }
   return null;
 }
@@ -266,7 +296,9 @@ function fitBlocks(type: NodeType, children: readonly Part[], schema: Schema): F
   };
 
   const place = (child: ProseMirrorNode): void => {
-    if (match.matchType(child.type)) return accept(child);
+    if (match.matchType(child.type)) {
+      return accept(child);
+    }
 
     const fill = match.fillBefore(Fragment.from(child));
     if (fill) {
@@ -275,32 +307,45 @@ function fitBlocks(type: NodeType, children: readonly Part[], schema: Schema): F
     }
 
     if (child.isTextblock && child.type !== paragraph) {
-      if (child.content.size === 0) return;
+      if (child.content.size === 0) {
+        return;
+      }
       const words = fitInline(paragraph, child.children, schema);
       hoisted.push(...words.hoisted);
       return place(paragraph.create(null, words.content));
     }
 
     const wrapped = wrapFor(match, child);
-    if (wrapped && match.matchType(wrapped.type)) return accept(wrapped);
+    if (wrapped && match.matchType(wrapped.type)) {
+      return accept(wrapped);
+    }
 
-    if (!child.isLeaf && !child.isTextblock) return child.forEach(place);
+    if (!child.isLeaf && !child.isTextblock) {
+      return child.forEach(place);
+    }
     hoisted.push(child);
   };
 
   let run: ProseMirrorNode[] = [];
   const flush = () => {
-    if (run.length > 0) place(paragraph.create(null, fitInline(paragraph, run, schema).content));
+    if (run.length > 0) {
+      place(paragraph.create(null, fitInline(paragraph, run, schema).content));
+    }
     run = [];
   };
   const waiting: ProseMirrorNode[] = [];
   for (const { node: child, hoisted: fromBefore } of children) {
-    if (child.isInline) run.push(child);
-    else {
+    if (child.isInline) {
+      run.push(child);
+    } else {
       flush();
-      if (!fromBefore) place(child);
-      else if (match.matchType(child.type)) accept(child);
-      else waiting.push(child);
+      if (!fromBefore) {
+        place(child);
+      } else if (match.matchType(child.type)) {
+        accept(child);
+      } else {
+        waiting.push(child);
+      }
     }
   }
   flush();
@@ -316,8 +361,12 @@ function fitBlocks(type: NodeType, children: readonly Part[], schema: Schema): F
  * would choose for a carousel, its slides' first type.
  */
 function closing(match: ContentMatch, paragraph: NodeType): Fragment | null {
-  if (match.validEnd) return Fragment.empty;
-  if (match.matchType(paragraph)?.validEnd) return Fragment.from(paragraph.create());
+  if (match.validEnd) {
+    return Fragment.empty;
+  }
+  if (match.matchType(paragraph)?.validEnd) {
+    return Fragment.from(paragraph.create());
+  }
   return match.fillBefore(Fragment.empty, true);
 }
 
@@ -336,7 +385,9 @@ function fitChildren(type: NodeType, children: readonly Part[], schema: Schema):
  */
 function unwrap(json: Json, schema: Schema, depth: number, keep: number): Part[] {
   const children = asArray(json['content']).flatMap((child) => repair(child, schema, depth + 1, keep));
-  if (children.length === 0) return partsOf(paragraphOf(textOf(json), schema));
+  if (children.length === 0) {
+    return partsOf(paragraphOf(textOf(json), schema));
+  }
 
   const paragraph = schema.nodes['paragraph'] as NodeType;
   const parts: Part[] = [];
@@ -348,8 +399,9 @@ function unwrap(json: Json, schema: Schema, depth: number, keep: number): Part[]
     run = [];
   };
   for (const part of children) {
-    if (part.node.isInline) run.push(part.node);
-    else {
+    if (part.node.isInline) {
+      run.push(part.node);
+    } else {
       flush();
       parts.push(part);
     }
@@ -364,10 +416,14 @@ function unwrap(json: Json, schema: Schema, depth: number, keep: number): Part[]
  * content a node that holds none was given. Deeper than `keep`, its words only.
  */
 function repair(json: unknown, schema: Schema, depth: number, keep: number): Part[] {
-  if (!isRecord(json)) return [];
+  if (!isRecord(json)) {
+    return [];
+  }
   if (depth > keep) {
     const text = textOf(json);
-    if (!isInlineJson(json)) return partsOf(paragraphOf(text, schema));
+    if (!isInlineJson(json)) {
+      return partsOf(paragraphOf(text, schema));
+    }
     return partsOf(text ? [schema.text(text)] : []);
   }
 
@@ -377,7 +433,9 @@ function repair(json: unknown, schema: Schema, depth: number, keep: number): Par
   }
 
   const type = typeof json['type'] === 'string' ? schema.nodes[json['type']] : undefined;
-  if (!type || type === schema.topNodeType) return unwrap(json, schema, depth, keep);
+  if (!type || type === schema.topNodeType) {
+    return unwrap(json, schema, depth, keep);
+  }
 
   const attrs = isRecord(json['attrs']) ? json['attrs'] : null;
   const repaired = asArray(json['content']).flatMap((child) => repair(child, schema, depth + 1, keep));
@@ -442,10 +500,14 @@ export function toValidDoc(json: unknown, schema: Schema = getEditorSchema()): V
   // keeps its words, and the parser never meets a stack it cannot take.
   const tooDeep = nestsDeeperThan(json, MAX_NESTING);
   try {
-    if (tooDeep) throw new RangeError('nested too deeply');
+    if (tooDeep) {
+      throw new RangeError('nested too deeply');
+    }
     const doc = schema.nodeFromJSON(json);
     // A lone valid node (`{ type: 'paragraph' }`) parses fine but is not a document.
-    if (doc.type !== schema.topNodeType) throw new RangeError('not a document');
+    if (doc.type !== schema.topNodeType) {
+      throw new RangeError('not a document');
+    }
     doc.check();
     return { doc, repaired: false };
   } catch {

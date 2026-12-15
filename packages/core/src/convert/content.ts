@@ -35,8 +35,12 @@ const noReport = (): ConversionReport => ({ degraded: {}, dropped: {} });
 
 /** The schema an envelope or the editor's HTML dialect declares. */
 function declaredSchema(value: unknown): number | null {
-  if (isZdocEnvelope(value)) return Number.isInteger(value.schema) ? value.schema : null;
-  if (typeof value !== 'string') return null;
+  if (isZdocEnvelope(value)) {
+    return Number.isInteger(value.schema) ? value.schema : null;
+  }
+  if (typeof value !== 'string') {
+    return null;
+  }
   // The editor's own wrapper only: the attribute anywhere else declares nothing.
   const match = /^\s*<div data-zdoc-schema="(\d{1,4})"/.exec(value);
   return match ? Number(match[1]) : null;

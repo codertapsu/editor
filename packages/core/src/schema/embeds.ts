@@ -48,11 +48,15 @@ const youtube: Provider = {
   id: /^[A-Za-z0-9_-]{11}$/,
   src: (id) => `https://www.youtube.com/embed/${id}`,
   read: (url, host, path) => {
-    if (host === 'youtu.be') return path[0];
+    if (host === 'youtu.be') {
+      return path[0];
+    }
     if (!isHost(host, 'youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtube-nocookie.com')) {
       return null;
     }
-    if (path[0] === 'watch') return url.searchParams.get('v');
+    if (path[0] === 'watch') {
+      return url.searchParams.get('v');
+    }
     // A playlist's frame is /embed/videoseries: not a video.
     return ['embed', 'shorts', 'live', 'v', 'e'].includes(path[0] ?? '') && path[1] !== 'videoseries' ? path[1] : null;
   },
@@ -74,11 +78,15 @@ const vimeo: Provider = {
       const hash = url.searchParams.get('h');
       return path[0] === 'video' && path[1] ? (hash ? `${path[1]}/${hash}` : path[1]) : null;
     }
-    if (!isHost(host, 'vimeo.com')) return null;
+    if (!isHost(host, 'vimeo.com')) {
+      return null;
+    }
     // vimeo.com/{video}[/{hash}], …/channels/{name}/{video}, …/showcase/{id}/video/{video}
     const video = path.indexOf('video');
     const at = video >= 0 ? video + 1 : path.findIndex((segment) => /^\d+$/.test(segment));
-    if (at < 0 || !path[at]) return null;
+    if (at < 0 || !path[at]) {
+      return null;
+    }
     const hash = path[at + 1];
     return hash && VIMEO_HASH.test(hash) ? `${path[at]}/${hash}` : path[at];
   },
@@ -90,9 +98,15 @@ const dailymotion: Provider = {
   id: /^[A-Za-z0-9]{2,20}$/,
   src: (id) => `https://www.dailymotion.com/embed/video/${id}`,
   read: (url, host, path) => {
-    if (host === 'dai.ly') return path[0];
-    if (host === 'geo.dailymotion.com') return url.searchParams.get('video');
-    if (!isHost(host, 'dailymotion.com', 'm.dailymotion.com')) return null;
+    if (host === 'dai.ly') {
+      return path[0];
+    }
+    if (host === 'geo.dailymotion.com') {
+      return url.searchParams.get('video');
+    }
+    if (!isHost(host, 'dailymotion.com', 'm.dailymotion.com')) {
+      return null;
+    }
     // /video/{id}[_title] and /embed/video/{id}
     const at = path[0] === 'embed' ? 1 : 0;
     return path[at] === 'video' ? path[at + 1]?.split('_')[0] : null;
@@ -105,7 +119,9 @@ const loom: Provider = {
   id: /^[A-Za-z0-9]{1,64}$/,
   src: (id) => `https://www.loom.com/embed/${id}`,
   read: (_url, host, path) => {
-    if (!isHost(host, 'loom.com') || (path[0] !== 'share' && path[0] !== 'embed')) return null;
+    if (!isHost(host, 'loom.com') || (path[0] !== 'share' && path[0] !== 'embed')) {
+      return null;
+    }
     // A share link may lead with the video's title: the id is its end.
     return path[1]?.match(/[0-9a-f]{32}$/)?.[0] ?? path[1];
   },
@@ -117,9 +133,13 @@ const wistia: Provider = {
   id: /^[A-Za-z0-9]{1,32}$/,
   src: (id) => `https://fast.wistia.net/embed/iframe/${id}`,
   read: (_url, host, path) => {
-    if (!isUnder(host, 'wistia.com') && !isUnder(host, 'wistia.net')) return null;
+    if (!isUnder(host, 'wistia.com') && !isUnder(host, 'wistia.net')) {
+      return null;
+    }
     // {account}.wistia.com/medias/{id}, fast.wistia.net/embed/iframe/{id}
-    if (path[0] === 'medias') return path[1];
+    if (path[0] === 'medias') {
+      return path[1];
+    }
     return path[0] === 'embed' && (path[1] === 'iframe' || path[1] === 'medias') ? path[2] : null;
   },
   frame: () => VIDEO,
@@ -131,7 +151,9 @@ const twitter: Provider = {
   // dnt: the post's frame does not track the reader for personalisation.
   src: (id) => `https://platform.twitter.com/embed/Tweet.html?id=${id}&dnt=true`,
   read: (_url, host, path) => {
-    if (!isHost(host, 'x.com', 'twitter.com', 'mobile.x.com', 'mobile.twitter.com')) return null;
+    if (!isHost(host, 'x.com', 'twitter.com', 'mobile.x.com', 'mobile.twitter.com')) {
+      return null;
+    }
     // /{user}/status/{id}[/photo/1], /i/web/status/{id}
     const at = path.indexOf('status');
     return at >= 0 ? path[at + 1] : null;
@@ -144,7 +166,9 @@ const instagram: Provider = {
   id: /^[A-Za-z0-9_-]{5,64}$/,
   src: (id) => `https://www.instagram.com/p/${id}/embed`,
   read: (_url, host, path) => {
-    if (!isHost(host, 'instagram.com')) return null;
+    if (!isHost(host, 'instagram.com')) {
+      return null;
+    }
     // /p/{id}, /reel/{id}, /tv/{id}, and with the author first: /{user}/p/{id}
     const at = path.findIndex((segment) => ['p', 'reel', 'reels', 'tv'].includes(segment));
     return at === 0 || at === 1 ? path[at + 1] : null;
@@ -164,9 +188,13 @@ const figma: Provider = {
     return `https://www.figma.com/embed?embed_host=share&url=${encodeURIComponent(file)}`;
   },
   read: (url, host, path) => {
-    if (!isHost(host, 'figma.com') && host !== 'embed.figma.com') return null;
+    if (!isHost(host, 'figma.com') && host !== 'embed.figma.com') {
+      return null;
+    }
     const [kind, key] = path;
-    if (!kind || !key) return null;
+    if (!kind || !key) {
+      return null;
+    }
     const node = url.searchParams.get('node-id')?.replace(':', '-');
     return node && FIGMA_NODE.test(node) ? `${kind}/${key}/${node}` : `${kind}/${key}`;
   },
@@ -183,7 +211,9 @@ const codepen: Provider = {
     return `https://codepen.io/${user}/embed/${pen}?default-tab=result`;
   },
   read: (_url, host, path) => {
-    if (!isHost(host, 'codepen.io')) return null;
+    if (!isHost(host, 'codepen.io')) {
+      return null;
+    }
     // /{user}/pen/{id}, also full, details, debug, live, embed and embed/preview.
     const [user, view] = path;
     const pen = view === 'embed' && path[2] === 'preview' ? path[3] : path[2];
@@ -200,8 +230,12 @@ const codesandbox: Provider = {
   id: /^[A-Za-z0-9-]{1,64}$/,
   src: (id) => `https://codesandbox.io/embed/${id}`,
   read: (_url, host, path) => {
-    if (!isHost(host, 'codesandbox.io')) return null;
-    if (path[0] === 's' || path[0] === 'embed') return path[1];
+    if (!isHost(host, 'codesandbox.io')) {
+      return null;
+    }
+    if (path[0] === 's' || path[0] === 'embed') {
+      return path[1];
+    }
     return path[0] === 'p' && path[1] === 'sandbox' ? path[2] : null;
   },
   frame: () => VIDEO,
@@ -212,7 +246,9 @@ const spotify: Provider = {
   id: /^(?:track|album|playlist|episode|show|artist)\/[A-Za-z0-9]{22}$/,
   src: (id) => `https://open.spotify.com/embed/${id}`,
   read: (_url, host, path) => {
-    if (host !== 'open.spotify.com') return null;
+    if (host !== 'open.spotify.com') {
+      return null;
+    }
     // /{kind}/{id}, /embed/{kind}/{id}, /intl-vi/{kind}/{id}
     const at = path[0] === 'embed' || path[0]?.startsWith('intl-') ? 1 : 0;
     const [kind, id] = path.slice(at);
@@ -264,7 +300,9 @@ const soundcloud: Provider = {
     '&auto_play=false&hide_related=true&show_comments=false&show_user=true' +
     '&show_reposts=false&show_teaser=false',
   read: (_url, host, path) => {
-    if (!isHost(host, 'soundcloud.com', 'm.soundcloud.com')) return null;
+    if (!isHost(host, 'soundcloud.com', 'm.soundcloud.com')) {
+      return null;
+    }
     const [artist, second] = path;
     if (!artist || !second || SOUNDCLOUD_PAGES.has(artist) || SOUNDCLOUD_LISTS.has(second)) {
       return null;
@@ -352,14 +390,18 @@ const CODE_POLICY: EmbedFramePolicy = {
 
 /** What an allowlisted provider's frame gets, beyond its source, title and size; null for any other. */
 export function embedFramePolicy(provider: unknown): EmbedFramePolicy | null {
-  if (!isEmbedProvider(provider)) return null;
+  if (!isEmbedProvider(provider)) {
+    return null;
+  }
   const known: Provider = PROVIDERS[provider];
   return known.runsAuthorCode ? CODE_POLICY : PLATFORM_POLICY;
 }
 
 /** A frame's title (the provider's name) and shape; null where there is no frame. */
 export function embedFrame(provider: unknown, id: unknown): ({ title: string } & EmbedFrame) | null {
-  if (!isEmbedId(provider, id)) return null;
+  if (!isEmbedId(provider, id)) {
+    return null;
+  }
   const known = PROVIDERS[provider as EmbedProvider];
   return { title: known.name, ...known.frame(id as string) };
 }
@@ -378,10 +420,14 @@ export interface EmbedLink {
  * frame is then built from the id alone, never from the link.
  */
 export function parseEmbedUrl(value: unknown): EmbedLink | null {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string') {
+    return null;
+  }
   const text = value.trim();
   const href = safeHref(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`);
-  if (!href || !/^https?:/i.test(href)) return null;
+  if (!href || !/^https?:/i.test(href)) {
+    return null;
+  }
 
   let url: URL;
   try {
@@ -394,7 +440,9 @@ export function parseEmbedUrl(value: unknown): EmbedLink | null {
 
   for (const provider of EMBED_PROVIDERS) {
     const id = PROVIDERS[provider].read(url, host, path);
-    if (id) return isEmbedId(provider, id) ? { provider, id, url: href } : null;
+    if (id) {
+      return isEmbedId(provider, id) ? { provider, id, url: href } : null;
+    }
   }
   return null;
 }

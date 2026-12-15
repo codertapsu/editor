@@ -21,10 +21,14 @@ export function docToText(input: RenderableDoc): string {
   const lines: string[] = [];
 
   doc.descendants((node) => {
-    if (!node.isTextblock) return true;
+    if (!node.isTextblock) {
+      return true;
+    }
 
     const line = node.textBetween(0, node.content.size, undefined, leafText).trim();
-    if (line.length > 0) lines.push(line);
+    if (line.length > 0) {
+      lines.push(line);
+    }
     return false;
   });
 

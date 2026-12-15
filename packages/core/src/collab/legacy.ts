@@ -14,7 +14,9 @@ type Json = Record<string, unknown>;
 export const LEGACY_ROOTS = ['blockOrder', 'blockMeta', 'blockContents'] as const;
 
 function parseProps(raw: unknown): Json | undefined {
-  if (typeof raw !== 'string' || raw.length === 0) return undefined;
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return undefined;
+  }
   try {
     const parsed: unknown = JSON.parse(raw);
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Json) : undefined;
@@ -40,12 +42,18 @@ function elementToSlate(element: Y.XmlElement): Json {
 
 function textToSlate(text: Y.XmlText): Json[] {
   const deltas = text.toDelta() as { insert: unknown; attributes?: Json }[];
-  if (deltas.length === 0) return [{ text: '' }];
+  if (deltas.length === 0) {
+    return [{ text: '' }];
+  }
 
   return deltas.map((delta) => {
-    if (typeof delta.insert === 'string') return { text: delta.insert, ...(delta.attributes ?? {}) };
+    if (typeof delta.insert === 'string') {
+      return { text: delta.insert, ...(delta.attributes ?? {}) };
+    }
     // An inline element (mention, link) is embedded in the text.
-    if (delta.insert instanceof Y.XmlElement) return elementToSlate(delta.insert);
+    if (delta.insert instanceof Y.XmlElement) {
+      return elementToSlate(delta.insert);
+    }
     return { text: '' };
   });
 }
@@ -53,8 +61,11 @@ function textToSlate(text: Y.XmlText): Json[] {
 function fragmentToSlate(fragment: Y.XmlFragment | Y.XmlElement): Json[] {
   const nodes: Json[] = [];
   for (const child of fragment.toArray()) {
-    if (child instanceof Y.XmlElement) nodes.push(elementToSlate(child));
-    else if (child instanceof Y.XmlText) nodes.push(...textToSlate(child));
+    if (child instanceof Y.XmlElement) {
+      nodes.push(elementToSlate(child));
+    } else if (child instanceof Y.XmlText) {
+      nodes.push(...textToSlate(child));
+    }
   }
   // Slate needs at least one child.
   return nodes.length > 0 ? nodes : [{ text: '' }];
@@ -66,14 +77,18 @@ function fragmentToSlate(fragment: Y.XmlFragment | Y.XmlElement): Json[] {
  */
 export function yooptaFromYDoc(ydoc: Y.Doc): Json | null {
   const ids = ydoc.getArray<string>('blockOrder').toArray();
-  if (ids.length === 0) return null;
+  if (ids.length === 0) {
+    return null;
+  }
 
   const metas = ydoc.getMap<Y.Map<unknown>>('blockMeta');
   const contents = ydoc.getMap<Y.XmlFragment>('blockContents');
   const value: Json = {};
 
   ids.forEach((id, order) => {
-    if (typeof id !== 'string' || id in value) return;
+    if (typeof id !== 'string' || id in value) {
+      return;
+    }
     const meta = metas.get(id);
     const fragment = contents.get(id);
     const type = meta?.get('type');

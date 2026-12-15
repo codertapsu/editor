@@ -48,11 +48,17 @@ export const KeepStoredMarks = Extension.create({
           const marks = oldState.storedMarks;
           const before = caret(oldState.selection);
           const after = caret(newState.selection);
-          if (!marks || newState.storedMarks || !before || !after) return null;
-          if (!transactions.every(fromCollaborator)) return null;
+          if (!marks || newState.storedMarks || !before || !after) {
+            return null;
+          }
+          if (!transactions.every(fromCollaborator)) {
+            return null;
+          }
 
           const mapped = (assoc: number) => transactions.reduce((pos, tr) => tr.mapping.map(pos, assoc), before.pos);
-          if (after.pos < mapped(-1) || after.pos > mapped(1)) return null;
+          if (after.pos < mapped(-1) || after.pos > mapped(1)) {
+            return null;
+          }
           return newState.tr.setStoredMarks(after.parent.type.allowedMarks(marks));
         },
       }),

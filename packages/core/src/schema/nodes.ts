@@ -9,7 +9,9 @@ type DomAttributes = Record<string, string>;
 function domAttributes(values: Record<string, unknown>): DomAttributes {
   const result: DomAttributes = {};
   for (const [key, value] of Object.entries(values)) {
-    if (value !== null && value !== undefined && value !== '') result[key] = String(value);
+    if (value !== null && value !== undefined && value !== '') {
+      result[key] = String(value);
+    }
   }
   return result;
 }
@@ -129,7 +131,9 @@ export const ImageNode = Node.create({
         tag: 'img[src]',
         getAttrs: (element) => {
           const src = safeMediaSrc(element.getAttribute('src'));
-          if (!src) return false;
+          if (!src) {
+            return false;
+          }
           return {
             src,
             alt: shortString(element.getAttribute('alt')),
@@ -195,7 +199,9 @@ export const VideoNode = Node.create({
         tag: 'video[src]',
         getAttrs: (element) => {
           const src = safeMediaSrc(element.getAttribute('src'));
-          if (!src) return false;
+          if (!src) {
+            return false;
+          }
           return {
             src,
             poster: safeMediaSrc(element.getAttribute('poster')),
@@ -256,7 +262,9 @@ export const FileNode = Node.create({
         priority: 60,
         getAttrs: (element) => {
           const src = safeMediaSrc(element.getAttribute('href'));
-          if (!src) return false;
+          if (!src) {
+            return false;
+          }
           return {
             src,
             name: shortString(element.getAttribute('data-name')) ?? shortString(element.textContent),

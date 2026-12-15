@@ -265,9 +265,13 @@ describe('docToYoopta', () => {
 
     const strings: string[] = [];
     const collect = (json: unknown): void => {
-      if (typeof json === 'string') strings.push(json);
-      else if (Array.isArray(json)) json.forEach(collect);
-      else if (json && typeof json === 'object') Object.values(json).forEach(collect);
+      if (typeof json === 'string') {
+        strings.push(json);
+      } else if (Array.isArray(json)) {
+        json.forEach(collect);
+      } else if (json && typeof json === 'object') {
+        Object.values(json).forEach(collect);
+      }
     };
     collect(Object.values(value).map((block) => block.value));
     // Text a person typed (the `text` of leaves) is left alone; every prop is checked.
@@ -492,18 +496,33 @@ function randomDoc(random: () => number): BlockSpec[] {
   const words = () => Array.from({ length: 1 + Math.floor(random() * 4) }, () => pick(WORDS)).join(' ');
   const inlines = () =>
     Array.from({ length: 1 + Math.floor(random() * 4) }, () => {
-      if (chance(0.15)) return mention(`u-${Math.floor(random() * 5)}`, pick(['An', 'Bình', 'Đức']));
-      if (chance(0.1))
+      if (chance(0.15)) {
+        return mention(`u-${Math.floor(random() * 5)}`, pick(['An', 'Bình', 'Đức']));
+      }
+      if (chance(0.1)) {
         return el('link', [text(words())], {
           url: `https://x.example/${Math.floor(random() * 9)}`,
         });
+      }
       const marks: Record<string, unknown> = {};
-      if (chance(0.3)) marks['bold'] = true;
-      if (chance(0.2)) marks['italic'] = true;
-      if (chance(0.1)) marks['underline'] = true;
-      if (chance(0.1)) marks['strike'] = true;
-      if (chance(0.1)) marks['code'] = true;
-      if (chance(0.1)) marks['highlight'] = { backgroundColor: '#FEF9C3', color: '#DC2626' };
+      if (chance(0.3)) {
+        marks['bold'] = true;
+      }
+      if (chance(0.2)) {
+        marks['italic'] = true;
+      }
+      if (chance(0.1)) {
+        marks['underline'] = true;
+      }
+      if (chance(0.1)) {
+        marks['strike'] = true;
+      }
+      if (chance(0.1)) {
+        marks['code'] = true;
+      }
+      if (chance(0.1)) {
+        marks['highlight'] = { backgroundColor: '#FEF9C3', color: '#DC2626' };
+      }
       return text(`${words()}${chance(0.1) ? '\n' : ' '}`, marks);
     });
 

@@ -85,11 +85,15 @@ function slateChildren(nodes: Json[]): Json[] {
   const out: Json[] = [];
   for (const node of nodes) {
     const previous = out.at(-1);
-    if (isInline(node) && (!previous || isInline(previous))) out.push({ text: '' });
+    if (isInline(node) && (!previous || isInline(previous))) {
+      out.push({ text: '' });
+    }
     out.push(node);
   }
   const last = out.at(-1);
-  if (!last || isInline(last)) out.push({ text: '' });
+  if (!last || isInline(last)) {
+    out.push({ text: '' });
+  }
   return out;
 }
 
@@ -97,19 +101,27 @@ function leafOf(node: JSONContent): Json {
   const leaf: Json = { text: node.text ?? '' };
   const highlight: Json = {};
   for (const mark of node.marks ?? []) {
-    if (['bold', 'italic', 'underline', 'strike', 'code'].includes(mark.type)) leaf[mark.type] = true;
+    if (['bold', 'italic', 'underline', 'strike', 'code'].includes(mark.type)) {
+      leaf[mark.type] = true;
+    }
     // Old clients write these into a style attribute as they are: only the
     // palette's own value of the colour's token goes, else no colour.
     if (mark.type === 'highlight') {
       const token = paletteToken(mark.attrs?.['color']);
-      if (token) highlight['backgroundColor'] = PALETTE_COLORS[token].highlight;
+      if (token) {
+        highlight['backgroundColor'] = PALETTE_COLORS[token].highlight;
+      }
     }
     if (mark.type === 'textStyle') {
       const token = paletteToken(mark.attrs?.['color']);
-      if (token) highlight['color'] = PALETTE_COLORS[token].text;
+      if (token) {
+        highlight['color'] = PALETTE_COLORS[token].text;
+      }
     }
   }
-  if (Object.keys(highlight).length > 0) leaf['highlight'] = highlight;
+  if (Object.keys(highlight).length > 0) {
+    leaf['highlight'] = highlight;
+  }
   return leaf;
 }
 
@@ -145,7 +157,9 @@ const MEDIA_BLOCKS: Record<string, string> = {
  */
 function withoutEmptyRows(rows: JSONContent[]): JSONContent[] {
   const empty = new Set(rows.flatMap((row, index) => ((row.content?.length ?? 0) === 0 ? [index] : [])));
-  if (empty.size === 0) return rows;
+  if (empty.size === 0) {
+    return rows;
+  }
 
   return rows.flatMap((row, rowIndex) =>
     empty.has(rowIndex)
@@ -157,7 +171,9 @@ function withoutEmptyRows(rows: JSONContent[]): JSONContent[] {
               const span = Number(attr(cell, 'rowspan')) || 1;
               let crossed = 0;
               for (let below = rowIndex + 1; below < rowIndex + span; below += 1) {
-                if (empty.has(below)) crossed += 1;
+                if (empty.has(below)) {
+                  crossed += 1;
+                }
               }
               return crossed > 0 ? { ...cell, attrs: { ...cell.attrs, rowspan: span - crossed } } : cell;
             }),
@@ -219,13 +235,17 @@ class YooptaBuilder {
     for (const node of content ?? []) {
       const target = node.type === 'text' ? linkOf(node) : null;
       if (target?.href !== link?.href || target?.title !== link?.title) {
-        if (link) out.push(linkElement(link));
+        if (link) {
+          out.push(linkElement(link));
+        }
         link = target ? { ...target, children: [] } : null;
       }
       const into = link ? link.children : out;
-      if (node.type === 'text') into.push(leafOf(node));
-      else if (node.type === 'hardBreak') into.push({ text: '\n' });
-      else if (node.type !== 'mention') {
+      if (node.type === 'text') {
+        into.push(leafOf(node));
+      } else if (node.type === 'hardBreak') {
+        into.push({ text: '\n' });
+      } else if (node.type !== 'mention') {
         // An inline node of a newer schema: its text, not nothing.
         into.push(...leavesIn(node));
       } else {
@@ -240,7 +260,9 @@ class YooptaBuilder {
         );
       }
     }
-    if (link) out.push(linkElement(link));
+    if (link) {
+      out.push(linkElement(link));
+    }
     return slateChildren(out);
   }
 
@@ -251,11 +273,16 @@ class YooptaBuilder {
   contained(node: JSONContent | undefined): Json[] {
     const out: Json[] = [];
     for (const child of node?.content ?? []) {
-      if (TEXTBLOCKS.has(child.type ?? '')) out.push(this.element('paragraph', this.inlines(child.content)));
-      else if (MEDIA.has(child.type ?? '')) {
+      if (TEXTBLOCKS.has(child.type ?? '')) {
+        out.push(this.element('paragraph', this.inlines(child.content)));
+      } else if (MEDIA.has(child.type ?? '')) {
         const media = this.media(child) ?? (child.type === 'embed' ? this.embedLink(child) : null);
-        if (media) out.push(media);
-      } else out.push(...this.contained(child));
+        if (media) {
+          out.push(media);
+        }
+      } else {
+        out.push(...this.contained(child));
+      }
     }
     return out;
   }
@@ -278,7 +305,9 @@ class YooptaBuilder {
         continue;
       }
       const link = node.type === 'embed' ? this.embedLink(node) : null;
-      if (link) this.block('Paragraph', [link]);
+      if (link) {
+        this.block('Paragraph', [link]);
+      }
     }
   }
 
@@ -381,11 +410,16 @@ class YooptaBuilder {
       ];
       const nested: JSONContent[] = [];
       for (const child of leading ? rest : (item.content ?? [])) {
-        if (LISTS[child.type ?? '']) nested.push(child);
-        else roots.push(...this.contained({ type: 'doc', content: [child] }));
+        if (LISTS[child.type ?? '']) {
+          nested.push(child);
+        } else {
+          roots.push(...this.contained({ type: 'doc', content: [child] }));
+        }
       }
       this.block(kind.block, roots, depth);
-      for (const sub of nested) this.list(sub, depth + 1);
+      for (const sub of nested) {
+        this.list(sub, depth + 1);
+      }
     }
   }
 
@@ -660,7 +694,9 @@ class YooptaBuilder {
           return this.block(MEDIA_BLOCKS[node.type] ?? 'Paragraph', [media], 0, attr(node, 'align'));
         }
         const link = node.type === 'embed' ? this.embedLink(node) : null;
-        if (link) this.block('Paragraph', [link]);
+        if (link) {
+          this.block('Paragraph', [link]);
+        }
         return;
       }
       default: {
@@ -682,6 +718,8 @@ class YooptaBuilder {
  */
 export function docToYoopta(doc: JSONContent, options: DocToYooptaOptions = {}): Record<string, YooptaBlock> {
   const builder = new YooptaBuilder(options.idPrefix ?? '');
-  for (const node of doc.content ?? []) builder.top(node);
+  for (const node of doc.content ?? []) {
+    builder.top(node);
+  }
   return builder.value;
 }

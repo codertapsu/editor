@@ -8,12 +8,18 @@ import { linkHref } from '../safety.js';
 function hrefMarks(marks: readonly Mark[]): readonly Mark[] {
   let result = marks;
   for (const mark of marks) {
-    if (mark.type.name !== 'link') continue;
+    if (mark.type.name !== 'link') {
+      continue;
+    }
     const written: unknown = mark.attrs['href'];
     const href = linkHref(written);
-    if (href === written) continue;
+    if (href === written) {
+      continue;
+    }
     result = mark.removeFromSet(result);
-    if (href) result = mark.type.create({ ...mark.attrs, href }).addToSet(result);
+    if (href) {
+      result = mark.type.create({ ...mark.attrs, href }).addToSet(result);
+    }
   }
   return result;
 }
@@ -32,7 +38,9 @@ export function withLinkHrefs(fragment: Fragment): Fragment {
     const content = child.isLeaf ? child.content : withLinkHrefs(child.content);
     const marks = hrefMarks(child.marks);
     let next = content === child.content ? child : child.copy(content);
-    if (marks !== child.marks) next = next.mark(marks);
+    if (marks !== child.marks) {
+      next = next.mark(marks);
+    }
     changed ||= next !== child;
     children.push(next);
   });
@@ -68,7 +76,9 @@ export const LinkHrefs = Extension.create({
         (attributes) =>
         ({ chain }) => {
           const href = attributes?.href ? linkHref(attributes.href) : null;
-          if (attributes?.href && !href) return false;
+          if (attributes?.href && !href) {
+            return false;
+          }
           return chain()
             .toggleMark('link', href ? { ...attributes, href } : attributes, {
               extendEmptyMarkRange: true,
