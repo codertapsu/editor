@@ -4,9 +4,12 @@ export type { EditorI18n } from './models/editor-i18n.model.js';
 export type { EditorStorage } from './models/editor-storage.model.js';
 export type { MentionCandidate } from './models/mention-candidate.model.js';
 export type { MentionSource } from './models/mention-source.model.js';
+export type { MountedEditor } from './models/mounted-editor.model.js';
 export type { RichEditorHandle } from './models/rich-editor-handle.model.js';
 export type { RichEditorInsertResult } from './models/rich-editor-insert-result.model.js';
 export type { RichEditorProfile } from './models/rich-editor-profile.model.js';
+export type { RichEditorProps } from './models/rich-editor-props.model.js';
+export { mountEditor } from './mount-editor.js';
 export { RichEditorErrorFallback } from './rich-editor-error-fallback.js';
 export { type EditorTranslate, editorWord, interpolate, useEditorI18n } from './rich-editor-i18n.js';
 export { RichEditorRoot, type RichEditorRootProps } from './rich-editor-root.js';
@@ -18,3 +21,4 @@ export {
   readEditorValue,
   writeEditorValue,
 } from './rich-editor-value.js';
+export { RichEditor } from './rich-editor.js';

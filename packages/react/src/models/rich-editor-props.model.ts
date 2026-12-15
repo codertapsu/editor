@@ -1,0 +1,79 @@
+import type { AnyExtension, JSONContent } from '@tiptap/core';
+import type { ErrorInfo } from 'react';
+
+import type { EditorHost } from './editor-host.model.js';
+import type { MentionSource } from './mention-source.model.js';
+import type { RichEditorHandle } from './rich-editor-handle.model.js';
+import type { RichEditorProfile } from './rich-editor-profile.model.js';
+
+/** What RichEditor and mountEditor take. All of it is optional. */
+export interface RichEditorProps {
+  /**
+   * The stored value to start from, in any shape readEditorValue reads: a zdoc
+   * document or envelope, the editor's HTML, Yoopta HTML or JSON, plain HTML,
+   * plain text. Read once, when the editor is built; to replace the document
+   * later, use the handle's setContent. Ignored with `collaboration`.
+   */
+  defaultValue?: unknown;
+  /**
+   * The document after each change. writeEditorValue(doc, ceiling) turns it
+   * into the value to store.
+   */
+  onChange?: (doc: JSONContent) => void;
+  /**
+   * What the editor offers. 'comment' and 'description' are composers: text,
+   * headings, lists, quotes, code, media and mentions. 'note' adds tables,
+   * callouts, sections, embeds, colors and the schema 2 blocks, and on desktop
+   * the "/" menu and the bubble toolbar. Every profile shows every block a
+   * document already holds. Default 'note'.
+   */
+  profile?: RichEditorProfile;
+  /**
+   * What the page lends the editor: uploads, storage, how links open, the
+   * reader's language. Keep it the same object for the editor's life: some of
+   * it is read once, when the editor is built. Without it, an
+   * EditorHostProvider around the editor lends one, else the editor works on
+   * its own, in English.
+   */
+  host?: EditorHost;
+  /** Whom "@" lists. Read each time the list opens. */
+  mentions?: MentionSource;
+  /**
+   * The newest schema the editor may write, read on every paste and change:
+   * 1 keeps every schema 2 block and attribute out, for readers that know only
+   * schema 1. Default: the newest editor-core knows (SCHEMA_VERSION).
+   */
+  schemaCeiling?: () => number;
+  /**
+   * Edit a shared document instead: the extensions collaborationExtensions
+   * (from @codertapsu/editor-react/collab) builds. The document then comes
+   * from the Y.Doc, and Yjs owns undo. Fixed for the editor's life.
+   */
+  collaboration?: AnyExtension[];
+  readOnly?: boolean;
+  /** False holds editing back without the read-only look: before a shared document's first sync, say. */
+  ready?: boolean;
+  placeholder?: string;
+  /** The textbox's accessible name; without one, the placeholder, then "Content". */
+  ariaLabel?: string;
+  autoFocus?: boolean;
+  /** Classes for the element the editor is drawn in, besides `zre-host`. */
+  className?: string;
+  /** The editor's handle once it is built; null once it is gone. */
+  onReady?: (handle: RichEditorHandle | null) => void;
+  onFocusChange?: (focused: boolean) => void;
+  /**
+   * The page's bottom bar should make way: on a phone while the dock is up,
+   * and anywhere while someone types with the on-screen keyboard up.
+   */
+  onEditingChange?: (editing: boolean) => void;
+  /** This person changed the document here; never for another person's change. */
+  onLocalEdit?: () => void;
+  /** A shared document did not fit the schema (a newer app wrote it): stop writing to it. */
+  onContentError?: (disableCollaboration: () => void) => void;
+  /**
+   * The editor broke while drawing. It shows a notice with a Retry button in
+   * its place, which builds it anew from the last document it reported.
+   */
+  onError?: (error: unknown, info: ErrorInfo) => void;
+}
