@@ -1,8 +1,20 @@
 {
   "name": "@codertapsu/editor-core",
   "version": "0.3.1",
-  "description": "Document model, Yoopta converters and static renderers for Zira's single-surface (ProseMirror/Tiptap) editor. Framework-free and Node-safe.",
+  "description": "The document model of @codertapsu/editor: a versioned Tiptap 3 schema, converters (Yoopta, HTML, text), static renderers and Yjs helpers. Framework-free and Node-safe.",
+  "keywords": [
+    "tiptap",
+    "prosemirror",
+    "rich-text",
+    "editor",
+    "schema",
+    "yjs",
+    "yoopta"
+  ],
+  "homepage": "https://github.com/codertapsu/editor/tree/main/packages/core#readme",
+  "bugs": "https://github.com/codertapsu/editor/issues",
   "license": "MIT",
+  "author": "codertapsu",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
   "types": "./dist/cjs/index.d.ts",
@@ -78,7 +90,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/codertapsu/Yoopta-Editor.git",
-    "directory": "packages/next/core"
+    "url": "git+https://github.com/codertapsu/editor.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }
