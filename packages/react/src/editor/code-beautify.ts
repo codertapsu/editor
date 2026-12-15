@@ -1,13 +1,16 @@
 /**
- * Beautify: a code block formatted by Prettier, for the languages Prettier
- * formats well, the set Yoopta's code block offered: JavaScript, JSX,
- * TypeScript, TSX, JSON, CSS, SCSS, Less, HTML, YAML and Markdown. Nothing
- * else gets the button.
+ * Beautify with Prettier (the `./prettier` entry's formatter): a code block
+ * formatted by Prettier, for the languages Prettier formats well, the set
+ * Yoopta's code block offered: JavaScript, JSX, TypeScript, TSX, JSON, CSS,
+ * SCSS, Less, HTML, YAML and Markdown. Nothing else gets the button.
  *
  * Prettier and its plugins load on the press, per language, as Yoopta's
  * code block loaded them: this loader and its options are adapted from
- * Yoopta-Editor's code plugin (MIT; see NOTICE).
+ * Yoopta-Editor's code plugin (MIT; see NOTICE). Only the `./prettier`
+ * entry imports this module, so an app that lends no formatter bundles no
+ * Prettier.
  */
+import type { CodeFormatResult } from '../models/code-format-result.model.js';
 
 /** Prettier's parser for each language a code block may store, of those it formats. */
 const PARSERS: Readonly<Record<string, string>> = {
@@ -61,9 +64,6 @@ const parserFor = (language: unknown): string | undefined =>
 /** Longer code is refused: Prettier runs on the page's own thread, and would freeze it. */
 export const MAX_BEAUTIFY_LENGTH = 20_000;
 
-/** Beautify's answer: the formatted code, or why there is none. */
-export type BeautifyResult = { code: string } | { failed: 'unsupported' | 'too-long' | 'unavailable' | 'unparsable' };
-
 /** Whether a code block in this language gets Beautify. */
 export function canBeautify(language: unknown): boolean {
   return parserFor(language) !== undefined;
@@ -75,7 +75,7 @@ export function canBeautify(language: unknown): boolean {
  * does not take, code over MAX_BEAUTIFY_LENGTH, Prettier failing to load
  * (offline), or code it cannot parse.
  */
-export async function beautify(code: string, language: unknown): Promise<BeautifyResult> {
+export async function beautify(code: string, language: unknown): Promise<CodeFormatResult> {
   const parser = parserFor(language);
   const plugins = parser ? PLUGINS[parser] : undefined;
   if (!parser || !plugins) {

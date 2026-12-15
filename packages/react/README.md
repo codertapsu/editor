@@ -95,6 +95,8 @@ Everything the editor needs from the page comes from one object, so the editor r
 and no global storage. All of it is optional.
 
 ```ts
+import { prettierFormatter } from '@codertapsu/editor-react/prettier';
+
 const host: EditorHost = {
   upload: async (file) => (await myUpload(file)).url, // without it, a file goes in as a local preview
   maxFileSize: () => 10 * 1024 * 1024,
@@ -102,10 +104,19 @@ const host: EditorHost = {
   storage: window.localStorage, // where the recent emoji are kept
   openUrl: (url, kind, fileName) => window.open(url, '_blank', 'noopener'),
   i18n: { locale: () => 'vi', subscribe: (onChange) => () => undefined },
+  codeFormatter: prettierFormatter, // without it, code blocks have no Beautify
 };
 ```
 
 Pass it as `host`, or once for many editors with `<EditorHostProvider host={host}>`.
+
+## Beautify
+
+A code block's Beautify button formats its code with the host's `codeFormatter`. Without one, code
+blocks have no Beautify. `prettierFormatter`, from the `./prettier` entry, formats JavaScript, JSX,
+TypeScript, TSX, JSON, CSS, SCSS, Less, HTML, YAML and Markdown with Prettier. Prettier loads on the
+first press, so until then the entry adds under a kilobyte to the page. Any `CodeFormatter` will do:
+`canFormat(language)` says which blocks get the button, and `format(code, language)` formats one.
 
 ## Values
 

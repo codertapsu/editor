@@ -1,4 +1,6 @@
 export { DEFAULT_MAX_FILE_SIZE, EditorHostProvider, useEditorHost } from './editor-host.js';
+export type { CodeFormatResult } from './models/code-format-result.model.js';
+export type { CodeFormatter } from './models/code-formatter.model.js';
 export type { EditorHost } from './models/editor-host.model.js';
 export type { EditorI18n } from './models/editor-i18n.model.js';
 export type { EditorStorage } from './models/editor-storage.model.js';

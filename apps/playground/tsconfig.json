@@ -17,7 +17,8 @@
       "@codertapsu/editor-render/code-highlighter": ["../../packages/render/src/code-highlighter.ts"],
       "@codertapsu/editor-render/interactive": ["../../packages/render/src/interactive-blocks.ts"],
       "@codertapsu/editor-react": ["../../packages/react/src/index.ts"],
-      "@codertapsu/editor-react/collab": ["../../packages/react/src/collab.ts"]
+      "@codertapsu/editor-react/collab": ["../../packages/react/src/collab.ts"],
+      "@codertapsu/editor-react/prettier": ["../../packages/react/src/prettier.ts"]
     }
   },
   "include": ["src"]

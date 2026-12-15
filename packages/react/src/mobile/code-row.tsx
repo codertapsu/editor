@@ -6,7 +6,7 @@ interface CodeRowProps {
   /** The block's language as shown: its name, Plain text, or a stored name not in CODE_LANGUAGES. */
   language: string;
   empty: boolean;
-  /** Beautify takes the block's language (code-beautify): only then is it offered. */
+  /** The host's formatter takes the block's language: only then is Beautify offered. */
   canBeautify: boolean;
   onLanguage: () => void;
   onCopy: () => void;
@@ -17,9 +17,9 @@ interface CodeRowProps {
 
 /**
  * A code block's own row, in place of the text row: its language (the
- * language sheet), copying the code, and Beautify for the languages Prettier
- * formats. The language shows on its button, so it is read without opening
- * anything.
+ * language sheet), copying the code, and Beautify for the languages the
+ * host's formatter takes. The language shows on its button, so it is read
+ * without opening anything.
  */
 export function CodeRow({
   language,

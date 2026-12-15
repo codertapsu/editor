@@ -7,7 +7,6 @@ import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { AddButtons } from './editor/add-buttons.js';
-import { beautify } from './editor/code-beautify.js';
 import { CodeHighlight } from './editor/code-highlight.js';
 import { deleting, selectedDeleted, slideDeleted, undoOffer } from './editor/deleted.js';
 import { withDetailsToggle } from './editor/details-view.js';
@@ -85,6 +84,7 @@ import { deletedWords, UndoBar, UndoButton } from './mobile/undo-notice.js';
 import { DOCK_HEIGHT, type DockPlacement, KeyboardDock } from './mobile/keyboard-dock.js';
 import { LinkSheet, type LinkSheetRequest } from './mobile/link-sheet.js';
 import type { TableSize } from './mobile/table-size-picker.js';
+import type { CodeFormatResult } from './models/code-format-result.model.js';
 import type { SlashItem } from './models/slash-item.model.js';
 import type { SliderViewOptions } from './models/slider-view-options.model.js';
 import type { TableAction } from './models/table-action.model.js';
@@ -938,19 +938,25 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       () => setNotice(t('rich-editor.code-copy-failed', "Couldn't copy the code. Select it and copy it yourself.")),
     );
   };
-  // Prettier loads on the first press. The block is formatted where it was
-  // pressed, only if it is unchanged since and the editor still takes edits.
+  // The host's formatter, which may load on the first press (Prettier does).
+  // The block is formatted where it was pressed, only if it is unchanged
+  // since and the editor still takes edits.
   const beautifyCode = async () => {
+    const formatter = host.codeFormatter;
     const code = codeAtCaret();
-    if (!code) {
+    if (!formatter || !code) {
       return;
     }
     const { node } = code;
-    // Every change while Prettier works, typed or a collaborator's, moves the block.
+    // Every change while the formatter works, typed or a collaborator's, moves the block.
     const changes = trackChanges(editor);
-    // The first press downloads Prettier: on a slow line, that takes a while.
+    // The first press may download the formatter: on a slow line, that takes a while.
     setNotice(t('rich-editor.code-beautifying', 'Formatting the code…'));
-    const result = await beautify(node.textContent, node.attrs['language']).finally(() => changes.stop());
+    const result = await Promise.resolve()
+      .then(() => formatter.format(node.textContent, String(node.attrs['language'] ?? '')))
+      // A formatter that throws is one that could not load or run.
+      .catch((): CodeFormatResult => ({ failed: 'unavailable' }))
+      .finally(() => changes.stop());
     if (editor.isDestroyed) {
       return;
     }
@@ -1605,6 +1611,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       onColors={openColors}
       onCodeLanguage={openLanguages}
       onCopyCode={copyCode}
+      canFormatCode={(language) => host.codeFormatter?.canFormat(language) ?? false}
       onBeautifyCode={() => void beautifyCode()}
       onMediaSize={sizeMedia}
       noteSettings={props.profile === 'note'}

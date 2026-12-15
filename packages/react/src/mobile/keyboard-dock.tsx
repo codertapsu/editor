@@ -14,7 +14,6 @@ import { carouselState } from '../editor/carousel.js';
 import { contentsState } from '../editor/contents.js';
 import { detailsAt } from '../editor/details.js';
 import { dividerState } from '../editor/divider.js';
-import { canBeautify } from '../editor/code-beautify.js';
 import { changeIndent, indentState } from '../editor/indent.js';
 import { canLink } from '../editor/link.js';
 import { runOnTable } from '../editor/table-repair.js';
@@ -113,6 +112,8 @@ interface DockProps {
   /** The code block the caret is in: opens its language sheet, copies it, beautifies it. */
   onCodeLanguage: () => void;
   onCopyCode: () => void;
+  /** Whether the host's formatter takes a block in this language ('' for plain text): only then is Beautify offered. */
+  canFormatCode: (language: string) => boolean;
   onBeautifyCode: () => void;
   /** The selected picture, video or file: the actions of its row. */
   onMediaSize: (size: MediaSizeChoice) => void;
@@ -175,6 +176,7 @@ export function KeyboardDock({
   onColors,
   onCodeLanguage,
   onCopyCode,
+  canFormatCode,
   onBeautifyCode,
   onMediaSize,
   noteSettings,
@@ -755,7 +757,7 @@ export function KeyboardDock({
               (state.codeBlockAt.language.trim() || t('rich-editor.code-plain', 'Plain text'))
             }
             empty={state.codeBlockAt.empty}
-            canBeautify={canBeautify(state.codeBlockAt.language)}
+            canBeautify={canFormatCode(state.codeBlockAt.language)}
             onLanguage={onCodeLanguage}
             onCopy={onCopyCode}
             onBeautify={onBeautifyCode}

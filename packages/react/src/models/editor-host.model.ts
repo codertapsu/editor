@@ -1,3 +1,4 @@
+import type { CodeFormatter } from './code-formatter.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
 
@@ -30,4 +31,10 @@ export interface EditorHost {
    * does. Without it a link opens in a new tab.
    */
   openUrl?: (url: string, kind: 'link' | 'file', fileName?: string) => void;
+  /**
+   * Formats a code block's code for its Beautify button. Without it, code
+   * blocks have no Beautify. `prettierFormatter`, from
+   * `@codertapsu/editor-react/prettier`, formats with Prettier.
+   */
+  codeFormatter?: CodeFormatter;
 }

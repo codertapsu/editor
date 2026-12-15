@@ -4,7 +4,8 @@
 //
 // A dynamic import is a chunk of its own, which an app loads only when it is needed. So the editor
 // has two budgets: its first load (the entry and what it imports statically), and everything it
-// can load later too (Beautify's formatter, the emoji picker and its data).
+// can load later too (the emoji picker and its data). So has `./prettier`, Beautify's formatter,
+// which is measured with Prettier: a few hundred bytes up front, and Prettier on the first press.
 
 const PEERS = [
   '@tiptap',
@@ -30,7 +31,11 @@ export default [
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '6 kB'),
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '68 kB', { entry: ['index'] }),
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '700 kB'),
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '160 kB'),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
+  entry('@codertapsu/editor-react/prettier, first load', 'packages/react/dist/prettier.js', '1 kB', {
+    entry: ['index'],
+  }),
+  entry('@codertapsu/editor-react/prettier, with what it loads later', 'packages/react/dist/prettier.js', '550 kB'),
   stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '9.5 kB'),
 ];
