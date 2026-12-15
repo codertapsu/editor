@@ -1,6 +1,6 @@
 // The rich editor's types, one per file, re-exported from here so callers keep
-// a single import.
-export type { EditorCollaboration } from './models/editor-collaboration.model.js';
+// a single import. Not EditorCollaboration: it names yjs's types, and yjs is an
+// optional peer, so it stays in the collab entry's declarations alone.
 export type { EditorHost } from './models/editor-host.model.js';
 export type { EditorI18n } from './models/editor-i18n.model.js';
 export type { EditorStorage } from './models/editor-storage.model.js';
