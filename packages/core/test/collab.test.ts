@@ -16,7 +16,7 @@ import {
 import { SCHEMA_ADDITIONS, SCHEMA_VERSION, docMentionIds, getEditorSchema, yooptaToDoc } from '../src/index.js';
 import { RICH, yoopta } from './fixtures.js';
 
-// --- a legacy Y.Doc, as zira-client's Yoopta binding writes it -----------------
+// --- a legacy Y.Doc, as a Yoopta app's Yjs binding writes it ------------------
 
 interface ElementSpec {
   type: string;

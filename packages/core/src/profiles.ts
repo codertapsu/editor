@@ -32,7 +32,7 @@ export interface ProfileCapabilities {
   tableOfContents: boolean;
 }
 
-/** The comment and description composers match lib-text-editor's toolbar today. */
+/** The comment and description composers: text, headings, lists, quotes, code, media and mentions. */
 const COMPOSER: ProfileCapabilities = {
   headings: true,
   lists: true,

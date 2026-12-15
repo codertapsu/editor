@@ -170,7 +170,7 @@ export const RICH: BlockSpec[] = [
   },
 ];
 
-/** zira-client's collectPlainText: the oracle for "no text lost or reordered". */
+/** Every text of a Yoopta value, in order: the oracle for "no text lost or reordered". */
 export function plainTextOf(value: Record<string, unknown>): string {
   const visit = (node: unknown): string => {
     if (!node || typeof node !== 'object') return '';
