@@ -7,5 +7,9 @@ packages:
 allowBuilds:
   '@parcel/watcher': false
 
+# One copy of React's types everywhere, including where a peer brings them in.
+overrides:
+  '@types/react': 19.3.3
+
 # Exact versions for every dependency added from the command line.
 savePrefix: ''

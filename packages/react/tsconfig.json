@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "types": ["node", "vitest/globals"],
+    "paths": {
+      "@codertapsu/editor-core": ["../core/src/index.ts"],
+      "@codertapsu/editor-core/collab": ["../core/src/collab/index.ts"],
+      "@codertapsu/editor-render": ["../render/src/index.ts"],
+      "@codertapsu/editor-render/code-highlighter": ["../render/src/code-highlighter.ts"],
+      "@codertapsu/editor-render/interactive": ["../render/src/interactive-blocks.ts"],
+      "@testing/*": ["../../testing/*"]
+    }
+  },
+  "include": ["src", "../../testing"]
+}

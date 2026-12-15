@@ -1,0 +1,170 @@
+import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
+import { type CSSProperties, useCallback, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+
+import { type Store, useStore } from '../editor/store.js';
+import type { SuggestionMenu } from '../models/suggestion-menu.model.js';
+import type { EditorTranslate } from '../rich-editor-i18n.js';
+
+import { Icon } from './dock-button.js';
+import { followKeyboard } from './keyboard.js';
+import type { DockPlacement } from './keyboard-dock.js';
+
+/** The initial shown for a person without an avatar: the given name, last in Vietnamese. */
+function initialOf(name: string): string {
+  const words = name.trim().split(/\s+/);
+
+  return (words[words.length - 1] ?? '').charAt(0);
+}
+
+/** The DOM id of the list's `index`-th option, for the textbox's aria-activedescendant. */
+export const suggestionOptionId = (listId: string, index: number) => `${listId}-${index}`;
+
+interface SuggestionListProps {
+  /** The listbox's DOM id: the editor's textbox points at it while it is open. */
+  id: string;
+  menu: Store<SuggestionMenu>;
+  /** On the keyboard dock (touch), under the editor (in a dialog), or at the caret (desktop). */
+  placement: DockPlacement | 'caret';
+  /** Height of the dock under the list, when the dock shows on the keyboard. */
+  dockCover: number;
+  translate: EditorTranslate;
+}
+
+/**
+ * The suggestion list: members for "@", emoji for ":", blocks for "/". On
+ * touch it docks just above the keyboard dock instead of floating at the
+ * caret, which jumps around while the keyboard animates. With a mouse it sits
+ * at the caret: under the editor it could be a long note away. Inside a
+ * dialog it opens under the editor, so it stays in the dialog.
+ *
+ * Focus never leaves the editor: the textbox names the list (aria-controls)
+ * and its active option (aria-activedescendant), and arrows and Enter work
+ * from there. A press keeps focus; the CLICK selects, so a finger that starts
+ * scrolling the list never picks one by accident.
+ */
+export function SuggestionList({ id, menu, placement, dockCover, translate: t }: SuggestionListProps) {
+  const state = useStore(menu);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const onKeyboard = placement === 'keyboard';
+  const atCaret = placement === 'caret' && state.open ? state.rect : null;
+  // One callback while the placement holds: on the keyboard, the list follows it.
+  const attach = useCallback(
+    (element: HTMLUListElement | null) => {
+      listRef.current = element;
+      const stop = onKeyboard ? followKeyboard(element) : undefined;
+
+      return () => {
+        listRef.current = null;
+        stop?.();
+      };
+    },
+    [onKeyboard],
+  );
+
+  // At the caret: under the query, above it where there is no room below,
+  // kept inside the window and as tall as the room allows.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || !atCaret) {
+      return undefined;
+    }
+    const reference = { getBoundingClientRect: () => atCaret() ?? new DOMRect() };
+    const place = () => {
+      void computePosition(reference, list, {
+        strategy: 'fixed',
+        placement: 'bottom-start',
+        middleware: [
+          offset(6),
+          flip({ padding: 8 }),
+          shift({ padding: 8 }),
+          size({
+            padding: 8,
+            apply: ({ availableHeight }) => {
+              list.style.maxHeight = `${Math.max(120, Math.min(320, availableHeight))}px`;
+            },
+          }),
+        ],
+      }).then(({ x, y }) => {
+        list.style.left = `${x}px`;
+        list.style.top = `${y}px`;
+      });
+    };
+
+    return autoUpdate(reference, list, place);
+  }, [atCaret]);
+
+  // The highlighted option stays in sight as the arrows move it.
+  useLayoutEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [state.index, state.items]);
+
+  if (!state.open) {
+    return null;
+  }
+
+  const list = (
+    <ul
+      id={id}
+      ref={attach}
+      className={`zre-suggest zre-suggest--${placement}`}
+      role="listbox"
+      aria-label={
+        state.kind === 'emoji'
+          ? t('rich-editor.emoji', 'Emoji')
+          : state.kind === 'slash'
+            ? t('rich-editor.slash-menu', 'Blocks')
+            : t('rich-editor.mention', 'Mention someone')
+      }
+      aria-busy={state.loading || undefined}
+      style={{ '--zre-dock-cover': `${dockCover}px` } as CSSProperties}>
+      {state.loading && (
+        <li className="zre-suggest__loading" role="presentation">
+          {t('rich-editor.emoji-loading', 'Loading emoji…')}
+        </li>
+      )}
+      {state.items.map((option, index) => (
+        <li
+          key={option.id}
+          id={suggestionOptionId(id, index)}
+          className="zre-suggest__option"
+          role="option"
+          aria-selected={index === state.index}
+          onPointerDown={(event) => event.preventDefault()}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => state.select?.(option)}>
+          {option.glyph ? (
+            // The emoji is what a screen reader reads, by its own name in the
+            // reader's language; its ":code:" is for the eye.
+            <>
+              <span className="zre-suggest__glyph">{option.glyph}</span>
+              <span className="zre-suggest__name" aria-hidden="true">
+                {option.name}
+              </span>
+            </>
+          ) : option.icon ? (
+            <>
+              <span className="zre-suggest__icon" aria-hidden="true">
+                <Icon name={option.icon} />
+              </span>
+              <span className="zre-suggest__name">{option.name}</span>
+            </>
+          ) : (
+            <>
+              {option.avatar ? (
+                <img className="zre-suggest__avatar" src={option.avatar} alt="" aria-hidden="true" />
+              ) : (
+                <span className="zre-suggest__avatar" aria-hidden="true">
+                  {initialOf(option.name)}
+                </span>
+              )}
+              <span className="zre-suggest__name">{option.name}</span>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+
+  return placement === 'inline' ? list : createPortal(list, document.body);
+}

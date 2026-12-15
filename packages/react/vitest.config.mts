@@ -1,0 +1,25 @@
+import { fileURLToPath } from 'node:url';
+
+import { defineConfig } from 'vitest/config';
+
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+export default defineConfig({
+  resolve: {
+    // Specs run against the sources of the packages they use, never a build.
+    alias: [
+      { find: /^@codertapsu\/editor-core$/, replacement: at('../core/src/index.ts') },
+      { find: /^@codertapsu\/editor-core\/collab$/, replacement: at('../core/src/collab/index.ts') },
+      { find: /^@codertapsu\/editor-render$/, replacement: at('../render/src/index.ts') },
+      { find: /^@codertapsu\/editor-render\/code-highlighter$/, replacement: at('../render/src/code-highlighter.ts') },
+      { find: /^@codertapsu\/editor-render\/interactive$/, replacement: at('../render/src/interactive-blocks.ts') },
+      { find: /^@testing\/(.*)$/, replacement: at('../../testing/$1') },
+    ],
+  },
+  test: {
+    name: 'react',
+    environment: 'jsdom',
+    globals: true,
+    include: ['src/**/*.spec.{ts,tsx}'],
+  },
+});

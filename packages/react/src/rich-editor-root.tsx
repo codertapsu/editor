@@ -1,0 +1,1803 @@
+import { createSchemaExtensions, EDITOR_PROFILES, parseEmbedUrl, safeMediaSrc } from '@codertapsu/editor-core';
+import type { AnyExtension, ChainedCommands, Editor as CoreEditor, JSONContent, Range } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { deleteSelection } from '@tiptap/pm/commands';
+import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from '@tiptap/react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+
+import { AddButtons } from './editor/add-buttons.js';
+import { beautify } from './editor/code-beautify.js';
+import { CodeHighlight } from './editor/code-highlight.js';
+import { deleting, selectedDeleted, slideDeleted, undoOffer } from './editor/deleted.js';
+import { withDetailsToggle } from './editor/details-view.js';
+import { contentsState, MAX_CONTENTS_TITLE, setContentsAttrs } from './editor/contents.js';
+import { withContentsView } from './editor/contents-view.js';
+import { setDividerAttrs } from './editor/divider.js';
+import { withoutGapCursor } from './editor/no-gap-cursor.js';
+import { isLocalEdit } from './editor/y-keys.js';
+import type {} from './editor/commands.js';
+import { BubbleToolbar } from './desktop/bubble-toolbar.js';
+import { withEmbedFacade } from './editor/embed-facade.js';
+import { formatFileSize } from './editor/file-size.js';
+import { languageChanged } from './editor/language.js';
+import { withSliderView } from './editor/slider-view.js';
+import { rememberEmoji } from './editor/emoji-recents.js';
+import { createEmojiSuggestion } from './editor/emoji-suggestion.js';
+import {
+  canLink,
+  insertLink,
+  LinkShortcut,
+  linkTarget,
+  normalizeHref,
+  removeLink,
+  setLinkHref,
+} from './editor/link.js';
+import { downloadName, MEDIA_WIDTHS, mediaRatio, selectedMedia, setMediaAttrs, sizeAttrs } from './editor/media.js';
+import { BlockMoves } from './editor/blocks.js';
+import { LeaveBlock } from './editor/leave-block.js';
+import { KeepSelectedMedia } from './editor/media-keep.js';
+import { SelectMediaOnTap } from './editor/media-select.js';
+import { withMediaView } from './editor/media-view.js';
+import { createMentionSuggestion } from './editor/mention-suggestion.js';
+import { NativeFormatInput } from './editor/native-format-input.js';
+import { insertableContent, SAFE_INSERT } from './editor/safe-insert.js';
+import { SCHEMA_LOAD, SchemaCeiling } from './editor/schema-ceiling.js';
+import { slashItems } from './editor/slash-items.js';
+import { StepKeys } from './editor/steps.js';
+import {
+  CarouselKeys,
+  CarouselView,
+  deleteSlide,
+  insertImageSlide,
+  selectSlide,
+  slideAt,
+  slideIn,
+} from './editor/carousel.js';
+import { insertBlock } from './editor/insert-block.js';
+import { IntoBlockKeys } from './editor/into-block.js';
+import { placeholders } from './editor/placeholders.js';
+import { TabKeys, TabsView } from './editor/tabs.js';
+import { createSlashSuggestion, type SlashLater } from './editor/slash-suggestion.js';
+import { createSuggestionMenu, SUGGESTION_CLOSED } from './editor/suggestion-menu.js';
+import { addLastColumn, addLastRow, insertNewTable, tableStateAt } from './editor/table.js';
+import {
+  cellToActOn,
+  closeTableSheet,
+  openTableSheet,
+  selectCell,
+  TableControls,
+  tableSheetCell,
+} from './editor/table-controls.js';
+import { runOnTable, TableRepairFirst, withTableRepair } from './editor/table-repair.js';
+import { withTableView } from './editor/table-view.js';
+import { withTaskItemName } from './editor/task-item-name.js';
+import { TaskToggleWithoutFocus } from './editor/task-toggle.js';
+import { findAgain, trackChanges, type TrackedChanges } from './editor/track-changes.js';
+import { AltTextSheet } from './mobile/alt-text-sheet.js';
+import { CodeLanguageSheet } from './mobile/code-language-sheet.js';
+import { ColorSheet } from './mobile/color-sheet.js';
+import { EmojiSheet } from './mobile/emoji-sheet.js';
+import { InsertSheet, insertItems } from './mobile/insert-sheet.js';
+import { TableSheet } from './mobile/table-sheet.js';
+import { TextFieldSheet } from './mobile/text-field-sheet.js';
+import { deletedWords, UndoBar, UndoButton } from './mobile/undo-notice.js';
+import { DOCK_HEIGHT, type DockPlacement, KeyboardDock } from './mobile/keyboard-dock.js';
+import { LinkSheet, type LinkSheetRequest } from './mobile/link-sheet.js';
+import type { TableSize } from './mobile/table-size-picker.js';
+import type { SlashItem } from './models/slash-item.model.js';
+import type { SliderViewOptions } from './models/slider-view-options.model.js';
+import type { TableAction } from './models/table-action.model.js';
+import type { TableViewOptions } from './models/table-view-options.model.js';
+import type { MediaSizeChoice } from './mobile/media-row.js';
+import { SuggestionList, suggestionOptionId } from './mobile/suggestion-list.js';
+import { useViewportMetrics } from './mobile/use-viewport.js';
+import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
+import { useEditorI18n } from './rich-editor-i18n.js';
+import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
+import { atSchema, readEditorValue } from './rich-editor-value.js';
+
+/** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
+function focusFree(dom: HTMLElement): boolean {
+  const active = dom.ownerDocument.activeElement;
+
+  return !active || active === dom.ownerDocument.body || Boolean(dom.closest('.zre')?.contains(active));
+}
+
+export interface RichEditorRootProps {
+  /** The stored value to start from: any shape readEditorValue accepts. */
+  initialValue: unknown;
+  placeholder: string;
+  /** The textbox's accessible name; without one, the placeholder, then "Content". */
+  ariaLabel: string;
+  readOnly: boolean;
+  autoFocus: boolean;
+  profile: RichEditorProfile;
+  getMentionResource: () => MentionSource | undefined;
+  onChange: (doc: JSONContent) => void;
+  /**
+   * This person changed the document here (isLocalEdit): typing, a paste,
+   * dictation going in, a section opened, and on a live note their own undo
+   * or redo. On each such change; never for another person's change, nor for
+   * the note drawn from the shared document.
+   */
+  onLocalEdit?: () => void;
+  onFocusChange: (focused: boolean) => void;
+  /**
+   * The app's bottom bar should make way. On a phone, while the dock is up:
+   * over the keyboard, or with the keyboard down while a block is selected
+   * whole (the editor sent the keyboard away). Anywhere, while someone types
+   * with the on-screen keyboard up (a composer in a dialog docks inline).
+   * Not the same as focus: Back on Android closes the keyboard and leaves the
+   * editor focused, and with a text caret the dock goes then. Reported false
+   * on unmount.
+   */
+  onEditingChange: (editing: boolean) => void;
+  onReady: (handle: RichEditorHandle | null) => void;
+  /**
+   * Bound to a shared Y.Doc instead (notes): the extensions that bind it
+   * (collaborationExtensions: the binding, its caret). The document then
+   * comes from the Y.Doc, not from `initialValue`, and Yjs owns undo. Fixed
+   * for the editor's lifetime.
+   */
+  collaboration?: AnyExtension[];
+  /** False holds editing back without read-only styling: before first sync, or in a viewer's mode. */
+  ready?: boolean;
+  /** The document did not fit the schema (a newer app wrote it): the editor must stop writing. */
+  onContentError?: (disableCollaboration: () => void) => void;
+  /**
+   * The newest schema this editor may write now, read on every paste and
+   * change (SchemaCeiling): the host's, 1 or 2, and a live note's room never
+   * lowers it below its own stamp.
+   */
+  allowedSchema: () => number;
+}
+
+type Media = 'image' | 'video' | 'file';
+
+/**
+ * Where a picked file goes: an insert (the "+" sheet's place, a picture in
+ * a new carousel with `into`), the media it replaces, or a carousel's new
+ * slide: after `anchor`, at `index` of the carousel at `carouselPos`, each
+ * followed through `changes` from the moment its picker opened.
+ */
+type PickTarget =
+  | { kind: 'insert'; into?: 'carousel' }
+  | { kind: 'replace'; pos: number; src: unknown }
+  | { kind: 'slide'; carouselPos: number; index: number; anchor: ProseMirrorNode; changes: TrackedChanges };
+
+/**
+ * Where an insert lands: the point the "+" sheet was opened at (`text` empty),
+ * or the "/query" typed for it, which it replaces if that is still there as
+ * typed.
+ */
+interface InsertTarget {
+  from: number;
+  to: number;
+  text: string;
+}
+
+const NOTICE_MS = 6000;
+// A notice with Undo stays longer: long enough to reach for it. Undo stays in the toolbar after.
+const UNDO_NOTICE_MS = 10000;
+
+/** A line under the editor ("Đang tải lên…"); `undo`: it says a block was deleted, and offers Undo. */
+interface EditorNotice {
+  text: string;
+  undo: boolean;
+}
+
+/**
+ * The single-surface editor (Tiptap 3 on editor-core's schema) with the touch
+ * toolbar docked on the keyboard, the suggestion list above it (@mention,
+ * :emoji) and the sheets. The pieces come from editor-core's device bench,
+ * where they passed on Android Chrome and in an in-app WebView.
+ *
+ * Only the dock, the list and the sheet re-render while typing: the editor is
+ * built once and reports changes through callbacks held in refs, so neither a
+ * new prop identity nor a language change rebuilds it.
+ *
+ * Inside a modal dialog (an `[aria-modal]` overlay such as a bottom sheet)
+ * nothing is portaled out of it, where a screen reader could not follow: the
+ * toolbar and the list sit inline, above and under the editor, and the sheet
+ * opens in the dialog.
+ */
+export function RichEditorRoot(props: RichEditorRootProps) {
+  const latest = useRef(props);
+  latest.current = props;
+
+  const t = useEditorI18n();
+  // Read by views built once with the editor (an embed's play button): the current language.
+  const translate = useRef(t);
+  translate.current = t;
+  const metrics = useViewportMetrics();
+  // What the page lends the editor (EditorHostProvider).
+  const host = useEditorHost();
+  const upload = host.upload ?? null;
+  // Read when a file is picked: the host fills its limit in from the server.
+  const maxFileSize = () => host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
+  // Where the recent emoji are kept, device-local by design (emoji-recents.ts).
+  const [storage] = useState(() => host.storage ?? null);
+
+  const placeholder = useRef(props.placeholder);
+  placeholder.current = props.placeholder;
+  const ariaLabel = useRef('');
+  ariaLabel.current = props.ariaLabel || props.placeholder || t('rich-editor.content', 'Content');
+  const hadFocus = useRef(false);
+  const autoFocused = useRef(false);
+
+  const listId = useId();
+  const [menu] = useState(createSuggestionMenu);
+  const [focused, setFocused] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // The "+" sheet opened by "/table": straight to the table's size.
+  const [sheetTable, setSheetTable] = useState(false);
+  // The text's colors, or (schema 2) the selected table cells' or divider's.
+  const [colorSheet, setColorSheet] = useState<false | 'text' | 'cell' | 'divider'>(false);
+  // Whether the color sheet brings the keyboard back: not from the table's sheet.
+  const [colorsRefocus, setColorsRefocus] = useState(true);
+  // The table's sheet (the "Bảng ▾" handle under a table), which works with
+  // the keyboard down, and that handle, where focus goes back.
+  const [tableSheet, setTableSheet] = useState(false);
+  const tableHandle = useRef<HTMLElement | null>(null);
+  const [languageSheet, setLanguageSheet] = useState(false);
+  const [emojiSheet, setEmojiSheet] = useState(false);
+  // A picture's alt text while its sheet is open (null: it has none); undefined while closed.
+  const [altSheet, setAltSheet] = useState<string | null | undefined>(undefined);
+  // A table of contents' title while its sheet is open (null: it has none); undefined while closed.
+  const [contentsTitle, setContentsTitle] = useState<string | null | undefined>(undefined);
+  const [linkSheet, setLinkSheet] = useState<LinkSheetRequest | null>(null);
+  // Mod-K is bound once, with the editor: it calls whatever opens the sheet now.
+  const openLinkSheet = useRef<() => boolean>(() => false);
+  // Links open the way the host opens them (in a Mini App, through its shell).
+  const [openUrl] = useState(() => host.openUrl ?? null);
+  const [notice, setNoticeState] = useState<EditorNotice | null>(null);
+  // Most notices are words only.
+  const setNotice = useCallback(
+    (text: string | null) => setNoticeState(text === null ? null : { text, undo: false }),
+    [],
+  );
+  // The notice's Undo, in the page under the editor: the one a keyboard and a
+  // screen reader reach. On a phone the bar at the bottom of the screen shows
+  // its twin, tap only, until focus comes into the notice's row (Tab).
+  const undoButton = useRef<HTMLButtonElement | null>(null);
+  const [undoRowFocused, setUndoRowFocused] = useState(false);
+  // A block just inserted from "+" whose row comes up once: a new table's.
+  const [pendingRow, setPendingRow] = useState<'table' | 'carousel' | null>(null);
+  const pendingRowShown = useCallback(() => setPendingRow(null), []);
+  // The dialog this editor sits in, if any; found once the editor is in the page.
+  const [dialog, setDialog] = useState<HTMLElement | null>(null);
+  // The keyboard came up during this focus; it going down again means Back.
+  const [keyboardSeen, setKeyboardSeen] = useState(false);
+  // The editor asks for no keyboard (inputmode="none", KeepSelectedMedia): a
+  // block is selected whole (a picture, a divider), or a touch on one is
+  // about to select it.
+  const [noKeyboard, setNoKeyboard] = useState(false);
+  const pickers = useRef<Partial<Record<Media, HTMLInputElement | null>>>({});
+  const pickTarget = useRef<PickTarget>({ kind: 'insert' });
+  const insertTarget = useRef<InsertTarget>({ from: 0, to: 0, text: '' });
+  // The changes since the "+" sheet opened, typed or a collaborator's: they
+  // move where it inserts. A choice in it (a file to pick, an embed's link)
+  // keeps them followed until what it inserts lands.
+  const insertChanges = useRef<TrackedChanges | null>(null);
+  const insertPending = useRef(false);
+  // The "/" menu is built once with the editor: these give it what holds now.
+  const slashEnabled = useRef(false);
+  const slashOffer = useRef<(editor: CoreEditor) => SlashItem[]>(() => []);
+  const slashLater = useRef<(action: SlashLater, range: Range) => void>(() => undefined);
+  // An image slider's bar (SliderView) is built with the editor too: this
+  // gives its buttons what they do now.
+  const sliderActions = useRef<ReturnType<SliderViewOptions['actions']>>({
+    addPicture: () => undefined,
+    changePicture: () => undefined,
+    deleteSlide: () => undefined,
+    options: () => undefined,
+  });
+  // A table's controls on touch (its view) likewise.
+  const tableControls = useRef<ReturnType<TableViewOptions['actions']>>({
+    addRow: () => undefined,
+    addColumn: () => undefined,
+    options: () => undefined,
+  });
+
+  // Built once: useEditor compares its options on every render and calls
+  // setOptions when one changed, which here would be every frame of the
+  // keyboard animation. Callbacks are exempt, and read the latest props.
+  const [options] = useState<UseEditorOptions>(() => ({
+    extensions: [
+      ...createSchemaExtensions({
+        undoRedo: !props.collaboration,
+        extend: {
+          table: (table) =>
+            withTableRepair(
+              withTableView(table, {
+                words: () => ({
+                  row: translate.current('rich-editor.table-row', 'Row'),
+                  addRow: translate.current('rich-editor.table-add-row', 'Add row'),
+                  column: translate.current('rich-editor.table-column', 'Column'),
+                  addColumn: translate.current('rich-editor.table-add-column', 'Add column'),
+                  handle: translate.current('rich-editor.insert-table', 'Table'),
+                  options: translate.current('rich-editor.table-options', 'Table options'),
+                }),
+                actions: () => tableControls.current,
+                offer: () => EDITOR_PROFILES[latest.current.profile].tables,
+              }),
+            ),
+          image: (image) => withMediaView(image),
+          video: (video) =>
+            withMediaView(video, () => ({
+              text: translate.current('rich-editor.insert-video', 'Video'),
+              label: translate.current('rich-editor.media-options-video', 'Video options'),
+            })),
+          embed: (embed) =>
+            withEmbedFacade(embed, (provider) =>
+              translate.current('rich-editor.embed-play', 'Play {{ provider }}', { provider }),
+            ),
+          details: (details) =>
+            withDetailsToggle(details, () => ({
+              show: translate.current('rich-editor.details-show-content', 'Show content'),
+              hide: translate.current('rich-editor.details-hide-content', 'Hide content'),
+            })),
+          taskItem: (item) => withTaskItemName(item, () => translate.current('rich-content.todo-empty', 'Empty to-do')),
+          step: withoutGapCursor,
+          tab: withoutGapCursor,
+          carousel: (carousel) =>
+            withSliderView(carousel, {
+              words: () => ({
+                previous: translate.current('rich-content.slide-previous', 'Previous slide'),
+                next: translate.current('rich-content.slide-next', 'Next slide'),
+                count: translate.current('rich-content.slide-count', 'Slide {{ current }} of {{ total }}'),
+                addPicture: translate.current('rich-editor.carousel-add-image', 'Add picture slide'),
+                addPictureShort: translate.current('rich-editor.carousel-add-image-short', 'Add picture'),
+                changePicture: translate.current('rich-editor.carousel-change-image', 'Change picture'),
+                deletePicture: translate.current('rich-editor.carousel-delete-image', 'Delete picture'),
+                deleteSlide: translate.current('rich-editor.carousel-delete-slide', 'Delete slide'),
+                options: translate.current('rich-editor.carousel-options', 'Image slider options'),
+              }),
+              actions: () => sliderActions.current,
+              offer: () => EDITOR_PROFILES[latest.current.profile].carousel && latest.current.allowedSchema() >= 2,
+            }),
+          tableOfContents: (contents) =>
+            withContentsView(contents, () => ({
+              title: translate.current('rich-content.contents', 'Contents'),
+              empty: translate.current('rich-editor.contents-empty', 'Headings you add appear here.'),
+            })),
+        },
+      }),
+      // Right after the schema: the suggestion lists below keep their Enter,
+      // and the lists' and Tiptap's own Enter come after these.
+      StepKeys,
+      TabKeys,
+      CarouselKeys,
+      // Backspace and Delete next to tabs, steps, a section or a table: into it.
+      IntoBlockKeys,
+      LeaveBlock,
+      // Which tab shows: this editor's own, as decorations (never stored).
+      TabsView.configure({
+        names: () => ({ tab: translate.current('rich-content.tab', 'Tab {{ number }}') }),
+      }),
+      // A carousel's strip shows the slide the selection moves to.
+      CarouselView,
+      // On touch, "+ Add step" after the last step and a "+" tab after the
+      // last title, where the dock's rows offer them.
+      AddButtons.configure({
+        words: () => ({
+          step: translate.current('rich-editor.step-add', 'Add step'),
+          tab: translate.current('rich-editor.tab-add', 'Add tab'),
+        }),
+        offer: () => {
+          const capabilities = EDITOR_PROFILES[latest.current.profile];
+          const schema2 = latest.current.allowedSchema() >= 2;
+
+          return { steps: capabilities.steps && schema2, tabs: capabilities.tabs && schema2 };
+        },
+      }),
+      // On touch, a table's own controls while the selection is in it, and
+      // its sheet's cell, row and column marked while that is open.
+      TableControls,
+      ...(props.collaboration ?? []),
+      // A step's or a section's empty title says what goes there; the note's
+      // placeholder shows only while the whole editor is empty. An untitled
+      // tab's name is TabsView's, in an attribute of its own.
+      placeholders(() => ({
+        stepTitle: translate.current('rich-editor.step-title-placeholder', 'Step title'),
+        detailsTitle: translate.current('rich-editor.details-title-placeholder', 'Section title'),
+        empty: placeholder.current,
+      })),
+      createMentionSuggestion({ getResource: () => latest.current.getMentionResource(), menu }),
+      createEmojiSuggestion({ menu, storage }),
+      createSlashSuggestion({
+        menu,
+        enabled: () => slashEnabled.current,
+        items: (current) => slashOffer.current(current),
+        later: (action, range) => slashLater.current(action, range),
+      }),
+      TaskToggleWithoutFocus,
+      LinkShortcut.configure({ open: () => openLinkSheet.current() }),
+      SchemaCeiling.configure({ allowed: () => latest.current.allowedSchema() }),
+      NativeFormatInput,
+      TableRepairFirst,
+      CodeHighlight,
+      SelectMediaOnTap,
+      KeepSelectedMedia,
+      BlockMoves,
+    ],
+    // Stored content opens at the schema ceiling, so what is shown is what is saved.
+    content: props.collaboration ? undefined : atSchema(readEditorValue(props.initialValue), props.allowedSchema()),
+    editable: !props.readOnly && props.ready !== false,
+    immediatelyRender: true,
+    // The dock subscribes to exactly what it shows (useEditorState); nothing
+    // else re-renders on a keystroke, which matters on low-end Android.
+    shouldRerenderOnTransaction: false,
+    // Mandatory with collaboration: y-tiptap would otherwise delete what this
+    // schema cannot build, and the deletion would sync to everyone.
+    enableContentCheck: true,
+    onContentError: ({ disableCollaboration }) => latest.current.onContentError?.(disableCollaboration),
+    editorProps: {
+      attributes: () => ({
+        class: 'zdoc zre__doc',
+        role: 'textbox',
+        'aria-multiline': 'true',
+        'aria-label': ariaLabel.current,
+        'aria-readonly': String(latest.current.readOnly || latest.current.ready === false),
+        // ":" lists emoji on every surface, "@" members where the profile has mentions.
+        'aria-autocomplete': 'list',
+        autocapitalize: 'sentences',
+        autocorrect: 'on',
+        spellcheck: 'true',
+        enterkeyhint: 'enter',
+      }),
+    },
+    // `transaction` is the root one: whose change it was (isLocalEdit) is
+    // the root's, whatever plugins appended to it.
+    onUpdate: ({ editor, transaction }) => {
+      latest.current.onChange(editor.getJSON());
+      if (isLocalEdit(transaction)) {
+        latest.current.onLocalEdit?.();
+      }
+    },
+    onFocus: () => {
+      hadFocus.current = true;
+      setFocused(true);
+      latest.current.onFocusChange(true);
+    },
+    onBlur: () => {
+      // The list belongs to the caret: leaving the editor closes it.
+      menu.set(SUGGESTION_CLOSED);
+      setPendingRow(null);
+      setFocused(false);
+      latest.current.onFocusChange(false);
+    },
+  }));
+  const editor = useEditor(options);
+
+  useEffect(() => {
+    editor?.setEditable(!props.readOnly && props.ready !== false, false);
+  }, [editor, props.readOnly, props.ready]);
+
+  // A new language (`t` is a new function only then): the words drawn with
+  // the editor follow it at once, a video's button and the placeholders
+  // alike (languageChanged).
+  const language = useRef(t);
+  useEffect(() => {
+    if (editor && language.current !== t) {
+      language.current = t;
+      languageChanged(editor.view);
+    }
+  }, [editor, t]);
+
+  useEffect(() => {
+    if (!editor) {
+      return undefined;
+    }
+    setDialog(editor.view.dom.closest<HTMLElement>('[aria-modal="true"]'));
+    latest.current.onReady({
+      setContent: (value) => {
+        // Stored content, not written here: the schema ceiling lets it in.
+        editor
+          .chain()
+          .setMeta(SCHEMA_LOAD, true)
+          .setContent(atSchema(readEditorValue(value), latest.current.allowedSchema()), { emitUpdate: false })
+          .run();
+      },
+      getJSON: () => editor.getJSON(),
+      focus: () => {
+        editor.commands.focus();
+      },
+      blur: () => {
+        editor.commands.blur();
+      },
+      insertContent: (content) => {
+        const insertable = insertableContent(content, editor.schema);
+        if (insertable === null) {
+          return 'refused';
+        }
+        const at = hadFocus.current ? editor.state.selection.to : editor.state.doc.content.size;
+        const before = editor.state.doc;
+        // HTML passed here bypasses editor-core's linkHrefs: a bare host in a link stays as written.
+        editor.chain().insertContentAt(at, insertable, SAFE_INSERT).run();
+
+        // The command says yes even when a filter (the schema ceiling) drops
+        // its transaction: only a changed document is an insert.
+        return editor.state.doc === before ? 'refused' : 'inserted';
+      },
+    });
+
+    return () => latest.current.onReady(null);
+  }, [editor]);
+
+  // The textbox names the open list and its highlighted option, so a screen
+  // reader follows the arrows while focus stays in the text. Set on the DOM
+  // directly: ProseMirror leaves the root's attributes it did not write alone,
+  // and a view update per highlighted name could cut into a composition.
+  useEffect(() => {
+    if (!editor) {
+      return undefined;
+    }
+    const dom = editor.view.dom;
+    const sync = () => {
+      const { open, index } = menu.get();
+      if (open) {
+        dom.setAttribute('aria-controls', listId);
+        dom.setAttribute('aria-activedescendant', suggestionOptionId(listId, index));
+      } else {
+        dom.removeAttribute('aria-controls');
+        dom.removeAttribute('aria-activedescendant');
+      }
+    };
+    sync();
+
+    return menu.subscribe(sync);
+  }, [editor, menu, listId]);
+
+  // Read off the editor's element, so it holds from that touch on: a keyboard
+  // can start going down then, before the click selects the block.
+  useEffect(() => {
+    if (!editor) {
+      return undefined;
+    }
+    const dom = editor.view.dom;
+    const read = () => setNoKeyboard(dom.getAttribute('inputmode') === 'none');
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(dom, { attributes: true, attributeFilter: ['inputmode'] });
+
+    return () => observer.disconnect();
+  }, [editor]);
+
+  useEffect(() => {
+    // The keyboard the editor sent away going down is not Back: the dock
+    // stays, and a tap on text brings the keyboard back with no flicker.
+    if (!focused || noKeyboard) {
+      setKeyboardSeen(false);
+    } else if (metrics.keyboardOpen) {
+      setKeyboardSeen(true);
+    }
+  }, [focused, noKeyboard, metrics.keyboardOpen]);
+
+  const editable = !props.readOnly && props.ready !== false;
+
+  // autoFocus once the editor can be typed in: a note waits for its first
+  // sync, so at creation it is not yet.
+  useEffect(() => {
+    if (editor && editable && latest.current.autoFocus && !autoFocused.current) {
+      autoFocused.current = true;
+      editor.commands.focus('end');
+    }
+  }, [editor, editable]);
+
+  // Torn down while typing (a new session, an error): the shell comes back.
+  useEffect(() => () => latest.current.onEditingChange(false), []);
+  // Torn down with an insert on its way: nothing to follow any more.
+  useEffect(() => () => insertChanges.current?.stop(), []);
+
+  useEffect(() => {
+    if (!notice) {
+      return undefined;
+    }
+    let timer = 0;
+    const expire = () => {
+      // Never from under Undo while it has focus (Tab, with a keyboard).
+      if (undoButton.current && undoButton.current === document.activeElement) {
+        timer = window.setTimeout(expire, NOTICE_MS);
+      } else {
+        setNoticeState(null);
+      }
+    };
+    timer = window.setTimeout(expire, notice.undo ? UNDO_NOTICE_MS : NOTICE_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  // A block deleted from its controls: say so, and offer Undo until this
+  // person's next edit, undo or redo, after which Undo would take back
+  // something else. A collaborator's edits leave the offer: Undo takes back
+  // one's own changes only.
+  useEffect(() => {
+    if (!editor) {
+      return undefined;
+    }
+    const offer = ({ transaction }: { transaction: Transaction }) => {
+      const what = undoOffer(transaction);
+      if (what === 'ended') {
+        setNoticeState((current) => (current?.undo ? null : current));
+      } else if (what) {
+        setNoticeState({ text: deletedWords(what, translate.current), undo: true });
+      }
+    };
+    editor.on('transaction', offer);
+
+    return () => {
+      editor.off('transaction', offer);
+    };
+  }, [editor]);
+
+  const touch = metrics.coarsePointer;
+  const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
+  // "/" is for notes, with a mouse: phones keep the dock and "+", and the
+  // comment and description composers never had it.
+  slashEnabled.current = !touch && props.profile === 'note';
+  slashOffer.current = (current) => {
+    const capabilities = EDITOR_PROFILES[latest.current.profile];
+
+    return slashItems(
+      current,
+      {
+        capabilities,
+        canMention: capabilities.mentions && Boolean(latest.current.getMentionResource()),
+        allowed: latest.current.allowedSchema(),
+      },
+      translate.current,
+    );
+  };
+  // Back closed the keyboard but left the editor focused: done typing. Not
+  // when the editor sent it away (until the effect above forgets it was seen).
+  const keyboardDismissed = placement === 'keyboard' && focused && keyboardSeen && !noKeyboard && !metrics.keyboardOpen;
+  const dockShown =
+    Boolean(editor) &&
+    editable &&
+    !sheetOpen &&
+    !colorSheet &&
+    !tableSheet &&
+    !languageSheet &&
+    !emojiSheet &&
+    altSheet === undefined &&
+    contentsTitle === undefined &&
+    !linkSheet &&
+    (placement === 'inline' || (focused && !keyboardDismissed));
+  // The bottom bar makes way for the dock on a phone, with the keyboard up or
+  // down, and for typing with the keyboard up (a dialog's dock is inline).
+  const editing = (placement === 'keyboard' && dockShown) || (focused && editable && metrics.keyboardOpen);
+
+  useEffect(() => {
+    latest.current.onEditingChange(editing);
+  }, [editing]);
+
+  // The list goes with the keyboard too: it would otherwise drop onto the
+  // returning bottom nav, with the editor still focused.
+  useEffect(() => {
+    if (keyboardDismissed) {
+      menu.set(SUGGESTION_CLOSED);
+    }
+  }, [keyboardDismissed, menu]);
+
+  // Keep the caret clear of the keyboard and the dock: ProseMirror scrolls the
+  // selection into view, but only knows the margins it is given. They go to the
+  // view directly (setOptions would rebuild nothing, but compares), and never
+  // mid-composition: updating the view while a mark is pending can make
+  // ProseMirror drop the IME's composition.
+  useEffect(() => {
+    if (!editor || placement !== 'keyboard') {
+      return undefined;
+    }
+    const margin = { top: 24, bottom: metrics.inset + DOCK_HEIGHT + 24, left: 0, right: 0 };
+    const apply = () => {
+      editor.view.setProps({ scrollMargin: margin, scrollThreshold: margin });
+      if (focused && metrics.keyboardOpen) {
+        editor.commands.scrollIntoView();
+      }
+    };
+    if (!editor.view.composing) {
+      apply();
+
+      return undefined;
+    }
+    let timer = 0;
+    const later = () => {
+      timer = window.setTimeout(apply, 50);
+    };
+    const dom = editor.view.dom;
+    dom.addEventListener('compositionend', later, { once: true });
+
+    return () => {
+      dom.removeEventListener('compositionend', later);
+      window.clearTimeout(timer);
+    };
+  }, [editor, placement, metrics.inset, metrics.keyboardOpen, focused]);
+
+  // A file dialog closed without a file: the insert it was for is off.
+  useEffect(() => {
+    const inputs = Object.values(pickers.current).filter((input): input is HTMLInputElement => Boolean(input));
+    const cancel = () => {
+      if (pickTarget.current.kind === 'insert') {
+        insertChanges.current?.stop();
+        insertChanges.current = null;
+        insertPending.current = false;
+      }
+      pickTarget.current = { kind: 'insert' };
+    };
+    for (const input of inputs) {
+      input.addEventListener('cancel', cancel);
+    }
+
+    return () => {
+      for (const input of inputs) {
+        input.removeEventListener('cancel', cancel);
+      }
+    };
+  }, [editor]);
+
+  // The table sheet's cell, as the dock shows the caret's: undefined while
+  // no sheet is open, null once the cell is gone.
+  const tableSheetState = useEditorState({
+    editor,
+    selector: ({ editor: current }) => {
+      if (!current) {
+        return undefined;
+      }
+      const pos = tableSheetCell(current.state);
+
+      return typeof pos === 'number' ? tableStateAt(current.state, pos) : pos;
+    },
+  });
+  // The sheet's cell gone, deleted here or by a collaborator: the sheet
+  // closes, saying so, and acts nowhere else. Likewise, silently, once the
+  // editor may not be edited, or the cell is no longer kept (undefined):
+  // a sheet shown on nothing would keep the dock away.
+  useEffect(() => {
+    if (!editor || !tableSheet || (tableSheetState != null && editable)) {
+      return;
+    }
+    if (tableSheetCell(editor.state) !== undefined) {
+      editor.view.dispatch(closeTableSheet(editor.state.tr));
+    }
+    setTableSheet(false);
+    if (tableSheetState === null) {
+      setNotice(translate.current('rich-editor.table-cell-gone', 'That cell was deleted, so its options closed.'));
+    }
+  }, [editor, tableSheet, tableSheetState, editable, setNotice]);
+
+  if (!editor) {
+    return null;
+  }
+
+  const capabilities = EDITOR_PROFILES[props.profile];
+  const canMention = capabilities.mentions && Boolean(props.getMentionResource());
+  const canInsert = insertItems(capabilities, canMention, props.allowedSchema(), t).length > 0;
+
+  // The sheet edits the link the caret is in, links the selection, or puts a
+  // new link at the caret, asking for its text. Not in code: no link goes there.
+  const openLink = () => {
+    if (!editor.isEditable || !canLink(editor)) {
+      return false;
+    }
+    const href = editor.isActive('link') ? String(editor.getAttributes('link')['href'] ?? '') : '';
+    setLinkSheet({ href, editing: Boolean(href), withText: !href && editor.state.selection.empty });
+
+    return true;
+  };
+  openLinkSheet.current = openLink;
+
+  // Each runs inside the tap, focus() first: on iOS the keyboard comes back.
+  const applyLink = (href: string, text: string) => {
+    const request = linkSheet;
+    setLinkSheet(null);
+    const chain = editor.chain().focus();
+    (request?.withText ? insertLink(chain, href, text) : setLinkHref(chain, href)).run();
+  };
+  // An embed from the "+" sheet, where the caret was, or in place of "/embed":
+  // a provider's link plays, any other web link goes in as a link, the
+  // address as typed.
+  const openEmbed = () => {
+    insertPending.current = true;
+    setLinkSheet({ href: '', editing: false, withText: false, embed: true });
+  };
+  const insertEmbed = (value: string) => {
+    setLinkSheet(null);
+    const range = insertRange(insertChanges.current, insertTarget.current);
+    stopInsertTracking();
+    if (!editor.isEditable) {
+      return;
+    }
+    const embed = parseEmbedUrl(value);
+    if (embed) {
+      // Selected once in, as insertContentAt leaves it: its row comes up.
+      insertBlock(
+        editor.chain().focus().deleteRange(range),
+        { type: 'embed', attrs: { provider: embed.provider, providerId: embed.id, url: embed.url } },
+        () => undefined,
+        range.from,
+      ).run();
+      return;
+    }
+    const href = normalizeHref(value);
+    if (href) {
+      insertLink(editor.chain().focus().deleteRange(range).setTextSelection(range.from), href, value).run();
+    }
+  };
+  const removeSheetLink = () => {
+    setLinkSheet(null);
+    removeLink(editor.chain().focus()).run();
+  };
+  const closeLink = () => {
+    if (linkSheet?.embed) {
+      stopInsertTracking();
+    }
+    setLinkSheet(null);
+    editor.commands.focus();
+  };
+  // Only what the read view would open: a stored address may be anything.
+  const openHref = (href: string) => {
+    const target = linkTarget(href);
+    if (!target) {
+      return;
+    }
+    if (openUrl) {
+      openUrl(target.href, 'link');
+    } else {
+      window.open(target.href, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  // As the "+" sheet: on a phone it takes the keyboard's place; a choice brings it back.
+  const showColorSheet = (target: 'text' | 'cell' | 'divider') => {
+    if (touch) {
+      editor.commands.blur();
+    }
+    setColorsRefocus(true);
+    setColorSheet(target);
+  };
+  const openColors = () => showColorSheet('text');
+  const openCellColors = () => showColorSheet('cell');
+  const openDividerColors = () => showColorSheet('divider');
+
+  // The code block the caret is in, and where it starts.
+  const codeAtCaret = () => {
+    const { $from } = editor.state.selection;
+
+    return $from.parent.type.name === 'codeBlock' ? { node: $from.parent, at: $from.before() } : null;
+  };
+  // As the color sheet: on a phone it takes the keyboard's place; a choice brings it back.
+  const openLanguages = () => {
+    if (touch) {
+      editor.commands.blur();
+    }
+    setLanguageSheet(true);
+  };
+  const chooseLanguage = (language: string | null) => {
+    setLanguageSheet(false);
+    editor.chain().focus().updateAttributes('codeBlock', { language }).run();
+  };
+  const closeLanguages = () => {
+    setLanguageSheet(false);
+    editor.commands.focus();
+  };
+  // As the color sheet: on a phone it takes the keyboard's place; a pick brings it back.
+  const openEmoji = () => {
+    if (!editor.isEditable) {
+      return;
+    }
+    // From the dock: at the selection, nothing to follow.
+    stopInsertTracking();
+    if (touch) {
+      editor.commands.blur();
+    }
+    setEmojiSheet(true);
+  };
+  // Inside the tap: focus() first brings the keyboard back on iOS. The emoji
+  // replaces the selection, as a keyboard's does, in the selection's marks;
+  // opened by "/emoji", it replaces that.
+  const insertEmoji = (emoji: string, id: string) => {
+    setEmojiSheet(false);
+    const target = insertTarget.current;
+    const range = insertChanges.current && target.text ? insertRange(insertChanges.current, target) : null;
+    stopInsertTracking();
+    const chain = editor.chain().focus();
+    if (!editor.isEditable) {
+      chain.run();
+
+      return;
+    }
+    rememberEmoji(storage, id);
+    chain
+      .command(({ tr }) => {
+        if (range) {
+          tr.insertText(emoji, range.from, range.to);
+        } else {
+          tr.insertText(emoji);
+        }
+
+        return true;
+      })
+      .run();
+  };
+  const closeEmoji = () => {
+    setEmojiSheet(false);
+    stopInsertTracking();
+    editor.commands.focus();
+  };
+  // Inside the tap: a WebView lets a page write the clipboard only then.
+  const copyCode = () => {
+    const code = codeAtCaret()?.node.textContent;
+    if (!code) {
+      return;
+    }
+    const copied = navigator.clipboard?.writeText(code) ?? Promise.reject(new Error('No clipboard'));
+    copied.then(
+      () => setNotice(t('rich-editor.code-copied', 'Code copied.')),
+      () => setNotice(t('rich-editor.code-copy-failed', "Couldn't copy the code. Select it and copy it yourself.")),
+    );
+  };
+  // Prettier loads on the first press. The block is formatted where it was
+  // pressed, only if it is unchanged since and the editor still takes edits.
+  const beautifyCode = async () => {
+    const code = codeAtCaret();
+    if (!code) {
+      return;
+    }
+    const { node } = code;
+    // Every change while Prettier works, typed or a collaborator's, moves the block.
+    const changes = trackChanges(editor);
+    // The first press downloads Prettier: on a slow line, that takes a while.
+    setNotice(t('rich-editor.code-beautifying', 'Formatting the code…'));
+    const result = await beautify(node.textContent, node.attrs['language']).finally(() => changes.stop());
+    if (editor.isDestroyed) {
+      return;
+    }
+    if ('failed' in result) {
+      setNotice(
+        result.failed === 'too-long'
+          ? t('rich-editor.code-beautify-too-long', 'This code is too long to format.')
+          : result.failed === 'unavailable'
+            ? t(
+                'rich-editor.code-beautify-unavailable',
+                "Couldn't load the formatter. Check your connection and try again.",
+              )
+            : t('rich-editor.code-beautify-failed', "This code couldn't be formatted. Check it for errors."),
+      );
+
+      return;
+    }
+    // Not into an editor that stopped taking edits meanwhile (a note gone
+    // view-only): the server would drop the change, and every edit built on
+    // it after.
+    if (!editor.isEditable) {
+      setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
+
+      return;
+    }
+    // Not into a block that changed meanwhile, or that is gone: found where
+    // it was pressed (the same block can sit in two places), else as the one
+    // code block equal to it, after a collaborator's edit rewrote the table,
+    // list or callout around it.
+    const at = findAgain(
+      editor.state.doc,
+      changes,
+      code.at,
+      (child) => child.type.name === 'codeBlock' && child.eq(node),
+    );
+    if (at === null) {
+      setNotice(t('rich-editor.code-beautify-changed', 'The code changed while it was being formatted. Try again.'));
+
+      return;
+    }
+    const formatted = result.code;
+    if (formatted === node.textContent) {
+      setNotice(t('rich-editor.code-beautify-unchanged', 'The code is already formatted.'));
+
+      return;
+    }
+    setNotice(null);
+    const from = at + 1;
+    const to = from + node.content.size;
+    editor
+      .chain()
+      .command(({ tr }) => {
+        // ProseMirror has no empty text node: code that formats to nothing is removed.
+        if (formatted) {
+          tr.replaceWith(from, to, editor.schema.text(formatted));
+        } else {
+          tr.delete(from, to);
+        }
+
+        return true;
+      })
+      .run();
+  };
+
+  const stopInsertTracking = () => {
+    insertChanges.current?.stop();
+    insertChanges.current = null;
+    insertPending.current = false;
+  };
+  // Where an insert lands, moved by every change since it started: the point
+  // the "+" sheet was opened at, or, if that place is gone (its range
+  // deleted), where the selection is. From "/", the "/query" typed for it,
+  // replaced if it is still there as typed; else the point after it.
+  const insertRange = (changes: TrackedChanges | null, target: InsertTarget): { from: number; to: number } => {
+    const size = editor.state.doc.content.size;
+    const map = (pos: number, assoc: number) =>
+      changes ? changes.moves.mapResult(pos, assoc) : { pos, deleted: false };
+    const end = map(target.to, 1);
+    const to = Math.min(end.deleted ? editor.state.selection.to : end.pos, size);
+    if (end.deleted || target.from === target.to) {
+      return { from: to, to };
+    }
+    const start = map(target.from, -1);
+    const typed = !start.deleted && start.pos < to && editor.state.doc.textBetween(start.pos, to) === target.text;
+
+    return typed ? { from: start.pos, to } : { from: to, to };
+  };
+
+  const openInsert = () => {
+    stopInsertTracking();
+    const at = editor.state.selection.to;
+    insertTarget.current = { from: at, to: at, text: '' };
+    insertChanges.current = trackChanges(editor);
+    // On a phone the sheet takes the keyboard's place; a choice brings it back.
+    if (touch) {
+      editor.commands.blur();
+    }
+    setSheetTable(false);
+    setSheetOpen(true);
+  };
+  // The table from the size, where the sheet was opened or in place of "/table".
+  const insertTable = (size: TableSize) => {
+    if (!editor.isEditable) {
+      return;
+    }
+    const target = insertTarget.current;
+    const range = target.text ? insertRange(insertChanges.current, target) : null;
+    const chain = editor.chain().focus();
+    if (insertNewTable(range ? chain.deleteRange(range) : chain, size, range?.from).run()) {
+      // Its row comes up once, with the caret in its first cell; a later tap
+      // into a table brings the text row, with the table's button.
+      setPendingRow('table');
+    }
+  };
+  // A "/" item that finishes later: it is followed from now, as the "+"
+  // sheet's are, and lands in place of "/query".
+  slashLater.current = (action, range) => {
+    stopInsertTracking();
+    insertTarget.current = { from: range.from, to: range.to, text: editor.state.doc.textBetween(range.from, range.to) };
+    insertChanges.current = trackChanges(editor);
+    if (action.kind === 'pick') {
+      pick(action.media, { kind: 'insert', into: action.into });
+    } else if (action.kind === 'embed') {
+      openEmbed();
+    } else if (action.kind === 'table') {
+      setSheetTable(true);
+      setSheetOpen(true);
+    } else {
+      setEmojiSheet(true);
+    }
+  };
+
+  const pick = (media: Media, target: PickTarget = { kind: 'insert' }) => {
+    const input = pickers.current[media];
+    if (!input) {
+      return;
+    }
+    // A slide's picker closed with no file picked: its place is followed no more.
+    const previous = pickTarget.current;
+    if (previous.kind === 'slide' && previous !== target) {
+      previous.changes.stop();
+    }
+    pickTarget.current = target;
+    insertPending.current ||= target.kind === 'insert';
+    // The picker filters by what the server takes, so a refused type is never
+    // uploaded in full first. Read now: the host's list lands after mount.
+    const accepted = media === 'file' ? (host.acceptedFileTypes?.() ?? []).join(',') : `${media}/*`;
+    input.accept = accepted;
+    input.click();
+  };
+
+  const onPicked = async (media: Media, input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = '';
+    const target = pickTarget.current;
+    pickTarget.current = { kind: 'insert' };
+    // An insert takes the "+" sheet's tracking over, and its place: another
+    // "+" follows its own from here.
+    const changes = target.kind === 'insert' ? insertChanges.current : null;
+    const at = insertTarget.current;
+    if (target.kind === 'insert') {
+      insertChanges.current = null;
+      insertPending.current = false;
+    }
+    try {
+      if (!file) {
+        return;
+      }
+      // Checked before the upload starts: the server enforces the same limit,
+      // but the user would wait for the whole file to travel first.
+      if (file.size > maxFileSize()) {
+        setNotice(
+          t('rich-editor.upload-too-large', '{{ name }} is larger than {{ limit }}.', {
+            name: file.name,
+            limit: formatFileSize(maxFileSize()),
+          }),
+        );
+
+        return;
+      }
+      if (target.kind === 'slide') {
+        await insertSlide(file, target);
+
+        return;
+      }
+      if (target.kind === 'replace') {
+        await replaceMedia(media, file, target);
+
+        return;
+      }
+      await insertUpload(media, file, changes, at, target.kind === 'insert' ? target.into : undefined);
+    } finally {
+      changes?.stop();
+      if (target.kind === 'slide') {
+        target.changes.stop();
+      }
+    }
+  };
+  // Written once the upload is in, where the "+" sheet was opened (or in place
+  // of "/image"), moved by every change meanwhile (typed or a collaborator's),
+  // and only while the editor still takes edits.
+  const insertUpload = async (
+    media: Media,
+    file: File,
+    changes: TrackedChanges | null,
+    at: InsertTarget,
+    into?: 'carousel',
+  ) => {
+    setNotice(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
+    let src: string;
+    try {
+      // Without the host's upload service, a local preview only: it dies with the page.
+      src = upload ? await upload(file) : URL.createObjectURL(file);
+    } catch {
+      setNotice(t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name }));
+
+      return;
+    }
+    if (editor.isDestroyed) {
+      return;
+    }
+    if (!editor.isEditable) {
+      setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
+
+      return;
+    }
+    setNotice(null);
+    const node =
+      media === 'image'
+        ? { type: 'image', attrs: { src, alt: file.name } }
+        : media === 'video'
+          ? { type: 'video', attrs: { src } }
+          : {
+              type: 'file',
+              attrs: { src, name: file.name, size: file.size, format: file.name.split('.').pop() ?? '' },
+            };
+    const range = insertRange(changes, at);
+    // Selected once in, so its row is there with no keyboard (a block selected
+    // whole asks for none), and the editor focused again: on a phone the "+"
+    // sheet took focus. Not if something else took it while the file uploaded
+    // (another field): then nothing scrolls or moves focus.
+    const free = focusFree(editor.view.dom);
+    const select = (tr: Transaction, pos: number) => {
+      tr.setSelection(NodeSelection.create(tr.doc, pos));
+      if (free) {
+        tr.scrollIntoView();
+      }
+    };
+    // A new carousel, the picture its first slide; else the block alone.
+    const inserted =
+      into === 'carousel' && media === 'image'
+        ? insertBlock(
+            editor.chain().deleteRange(range),
+            { type: 'carousel', content: [node] },
+            (tr, pos) => select(tr, pos + 1),
+            range.from,
+          ).run()
+        : insertBlock(editor.chain().deleteRange(range), node, select, range.from).run();
+    if (inserted && free) {
+      editor.commands.focus();
+    }
+  };
+  // A carousel's new slide: uploaded, then put where it was asked for, moved
+  // by every change since the picker opened (a collaborator's rewrite of the
+  // carousel too), only while the editor takes edits, in one transaction.
+  // If its carousel went meanwhile, the picture goes in on its own.
+  const insertSlide = async (file: File, target: Extract<PickTarget, { kind: 'slide' }>) => {
+    setNotice(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
+    let src: string;
+    try {
+      src = upload ? await upload(file) : URL.createObjectURL(file);
+    } catch {
+      setNotice(t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name }));
+
+      return;
+    }
+    if (editor.isDestroyed) {
+      return;
+    }
+    if (!editor.isEditable) {
+      setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
+
+      return;
+    }
+    setNotice(null);
+    const image = editor.schema.nodes['image']?.create({ src, alt: file.name });
+    if (!image) {
+      return;
+    }
+    let inCarousel = true;
+    editor
+      .chain()
+      .command(({ tr }) => {
+        inCarousel = insertImageSlide(tr, target, target.changes, image);
+
+        return true;
+      })
+      .run();
+    if (!inCarousel) {
+      setNotice(
+        t('rich-editor.carousel-gone', 'The image slider went while the picture uploaded, so it went in on its own.'),
+      );
+    }
+  };
+  // The dock's "Add picture slide": the picker, the picture to land after the slide the selection is on.
+  const addImageSlide = () => {
+    const at = slideAt(editor.state);
+    if (at) {
+      pick('image', {
+        kind: 'slide',
+        carouselPos: at.carousel.pos,
+        index: at.index,
+        anchor: at.slide.node,
+        changes: trackChanges(editor),
+      });
+    }
+  };
+  // An image slider's bar (SliderView), on the slide in view when tapped:
+  // the dock's row's actions on that slide, and that row. Each checks the
+  // slide is still there, and the editor takes edits.
+  sliderActions.current = {
+    addPicture: (carouselPos, index) => {
+      const slide = editor.isEditable ? slideIn(editor.state.doc, carouselPos, index) : null;
+      if (slide) {
+        pick('image', { kind: 'slide', carouselPos, index, anchor: slide.node, changes: trackChanges(editor) });
+      }
+    },
+    changePicture: (carouselPos, index) => {
+      const slide = editor.isEditable ? slideIn(editor.state.doc, carouselPos, index) : null;
+      if (slide?.node.type.name === 'image') {
+        pick('image', { kind: 'replace', pos: slide.pos, src: slide.node.attrs['src'] });
+      }
+    },
+    // As the row's Delete, the notice offering Undo; the keyboard as it was.
+    deleteSlide: (carouselPos, index) => {
+      if (editor.isEditable && slideIn(editor.state.doc, carouselPos, index)) {
+        editor
+          .chain()
+          .command(({ tr }) => Boolean(selectSlide(tr, carouselPos, index)))
+          .command(({ state, dispatch }) => deleting(slideDeleted, deleteSlide)(state, dispatch))
+          .run();
+      }
+    },
+    // The slide selected first, so a picture asks for no keyboard before
+    // the editor takes focus; then the dock opens on the slider's row.
+    options: (carouselPos, index) => {
+      if (editor.isEditable && slideIn(editor.state.doc, carouselPos, index)) {
+        editor
+          .chain()
+          .command(({ tr }) => Boolean(selectSlide(tr, carouselPos, index)))
+          .run();
+        editor.view.focus();
+        setPendingRow('carousel');
+      }
+    },
+  };
+
+  // A table's controls on touch (its view): "＋ Thêm hàng", the "＋" for a
+  // column, and "Bảng ▾" for its sheet. Each acts on the table as it is at
+  // the tap, from the cell the selection is in there (the table's first if
+  // the selection left it), and never brings the keyboard up: the editor
+  // keeps the focus it has.
+  const onTable = (tablePos: number, command: (chain: ChainedCommands) => ChainedCommands) => {
+    const cellPos = editor.isEditable ? cellToActOn(editor.state, tablePos) : null;
+    if (cellPos === null) {
+      return;
+    }
+    const select = selectCell(editor.state, cellPos);
+    if (select) {
+      editor.view.dispatch(select);
+    }
+    runOnTable(editor, command, editor.view.hasFocus());
+  };
+  const openSheetOfTable = (tablePos: number, handle: HTMLElement) => {
+    const cellPos = editor.isEditable ? cellToActOn(editor.state, tablePos) : null;
+    if (cellPos === null) {
+      return;
+    }
+    // As the color sheet: on a phone it takes the keyboard's place.
+    if (touch) {
+      editor.commands.blur();
+    }
+    tableHandle.current = handle;
+    editor.view.dispatch(openTableSheet(editor.state.tr, cellPos));
+    setTableSheet(true);
+  };
+  tableControls.current = {
+    addRow: (tablePos) => onTable(tablePos, addLastRow),
+    addColumn: (tablePos) => onTable(tablePos, addLastColumn),
+    options: openSheetOfTable,
+  };
+  const shutTableSheet = () => {
+    if (tableSheetCell(editor.state) !== undefined) {
+      editor.view.dispatch(closeTableSheet(editor.state.tr));
+    }
+    setTableSheet(false);
+  };
+  // Focus back on the handle that opened the sheet, as on a dialog's opener,
+  // which brings no keyboard: the one of the table the selection is in now
+  // if that one went (the table drawn again). None once the table is gone:
+  // the keyboard stays down, and the notice offers Undo.
+  const focusTableHandle = () => {
+    const handle = tableHandle.current?.isConnected
+      ? tableHandle.current
+      : editor.view.dom.querySelector<HTMLElement>('.zre-table--active .zre-table__handle');
+    tableHandle.current = null;
+    handle?.focus({ preventScroll: true });
+  };
+  // An action from the table's sheet, on its cell as it is now: the caret
+  // put there first (a selection only), as the table's commands act on the
+  // caret's cell. No focus for the editor, so no keyboard, and the cell
+  // colors sheet keeps it down too.
+  const actOnSheetCell = (action: TableAction) => {
+    const cellPos = tableSheetCell(editor.state);
+    shutTableSheet();
+    if (cellPos === null) {
+      setNotice(t('rich-editor.table-cell-gone', 'That cell was deleted, so its options closed.'));
+    }
+    if (typeof cellPos !== 'number' || !editor.isEditable) {
+      focusTableHandle();
+
+      return;
+    }
+    const select = selectCell(editor.state, cellPos);
+    if (select) {
+      editor.view.dispatch(select);
+    }
+    if (action.run === 'cell-colors') {
+      setColorsRefocus(false);
+      setColorSheet('cell');
+
+      return;
+    }
+    runOnTable(editor, action.run, false);
+    focusTableHandle();
+  };
+  const dismissTableSheet = () => {
+    shutTableSheet();
+    focusTableHandle();
+  };
+
+  // The selected media block's own row: each reads the selection when pressed.
+  const sizeMedia = (size: MediaSizeChoice) => {
+    const selected = selectedMedia(editor.state);
+    if (!selected) {
+      return;
+    }
+    const width = size === 'full' ? null : MEDIA_WIDTHS[size];
+    const ratio = mediaRatio(editor.view, selected.pos, selected.node);
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => {
+        tr.setNodeMarkup(selected.pos, undefined, { ...selected.node.attrs, ...sizeAttrs(width, ratio) });
+
+        return true;
+      })
+      .run();
+  };
+  // Where it sits, a picture's corners, a video's playback (schema 2): the
+  // row reads them, and writes canonical values in one transaction.
+  const setMediaAttributes = (attrs: Readonly<Record<string, unknown>>) => {
+    editor
+      .chain()
+      .focus()
+      .command(({ state, dispatch }) => setMediaAttrs(attrs)(state, dispatch))
+      .run();
+  };
+  // A divider's line and color (schema 2), likewise.
+  const setDividerAttributes = (attrs: Readonly<Record<string, unknown>>) => {
+    editor
+      .chain()
+      .focus()
+      .command(({ state, dispatch }) => setDividerAttrs(attrs)(state, dispatch))
+      .run();
+  };
+  const openAlt = () => {
+    const selected = selectedMedia(editor.state);
+    if (selected?.node.type.name === 'image') {
+      const alt = selected.node.attrs['alt'];
+      setAltSheet(typeof alt === 'string' ? alt : null);
+    }
+  };
+  // Inside the tap: focus() first brings the keyboard back on iOS.
+  const saveAlt = (alt: string | null) => {
+    setAltSheet(undefined);
+    const chain = editor.chain().focus();
+    const selected = selectedMedia(editor.state);
+    if (selected?.node.type.name !== 'image') {
+      chain.run();
+
+      return;
+    }
+    chain
+      .command(({ tr }) => {
+        tr.setNodeMarkup(selected.pos, undefined, { ...selected.node.attrs, alt });
+
+        return true;
+      })
+      .run();
+  };
+  const closeAlt = () => {
+    setAltSheet(undefined);
+    editor.commands.focus();
+  };
+  const openContentsTitle = () => {
+    const selected = contentsState(editor.state);
+    if (selected) {
+      setContentsTitle(selected.title);
+    }
+  };
+  // Inside the tap, as the alt text's: the contents stays selected, its row there.
+  const saveContentsTitle = (title: string | null) => {
+    setContentsTitle(undefined);
+    editor
+      .chain()
+      .focus()
+      .command(({ state, dispatch }) => setContentsAttrs({ title })(state, dispatch))
+      .run();
+  };
+  const closeContentsTitle = () => {
+    setContentsTitle(undefined);
+    editor.commands.focus();
+  };
+  // The picker, the type filter, the size check and the upload are the "+"
+  // sheet's; only where the file goes differs.
+  const pickReplacement = () => {
+    const selected = selectedMedia(editor.state);
+    if (selected) {
+      pick(selected.node.type.name as Media, { kind: 'replace', pos: selected.pos, src: selected.node.attrs['src'] });
+    }
+  };
+  // Written only once the upload is in, to the same block, while the editor
+  // still takes edits: every change while the file travels (typed or a
+  // collaborator's) moves the block, and one that replaced or removed it
+  // meanwhile leaves the document as it is.
+  const replaceMedia = async (media: Media, file: File, target: Extract<PickTarget, { kind: 'replace' }>) => {
+    const changes = trackChanges(editor);
+    setNotice(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
+    let src: string;
+    try {
+      // Without the host's upload service, a local preview only: it dies with the page.
+      src = upload ? await upload(file) : URL.createObjectURL(file);
+    } catch {
+      setNotice(t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name }));
+
+      return;
+    } finally {
+      changes.stop();
+    }
+    if (editor.isDestroyed) {
+      return;
+    }
+    if (!editor.isEditable) {
+      setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
+
+      return;
+    }
+    // Where it was, else the one block of its kind with its address, after a
+    // collaborator's edit rewrote the table, list or callout around it.
+    const pos = findAgain(
+      editor.state.doc,
+      changes,
+      target.pos,
+      (child) => child.type.name === media && child.attrs['src'] === target.src,
+    );
+    const node = pos === null ? null : editor.state.doc.nodeAt(pos);
+    if (pos === null || !node) {
+      setNotice(
+        t('rich-editor.media-replace-changed', 'It changed while the new file uploaded, so it was left as it was.'),
+      );
+
+      return;
+    }
+    // The block keeps its place and width; its height follows the new file's
+    // own ratio. A picture's description and title were the old picture's.
+    const replaced =
+      media === 'file'
+        ? { src, name: file.name, size: file.size, format: file.name.split('.').pop() ?? '' }
+        : media === 'video'
+          ? { src, poster: null, height: null }
+          : { src, height: null, alt: null, title: null };
+    editor
+      .chain()
+      .command(({ tr }) => {
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...replaced });
+
+        return true;
+      })
+      .run();
+    setNotice(null);
+  };
+  // Only through the app's opener (host-aware links, the downloader), and
+  // only an address editor-core allows: never a stored URL as it is.
+  const openMedia = (download: boolean) => {
+    const selected = selectedMedia(editor.state);
+    const src = selected ? safeMediaSrc(selected.node.attrs['src']) : null;
+    if (!selected || !src || !openUrl) {
+      return;
+    }
+    if (!download) {
+      openUrl(src, 'link');
+    } else if (selected.node.type.name === 'file') {
+      openUrl(src, 'file', downloadName(selected.node.attrs['name'], 'file'));
+    } else {
+      // No stored name: the server's own names it.
+      openUrl(src, 'file');
+    }
+  };
+  // The selection is the block: one undoable step. A carousel's slide goes
+  // as its row's "Delete slide" does: the last one takes the carousel.
+  const deleteMedia = () => {
+    const command = slideAt(editor.state)
+      ? deleting(slideDeleted, deleteSlide)
+      : deleting(selectedDeleted, deleteSelection);
+    editor
+      .chain()
+      .focus()
+      .command(({ state, dispatch }) => command(state, dispatch))
+      .run();
+  };
+  // The notice's Undo: the delete taken back. Focus goes to the editor only
+  // from the editor itself, or from this button reached with Tab: it goes
+  // once the notice changes, and focus would fall to the page. A tap moves
+  // none (keepFocus), so with the editor's focus elsewhere (the keyboard
+  // closed, or a sheet in its place) the keyboard stays down. Offered only
+  // while the editor takes edits.
+  const undoOffered = Boolean(notice?.undo) && editable;
+  const undoDelete = () => {
+    const refocus = editor.view.hasFocus() || document.activeElement === undoButton.current;
+    if (editor.isEditable && (refocus ? editor.chain().focus() : editor.chain()).undo().run()) {
+      setNoticeState({ text: t('rich-editor.undone', 'Action undone.'), undo: false });
+    }
+  };
+  // On a phone, the notice of a delete rides at the bottom of the screen, by
+  // the thumb: above the dock, or with no dock (the keyboard down, a sheet in
+  // its place) above what the page keeps there.
+  const undoBar = undoOffered && placement === 'keyboard';
+
+  const dock = dockShown ? (
+    <KeyboardDock
+      editor={editor}
+      placement={placement}
+      capabilities={capabilities}
+      canMention={canMention}
+      canInsert={canInsert}
+      allowed={() => latest.current.allowedSchema()}
+      onInsert={openInsert}
+      onEmoji={openEmoji}
+      onLink={openLink}
+      onOpenLink={openHref}
+      onColors={openColors}
+      onCodeLanguage={openLanguages}
+      onCopyCode={copyCode}
+      onBeautifyCode={() => void beautifyCode()}
+      onMediaSize={sizeMedia}
+      noteSettings={props.profile === 'note'}
+      onCellColors={openCellColors}
+      onMediaAttrs={setMediaAttributes}
+      onMediaAlt={openAlt}
+      onContentsTitle={openContentsTitle}
+      onAddImageSlide={addImageSlide}
+      pendingRow={pendingRow}
+      onPendingRowShown={pendingRowShown}
+      onMediaReplace={pickReplacement}
+      onMediaDelete={deleteMedia}
+      onEmbedDelete={deleteMedia}
+      onDividerAttrs={setDividerAttributes}
+      onDividerColor={openDividerColors}
+      onDividerDelete={deleteMedia}
+      onMediaOpen={openUrl ? openMedia : null}
+      translate={t}
+    />
+  ) : null;
+
+  return (
+    <div className={`zre zre--${placement}${touch ? ' zre--touch' : ''}`} data-readonly={props.readOnly || undefined}>
+      {placement === 'inline' && dock}
+      <EditorContent editor={editor} className="zre__content" />
+      {/* Notes with a mouse: over a selection, as "/" is at the caret. */}
+      {!touch && props.profile === 'note' && editable && (
+        <BubbleToolbar
+          editor={editor}
+          capabilities={capabilities}
+          allowed={() => latest.current.allowedSchema()}
+          onLink={() => void openLink()}
+          onColors={openColors}
+          translate={t}
+        />
+      )}
+      {placement === 'keyboard' && dock}
+      <div className={undoBar ? 'zre__notices zre__notices--twinned' : 'zre__notices'}>
+        {/* Always in the page, so a screen reader hears each notice as it
+            changes, and Tab reaches Undo right after the editor. With the bar
+            at the bottom of the screen, the row is seen only once focus is in
+            it, and the bar goes meanwhile: one Undo shows at a time. */}
+        <p className="zre__notice" role="status">
+          {notice?.text}
+        </p>
+        {undoOffered && (
+          <UndoButton
+            label={t('rich-editor.undo', 'Undo')}
+            onUndo={undoDelete}
+            buttonRef={undoButton}
+            onFocusChange={setUndoRowFocused}
+          />
+        )}
+      </div>
+      {notice && undoBar && !undoRowFocused && (
+        <UndoBar
+          text={notice.text}
+          dockCover={dockShown ? DOCK_HEIGHT : 0}
+          label={t('rich-editor.undo', 'Undo')}
+          onUndo={undoDelete}
+        />
+      )}
+      {focused && !keyboardDismissed && (
+        <SuggestionList
+          id={listId}
+          menu={menu}
+          // On desktop, at the caret: under the editor it could be a long note away.
+          placement={placement === 'inline' && !dialog ? 'caret' : placement}
+          dockCover={dockShown && placement === 'keyboard' ? DOCK_HEIGHT : 0}
+          translate={t}
+        />
+      )}
+      <InsertSheet
+        editor={editor}
+        open={sheetOpen}
+        capabilities={capabilities}
+        canMention={canMention}
+        allowed={() => latest.current.allowedSchema()}
+        container={dialog ?? document.body}
+        refocusAfterPick={!touch}
+        coarse={touch}
+        uploadHint={
+          capabilities.media
+            ? t('rich-editor.file-size-hint', 'Files up to {{ size }}', { size: formatFileSize(maxFileSize()) })
+            : null
+        }
+        onPick={(media, into) => pick(media, { kind: 'insert', into })}
+        onEmbed={openEmbed}
+        startWithTable={sheetTable}
+        onInsertTable={insertTable}
+        onClose={() => {
+          setSheetOpen(false);
+          // Closed with nothing chosen: nothing to follow. A choice (a file to
+          // pick, an embed's link) comes in the same tap, just before or after.
+          queueMicrotask(() => {
+            if (!insertPending.current) {
+              stopInsertTracking();
+            }
+          });
+        }}
+        translate={t}
+      />
+      <ColorSheet
+        editor={editor}
+        open={Boolean(colorSheet)}
+        target={colorSheet || 'text'}
+        run={(command) =>
+          colorSheet === 'cell' ? runOnTable(editor, command, colorsRefocus) : command(editor.chain().focus()).run()
+        }
+        container={dialog ?? document.body}
+        refocus={colorsRefocus}
+        onClose={() => {
+          setColorSheet(false);
+          if (!colorsRefocus) {
+            focusTableHandle();
+          }
+        }}
+        translate={t}
+      />
+      <TableSheet
+        table={tableSheet ? (tableSheetState ?? null) : null}
+        layout={props.profile === 'note' && props.allowedSchema() >= 2}
+        onAction={actOnSheetCell}
+        onClose={dismissTableSheet}
+        container={dialog ?? document.body}
+        translate={t}
+      />
+      <EmojiSheet
+        open={emojiSheet}
+        container={dialog ?? document.body}
+        coarse={touch}
+        onPick={insertEmoji}
+        onClose={closeEmoji}
+        translate={t}
+      />
+      <CodeLanguageSheet
+        open={languageSheet}
+        current={codeAtCaret()?.node.attrs['language'] ?? ''}
+        container={dialog ?? document.body}
+        coarse={touch}
+        onChoose={chooseLanguage}
+        onClose={closeLanguages}
+        translate={t}
+      />
+      <AltTextSheet
+        current={altSheet}
+        container={dialog ?? document.body}
+        onSave={saveAlt}
+        onClose={closeAlt}
+        translate={t}
+      />
+      <TextFieldSheet
+        current={contentsTitle}
+        container={dialog ?? document.body}
+        labels={{
+          title: t('rich-editor.contents-title', 'Contents title'),
+          field: t('rich-editor.contents-title-field', 'The title over the list'),
+          hint: t(
+            'rich-editor.contents-title-hint',
+            'Left empty, the title is {{ title }}. Up to {{ count }} characters.',
+            {
+              title: t('rich-content.contents', 'Contents'),
+              count: MAX_CONTENTS_TITLE,
+            },
+          ),
+          remove: t('rich-editor.contents-title-remove', 'Remove title'),
+          save: t('rich-editor.contents-title-save', 'Save'),
+        }}
+        maxLength={MAX_CONTENTS_TITLE}
+        onSave={saveContentsTitle}
+        onClose={closeContentsTitle}
+        translate={t}
+      />
+      <LinkSheet
+        request={linkSheet}
+        container={dialog ?? document.body}
+        onApply={applyLink}
+        onEmbed={insertEmbed}
+        onRemove={removeSheetLink}
+        onClose={closeLink}
+        translate={t}
+      />
+      {(['image', 'video', 'file'] as const).map((media) => (
+        <input
+          key={media}
+          ref={(element) => {
+            pickers.current[media] = element;
+          }}
+          type="file"
+          hidden
+          onChange={(event) => void onPicked(media, event.currentTarget)}
+        />
+      ))}
+    </div>
+  );
+}

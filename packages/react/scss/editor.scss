@@ -1,0 +1,2465 @@
+@use "@codertapsu/editor-render/scss/code-tokens";
+@use "@codertapsu/editor-render/scss/palette";
+@use "@codertapsu/editor-render/scss/blocks";
+
+// The rich editor: the editing surface (under the host element, `$host`) and
+// the pieces portaled to <body> (the dock on the keyboard, the @mention list,
+// the "+" sheet), whose rules are global, under `zre-` names.
+// Colours, radii, insets and layers come from the host's --ze-* tokens, each
+// with a default where it is used, so an app that maps its theme's tokens to
+// them has the editor follow every theme. No layer: an app that layers its
+// styles loads this into its own.
+
+/// The element the editor is mounted in (mountEditor gives it this class).
+$host: ".zre-host" !default;
+
+#{$host} {
+  display: block;
+  min-width: 0;
+  color: var(--ze-text, #1f2328);
+}
+
+#{$host}[data-read-only] .zre__doc {
+  cursor: default;
+}
+
+.zre {
+  position: relative;
+}
+
+.zre__content {
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-field, 12px);
+  padding: 2px 12px;
+  background: var(--ze-surface, #ffffff);
+}
+
+// The reset removes every outline: the box shows where typing goes.
+.zre:not([data-readonly]) .zre__content:focus-within {
+  border-color: var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+  box-shadow: 0 0 0 1px var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+}
+
+.zre--inline .zre__content {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+#{$host}[data-read-only] .zre__content {
+  border-color: transparent;
+  padding-inline: 0;
+  background: transparent;
+}
+
+// Always in the page (a live region must exist before its text changes);
+// empty, it takes no room.
+.zre__notice {
+  margin: 6px 2px 0;
+  font-size: 13px;
+  color: var(--ze-text-muted, #4b5565);
+
+  &:empty {
+    margin: 0;
+  }
+}
+
+// A notice and, after a delete from the controls, its Undo beside it.
+.zre__notices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+
+// On a phone, while the bar at the bottom of the screen shows them, the
+// notice and its Undo stay here for a screen reader and the keyboard, seen
+// once focus comes in (Tab), when the bar goes.
+.zre__notices--twinned:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// "Hoàn tác": words in the link colour, a 44 px target. A press moves no
+// focus (keepFocus); Tab still reaches it.
+.zre-undo {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-link, #2563eb);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+// A render error (in the editor) or a failed download (the host's).
+.zre-error,
+.zre-load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-field, 12px);
+  font-size: 14px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+// The island's own button.
+.zre-error__retry {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-accent, #2563eb);
+  font: inherit;
+  font-weight: 600;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+.zre-loading {
+  display: flex;
+  justify-content: center;
+  padding: 36px 0;
+}
+
+// --- the document ----------------------------------------------------------
+
+.zre__doc {
+  min-height: 96px;
+  padding: 8px 0 12px;
+  outline: none;
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+
+  > * + * {
+    margin-top: 0.5em;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  // As the read view draws them: bold, which Tailwind's preflight takes
+  // away (font-weight: inherit), and at the same sizes. Not its
+  // scroll-margin-top and focus ring, for the heading its table of contents
+  // moves focus to: the editor's moves the caret, and ProseMirror scrolls.
+  h1,
+  h2,
+  h3 {
+    margin: 0.8em 0 0.3em;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  h1 {
+    font-size: 1.5em;
+  }
+
+  h2 {
+    font-size: 1.25em;
+  }
+
+  h3 {
+    font-size: 1.1em;
+  }
+
+  // As the read view draws them.
+  @for $level from 1 through 8 {
+    [data-indent="#{$level}"] {
+      margin-inline-start: min($level * 1.5em, $level * 5%);
+    }
+  }
+
+  p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--ze-text-placeholder, #9aa3af);
+    pointer-events: none;
+  }
+
+  ul,
+  ol {
+    margin: 0;
+    padding-inline-start: 1.4em;
+  }
+
+  // Their markers, as the read view draws ul.zdoc-list and ol.zdoc-list
+  // (editor-render's content.scss): Tiptap's bulleted and numbered lists
+  // only. A to-do list and the steps carry a data-type, the table of
+  // contents' own list (contents-view.ts) its class: each keeps none.
+  ul:not([data-type]) {
+    list-style: disc;
+  }
+
+  ol:not([data-type]):not(.zdoc-toc__list) {
+    list-style: decimal;
+  }
+
+  ul:not([data-type]) ul:not([data-type]) {
+    list-style: circle;
+  }
+
+  ul[data-type="taskList"] {
+    padding-inline-start: 0;
+    list-style: none;
+
+    // Its own items: a bulleted or numbered list inside one stays a list,
+    // its items drawn with their markers (a flex item draws none).
+    > li {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+
+      // A 32px box that does not grow the line, with a 44px hit area
+      // around it: the ::after belongs to the label, so a tap on it ticks.
+      > label {
+        position: relative;
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        min-height: 32px;
+        margin: -4px 0 -4px -4px;
+        user-select: none;
+        -webkit-user-select: none;
+
+        &::after {
+          content: "";
+          position: absolute;
+          inset: -6px;
+        }
+      }
+
+      > div {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      // A ticked item crosses out and greys its own paragraphs only, as the
+      // read view does (.zdoc-task--checked > .zdoc-task__body > p): what is
+      // indented under it (a sub-to-do, a list, code, a quote) keeps its own
+      // look. The div holds all of that, and a line-through set on it would
+      // carry down to every line inside.
+      &[data-checked="true"] > div > p {
+        color: var(--ze-text-muted, #6b7280);
+        text-decoration: line-through;
+      }
+    }
+
+    input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      margin: 0;
+      accent-color: var(--ze-accent, #2563eb);
+    }
+  }
+
+  [data-type="mention"] {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--ze-accent-soft, #e0e7ff);
+    color: var(--ze-accent, #2563eb);
+    white-space: nowrap;
+    -webkit-touch-callout: none;
+  }
+
+  a {
+    color: var(--ze-link, #2563eb);
+  }
+
+  // Reachable by Tab, in a read-only document above all.
+  a:focus-visible,
+  input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+
+  blockquote {
+    margin: 0;
+    padding-inline-start: 12px;
+    border-inline-start: 3px solid var(--ze-border, #e5e7eb);
+    color: var(--ze-text-muted, #4b5565);
+  }
+
+  // An edge: in the light themes the code surface is the card's own white.
+  pre {
+    margin: 0;
+    padding: 12px;
+    overflow-x: auto;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 10px;
+    background: var(--ze-surface-subtle, #f3f4f6);
+    font:
+      14px/1.5 ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+    white-space: pre;
+
+    // Highlighted by decorations (CodeHighlight): token classes only (_code-tokens.scss).
+    @include code-tokens.tokens;
+  }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.92em;
+  }
+
+  // Text color and highlight: editor-core draws the token (data-palette),
+  // the theme its color (_palette.scss). A highlight with no color is
+  // yellow, and keeps the theme's text color, not the browser's black.
+  span {
+    @include palette.each-token using ($token, $text, $highlight) {
+      &[data-palette="#{$token}"] {
+        color: $text;
+      }
+    }
+  }
+
+  mark {
+    border-radius: 2px;
+    color: inherit;
+
+    @include palette.each-token using ($token, $text, $highlight) {
+      @if $token == "yellow" {
+        &:not([data-palette]) {
+          background-color: $highlight;
+        }
+      }
+
+      &[data-palette="#{$token}"] {
+        background-color: $highlight;
+      }
+    }
+  }
+
+  // A text color on a highlight it falls under 4.5:1 against: drawn in the
+  // theme's text color instead (_palette.scss). Either mark may be outside.
+  @include palette.each-unreadable-pair using ($text, $highlight, $fallback) {
+    mark[data-palette="#{$highlight}"] span[data-palette="#{$text}"],
+    span[data-palette="#{$text}"] mark[data-palette="#{$highlight}"] {
+      color: var(--ze-text, $fallback);
+    }
+
+    // A highlight with no color is yellow.
+    @if $highlight == "yellow" {
+      mark:not([data-palette]) span[data-palette="#{$text}"],
+      span[data-palette="#{$text}"] mark:not([data-palette]) {
+        color: var(--ze-text, $fallback);
+      }
+    }
+  }
+
+  // Steps (schema 2), drawn and numbered as the read view draws them
+  // (_blocks.scss), on editor-core's markup.
+  @include blocks.steps('ol[data-type="steps"]', 'li[data-type="step"]', 'p[data-type="step-title"]');
+
+  // A step's empty title says what goes there (the Placeholder's text).
+  p[data-type="step-title"].is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--ze-text-placeholder, #9aa3af);
+    font-weight: 400;
+    pointer-events: none;
+  }
+
+  // Tabs (schema 2), and a code group (tabs of code). The titles make the
+  // row: each tab's own box gives way (display: contents), so its title
+  // lines up with the others and its panel goes under them. Only the shown
+  // tab's panel shows (TabsView's decorations, never stored); an untitled
+  // tab shows its number's name. A code group's code sits flush.
+  div[data-type="tabs"] {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0.5em 0;
+    overflow: hidden;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 12px;
+  }
+
+  div[data-type="tab"] {
+    display: contents;
+  }
+
+  p[data-type="tab-title"] {
+    flex: 0 0 auto;
+    order: 0;
+    min-width: 4em;
+    min-height: 44px;
+    margin: 0;
+    padding: 10px 14px 8px;
+    border-bottom: 2px solid transparent;
+    color: var(--ze-text-muted, #4b5565);
+    font-weight: 500;
+  }
+
+  .zre-tab--active > p[data-type="tab-title"] {
+    border-bottom-color: var(--ze-accent, #2563eb);
+    color: var(--ze-text, #1f2328);
+    font-weight: 600;
+  }
+
+  p[data-type="tab-title"].zre-tab-title--empty::before {
+    content: attr(data-tab-name);
+    float: left;
+    height: 0;
+    color: var(--ze-text-placeholder, #9aa3af);
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  div[data-type="tab"] > :not([data-type="tab-title"]) {
+    box-sizing: border-box;
+    flex: 0 0 100%;
+    order: 1;
+    margin: 0;
+    padding-inline: 12px;
+  }
+
+  .zre-tab--active > p[data-type="tab-title"] + * {
+    padding-top: 8px;
+    border-top: 1px solid var(--ze-border, #e5e7eb);
+  }
+
+  .zre-tab--active > :last-child:not([data-type="tab-title"]) {
+    padding-bottom: 8px;
+  }
+
+  div[data-type="tab"]:not(.zre-tab--active) > :not([data-type="tab-title"]) {
+    display: none;
+  }
+
+  .zre-tabs--code .zre-tab--active > pre {
+    padding: 8px 12px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+
+  // "＋ Thêm bước" after the last step, and the "＋" tab after the last
+  // title (AddButtons), while the caret is in that block: touch only, in
+  // an editor that can be edited now (not read-only, and a note's first
+  // sync done). A keyboard adds from the dock's rows.
+  .zre-step-add,
+  .zre-tab-add {
+    display: none;
+  }
+
+  .zre--touch &[contenteditable="true"] {
+    .zre-step-add,
+    .zre-tab-add {
+      align-items: center;
+      min-height: 44px;
+      margin: 0;
+      border: 0;
+      background: transparent;
+      color: var(--ze-text-muted, #4b5565);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-touch-callout: none;
+
+      &:focus-visible {
+        outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+        outline-offset: -2px;
+      }
+    }
+
+    // Its mark in the numbers' column, where the next step's number goes.
+    .zre-step-add {
+      display: flex;
+      gap: 12px;
+      padding: 0 12px 0 0;
+    }
+
+    .zre-step-add__mark {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border: 1px dashed currentColor;
+      border-radius: 50%;
+    }
+
+    // In the row of titles, after the last one, level with their words,
+    // which sit at the top of the row.
+    .zre-tab-add {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-self: flex-start;
+      order: 0;
+      justify-content: center;
+      min-width: 44px;
+      padding: 0 10px;
+    }
+  }
+
+  // A carousel (schema 2): its slides in a strip that scrolls sideways,
+  // snapping to each, the next one showing at the edge; ProseMirror
+  // scrolls the slide the selection is on into view. A picture fills the
+  // carousel's shape (cut to a fixed one, whole in "auto") and has no size
+  // of its own here, so no resize handle; a line of text is a card.
+  div[data-type="carousel"] {
+    display: flex;
+    gap: 8px;
+    margin: 0.5em 0;
+    padding: 8px;
+    overflow-x: auto;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 12px;
+    overscroll-behavior-x: contain;
+    scroll-padding: 8px;
+    scroll-snap-type: x mandatory;
+
+    > * {
+      box-sizing: border-box;
+      flex: 0 0 85%;
+      min-width: 0;
+      margin: 0;
+      border-radius: 10px;
+      scroll-snap-align: start;
+    }
+
+    // Its border shows the card where the surfaces match (light palettes).
+    > p {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      border: 1px solid var(--ze-border, #e5e7eb);
+      background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.1));
+      text-align: center;
+    }
+
+    > .zre-media {
+      overflow: hidden;
+    }
+
+    .zre-media__frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .zre-media img {
+      display: block;
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      border-radius: 0;
+    }
+
+    .zre-media.ProseMirror-selectednode .zre-media__frame {
+      outline-offset: -3px;
+    }
+
+    .zre-media.ProseMirror-selectednode .zre-media__handle {
+      display: none;
+    }
+  }
+
+  // Its view (SliderView) holds the strip and, on touch, its bar under it.
+  .zre-slider {
+    margin: 0.5em 0;
+
+    > div[data-type="carousel"] {
+      margin: 0;
+    }
+  }
+
+  // Selected whole (a second Cmd-click), while the editor has focus.
+  &.ProseMirror-focused .zre-slider.ProseMirror-selectednode > div[data-type="carousel"] {
+    outline: 2px solid var(--ze-accent, #2563eb);
+    outline-offset: 2px;
+  }
+
+  // The slider's bar (SliderView): ‹ › and the count, then the slide in
+  // view's own actions and ⋯ for the slider's row. Touch only, in an
+  // editor that can be edited now (not read-only, and a note's first
+  // sync done). A keyboard reaches the same from the dock's row.
+  .zre-slider__bar {
+    display: none;
+  }
+
+  .zre--touch &[contenteditable="true"] .zre-slider__bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+    user-select: none;
+    -webkit-touch-callout: none;
+
+    .zre-slider__nav,
+    .zre-slider__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+
+      &[hidden] {
+        display: none;
+      }
+    }
+
+    .zre-slider__step,
+    .zre-slider__action,
+    .zre-slider__more {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      margin: 0;
+      border: 1px solid var(--ze-border, #e5e7eb);
+      background: var(--ze-surface, #ffffff);
+      color: var(--ze-text, #1f2328);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      touch-action: manipulation;
+
+      &[hidden] {
+        display: none;
+      }
+
+      &[aria-disabled="true"] {
+        color: var(--ze-text-disabled, #9aa3af);
+        cursor: default;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+        outline-offset: 2px;
+      }
+    }
+
+    .zre-slider__step,
+    .zre-slider__more {
+      padding: 0;
+      border-radius: 50%;
+    }
+
+    .zre-slider__action {
+      padding: 0 12px;
+      border-radius: var(--ze-radius-pill, 999px);
+    }
+
+    .zre-slider__count {
+      min-width: 4em;
+      margin: 0;
+      color: var(--ze-text-muted, #4b5565);
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+  }
+
+  @each $aspect, $ratio in ("1:1": "1 / 1", "4:3": "4 / 3", "16:9": "16 / 9") {
+    div[data-type="carousel"][data-aspect="#{$aspect}"] {
+      > * {
+        aspect-ratio: #{$ratio};
+      }
+
+      .zre-media img {
+        object-fit: cover;
+      }
+    }
+  }
+
+  div[data-type="carousel"][data-aspect="auto"] .zre-media img {
+    height: auto;
+    object-fit: contain;
+  }
+
+  // A table of contents (schema 2), drawn and numbered as the read view
+  // draws it (_blocks.scss), by its view (ContentsView): its entries go to
+  // their headings. A tap or a click elsewhere on it selects it.
+  @include blocks.contents;
+
+  // Selected, while the editor has focus: a note opens with the selection
+  // at its start, which is the contents when the note begins with one.
+  &.ProseMirror-focused .zre-contents.ProseMirror-selectednode > .zdoc-toc {
+    outline: 2px solid var(--ze-accent, #2563eb);
+    outline-offset: 2px;
+  }
+
+  .zre-contents__empty {
+    margin: 0;
+    padding: 4px 0;
+    color: var(--ze-text-muted, #4b5565);
+    font-size: 14px;
+  }
+
+  [data-type="callout"] {
+    padding: 10px 12px;
+    border-inline-start: 4px solid var(--ze-border, #e5e7eb);
+    border-radius: 10px;
+    background: var(--ze-surface-subtle, #f3f4f6);
+  }
+
+  // The five styles, the edge in the style's colour. The read view draws them
+  // the same (editor-render's content.scss): keep the two together.
+  [data-type="callout"][data-variant="info"] {
+    border-inline-start-color: var(--ze-accent, #2563eb);
+    background: var(--ze-accent-soft, rgba(10, 124, 255, 0.12));
+  }
+
+  [data-type="callout"][data-variant="success"] {
+    border-inline-start-color: var(--ze-success, #1a7f37);
+    background: var(--ze-success-soft, rgba(26, 127, 55, 0.12));
+  }
+
+  [data-type="callout"][data-variant="warning"] {
+    border-inline-start-color: var(--ze-warning, #bf8700);
+    background: var(--ze-warning-soft, rgba(255, 200, 0, 0.18));
+  }
+
+  [data-type="callout"][data-variant="error"] {
+    border-inline-start-color: var(--ze-danger, #cf222e);
+    background: var(--ze-danger-soft, rgba(207, 34, 46, 0.12));
+  }
+
+  // A collapsible section, as the read view draws .zdoc-details
+  // (editor-render's content.scss): keep the two together. Tiptap's view is
+  // the toggle, then a column with the title and the content. The title
+  // starts where the read view's does, after its marker; the content goes
+  // back under the toggle, to the frame's padding, as the read view's body
+  // does. The column may shrink, so a table in the content still scrolls
+  // sideways.
+  $details-padding: 10px; // .zdoc-details's
+  $details-toggle: 26px; // the read view's marker and the space after it
+
+  [data-type="details"] {
+    display: flex;
+    align-items: flex-start;
+    margin: 0.5em 0;
+    padding-block: 4px;
+    padding-inline: 0 $details-padding;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 8px;
+
+    > div {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    summary {
+      display: block;
+      min-height: 32px;
+      font-weight: 500;
+    }
+
+    // The read view's body: its first and last blocks keep 0.25em of margin.
+    [data-type="detailsContent"] {
+      margin-block: 0.25em;
+      margin-inline-start: $details-padding - $details-toggle;
+    }
+
+    // Closed: Tiptap hides the content. Nothing here may show it.
+    [data-type="detailsContent"][hidden] {
+      display: none;
+    }
+
+    [data-type="detailsContent"] > * + * {
+      margin-top: 0.5em;
+    }
+  }
+
+  // Its toggle: the read view's marker, a ▸ turned ▾ while the section is
+  // open, in the same place. Drawn by CSS, the button empty
+  // (details-view.ts), on the title's first line. With a finger, a band of
+  // 44 by 44 px takes taps on it: past the frame on the left and over the
+  // space above, never over the title or the content below.
+  .zre-details__toggle {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: $details-toggle;
+    // The title's first line: 15 px at a line height of 1.6.
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    padding-inline-start: 2px;
+    border: 0;
+    border-radius: var(--ze-radius-control, 10px);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+
+    &::before {
+      width: 0;
+      height: 0;
+      border-width: 5px 0 5px 8px;
+      border-style: solid;
+      border-color: transparent transparent transparent currentColor;
+      content: "";
+      transition: transform 150ms ease;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--ze-surface-hover, rgba(127, 127, 127, 0.12));
+      }
+    }
+
+    // Inside the button: around it, the ring would cross the title's first letter.
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: -2px;
+    }
+
+    // 10 px below the toggle: 2 px past where the title's 32 px end, short
+    // of the content, which starts 0.25em after them.
+    @media (pointer: coarse) {
+      &::after {
+        position: absolute;
+        inset: -10px 0 -10px -18px;
+        content: "";
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      &::before {
+        transition: none;
+      }
+    }
+  }
+
+  [data-type="details"].is-open > .zre-details__toggle::before {
+    transform: rotate(90deg);
+  }
+
+  // An empty title says what goes there (the Placeholder's text), as a step's does.
+  summary.is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--ze-text-placeholder, #9aa3af);
+    font-weight: 400;
+    pointer-events: none;
+  }
+
+  // A divider: its line in its own color (schema 2) or the border's. A
+  // band of 10 px either side takes a tap on it (SelectMediaOnTap): the
+  // line alone would be one pixel to aim for. With a finger the band is
+  // 44 px tall: the divider gets that room, 22 px of space above and below
+  // its line, and the band fills it, never a line of text next to it.
+  hr {
+    position: relative;
+    overflow: visible;
+    border: 0;
+    border-top: 1px solid var(--zdoc-rule-color, var(--ze-border, #e5e7eb));
+
+    &::before {
+      position: absolute;
+      inset: -10px 0;
+      content: "";
+    }
+
+    @media (pointer: coarse) {
+      margin-block: 22px;
+
+      &::before {
+        inset: -22px 0;
+      }
+    }
+  }
+
+  // Its line and color (schema 2), as the read view draws them (_palette.scss).
+  @include palette.divider-lines(('hr[data-variant="', '"]'), ('hr[data-color="', '"]'), var(--ze-border, #e5e7eb));
+
+  // Selected, while the editor has focus.
+  &.ProseMirror-focused hr.ProseMirror-selectednode {
+    outline: 2px solid var(--ze-accent, #2563eb);
+    outline-offset: 8px;
+  }
+
+  img,
+  video {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    -webkit-touch-callout: none;
+  }
+
+  // A picture or a video (MediaView): its frame is as wide as it is, at
+  // most the column, and carries the resize handle on its right edge.
+  // Aligned (schema 2), where its line puts it. Square, as the read view
+  // and Yoopta draw it, unless a picture has corners of its own
+  // (--zre-media-radius, schema 2).
+  .zre-media {
+    margin: 0;
+
+    img,
+    video {
+      border-radius: var(--zre-media-radius, 0);
+    }
+  }
+
+  .zre-media--center {
+    text-align: center;
+  }
+
+  .zre-media--right {
+    text-align: right;
+  }
+
+  .zre-media__frame {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+  }
+
+  .zre-media.ProseMirror-selectednode .zre-media__frame {
+    border-radius: var(--zre-media-radius, 0);
+    outline: 2px solid var(--ze-accent, #2563eb);
+    outline-offset: 2px;
+  }
+
+  // For a mouse or a trackpad only, on the selected block of an editable
+  // editor: the dock's size buttons are the way there otherwise. A wide
+  // transparent hit zone around a slim pill.
+  .zre-media__handle {
+    position: absolute;
+    top: 50%;
+    right: -12px;
+    display: none;
+    width: 24px;
+    height: 48px;
+    transform: translateY(-50%);
+    cursor: ew-resize;
+    touch-action: none;
+
+    &::after {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 9px;
+      width: 6px;
+      border: 1px solid var(--ze-border, #e5e7eb);
+      border-radius: 999px;
+      background: var(--ze-surface, #ffffff);
+      box-shadow: 0 0 4px rgb(0 0 0 / 30%);
+      content: "";
+    }
+  }
+
+  // Aligned right, its left edge is the one that moves.
+  .zre-media--right .zre-media__handle {
+    right: auto;
+    left: -12px;
+  }
+
+  @media (pointer: fine) {
+    .zre-media.ProseMirror-selectednode .zre-media__handle {
+      display: block;
+    }
+  }
+
+  // An editor that cannot be edited resizes nothing: read-only, or a note
+  // before its first sync (ProseMirror writes contenteditable for both).
+  &:not([contenteditable="true"]) .zre-media .zre-media__handle {
+    display: none;
+  }
+
+  // "⋯ Video" (MediaView): how a finger selects a video, whose controls
+  // take every touch on the player. Touch only, in an editor that can be
+  // edited now (not read-only, and a note's first sync done): just above
+  // the player's top-right corner, clear of its controls and of the
+  // selected video's outline, in room of its own above the video.
+  .zre-media__more {
+    display: none;
+  }
+
+  .zre--touch &[contenteditable="true"] {
+    .zre-media--video {
+      padding-top: 52px;
+    }
+
+    .zre-media__more {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 8px);
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+      height: 44px;
+      padding: 0 14px 0 10px;
+      border: 1px solid var(--ze-border, #e5e7eb);
+      border-radius: var(--ze-radius-pill, 999px);
+      background: var(--ze-surface, #ffffff);
+      color: var(--ze-text, #1f2328);
+      font: inherit;
+      font-size: 14px;
+      white-space: nowrap;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-touch-callout: none;
+
+      &:focus-visible {
+        outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  // Media is selected by a tap (SelectMediaOnTap). iOS sends the click a
+  // tap makes only to what looks clickable.
+  @media (pointer: coarse) {
+    .zre-media,
+    a[data-type="file"],
+    .zre-contents,
+    .zre-embed__card,
+    hr {
+      cursor: pointer;
+    }
+  }
+
+  .zre-media--resizing {
+    cursor: ew-resize;
+    user-select: none;
+  }
+
+  // An embed in the editor: a card first; the player only once its play
+  // button is pressed. Aligned (schema 2), the card at its content's
+  // width where its line puts it, as the read view's; the player fills
+  // the column.
+  .zre-embed {
+    margin: 0.5em 0;
+  }
+
+  .zre-embed--center {
+    text-align: center;
+  }
+
+  .zre-embed--right {
+    text-align: right;
+  }
+
+  .zre-embed--center .zre-embed__card,
+  .zre-embed--right .zre-embed__card {
+    display: inline-grid;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .zre-embed__card {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "icon name"
+      "icon link";
+    align-items: center;
+    column-gap: 12px;
+    width: 100%;
+    min-height: 64px;
+    padding: 10px 14px;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 12px;
+    background: var(--ze-surface-subtle, #f3f4f6);
+    color: var(--ze-text, #1f2328);
+    text-align: start;
+    touch-action: manipulation;
+  }
+
+  .zre-embed__icon {
+    grid-area: icon;
+    color: var(--ze-accent, #2563eb);
+  }
+
+  // Its play button: 44 px to tap, the icon its face.
+  .zre-embed__play {
+    display: grid;
+    grid-area: icon;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+
+  .zre-embed__name {
+    grid-area: name;
+    font-weight: 600;
+  }
+
+  .zre-embed__link {
+    grid-area: link;
+    overflow: hidden;
+    color: var(--ze-text-muted, #4b5565);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ProseMirror-selectednode.zre-embed .zre-embed__card {
+    outline: 2px solid var(--ze-accent, #2563eb);
+    outline-offset: 2px;
+  }
+
+  // An embed: a card to tap, then its player (buildEmbedPlayer), the frame
+  // filling the card's width at the provider's ratio or height.
+  .zdoc-embed-player {
+    width: 100%;
+    margin: 0.5em 0;
+
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      border-radius: 12px;
+    }
+  }
+
+  a[data-type="file"] {
+    display: inline-flex;
+    padding: 6px 10px;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 10px;
+    text-decoration: none;
+  }
+
+  // Wide tables scroll sideways inside the page instead of widening it: the
+  // wrapper scrolls (Tiptap's TableView), the table keeps a table's layout
+  // and fills the width when it is narrower. TableView's inline width, set
+  // when every column has one, wins over the 100%.
+  .tableWrapper {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .tableWrapper {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--zre-fade-start, 0px),
+        #000 calc(100% - var(--zre-fade-end, 0px)),
+        transparent
+      );
+      animation: zre-scroll-fade linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
+
+  table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+  }
+
+  // Once a column has a width the layout is fixed, or the browser treats
+  // the widths as preferences and squeezes the columns back to fit. Until
+  // then columns size to their content, at least a cell's minimum below.
+  table[data-column-widths] {
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    min-width: 96px;
+    padding: 6px 8px;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    vertical-align: top;
+  }
+
+  th {
+    background: var(--ze-surface-subtle, #f3f4f6);
+    text-align: start;
+  }
+
+  .selectedCell {
+    background: var(--ze-accent-soft, #e0e7ff);
+  }
+
+  // A table's presentation (schema 2): compact as the read view draws it.
+  // Without borders, its lines go dashed while it is edited, so its cells
+  // can still be told apart; the read view draws none.
+  table[data-compact] {
+    th,
+    td {
+      padding: 2px 6px;
+    }
+  }
+
+  table[data-borderless] {
+    th,
+    td {
+      border-style: dashed;
+    }
+  }
+
+  // A cell's own vertical alignment (schema 2); top is the default.
+  :is(td, th)[data-valign="middle"] {
+    vertical-align: middle;
+  }
+
+  :is(td, th)[data-valign="bottom"] {
+    vertical-align: bottom;
+  }
+
+  // A cell's background and text color (schema 2), drawn as the read view
+  // draws them (_palette.scss), the pairs under 4.5:1 in the theme's text
+  // color. A selected cell with a background of its own is tinted over it.
+  @include palette.cell-colors((':is(td, th)[data-background="', '"]'), (':is(td, th)[data-color="', '"]'));
+  @include palette.cell-unreadable-pairs(
+    (':is(td, th)[data-background="', '"]'),
+    (':is(td, th)[data-color="', '"]'),
+    ('span[data-palette="', '"]'),
+    ('mark[data-palette="', '"]'),
+    "mark:not([data-palette])"
+  );
+
+  .selectedCell[data-background] {
+    box-shadow: inset 0 0 0 100vmax rgb(37 99 235 / 25%);
+  }
+
+  // A table's view (table-view.ts): the wrapper that scrolls sideways, and
+  // on touch, while the selection is in the table, a bar under it with
+  // "＋ Hàng", "＋ Cột" and "Bảng ▾". Nothing beside the table: it fills
+  // the width, and room kept for a control there would make a table that
+  // fits a phone scroll sideways. Touch only, in an editor that can be
+  // edited now (not read-only, and a note's first sync done); a keyboard
+  // reaches the same from the dock's rows.
+  .zre-table__bar {
+    display: none;
+  }
+
+  .zre--touch &[contenteditable="true"] {
+    .zre-table__add-row,
+    .zre-table__add-column,
+    .zre-table__handle {
+      display: inline-flex;
+      align-items: center;
+      min-width: 44px;
+      min-height: 44px;
+      margin: 0;
+      border: 1px dashed currentColor;
+      border-radius: var(--ze-radius-control, 10px);
+      background: transparent;
+      color: var(--ze-text-muted, #4b5565);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-touch-callout: none;
+
+      &:focus-visible {
+        outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+        outline-offset: 2px;
+      }
+    }
+
+    // One line on a 360 px phone; where the three do not fit (320 px, in
+    // English), the handle goes to the next, at its end.
+    .zre-table__bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+
+      &[hidden] {
+        display: none;
+      }
+    }
+
+    .zre-table__add-row,
+    .zre-table__add-column {
+      flex: 1 1 auto;
+      gap: 6px;
+      padding: 0 10px;
+    }
+
+    .zre-table__handle {
+      flex: 0 0 auto;
+      gap: 2px;
+      margin-inline-start: auto;
+      padding: 0 6px 0 12px;
+      border-style: solid;
+      border-color: var(--ze-border, #e5e7eb);
+      border-radius: var(--ze-radius-pill, 999px);
+      background: var(--ze-surface, #ffffff);
+      color: var(--ze-text, #1f2328);
+    }
+  }
+
+  // While the table's sheet is open (TableControls): the row and the
+  // column its cell is in, tinted over any cell color, and the cell ringed.
+  .zre-cell--row,
+  .zre-cell--column {
+    box-shadow: inset 0 0 0 100vmax rgb(37 99 235 / 12%);
+  }
+
+  .zre-cell--target {
+    box-shadow:
+      inset 0 0 0 2px var(--ze-accent, #2563eb),
+      inset 0 0 0 100vmax rgb(37 99 235 / 12%);
+  }
+}
+
+// --- live notes ------------------------------------------------------------
+
+// The session's status line, and a retry when it has stopped.
+.zre-note__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.zre-note__retry {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-accent, #2563eb);
+  font: inherit;
+  font-weight: 600;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+// Others' carets (CollaborationCaret): a line in their colour, which the
+// extension sets inline, with their name above it. Both take no room in the
+// text, so nothing reflows as they move, and never catch a tap.
+.collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline: 1px solid var(--ze-text, #1f2328);
+  word-break: normal;
+  pointer-events: none;
+}
+
+.collaboration-carets__label {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  padding: 1px 6px;
+  border-radius: 6px 6px 6px 0;
+  color: #ffffff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.4;
+  // Any colour can be someone's: the shadow keeps white text readable.
+  text-shadow: 0 0 2px rgb(0 0 0 / 55%);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+// --- the toolbar -------------------------------------------------------------
+
+// The shell carries the bar's colour and position; the row inside scrolls.
+.zre-dock {
+  background: var(--ze-surface-float, #f8fafc);
+  border-top: 1px solid var(--ze-border, #e5e7eb);
+}
+
+.zre-dock__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 56px;
+  padding: 0 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+// Lifted onto the keyboard by --kb-inset, which followKeyboard sets in the
+// viewport event itself.
+.zre-dock--keyboard {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--ze-z-dialog, 1064);
+  transform: translate3d(0, calc(-1 * var(--kb-inset, 0px)), 0);
+  will-change: transform;
+
+  // The bar's colour runs on below it, behind the keyboard: a late frame or
+  // a fraction of a pixel shows as bar, never as a strip of page.
+  &::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 48px;
+    background: var(--ze-surface-float, #f8fafc);
+  }
+
+  // With the keyboard down, stay clear of the home indicator / gesture bar:
+  // the app's inset, as the bottom bar the dock stands in for reads it.
+  &[data-keyboard="closed"] {
+    padding-bottom: var(--ze-safe-area-bottom, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+// With a mouse: a toolbar on top of the editor.
+.zre-dock--inline {
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-bottom: 0;
+  border-radius: var(--ze-radius-field, 12px) var(--ze-radius-field, 12px) 0 0;
+
+  .zre-dock__row {
+    height: 44px;
+  }
+
+  .zre-dock__button {
+    min-width: 36px;
+    height: 36px;
+  }
+}
+
+// A finger, in a dialog: the inline bar keeps touch-sized targets.
+.zre--touch .zre-dock--inline {
+  .zre-dock__row {
+    height: 52px;
+  }
+
+  .zre-dock__button {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+.zre-dock__button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  touch-action: manipulation;
+
+  &[aria-pressed="true"],
+  &[data-active] {
+    background: var(--ze-accent-soft, #e0e7ff);
+    color: var(--ze-accent, #2563eb);
+  }
+
+  &:disabled,
+  &[aria-disabled="true"] {
+    opacity: 0.35;
+  }
+
+  // Inside the edge: the row scrolls sideways and would clip an outer ring.
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: -2px;
+  }
+}
+
+// An action an icon alone would not explain also shows its name.
+.zre-dock__button--text {
+  gap: 4px;
+  padding: 0 10px;
+}
+
+.zre-dock__text {
+  max-width: 45vw;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// After the name of a button that swaps in a row of more actions.
+.zre-dock__opens.zre-icon {
+  margin-inline-start: -2px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+// The editor's icons (icons/icon-paths.ts): SVGs one em square, in the
+// text's color, every one 24px, the size the app's icon font drew them at.
+// On the text's baseline, as a glyph sits: not the middle Tailwind's base
+// gives an svg.
+.zre-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+  font-size: 24px;
+  vertical-align: baseline;
+  fill: currentColor;
+}
+
+// Forced colors (Windows High Contrast): each icon in the color its text is
+// forced to, as the font's glyphs were. The browser leaves an svg's own
+// color as it is (an embed's accent, a row's muted chevron), so an icon
+// takes its parent's.
+@media (forced-colors: active) {
+  .zre-icon {
+    color: inherit !important;
+  }
+}
+
+// A row longer than the dock (the text row, the color row on a phone)
+// fades at the edge it can scroll towards, as a wide table does: CSS only,
+// driven by the scroll itself (animation-timeline: Chrome 115+, Safari 26+);
+// elsewhere the row just scrolls. A row that fits keeps its edges sharp.
+@supports (animation-timeline: scroll()) {
+  .zre-dock__row {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--zre-fade-start, 0px),
+      #000 calc(100% - var(--zre-fade-end, 0px)),
+      transparent
+    );
+    animation: zre-scroll-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+// --- a table's sheet ("Bảng ▾") --------------------------------------------
+
+// Its actions in words, two to a row, under the row, column, cell and
+// table they act on.
+.zre-table-sheet__label {
+  margin: 10px 4px 6px;
+  font-size: 14px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+.zre-table-sheet__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 4px 4px;
+}
+
+// The sheet's own button.
+.zre-table-sheet__action {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  touch-action: manipulation;
+
+  // On (a header row, the width chosen): tinted as the dock's own, not
+  // ringed, which would read as focus; its name stays in the text's color.
+  &[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--ze-accent-soft, #e0e7ff);
+
+    .zre-icon {
+      color: var(--ze-accent, #2563eb);
+    }
+  }
+
+  &[aria-disabled="true"] {
+    color: var(--ze-text-disabled, #9aa3af);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+.zre-table-sheet__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+// Why it cannot be taken now, under its name.
+.zre-table-sheet__reason {
+  font-size: 12px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+// --- the color sheet -----------------------------------------------------------
+
+.zre-color-sheet__label {
+  margin: 10px 4px 6px;
+  font-size: 14px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+// Five to a row: a default and nine colors, two rows a set, on any phone.
+.zre-color-sheet__grid {
+  display: grid;
+  grid-template-columns: repeat(5, 44px);
+  gap: 8px;
+  padding: 0 4px 4px;
+}
+
+// The sheet's own button.
+.zre-color-sheet__swatch {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  touch-action: manipulation;
+
+  &[aria-pressed="true"] {
+    border-color: var(--ze-accent, #2563eb);
+    box-shadow: inset 0 0 0 1px var(--ze-accent, #2563eb);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+// A color swatch: an "A" in a text color, or a highlighted "A", each drawn
+// in the theme's palette (_palette.scss).
+.zre-swatch {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.zre-swatch--text {
+  @include palette.each-token using ($token, $text, $highlight) {
+    &[data-swatch="#{$token}"] {
+      color: $text;
+    }
+  }
+}
+
+// A line's color (a divider's): a bar in it.
+.zre-swatch--line {
+  width: 24px;
+  height: 0;
+  border-top: 4px solid currentColor;
+  border-radius: 2px;
+}
+
+.zre-swatch--highlight {
+  color: var(--ze-text, #1f2328);
+
+  @include palette.each-token using ($token, $text, $highlight) {
+    &[data-swatch="#{$token}"] {
+      background-color: $highlight;
+    }
+  }
+}
+
+.zre-dock__divider {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: var(--ze-border, #e5e7eb);
+}
+
+// --- the desktop bubble toolbar (notes, a mouse) --------------------------------
+
+// Tiptap's element: placed by floating-ui, over the text, under any sheet.
+.zre-bubble-menu {
+  z-index: var(--ze-z-overlay, 1063);
+}
+
+.zre-bubble {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--ze-surface, #ffffff);
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-control, 10px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+
+  // A mouse's targets, as the dock above the editor has them.
+  .zre-dock__button {
+    min-width: 36px;
+    height: 36px;
+  }
+
+  // Hidden while a drag is still selecting: it shows where the drag ends.
+  &[data-dragging] {
+    visibility: hidden;
+  }
+}
+
+// --- the @mention and :emoji list -----------------------------------------------
+
+.zre-suggest {
+  max-height: 40vh;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--ze-surface, #ffffff);
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-card, 16px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+// Never focused itself: focus stays in the editor, which points at the
+// highlighted option (aria-activedescendant).
+.zre-suggest__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--ze-radius-control, 10px);
+  color: var(--ze-text, #1f2328);
+  cursor: pointer;
+
+  &[aria-selected="true"] {
+    background: var(--ze-surface-hover, #eef2ff);
+  }
+}
+
+// Just above the dock, lifted with it: same --kb-inset, same frame.
+.zre-suggest--keyboard {
+  position: fixed;
+  right: 8px;
+  bottom: calc(var(--zre-dock-cover, 0px) + 8px);
+  left: 8px;
+  z-index: var(--ze-z-dialog, 1064);
+  max-width: 520px;
+  margin: 0 auto;
+  transform: translate3d(0, calc(-1 * var(--kb-inset, 0px)), 0);
+}
+
+// On a phone, the notice of a delete and its Undo at the bottom of the
+// screen. With no dock under it (the keyboard down, or a sheet in the dock's
+// place): above the home indicator, and above what the host keeps at the
+// bottom of the screen (a bottom bar, floating buttons), which it says in
+// --ze-page-inset-bottom, the home indicator counted in. Under the
+// host's overlays and dialogs, and the editor's own sheets.
+.zre-undo-bar {
+  position: fixed;
+  right: 8px;
+  bottom: calc(
+    max(var(--ze-page-inset-bottom, 0px), var(--ze-safe-area-bottom, env(safe-area-inset-bottom, 0px))) + 8px
+  );
+  left: 8px;
+  z-index: var(--ze-z-drawer, 1062);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 4px 0 16px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-card, 16px);
+  background: var(--ze-surface, #ffffff);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  color: var(--ze-text, #1f2328);
+  font-size: 14px;
+  transform: translate3d(0, calc(-1 * var(--kb-inset, 0px)), 0);
+
+  // A keyboard opened by another field: lifted onto it, clear of what the
+  // host keeps above it (a page resized for the keyboard), not of what the
+  // keyboard covers.
+  &[data-keyboard="open"] {
+    bottom: calc(max(var(--ze-page-inset-bottom, 0px) - var(--kb-inset, 0px), 0px) + 8px);
+  }
+
+  // Over the dock: just above it, lifted with it as the list is (same
+  // --kb-inset, same frame).
+  &[data-dock] {
+    bottom: calc(var(--zre-dock-cover, 0px) + 8px);
+  }
+
+  // With the keyboard down the dock stands taller, by the home indicator's inset.
+  &[data-dock][data-keyboard="closed"] {
+    bottom: calc(var(--zre-dock-cover, 0px) + 8px + var(--ze-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+.zre-undo-bar__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// On desktop: at the caret, placed by floating-ui (left, top, max-height).
+.zre-suggest--caret {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--ze-z-dialog, 1064);
+  width: min(360px, calc(100vw - 16px));
+  box-sizing: border-box;
+}
+
+// In a dialog: under the editor, inside the dialog.
+.zre-suggest--inline {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: var(--ze-z-dialog, 1064);
+  width: min(100%, 360px);
+  margin-top: 4px;
+}
+
+.zre-suggest__avatar {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ze-accent-soft, #e0e7ff);
+  color: var(--ze-accent, #2563eb);
+  font-size: 13px;
+  font-weight: 600;
+  object-fit: cover;
+}
+
+// A block's icon ("/"), where a member's avatar would be.
+.zre-suggest__icon {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ze-text-muted, #6b7280);
+}
+
+// An emoji, where a member's avatar would be.
+.zre-suggest__glyph {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.zre-suggest__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// While the emoji data loads: a quiet line, not an empty list.
+.zre-suggest__loading {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--ze-text-muted, #6b7280);
+  font-size: 14px;
+}
+
+// --- the "+" sheet ---------------------------------------------------------------
+
+.zre-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ze-z-dialog, 1064);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.zre-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 35%);
+}
+
+// At most the dialog it may open in: there, a transformed ancestor bounds it.
+// Its padding counts within that height (border-box), so a panel sized to
+// what the keyboard leaves visible fits in it.
+.zre-sheet__panel {
+  position: relative;
+  box-sizing: border-box;
+  max-height: min(70vh, 100%);
+  padding: 8px 12px calc(12px + var(--ze-safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+  overflow-y: auto;
+  background: var(--ze-surface, #ffffff);
+  border-radius: var(--ze-radius-card, 16px) var(--ze-radius-card, 16px) 0 0;
+  color: var(--ze-text, #1f2328);
+}
+
+// A sheet with a text field keeps the keyboard up. Its panel is placed in
+// what the keyboard leaves visible, measured against the sheet's own box in
+// the viewport event (followVisibleViewport): on a phone it stands on the
+// keyboard, on a tablet it is centred in what is left. A dialog the sheet
+// opens in bounds that box and may be shorter than the panel, so the panel
+// moves and is sized by the visible area, reaching above the dialog if it
+// must, and the backdrop covers the whole screen. A WebView that shrinks the
+// page for the keyboard leaves nothing to move.
+.zre-sheet--keyboard {
+  .zre-sheet__backdrop {
+    inset: -100vh -100vw;
+  }
+
+  .zre-sheet__panel {
+    max-height: min(70vh, var(--sheet-room, 100%));
+    transform: translate3d(0, var(--sheet-shift-end, 0px), 0);
+  }
+
+  // On the keyboard, no room is kept for the home indicator.
+  &[data-keyboard="open"] .zre-sheet__panel {
+    padding-bottom: 12px;
+  }
+}
+
+// A dialog, not a bottom sheet, where there is room.
+@media (min-width: 640px) {
+  .zre-sheet {
+    justify-content: center;
+    align-items: center;
+  }
+
+  .zre-sheet__panel {
+    width: 420px;
+    border-radius: var(--ze-radius-card, 16px);
+  }
+
+  // Centred in what the keyboard leaves visible.
+  .zre-sheet--keyboard .zre-sheet__panel {
+    transform: translate3d(0, var(--sheet-shift-center, 0px), 0);
+  }
+}
+
+.zre-sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+}
+
+.zre-sheet__title {
+  flex: 1;
+}
+
+.zre-sheet__close {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-accent, #2563eb);
+  font: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+.zre-sheet__back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  margin-inline-end: 4px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+// --- the table size, in the "+" sheet ---------------------------------------------
+
+.zre-table-size {
+  display: grid;
+  gap: 12px;
+  padding: 4px 4px 0;
+}
+
+// For pointing: tap a size (44px targets), or hover with a mouse.
+.zre-table-size__grid {
+  display: grid;
+  gap: 4px;
+  justify-content: center;
+}
+
+.zre-table-size__grid--6 {
+  grid-template-columns: repeat(6, 44px);
+}
+
+.zre-table-size__grid--8 {
+  grid-template-columns: repeat(8, 24px);
+}
+
+.zre-table-size__cell {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: 4px;
+  background: transparent;
+  touch-action: manipulation;
+
+  &[data-on] {
+    border-color: var(--ze-accent, #2563eb);
+    background: var(--ze-accent-soft, #e0e7ff);
+  }
+}
+
+// Rows and columns side by side (each label above its buttons), wrapping
+// only on the narrowest screens.
+.zre-table-size__steppers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  gap: 8px 24px;
+}
+
+.zre-stepper {
+  display: grid;
+  gap: 4px;
+}
+
+.zre-stepper__label {
+  font-size: 14px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+.zre-stepper__controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zre-stepper__button {
+  &[aria-disabled="true"] {
+    opacity: 0.35;
+  }
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  touch-action: manipulation;
+
+  &:disabled {
+    opacity: 0.35;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+.zre-stepper__value {
+  min-width: 3ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+// The header row toggle and Insert share a line, kept in view at the
+// sheet's bottom: on a short screen (an iPhone SE, a messenger's in-app viewport)
+// the grid scrolls under it.
+.zre-table-size__actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 -12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--ze-border, #e5e7eb);
+  background: var(--ze-surface, #ffffff);
+}
+
+.zre-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.zre-table-size__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+
+  input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--ze-accent, #2563eb);
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+}
+
+// A primary button's look.
+.zre-table-size__insert,
+.zre-link-sheet__apply {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: var(--ze-action, #006af5);
+  color: var(--ze-on-action, #ffffff);
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+.zre-sheet__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zre-sheet__hint {
+  margin: 8px 4px 0;
+  font-size: 12px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+// --- the code language sheet ----------------------------------------------------
+
+// The search stays in view; the list scrolls under it.
+.zre-language-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+// --- the emoji sheet: emoji-mart's picker fills it and scrolls itself -----------
+
+.zre-emoji-sheet {
+  display: flex;
+  flex-direction: column;
+  // Capped by the panel's max-height: what the keyboard leaves, at most 70vh.
+  height: 440px;
+  overflow: hidden;
+}
+
+.zre-emoji-sheet__picker {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+
+  // Its host styles, from outside the shadow root: as wide and tall as the sheet,
+  // drawn flat into the panel, in the card colour the panel has and the app's
+  // accent (emoji-mart takes both as "r, g, b").
+  em-emoji-picker {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    --border-radius: 0;
+    --shadow: none;
+    --rgb-background: var(--ze-surface-rgb, 255, 255, 255);
+    --rgb-accent: var(--ze-accent-rgb, 34, 102, 237);
+  }
+}
+
+.zre-emoji-sheet__status {
+  margin: 0;
+  color: var(--ze-text-muted, #6b7280);
+  font-size: 14px;
+
+  &:not(:empty) {
+    padding: 12px 0;
+  }
+}
+
+// Focusable, unseen: Tab past either end of the sheet lands here and is sent round.
+.zre-emoji-sheet__guard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.zre-language-sheet__search {
+  flex: none;
+  margin-bottom: 8px;
+}
+
+.zre-language-sheet__list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// The sheet's own button.
+.zre-language-sheet__option {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  text-align: start;
+  touch-action: manipulation;
+
+  &[aria-pressed="true"] {
+    font-weight: 600;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ze-surface-hover, #eef2ff);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: -2px;
+  }
+}
+
+// Empty, it takes no room; it stays in the page as the list's live status.
+.zre-language-sheet__empty {
+  margin: 0;
+  padding: 0 12px;
+  font-size: 14px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+// --- the alt text sheet -------------------------------------------------------
+
+.zre-text-sheet__hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+// --- the link sheet -------------------------------------------------------------
+
+.zre-link-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+
+.zre-link-sheet__field {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+// A form field, rounded as the app's fields are.
+.zre-link-sheet__input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-field, 12px);
+  background: var(--ze-field, #f3f4f6);
+  color: var(--ze-text, #1f2328);
+  // 16px keeps iOS from zooming the page when the field takes focus.
+  font: inherit;
+  font-size: 16px;
+
+  &[aria-invalid="true"] {
+    border-color: var(--ze-danger, #d1242f);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 1px;
+  }
+}
+
+.zre-link-sheet__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ze-danger, #d1242f);
+}
+
+.zre-link-sheet__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.zre-link-sheet__remove {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-danger, #d1242f);
+  font: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+.zre-sheet__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--ze-border, #e5e7eb);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  text-align: start;
+
+  small {
+    color: var(--ze-text-muted, #4b5565);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: -2px;
+  }
+}
+
+// A table wider than its space fades at the edge it can scroll towards, so a
+// table that happens to end on a column border still shows there is more.
+// CSS only, driven by the scroll itself (animation-timeline: Chrome 115+,
+// Safari 26+); elsewhere the table just scrolls. While nothing scrolls the
+// timeline is inactive and the mask stays fully opaque.
+@property --zre-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --zre-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes zre-scroll-fade {
+  from {
+    --zre-fade-start: 0px;
+    --zre-fade-end: 24px;
+  }
+
+  8%,
+  92% {
+    --zre-fade-start: 24px;
+    --zre-fade-end: 24px;
+  }
+
+  to {
+    --zre-fade-start: 24px;
+    --zre-fade-end: 0px;
+  }
+}

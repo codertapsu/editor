@@ -1,0 +1,131 @@
+{
+  "name": "@codertapsu/editor-react",
+  "version": "0.0.0",
+  "description": "A rich-text editor for React on Tiptap 3, for phones and desktops: a toolbar docked over the keyboard, sheets, suggestions, tables, media and live collaboration. Safe with Vietnamese and other IME keyboards.",
+  "keywords": [
+    "tiptap",
+    "prosemirror",
+    "rich-text",
+    "editor",
+    "react",
+    "mobile",
+    "ime",
+    "vietnamese",
+    "yjs"
+  ],
+  "homepage": "https://github.com/codertapsu/editor/tree/main/packages/react#readme",
+  "bugs": "https://github.com/codertapsu/editor/issues",
+  "license": "MIT AND Apache-2.0",
+  "author": "codertapsu",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./collab": {
+      "types": "./dist/collab.d.ts",
+      "default": "./dist/collab.js"
+    },
+    "./editor.css": "./dist/editor.css",
+    "./scss/*": "./scss/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/",
+    "scss/",
+    "NOTICE"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "build": "node ./scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@codertapsu/editor-core": "workspace:^",
+    "@codertapsu/editor-render": "workspace:^",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-collaboration": "^3.35.1",
+    "@tiptap/extension-collaboration-caret": "^3.35.1",
+    "@tiptap/extension-details": "^3.35.1",
+    "@tiptap/extension-highlight": "^3.35.1",
+    "@tiptap/extension-list": "^3.35.1",
+    "@tiptap/extension-table": "^3.35.1",
+    "@tiptap/extension-text-align": "^3.35.1",
+    "@tiptap/extension-text-style": "^3.35.1",
+    "@tiptap/extensions": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "@tiptap/suggestion": "^3.35.1",
+    "@tiptap/y-tiptap": "^3.3.1",
+    "react": "^18.2.0 || ^19.0.0",
+    "react-dom": "^18.2.0 || ^19.0.0",
+    "y-protocols": "^1.0.6",
+    "yjs": "^13.6.13"
+  },
+  "peerDependenciesMeta": {
+    "@tiptap/extension-collaboration": {
+      "optional": true
+    },
+    "@tiptap/extension-collaboration-caret": {
+      "optional": true
+    },
+    "@tiptap/y-tiptap": {
+      "optional": true
+    },
+    "y-protocols": {
+      "optional": true
+    },
+    "yjs": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@emoji-mart/data": "^1.2.1",
+    "@floating-ui/dom": "^1.8.0",
+    "emoji-mart": "^5.6.0",
+    "prettier": "^3.10.1",
+    "react-error-boundary": "^6.1.6"
+  },
+  "devDependencies": {
+    "@codertapsu/editor-core": "workspace:*",
+    "@codertapsu/editor-render": "workspace:*",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-collaboration": "3.35.1",
+    "@tiptap/extension-collaboration-caret": "3.35.1",
+    "@tiptap/extension-details": "3.35.1",
+    "@tiptap/extension-highlight": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-text-align": "3.35.1",
+    "@tiptap/extension-text-style": "3.35.1",
+    "@tiptap/extensions": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/static-renderer": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
+    "@tiptap/y-tiptap": "3.3.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sass": "1.109.0",
+    "typescript": "6.0.3",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.29"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codertapsu/editor.git",
+    "directory": "packages/react"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
