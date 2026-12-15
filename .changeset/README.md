@@ -6,3 +6,6 @@ packages share one version, so a change to any of them releases all three.
 
 On `main`, the release workflow turns the pending changesets into a release pull request; merging
 that pull request publishes the packages.
+
+A changeset with no packages in its header releases nothing. While only such changesets are pending,
+the release workflow does nothing.
