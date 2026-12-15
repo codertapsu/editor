@@ -10,6 +10,8 @@ describe('SchemaCeiling', () => {
   let editor: Editor;
 
   const create = (content: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] }) => {
+    // A test may build more than one: each goes before the next.
+    editor?.destroy();
     editor = new Editor({
       element: document.createElement('div'),
       extensions: [...createSchemaExtensions(), SchemaCeiling.configure({ allowed: () => allowed })],
