@@ -41,6 +41,8 @@ import '@codertapsu/editor-react/editor.css';
 />;
 ```
 
+The editor draws in the browser only: with server rendering, render it on the client alone.
+
 Anywhere else (Angular, Vue, Svelte, plain DOM):
 
 ```ts

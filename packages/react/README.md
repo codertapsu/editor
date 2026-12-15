@@ -53,6 +53,10 @@ editor is drawn in an element of class `zre-host`, with `data-read-only` while i
 breaks while drawing, a notice with a Retry button takes its place, and Retry builds it anew from the
 last document it reported.
 
+The editor draws in the browser only. With server rendering (Next.js, Remix), render it on the client
+alone, as with Next.js's `dynamic(..., { ssr: false })`. Importing the package on a server is safe, and
+`writeEditorValue` works there.
+
 | Prop                                                 | What it does                                                                                                                                                                        |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `defaultValue`                                       | The stored value to start from: a document or its envelope, the editor's HTML, Yoopta HTML or JSON, plain HTML or text                                                              |
