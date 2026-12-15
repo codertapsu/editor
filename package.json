@@ -9,6 +9,7 @@
   "scripts": {
     "build": "pnpm --filter \"./packages/*\" run build",
     "consumers": "node scripts/consumers.mjs",
+    "e2e": "pnpm --filter e2e run test",
     "size": "size-limit",
     "typecheck": "pnpm --filter \"./packages/*\" --filter \"./apps/*\" run typecheck",
     "test": "vitest run",

@@ -1,0 +1,15 @@
+{
+  "name": "e2e",
+  "private": true,
+  "description": "The editor in real browsers, Chromium and WebKit, as a desktop and as a phone each: the playground's built pages, served under a path as on GitHub Pages.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3"
+  }
+}
