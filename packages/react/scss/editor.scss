@@ -13,6 +13,39 @@
 /// The element the editor is mounted in (mountEditor gives it this class).
 $host: ".zre-host" !default;
 
+// What a page's reset gives the editor's elements, given here so that it
+// looks the same on a page with none: every box sized with its border, no
+// border the browser draws, and controls in the text's font and color. Inside
+// :where() these weigh nothing, so any rule of the page's or the editor's
+// own wins. The pieces portaled to <body> are matched by their `zre-` names.
+:where(#{$host}, [class^="zre-"], [class*=" zre-"]),
+:where(#{$host}, [class^="zre-"], [class*=" zre-"]) *,
+:where(#{$host}, [class^="zre-"], [class*=" zre-"]) ::before,
+:where(#{$host}, [class^="zre-"], [class*=" zre-"]) ::after {
+  box-sizing: border-box;
+  border: 0 solid;
+}
+
+:where(button, input, select, textarea):where(
+  #{$host} *,
+  [class^="zre-"],
+  [class*=" zre-"],
+  [class^="zre-"] *,
+  [class*=" zre-"] *
+) {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+:where(button):where(#{$host} *, [class^="zre-"], [class*=" zre-"], [class^="zre-"] *, [class*=" zre-"] *) {
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+  cursor: pointer;
+}
+
 #{$host} {
   display: block;
   min-width: 0;
@@ -888,6 +921,8 @@ $host: ".zre-host" !default;
     overflow: visible;
     border: 0;
     border-top: 1px solid var(--zdoc-rule-color, var(--ze-border, #e5e7eb));
+    // The space below is the next block's, as above every block: not the browser's half line.
+    margin-block-end: 0;
 
     &::before {
       position: absolute;
@@ -2420,6 +2455,8 @@ $host: ".zre-host" !default;
   text-align: start;
 
   small {
+    // Browsers make it a size smaller, which differs with the text's size; this is the same everywhere.
+    font-size: 80%;
     color: var(--ze-text-muted, #4b5565);
   }
 
