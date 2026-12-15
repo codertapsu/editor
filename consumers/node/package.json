@@ -1,0 +1,40 @@
+{
+  "name": "consumer-node",
+  "private": true,
+  "description": "The packages on Node: every entry as an ES module and through require, documents drawn without a DOM, a Y.Doc round trip, and the types under nodenext and bundler resolution.",
+  "type": "module",
+  "scripts": {
+    "check": "node esm.mjs && node cjs.cjs && tsc -p tsconfig.nodenext.json && tsc -p tsconfig.bundler.json"
+  },
+  "dependencies": {
+    "@codertapsu/editor-core": "file:../packs/codertapsu-editor-core.tgz",
+    "@codertapsu/editor-react": "file:../packs/codertapsu-editor-react.tgz",
+    "@codertapsu/editor-render": "file:../packs/codertapsu-editor-render.tgz",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-collaboration": "^3.35.1",
+    "@tiptap/extension-collaboration-caret": "^3.35.1",
+    "@tiptap/extension-details": "^3.35.1",
+    "@tiptap/extension-highlight": "^3.35.1",
+    "@tiptap/extension-list": "^3.35.1",
+    "@tiptap/extension-table": "^3.35.1",
+    "@tiptap/extension-text-align": "^3.35.1",
+    "@tiptap/extension-text-style": "^3.35.1",
+    "@tiptap/extensions": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "@tiptap/static-renderer": "^3.35.1",
+    "@tiptap/suggestion": "^3.35.1",
+    "@tiptap/y-tiptap": "^3.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "y-protocols": "^1.0.6",
+    "yjs": "^13.6.13"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3"
+  }
+}

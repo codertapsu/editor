@@ -1,0 +1,4 @@
+// The read view's styles under the app's own element, as the root README shows.
+@use "@codertapsu/editor-render/scss/content" with (
+  $scope: ".my-content"
+);

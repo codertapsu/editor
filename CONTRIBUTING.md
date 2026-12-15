@@ -12,15 +12,16 @@ Node 22.14 or later (`.nvmrc` has the version CI uses) and pnpm, at the version 
 pnpm install
 ```
 
-| Command              | What it does                                                 |
-| -------------------- | ------------------------------------------------------------ |
-| `pnpm test`          | Every package's Vitest specs, against the sources (no build) |
-| `pnpm run typecheck` | Every package, strict                                        |
-| `pnpm run build`     | core, then render, then react, into each package's `dist/`   |
-| `pnpm run format`    | Prettier, 120 columns                                        |
-| `pnpm run lint`      | ESLint, with type-aware rules; CI allows no warnings         |
-| `pnpm run icons`     | Redraws the icons from the Material Symbols font             |
-| `pnpm changeset`     | Describes your change for the next release (see below)       |
+| Command              | What it does                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `pnpm test`          | Every package's Vitest specs, against the sources (no build)                               |
+| `pnpm run typecheck` | Every package, strict                                                                      |
+| `pnpm run build`     | core, then render, then react, into each package's `dist/`                                 |
+| `pnpm run consumers` | Installs the built packages in clean projects and checks them (see [consumers](consumers)) |
+| `pnpm run format`    | Prettier, 120 columns                                                                      |
+| `pnpm run lint`      | ESLint, with type-aware rules; CI allows no warnings                                       |
+| `pnpm run icons`     | Redraws the icons from the Material Symbols font                                           |
+| `pnpm changeset`     | Describes your change for the next release (see below)                                     |
 
 ## Changes
 

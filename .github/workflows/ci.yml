@@ -60,3 +60,32 @@ jobs:
             (cd "$package" && pnpm pack --pack-destination "$RUNNER_TEMP/packs")
           done
           ls -l "$RUNNER_TEMP/packs"
+
+  consumers:
+    name: Consumers (Node, Vite with React 19, webpack with React 18)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Install the packed packages in clean projects and check them
+        run: pnpm run consumers

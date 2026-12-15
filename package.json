@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "pnpm --filter \"./packages/*\" run build",
+    "consumers": "node scripts/consumers.mjs",
     "typecheck": "pnpm --filter \"./packages/*\" run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",

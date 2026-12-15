@@ -54,4 +54,9 @@ export default defineConfig(
     files: ['**/*.{js,mjs,cjs}', '**/*.config.{ts,mts}'],
     languageOptions: { globals: globals.node },
   },
+  {
+    // The consumer projects' pages.
+    files: ['consumers/*/src/**'],
+    languageOptions: { globals: globals.browser },
+  },
 );

@@ -1,0 +1,37 @@
+{
+  "name": "consumer-webpack-react18",
+  "private": true,
+  "description": "The same in plain JavaScript, built by webpack 5 with React 18.2 and the oldest Tiptap the packages allow; the editor's Sass with its host set.",
+  "type": "module",
+  "scripts": {
+    "check": "webpack && node check-build.mjs"
+  },
+  "dependencies": {
+    "@codertapsu/editor-core": "file:../packs/codertapsu-editor-core.tgz",
+    "@codertapsu/editor-react": "file:../packs/codertapsu-editor-react.tgz",
+    "@codertapsu/editor-render": "file:../packs/codertapsu-editor-render.tgz",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-details": "3.35.1",
+    "@tiptap/extension-highlight": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-text-align": "3.35.1",
+    "@tiptap/extension-text-style": "3.35.1",
+    "@tiptap/extensions": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/static-renderer": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
+    "react": "18.2.0",
+    "react-dom": "18.2.0"
+  },
+  "devDependencies": {
+    "css-loader": "7.1.5",
+    "mini-css-extract-plugin": "2.10.2",
+    "sass": "1.108.2",
+    "sass-loader": "17.1.1",
+    "webpack": "5.113.0",
+    "webpack-cli": "7.3.3"
+  }
+}

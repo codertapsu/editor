@@ -1,0 +1,37 @@
+{
+  "name": "consumer-vite-react19",
+  "private": true,
+  "description": "The READMEs' React use, mountEditor and the read view, built by Vite with React 19, the newest Tiptap 3 and TypeScript 7, without the optional collaboration packages; the read view's Sass with its scope set.",
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.json && vite build && node check-build.mjs"
+  },
+  "dependencies": {
+    "@codertapsu/editor-core": "file:../packs/codertapsu-editor-core.tgz",
+    "@codertapsu/editor-react": "file:../packs/codertapsu-editor-react.tgz",
+    "@codertapsu/editor-render": "file:../packs/codertapsu-editor-render.tgz",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-details": "^3.35.1",
+    "@tiptap/extension-highlight": "^3.35.1",
+    "@tiptap/extension-list": "^3.35.1",
+    "@tiptap/extension-table": "^3.35.1",
+    "@tiptap/extension-text-align": "^3.35.1",
+    "@tiptap/extension-text-style": "^3.35.1",
+    "@tiptap/extensions": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "@tiptap/static-renderer": "^3.35.1",
+    "@tiptap/suggestion": "^3.35.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "sass": "1.109.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

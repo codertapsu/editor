@@ -1,0 +1,7 @@
+// The editor's styles under the app's own element, in a layer, as the react
+// package's README shows.
+@use "sass:meta";
+
+@layer components {
+  @include meta.load-css("@codertapsu/editor-react/scss/editor", $with: ("host": ".my-editor"));
+}
