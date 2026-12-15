@@ -47,5 +47,6 @@ pnpm install
 
 ## Releases
 
-Merging to `main` updates a "Version packages" pull request from the pending changesets. Merging
-that one publishes the packages to npm from GitHub Actions, with provenance.
+Merging to `main` updates a "chore: release packages" pull request from the pending changesets.
+Merging that one publishes the packages to npm from GitHub Actions, with provenance, once a
+maintainer approves the run's `npm` environment.
