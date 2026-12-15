@@ -6,7 +6,7 @@
  * LICENSE.Apache-2.0 in @codertapsu/editor-react, or https://www.apache.org/licenses/LICENSE-2.0.
  * @license Apache-2.0
  */
-// Generated from that font: do not edit by hand.
+// Written by scripts/icons.mjs from that font: do not edit by hand.
 
 /** Every icon's box: the font's em (960 units), its baseline at the bottom. */
 export const ICON_VIEW_BOX = '0 -960 960 960';

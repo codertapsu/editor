@@ -8,8 +8,8 @@ Material Symbols (Outlined), by Google
   The icons in src/icons/icon-paths.ts and the JavaScript built from it:
   each outline turned into SVG path data from the font file
   material-symbols-outlined.woff2 (npm material-symbols 0.49.0).
-  Copyright 2026 Google LLC. Licensed under the Apache License, Version 2.0:
-  see LICENSE.Apache-2.0.
+  Copyright 2026 Google LLC. All Rights Reserved.
+  Licensed under the Apache License, Version 2.0: see LICENSE.Apache-2.0.
   https://github.com/google/material-design-icons
 
 Yoopta-Editor
