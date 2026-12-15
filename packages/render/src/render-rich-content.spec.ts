@@ -323,7 +323,7 @@ describe('renderRichContent', () => {
     ]);
   });
 
-  it('writes class-based markup that a strict sanitizer keeps: no inline style, no handler', () => {
+  it('writes class-based markup that a strict sanitizer keeps: no inline style, handler, data or form control', () => {
     for (const html of [
       renderRichContent(SAMPLE),
       renderRichContent(EVERY_ATTRIBUTE),
@@ -335,8 +335,11 @@ describe('renderRichContent', () => {
       host.innerHTML = html;
       expect(normalized(host.innerHTML)).toBe(normalized(html));
       for (const node of Array.from(host.querySelectorAll('*'))) {
+        // Angular's sanitizer, for one, drops all of these, and every element that runs or embeds something.
+        expect(['INPUT', 'IFRAME', 'SCRIPT', 'STYLE', 'OBJECT', 'EMBED', 'FORM', 'svg']).not.toContain(node.tagName);
         for (const name of node.getAttributeNames()) {
           expect(name.startsWith('on')).toBe(false);
+          expect(name.startsWith('data-')).toBe(false);
           expect(name).not.toBe('style');
         }
       }
