@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+  - apps/*
+
+# Exact versions for every dependency added from the command line.
+savePrefix: ''
