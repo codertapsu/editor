@@ -30,6 +30,19 @@ describe('code highlighter', () => {
     expect(highlightRanges('javascript', 'const a = 1;\n'.repeat(MAX_HIGHLIGHTED_LENGTH / 13 + 1))).toEqual([]);
   });
 
+  // Before highlight.js 11.12, the C/C++ function rule was retried at every word
+  // of a long run with no function name after it (its issue #4362). Time grew
+  // with the square of the code: about a second at the limit on a fast laptop,
+  // more on a phone, and again on every change while editing. The fixed grammar
+  // takes a few milliseconds; the budget leaves room for a slow test runner.
+  it('highlights a long run of C++ words at the limit without backtracking', () => {
+    const code = 'a '.repeat(MAX_HIGHLIGHTED_LENGTH / 2 - 1);
+    const started = performance.now();
+    highlightRanges('cpp', code);
+
+    expect(performance.now() - started).toBeLessThan(300);
+  });
+
   it('draws a code block as spans with token classes only, its text never read as markup', () => {
     const target = document.createElement('code');
     highlightInto(target, 'xml', '<script>alert("x")</script>');

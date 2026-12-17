@@ -35,11 +35,12 @@ import scss from 'highlight.js/lib/languages/scss';
  * Its output is class names alone: `hljs-*`, checked against a pattern, on
  * text that is never parsed as markup. No style attributes.
  *
- * The grammars come from the newest highlight.js 11 this package allows, for
- * their fixes (11.12 bounded a ReDoS in the C++ grammar), while lowlight runs
- * them on the core of the 11.11 line it pins. So an install may hold two
- * copies of highlight.js, but a bundle holds one core: each grammar file
- * stands alone.
+ * The grammars come from highlight.js 11.13 or later, for their fixes: older
+ * ones backtrack on long code (ReDoS). 11.12 bounded the C/C++ function rule
+ * and XML's sub-languages, and 11.13 the bash, C#, JavaScript, TypeScript,
+ * Ruby, Rust and YAML grammars. lowlight runs them on the core of the 11.11
+ * line it pins. So an install may hold two copies of highlight.js, but a
+ * bundle holds one core: each grammar file stands alone.
  */
 const lowlight = createLowlight({
   bash,
