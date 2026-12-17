@@ -1,5 +1,13 @@
 # @codertapsu/editor-react
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [d4406b8]
+  - @codertapsu/editor-render@0.5.1
+  - @codertapsu/editor-core@0.5.1
+
 ## 0.5.0
 
 ### Minor Changes
