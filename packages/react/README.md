@@ -122,17 +122,27 @@ the draft back the first time it takes edits, after `ready`, so a value the host
 then:
 
 - an empty editor takes the draft back at once, with a notice whose button discards it (Undo brings the
-  draft back);
-- an editor holding other words keeps them, with a notice whose button restores the draft (Undo brings
-  the words back).
+  draft back). The notice ends with the next change to the document, since Discard would then take the
+  new words too;
+- an editor holding other words keeps them, and offers the draft above the text: "You have an unsaved
+  draft", with Restore and Discard. The offer stands until it is answered: no time or edit ends it, and
+  Restore is an edit Undo takes back, so answering late loses nothing typed meanwhile. What is typed
+  meanwhile is saved as ever; Discard then lets go of the draft offered, and what was typed stays the
+  draft.
 
-Either notice ends with the next change to the document, or when `clearDraft()` is called.
+Call `handle.clearDraft()` once what was typed is sent or saved: it drops the draft and ends either
+notice. When the editor may be gone by then (a composer that closes on Send, a page left while the
+request was out), call `discardDraft(storage, key)` with the host's storage instead: it needs no editor.
+`discardDrafts(storage, { keyPrefix })` drops every draft whose key starts with the prefix, for signing
+out on a shared device.
 
-Call `handle.clearDraft()` once what was typed is sent or saved. Use one key per thing being written (a
-new comment on an item, a reply, a description), and make it tell apart the people who may share a
-device, with their user id, say: anyone with the device can read the storage. A draft nobody touches is
-dropped after `ttlDays` (7 by default); at most 50 are kept, and one over 256 kB is not kept. A shared
-document (`collaboration`) keeps no draft.
+The key is read once, when the editor is built. To write another item in the same place, mount a new
+editor (in React, give it a new `key`): a key changed later is ignored, with a warning in the console.
+Use one key per thing being written (a new comment on an item, a reply, a description), and make it
+tell apart the people who may share a device, with their user id, say: anyone with the device can read
+the storage. A draft nobody touches is dropped after `ttlDays` (7 by default); at most 50 are kept, and
+one longer than 256 K characters, as stored, is not kept. A shared document (`collaboration`) keeps no
+draft.
 
 ## Beautify
 

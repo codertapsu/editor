@@ -22,7 +22,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Days an untouched draft is kept when the host says nothing else. */
 export const DRAFT_TTL_DAYS = 7;
 
-/** The longest draft kept, as stored text: a few hundred kB of the few MB a page's storage holds. */
+/**
+ * The longest draft kept, in characters of its stored JSON (UTF-16 code
+ * units, as a page's storage counts them): a small share of the few million
+ * a page's storage holds.
+ */
 export const MAX_DRAFT_LENGTH = 256 * 1024;
 
 /** Drafts kept at most; past that, the ones closest to expiring go first. */
