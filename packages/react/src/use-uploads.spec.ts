@@ -435,6 +435,22 @@ describe('uploads in the editor', () => {
     expect(handle.getJSON()).toEqual(before);
   });
 
+  it('drops what an upload called off resolves to all the same', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    const before = handle.getJSON();
+    await pickFromSheet('image');
+    choose('image', [file('ảnh.png', 'image/png')]);
+    await until(() => asked.length === 1);
+
+    action(cards()[0]!, 'cancel').click();
+    // A host that does not listen to the signal: its upload goes through.
+    asked[0]!.resolve('https://example.com/a.png');
+    await pause(20);
+    expect(cards()).toEqual([]);
+    expect(notice()).toBe('');
+    expect(handle.getJSON()).toEqual(before);
+  });
+
   it('says a file did not go, and sends the same file again on Retry', async () => {
     const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
     tiptap().commands.setTextSelection(endOf('Hai'));
