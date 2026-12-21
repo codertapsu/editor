@@ -2,7 +2,7 @@ import { createSchemaExtensions } from '@codertapsu/editor-core';
 import { seedYDoc } from '@codertapsu/editor-core/collab';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { Collaboration } from '@tiptap/extension-collaboration';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { Awareness } from 'y-protocols/awareness';
 import { applyUpdate, Doc } from 'yjs';
 
@@ -613,6 +613,29 @@ describe('uploads in the editor', () => {
     expect(handle.getJSON()).toEqual(before);
     await noticeSays("This can't be edited right now.");
     expect(revoked).toEqual(['blob:preview-0']);
+  });
+
+  it('puts a picture in place of the "/image" typed for it, if that is still there', async () => {
+    const handle = await mount({
+      host: { upload },
+      profile: 'note',
+      defaultValue: { type: 'doc', content: [p('Một'), p('Hai'), { type: 'paragraph' }] },
+    });
+    const { view } = tiptap();
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.content.size - 1)));
+    view.dispatch(view.state.tr.insertText('/image'));
+    await until(() => document.querySelector('[role="option"]') !== null);
+    view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    choose('image', [file('ảnh.png', 'image/png')]);
+    await until(() => asked.length === 1);
+    // Typed above it meanwhile: "/image" is still there as typed, and goes.
+    tiptap().commands.insertContentAt(1, 'Đầu ');
+    expect(shown()).toEqual(['p:Đầu Một', 'p:Hai', 'p:/image', 'card:ảnh.png']);
+
+    asked[0]!.resolve('https://example.com/a.png');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Đầu Một', 'p:Hai', 'image:https://example.com/a.png', 'p:']);
   });
 
   it('names each file it refuses, by type or by size, and puts the others in', async () => {
