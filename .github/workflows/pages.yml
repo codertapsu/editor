@@ -19,6 +19,7 @@ jobs:
   build:
     name: Build the playground
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -56,6 +57,7 @@ jobs:
     name: Publish with GitHub Pages
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write # to publish the site
       id-token: write # to show Pages that the site comes from this workflow
