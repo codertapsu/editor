@@ -2,7 +2,7 @@ import { createSchemaExtensions, EDITOR_PROFILES, parseEmbedUrl, safeMediaSrc } 
 import type { AnyExtension, ChainedCommands, Editor as CoreEditor, JSONContent, Range } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { deleteSelection } from '@tiptap/pm/commands';
-import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import type { Transaction } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from '@tiptap/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
@@ -85,6 +85,7 @@ import { runOnTable, TableRepairFirst, withTableRepair } from './editor/table-re
 import { withTableView } from './editor/table-view.js';
 import { withTaskItemName } from './editor/task-item-name.js';
 import { TaskToggleWithoutFocus } from './editor/task-toggle.js';
+import { UploadCards } from './editor/upload-cards.js';
 import { findAgain, trackChanges, type TrackedChanges } from './editor/track-changes.js';
 import { AltTextSheet } from './mobile/alt-text-sheet.js';
 import { CodeLanguageSheet } from './mobile/code-language-sheet.js';
@@ -124,13 +125,6 @@ import { prepareChipFlows, useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
 import { useCounts } from './use-counts.js';
 import { useUploads } from './use-uploads.js';
-
-/** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
-function focusFree(dom: HTMLElement): boolean {
-  const active = dom.ownerDocument.activeElement;
-
-  return !active || active === dom.ownerDocument.body || Boolean(dom.closest('.zre')?.contains(active));
-}
 
 export interface RichEditorRootProps {
   /** The stored value to start from: any shape readEditorValue accepts. */
@@ -514,6 +508,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         texts: () => richContentTexts((key, english) => translate.current(key, english)),
       }),
       BlockMoves,
+      // A file on its way shows as a card where its block will go.
+      UploadCards,
     ],
     // Stored content opens at the schema ceiling, so what is shown is what is saved.
     content: props.collaboration ? undefined : atSchema(readEditorValue(props.initialValue), props.allowedSchema()),
@@ -601,8 +597,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNoticeState,
     translate: t,
   });
-  // Files on their way to the host's upload service, and how far they have got.
-  const uploads = useUploads({ host, notify: setNoticeState, translate });
+  // Files on their way to the host's upload service, and how far they have
+  // got: an insert's as cards in the text (UploadCards), until each is in.
+  const uploads = useUploads(editor, { host, notify: setNoticeState, translate });
 
   // Takes edits, or stops, in the same commit as what is drawn for it (the
   // draft's offer, data-readonly), as the offer's description does: a key
@@ -1469,7 +1466,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   };
 
   const onPicked = async (media: Media, input: HTMLInputElement) => {
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = '';
     const target = pickTarget.current;
     pickTarget.current = { kind: 'insert' };
@@ -1482,19 +1479,21 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       insertPending.current = false;
     }
     try {
-      if (!file) {
-        return;
-      }
       // Checked before the upload starts: the server enforces the same limit,
       // but the user would wait for the whole file to travel first.
-      if (file.size > maxFileSize()) {
+      const limit = maxFileSize();
+      const tooLarge = files.find((file) => file.size > limit);
+      if (tooLarge) {
         setNotice(
           t('rich-editor.upload-too-large', '{{ name }} is larger than {{ limit }}.', {
-            name: file.name,
-            limit: formatFileSize(maxFileSize()),
+            name: tooLarge.name,
+            limit: formatFileSize(limit),
           }),
         );
-
+      }
+      const fit = files.filter((file) => file.size <= limit);
+      const file = fit[0];
+      if (!file) {
         return;
       }
       if (target.kind === 'slide') {
@@ -1507,73 +1506,21 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
         return;
       }
-      await insertUpload(media, file, changes, at, target.kind === 'insert' ? target.into : undefined);
+      // Where the "+" sheet was opened (or in place of "/image"), moved by
+      // every change since; from here each file's card follows it
+      // (UploadCards) until its block is in.
+      const range = insertRange(changes, at);
+      uploads.insert(fit, {
+        media,
+        ...range,
+        text: range.from < range.to ? at.text : '',
+        ...(target.into ? { into: target.into } : {}),
+      });
     } finally {
       changes?.stop();
       if (target.kind === 'slide') {
         target.changes.stop();
       }
-    }
-  };
-  // Written once the upload is in, where the "+" sheet was opened (or in place
-  // of "/image"), moved by every change meanwhile (typed or a collaborator's),
-  // and only while the editor still takes edits.
-  const insertUpload = async (
-    media: Media,
-    file: File,
-    changes: TrackedChanges | null,
-    at: InsertTarget,
-    into?: 'carousel',
-  ) => {
-    const sent = await uploads.send(file, media);
-    if (sent === null || editor.isDestroyed) {
-      return;
-    }
-    if ('error' in sent) {
-      setNotice(sent.error);
-
-      return;
-    }
-    if (!editor.isEditable) {
-      setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
-
-      return;
-    }
-    setNotice(null);
-    const { src } = sent;
-    const node =
-      media === 'image'
-        ? { type: 'image', attrs: { src, alt: file.name } }
-        : media === 'video'
-          ? { type: 'video', attrs: { src } }
-          : {
-              type: 'file',
-              attrs: { src, name: file.name, size: file.size, format: file.name.split('.').pop() ?? '' },
-            };
-    const range = insertRange(changes, at);
-    // Selected once in, so its row is there with no keyboard (a block selected
-    // whole asks for none), and the editor focused again: on a phone the "+"
-    // sheet took focus. Not if something else took it while the file uploaded
-    // (another field): then nothing scrolls or moves focus.
-    const free = focusFree(editor.view.dom);
-    const select = (tr: Transaction, pos: number) => {
-      tr.setSelection(NodeSelection.create(tr.doc, pos));
-      if (free) {
-        tr.scrollIntoView();
-      }
-    };
-    // A new carousel, the picture its first slide; else the block alone.
-    const inserted =
-      into === 'carousel' && media === 'image'
-        ? insertBlock(
-            editor.chain().deleteRange(range),
-            { type: 'carousel', content: [node] },
-            (tr, pos) => select(tr, pos + 1),
-            range.from,
-          ).run()
-        : insertBlock(editor.chain().deleteRange(range), node, select, range.from).run();
-    if (inserted && free) {
-      editor.commands.focus();
     }
   };
   // A carousel's new slide: uploaded, then put where it was asked for, moved

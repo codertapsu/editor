@@ -729,6 +729,21 @@ $host: ".zre-host" !default;
       overflow: hidden;
     }
 
+    // A picture on its way to the slider, in its slide's place: its card,
+    // the words under the preview.
+    > .zre-upload {
+      flex-direction: column;
+      justify-content: center;
+      padding: 12px;
+      border-radius: 8px;
+
+      .zre-upload__body {
+        flex: 0 0 auto;
+        width: 100%;
+        text-align: center;
+      }
+    }
+
     .zre-media__frame {
       display: block;
       width: 100%;
@@ -1350,6 +1365,144 @@ $host: ".zre-host" !default;
     border: 1px solid var(--ze-border, #e5e7eb);
     border-radius: 10px;
     text-decoration: none;
+  }
+
+  // A file on its way to the host's upload service (UploadCards), where its
+  // block will go: a picture's preview, the file's name, how far it has got,
+  // and Cancel; once the upload failed, why, with Retry and Remove. A widget,
+  // never part of the document: the text goes around it. Its words wrap, as
+  // a block's do; none of it is selected with the text.
+  .zre-upload {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0.5em 0;
+    padding: 6px 4px 6px 12px;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: 8px;
+    background: var(--ze-surface-subtle, #f3f4f6);
+    color: var(--ze-text, #1f2328);
+    font-size: 14px;
+    line-height: 1.4;
+    white-space: normal;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .zre-upload__preview {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    border-radius: 4px;
+    object-fit: cover;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .zre-upload__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 6px 0;
+  }
+
+  .zre-upload__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // The bar fills as the host says how far the upload has got
+  // (--zre-upload-progress, 0 to 1). Until it says, if ever, a stretch of
+  // it goes across and back.
+  .zre-upload__bar {
+    position: relative;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--ze-border, #e5e7eb);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .zre-upload__fill {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: calc(var(--zre-upload-progress, 0) * 100%);
+    border-radius: inherit;
+    background: var(--ze-accent, #2563eb);
+    transition: width 200ms ease-out;
+  }
+
+  .zre-upload__bar:not([aria-valuenow]) .zre-upload__fill {
+    width: 30%;
+    animation: zre-upload-across 1.2s ease-in-out infinite;
+  }
+
+  .zre-upload__status {
+    color: var(--ze-text-muted, #4b5565);
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .zre-upload[data-phase="failed"] .zre-upload__status {
+    color: var(--ze-danger, #d1242f);
+  }
+
+  .zre-upload__actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+  }
+
+  // Words in the link colour, each a 44 px target.
+  .zre-upload__action {
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ze-radius-control, 10px);
+    background: transparent;
+    color: var(--ze-link, #2563eb);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: -2px;
+    }
+  }
+
+  // No motion asked for: the bar keeps still, filled faintly until the host
+  // says how far the upload has got.
+  @media (prefers-reduced-motion: reduce) {
+    .zre-upload__fill {
+      transition: none;
+    }
+
+    .zre-upload__bar:not([aria-valuenow]) .zre-upload__fill {
+      width: 100%;
+      animation: none;
+      opacity: 0.4;
+    }
   }
 
   // Wide tables scroll sideways inside the page instead of widening it: the
@@ -3329,6 +3482,18 @@ $host: ".zre-host" !default;
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
+}
+
+// An upload's bar while the host has not said how far it has got: a
+// stretch of it, 30% wide, going across.
+@keyframes zre-upload-across {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(340%);
+  }
 }
 
 @keyframes zre-scroll-fade {
