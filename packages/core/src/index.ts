@@ -96,3 +96,4 @@ export { docToText } from './render/text.js';
 export { docMentionIds } from './render/mentions.js';
 
 export { docStats, textStats, type TextStats } from './text/stats.js';
+export { findAll, foldText, type FindOptions, type FoldedText, type TextMatch } from './text/fold.js';
