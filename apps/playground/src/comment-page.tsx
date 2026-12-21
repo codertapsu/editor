@@ -16,15 +16,23 @@ import { useEditorLanguage } from './use-editor-language';
  */
 const DRAFT_KEY = 'playground.comment';
 
+/**
+ * A soft limit, as an app may set one on comments. The editor counts and shows how far over the
+ * comment goes; the page holds Send back meanwhile, following the editor's own count.
+ */
+const CHARACTER_LIMIT = 280;
+
 function CommentPage() {
   const language = useEditorLanguage();
   const handle = useRef<RichEditorHandle | null>(null);
   const [value, setValue] = useState<JSONContent | null>(null);
+  const [tooLong, setTooLong] = useState(false);
   const [sent, setSent] = useState<readonly string[]>([]);
 
-  // An app sends the comment, and drops its draft once its server has it.
+  // An app sends the comment, and drops its draft once its server has it. The count as it is at
+  // that moment: the one Send follows may be a moment behind the typing.
   const send = (): void => {
-    if (!value || isBlankDoc(value)) {
+    if (!value || isBlankDoc(value) || (handle.current?.characterCount() ?? 0) > CHARACTER_LIMIT) {
       return;
     }
     setSent((list) => [...list, editorPlainText(value)]);
@@ -40,7 +48,8 @@ function CommentPage() {
         <p>
           What you type here is kept in this browser until you send it: reload the page, or close it and come back, and
           it is still there. <code>draft</code> turns this on, and <code>clearDraft()</code> lets the draft go once the
-          comment is sent.
+          comment is sent. A comment may hold 280 characters (<code>characterLimit</code>): a counter shows from 224,
+          and Send waits while the comment is longer.
         </p>
       </section>
 
@@ -53,6 +62,9 @@ function CommentPage() {
           host={host}
           mentions={people}
           draft={{ key: DRAFT_KEY }}
+          characterLimit={CHARACTER_LIMIT}
+          // The editor's own count, as the limit counts, and only when it changes: no count of the page's.
+          onCharacterCountChange={(count) => setTooLong(count > CHARACTER_LIMIT)}
           onChange={setValue}
           onReady={(next) => {
             handle.current = next;
@@ -61,7 +73,7 @@ function CommentPage() {
           ariaLabel="Comment"
         />
         <div className="pg-controls">
-          <button type="button" onClick={send}>
+          <button type="button" onClick={send} disabled={tooLong}>
             Send
           </button>
         </div>
