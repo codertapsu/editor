@@ -249,3 +249,24 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* What a chip's Open would do in an app (host.ts), said at the top of the page for a few seconds. */
+.pg-notice {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 1070;
+  max-width: min(480px, calc(100vw - 32px));
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--ze-surface-float, #ffffff);
+  color: var(--ze-text, #1f2328);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  transform: translateX(-50%);
+}
+
+.pg-notice:empty {
+  display: none;
+}

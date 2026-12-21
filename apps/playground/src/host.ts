@@ -1,4 +1,14 @@
-import type { EditorHost, HistoryEntry, HistoryProvider, MentionSource } from '@codertapsu/editor-react';
+import { foldText } from '@codertapsu/editor-core';
+import type {
+  EditorHost,
+  HistoryEntry,
+  HistoryProvider,
+  MentionCandidate,
+  MentionSource,
+  ReferenceItem,
+  ReferenceProvider,
+  ReferenceState,
+} from '@codertapsu/editor-react';
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 import type { JSONContent } from '@tiptap/core';
 
@@ -9,9 +19,136 @@ import { storeUpload } from './uploads';
 /** The largest file the playground keeps: Cache Storage holds more, but a demo needs no more. */
 const MAX_UPLOAD = 10 * 1024 * 1024;
 
+/** A made-up task or note: what search lists, and what resolve says of it now. */
+interface Made extends ReferenceItem {
+  status?: ReferenceState['status'];
+  /** Moved where the reader may not follow: resolve says they have no access. */
+  private?: boolean;
+}
+
+/**
+ * Made-up tasks: some done or closed, and one the reader can no longer see, which search still lists
+ * here, as if it had just been moved, so that its chip shows how one reads then.
+ */
+const TASKS: readonly Made[] = [
+  { id: '101', label: 'Plan the spring launch', detail: 'Website', status: 'open' },
+  { id: '102', label: 'Write the release notes', detail: 'Website', status: 'done' },
+  { id: '103', label: 'Order the banners', detail: 'Events', status: 'closed' },
+  { id: '104', label: 'Book a room for the workshop', detail: 'Events', status: 'open' },
+  { id: '105', label: 'Chuẩn bị báo cáo quý', detail: 'Kế toán', status: 'open' },
+  { id: '106', label: 'Sửa lỗi đăng nhập', detail: 'Ứng dụng', status: 'done' },
+  { id: '107', label: 'Translate the help pages', detail: 'Website', status: 'open' },
+  { id: '108', label: 'Review the budget', detail: 'Moved to a private project', private: true },
+];
+
+/** Made-up notes. */
+const NOTES: readonly Made[] = [
+  { id: '201', label: 'Meeting notes, Monday', detail: 'Team' },
+  { id: '202', label: 'Launch checklist', detail: 'Website' },
+  { id: '203', label: 'Ghi chú họp tuần', detail: 'Nhóm' },
+  { id: '204', label: 'Ideas for the next release' },
+  { id: '205', label: 'How we review code', detail: 'Handbook' },
+];
+
+/** A network's pause, so the editor's lists and chips are seen waiting. */
+const pause = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+
+const folded = (text: string): string => foldText(text).folded;
+
+/**
+ * A provider over made-up items, as a host's would be over its API: search finds the items with every
+ * word typed in their title, their second line or their number, without accents ("bao cao" finds "báo
+ * cáo"), and lists the first ones for an empty query, as recent items; resolve says, a moment later,
+ * each item's title and status now, or that the reader has no access.
+ */
+function madeUpProvider(items: readonly Made[]): ReferenceProvider {
+  return {
+    search: async (query, { signal }) => {
+      await pause(150, signal);
+      const words = folded(query).split(/\s+/).filter(Boolean);
+      return items
+        .filter((item) => words.every((word) => folded(`${item.label} ${item.detail ?? ''} ${item.id}`).includes(word)))
+        .slice(0, 8)
+        .map(({ id, label, detail }) => ({ id, label, ...(detail ? { detail } : {}) }));
+    },
+    resolve: async (ids, { signal }) => {
+      await pause(400, signal);
+      const states: Record<string, ReferenceState> = {};
+      for (const id of ids) {
+        const item = items.find((candidate) => candidate.id === id);
+        if (item) {
+          states[id] = item.private
+            ? { access: false }
+            : { access: true, label: item.label, ...(item.status ? { status: item.status } : {}) };
+        }
+      }
+      return states;
+    },
+  };
+}
+
+/** Whom "@" lists: made-up people. */
+const PEOPLE: MentionCandidate[] = [
+  { id: 'an', name: 'An Nguyễn' },
+  { id: 'binh', name: 'Bình Trần' },
+  { id: 'chi', name: 'Chi Lê' },
+  { id: 'dung', name: 'Dũng Phạm' },
+  { id: 'emma', name: 'Emma Wilson' },
+  { id: 'hana', name: 'Hana Sato' },
+  { id: 'lucas', name: 'Lucas Martin' },
+  { id: 'mai', name: 'Mai Võ' },
+];
+
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * What a chip's Open would do in an app (go to the task, the note, the person's profile), said in a
+ * notice at the top of the page instead. The notice is put in the page the first time.
+ */
+function openReference({ kind, id }: { kind: string; id: string }): void {
+  const named =
+    kind === 'task'
+      ? TASKS.find((task) => task.id === id)?.label
+      : kind === 'note'
+        ? NOTES.find((note) => note.id === id)?.label
+        : PEOPLE.find((person) => person.id === id)?.name;
+  let notice = document.getElementById('pg-notice');
+  if (!notice) {
+    notice = document.body.appendChild(document.createElement('p'));
+    notice.id = 'pg-notice';
+    notice.className = 'pg-notice';
+    notice.setAttribute('role', 'status');
+  }
+  const shown = notice;
+  // Said once the region is in the page, which a screen reader hears only then.
+  requestAnimationFrame(() => {
+    shown.textContent = `An app would open ${kind === 'user' ? 'the profile of' : `the ${kind}`} ${named ? `“${named}”` : id} here.`;
+  });
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => {
+    shown.textContent = '';
+  }, 5000);
+}
+
 /**
  * What the playground lends its editors, as an app would: the reader's language, uploads (kept in this
- * browser, see uploads.ts), their size limit, where the recent emoji are kept, and Beautify's formatter.
+ * browser, see uploads.ts), their size limit, where the recent emoji are kept, Beautify's formatter, and
+ * made-up tasks and notes to link, with what a chip's Open would do.
  */
 export const host: EditorHost = {
   i18n: { locale: editorLanguage, subscribe: onSettingsChange },
@@ -19,21 +156,12 @@ export const host: EditorHost = {
   maxFileSize: () => MAX_UPLOAD,
   storage: window.localStorage,
   codeFormatter: prettierFormatter,
+  references: { task: madeUpProvider(TASKS), note: madeUpProvider(NOTES) },
+  openReference,
 };
 
 /** Whom "@" lists: made-up people. */
-export const people: MentionSource = {
-  initialData: [
-    { id: 'an', name: 'An Nguyễn' },
-    { id: 'binh', name: 'Bình Trần' },
-    { id: 'chi', name: 'Chi Lê' },
-    { id: 'dung', name: 'Dũng Phạm' },
-    { id: 'emma', name: 'Emma Wilson' },
-    { id: 'hana', name: 'Hana Sato' },
-    { id: 'lucas', name: 'Lucas Martin' },
-    { id: 'mai', name: 'Mai Võ' },
-  ],
-};
+export const people: MentionSource = { initialData: PEOPLE };
 
 /** How long the playground's versions take to answer, as a server would. */
 const VERSIONS_LATENCY = 300;
