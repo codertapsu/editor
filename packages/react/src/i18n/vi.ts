@@ -86,6 +86,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.undo': 'Hoàn tác',
   'rich-editor.redo': 'Làm lại',
   'rich-editor.hide-keyboard': 'Ẩn bàn phím',
+  'rich-editor.more': 'Tuỳ chọn khác',
   'rich-editor.back': 'Quay lại',
   'rich-editor.paragraph': 'Văn bản',
   'rich-editor.heading-1': 'Tiêu đề 1',

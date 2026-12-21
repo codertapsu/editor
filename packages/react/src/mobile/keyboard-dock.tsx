@@ -103,6 +103,8 @@ interface DockProps {
   onInsert: () => void;
   /** Opens the emoji sheet. */
   onEmoji: () => void;
+  /** Opens the "⋯" sheet (More options); null where the surface offers nothing there. */
+  onMore: (() => void) | null;
   /** Opens the link sheet: for the selection, the link the caret is in, or a new one. */
   onLink: () => void;
   /** Opens a link's address, the way the app opens links. */
@@ -171,6 +173,7 @@ export function KeyboardDock({
   allowed,
   onInsert,
   onEmoji,
+  onMore,
   onLink,
   onOpenLink,
   onColors,
@@ -631,6 +634,11 @@ export function KeyboardDock({
       <DockButton label={t('rich-editor.redo', 'Redo')} disabled={!state.canRedo} onPress={() => run((c) => c.redo())}>
         <Icon name="redo" />
       </DockButton>
+      {onMore && (
+        <DockButton label={t('rich-editor.more', 'More options')} onPress={onMore}>
+          <Icon name="more_horiz" />
+        </DockButton>
+      )}
       {onKeyboard && (
         <DockButton label={t('rich-editor.hide-keyboard', 'Hide keyboard')} onPress={() => editor.commands.blur()}>
           <Icon name="keyboard_hide" />

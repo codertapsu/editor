@@ -2467,6 +2467,18 @@ $host: ".zre-host" !default;
   }
 }
 
+// An entry with an icon (the "⋯" sheet's): the icon, then its name, in a row.
+.zre-sheet__item--icon {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+
+  .zre-icon {
+    flex: 0 0 auto;
+    color: var(--ze-text-muted, #4b5565);
+  }
+}
+
 // A table wider than its space fades at the edge it can scroll towards, so a
 // table that happens to end on a column border still shows there is more.
 // CSS only, driven by the scroll itself (animation-timeline: Chrome 115+,

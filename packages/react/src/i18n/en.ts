@@ -89,6 +89,7 @@ export const EN = {
   'rich-editor.undo': 'Undo',
   'rich-editor.redo': 'Redo',
   'rich-editor.hide-keyboard': 'Hide keyboard',
+  'rich-editor.more': 'More options',
   'rich-editor.back': 'Back',
   'rich-editor.paragraph': 'Text',
   'rich-editor.heading-1': 'Heading 1',

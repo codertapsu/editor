@@ -83,8 +83,10 @@ import { TextFieldSheet } from './mobile/text-field-sheet.js';
 import { deletedWords, UndoBar, UndoButton } from './mobile/undo-notice.js';
 import { DOCK_HEIGHT, type DockPlacement, KeyboardDock } from './mobile/keyboard-dock.js';
 import { LinkSheet, type LinkSheetRequest } from './mobile/link-sheet.js';
+import { MoreSheet } from './mobile/more-sheet.js';
 import type { TableSize } from './mobile/table-size-picker.js';
 import type { CodeFormatResult } from './models/code-format-result.model.js';
+import type { MoreItem } from './models/more-item.model.js';
 import type { NoticeAction } from './models/notice-action.model.js';
 import type { SlashItem } from './models/slash-item.model.js';
 import type { SliderViewOptions } from './models/slider-view-options.model.js';
@@ -247,6 +249,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const tableHandle = useRef<HTMLElement | null>(null);
   const [languageSheet, setLanguageSheet] = useState(false);
   const [emojiSheet, setEmojiSheet] = useState(false);
+  // The "⋯" sheet (More options).
+  const [moreSheet, setMoreSheet] = useState(false);
   // A picture's alt text while its sheet is open (null: it has none); undefined while closed.
   const [altSheet, setAltSheet] = useState<string | null | undefined>(undefined);
   // A table of contents' title while its sheet is open (null: it has none); undefined while closed.
@@ -667,6 +671,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !tableSheet &&
     !languageSheet &&
     !emojiSheet &&
+    !moreSheet &&
     altSheet === undefined &&
     contentsTitle === undefined &&
     !linkSheet &&
@@ -887,6 +892,26 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const closeLanguages = () => {
     setLanguageSheet(false);
     editor.commands.focus();
+  };
+  // The "⋯" sheet's entries: the tools for the whole text this surface offers.
+  const moreItems: MoreItem[] = [];
+  // As the "+" sheet: on a phone it takes the keyboard's place.
+  const openMore = () => {
+    if (touch) {
+      editor.commands.blur();
+    }
+    setMoreSheet(true);
+  };
+  // Closed with nothing chosen: the editor takes focus back, inside the tap.
+  const closeMore = () => {
+    setMoreSheet(false);
+    editor.commands.focus();
+  };
+  // An entry runs inside the tap that chose it, once the sheet has closed: it
+  // may open another sheet, or give the editor focus back itself.
+  const chooseMore = (item: MoreItem) => {
+    setMoreSheet(false);
+    item.run();
   };
   // As the color sheet: on a phone it takes the keyboard's place; a pick brings it back.
   const openEmoji = () => {
@@ -1630,6 +1655,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       allowed={() => latest.current.allowedSchema()}
       onInsert={openInsert}
       onEmoji={openEmoji}
+      onMore={moreItems.length > 0 ? openMore : null}
       onLink={openLink}
       onOpenLink={openHref}
       onColors={openColors}
@@ -1770,6 +1796,14 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         coarse={touch}
         onPick={insertEmoji}
         onClose={closeEmoji}
+        translate={t}
+      />
+      <MoreSheet
+        open={moreSheet}
+        items={moreItems}
+        container={dialog ?? document.body}
+        onChoose={chooseMore}
+        onClose={closeMore}
         translate={t}
       />
       <CodeLanguageSheet
