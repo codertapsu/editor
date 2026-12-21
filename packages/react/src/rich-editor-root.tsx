@@ -776,9 +776,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     translate,
   });
   openVersionHistory.current = history.openHistory;
-  // Pasted Markdown given its structure, where the host lends Markdown.
+  // Where the host lends Markdown: pasted Markdown given its structure, and
+  // a note taken out as Markdown behind More options.
   const markdown = useMarkdown(editor, {
     loader: host.markdown ?? null,
+    offer: PROFILE_TOOLS[props.profile].markdown,
+    touch: metrics.coarsePointer,
+    saveFile: host.saveFile ?? null,
     allowedSchema: () => latest.current.allowedSchema(),
     notify: setNoticeState,
     translate,
@@ -1088,6 +1092,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   if (outline.hasHeadings) {
     moreItems.push({ id: 'outline', label: t('rich-editor.outline', 'Outline'), icon: 'toc', run: outline.choose });
   }
+  moreItems.push(...markdown.items);
   if (history.item) {
     moreItems.push(history.item);
   }
@@ -1113,6 +1118,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const openMore = () => {
     moreOpener.current = openerOf(document.activeElement, editor);
     outline.beforeMore();
+    markdown.preload();
     if (touch) {
       editor.commands.blur();
     }

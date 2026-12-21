@@ -5,6 +5,7 @@ export type { EditorHost } from './models/editor-host.model.js';
 export type { EditorI18n } from './models/editor-i18n.model.js';
 export type { EditorMarkdown } from './models/editor-markdown.model.js';
 export type { EditorStorage } from './models/editor-storage.model.js';
+export type { EditorTextFile } from './models/editor-text-file.model.js';
 export type { HistoryEntry } from './models/history-entry.model.js';
 export type { HistoryProvider } from './models/history-provider.model.js';
 export type { HistoryReason } from './models/history-reason.model.js';

@@ -6,6 +6,8 @@
 export interface ProfileTools {
   /** Version history, where the host keeps versions (EditorHost.history). */
   history: boolean;
+  /** Copy, and Download or Share, as Markdown, where the host lends Markdown (EditorHost.markdown). */
+  markdown: boolean;
   /** The outline of the headings (More's "Outline"), to see the text's shape and go to a heading. */
   outline: boolean;
   /** The keyboard's shortcuts with a mouse, the typing tips by touch (More's "Keyboard shortcuts", Mod-/). */

@@ -3,6 +3,8 @@ import { Fragment, type Node as ProseMirrorNode, Slice } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/react';
 
 import type { EditorMarkdown } from '../models/editor-markdown.model.js';
+import type { EditorTextFile } from '../models/editor-text-file.model.js';
+import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { BLOCK, FENCE, type LandedPaste, type PastedMarkdown, SEPARATOR } from './markdown-paste.js';
 import { closeUndoStep } from './undo-step.js';
@@ -10,8 +12,9 @@ import { undoState } from './y-keys.js';
 
 /**
  * Markdown's actions, a chunk of its own (use-markdown.ts loads it the first
- * time a paste needs it), so that none of it is part of the editor's first
- * load: pasted Markdown given its structure.
+ * time a paste or an entry of More options needs it), so that none of it is
+ * part of the editor's first load: pasted Markdown given its structure, and
+ * a note copied, downloaded or shared as Markdown.
  */
 
 /** Any line of a quote, its empty ones (`>`) included. */
@@ -313,4 +316,210 @@ export function convertPaste(
   closeUndoStep(editor);
 
   return editor.state.doc !== before;
+}
+
+/** The longest name a note's Markdown file takes, in characters, before its extension. */
+const NAME_LENGTH = 60;
+/**
+ * What a file name keeps: letters with their marks, digits, spaces and a few
+ * signs every system takes. The rest (`/`, `:`, `?`, `*`, quotes, control
+ * characters, emoji) would be refused, or mean something else, somewhere.
+ */
+const NOT_IN_NAMES = /[^\p{L}\p{M}\p{N} ._,()'&+!-]+/gu;
+/** Names a system keeps for its devices, with any extension: no file there may take one. */
+const DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+/** Text as a file name: only what every system takes, at most NAME_LENGTH characters; empty if nothing is left. */
+function asFileName(text: string): string {
+  const kept = text.normalize('NFC').replace(NOT_IN_NAMES, ' ').replace(/\s+/g, ' ').trim();
+  // By characters, not UTF-16 units, so that none is cut in two. A name
+  // that starts or ends with a dot or a space is hidden, or refused.
+  const name = Array.from(kept)
+    .slice(0, NAME_LENGTH)
+    .join('')
+    .replace(/^[\s.]+|[\s.]+$/g, '');
+
+  return DEVICE.test(name.split('.')[0] ?? '') ? '' : name;
+}
+
+/** A textblock's text, a hard break as a new line and a chip as its label. */
+function blockText(node: ProseMirrorNode): string {
+  return node.textBetween(0, node.content.size, '\n', (leaf) =>
+    leaf.type.name === 'hardBreak' ? '\n' : typeof leaf.attrs['label'] === 'string' ? leaf.attrs['label'] : '',
+  );
+}
+
+/**
+ * The name of a note's Markdown file, without its extension: its first
+ * heading, else its first line with text, as a file name (asFileName); else
+ * `fallback`, the word for a note.
+ */
+export function noteFileName(doc: ProseMirrorNode, fallback: string): string {
+  let heading = '';
+  let line = '';
+  doc.descendants((node) => {
+    if (heading) {
+      return false;
+    }
+    if (!node.isTextblock) {
+      return true;
+    }
+    const text = blockText(node);
+    if (node.type.name === 'heading') {
+      heading = asFileName(text);
+    } else if (!line) {
+      line = text.split('\n').map(asFileName).find(Boolean) ?? '';
+    }
+
+    return false;
+  });
+
+  return heading || line || asFileName(fallback) || 'note';
+}
+
+/** Whether a failure is the person's own cancelling (an AbortError), which needs no word. */
+function cancelled(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
+}
+
+/** What a call that may throw, rather than reject, promises: its throw as a rejection. */
+function attempt(call: () => Promise<unknown>): Promise<unknown> {
+  try {
+    return Promise.resolve(call());
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}
+
+export interface NoteExport {
+  editor: Editor;
+  markdown: EditorMarkdown;
+  /** How the note leaves: copied, downloaded (with a mouse) or shared (by touch). */
+  how: 'copy' | 'download' | 'share';
+  /** The host's (EditorHost.saveFile), which saves and shares in its stead; null without it. */
+  saveFile: ((file: EditorTextFile) => Promise<void>) | null;
+  translate: EditorTranslate;
+  /** Says how it went, in the notice under the editor. */
+  say: (text: string) => void;
+}
+
+/**
+ * Says how a copy went: copied, or not, whatever the reason (refused, no
+ * clipboard in this context). `writing` is the clipboard being written,
+ * here or, for a Copy chosen before Markdown was in, inside its tap.
+ */
+export function sayCopied(writing: Promise<unknown>, t: EditorTranslate, say: (text: string) => void): void {
+  void writing.then(
+    () => say(t('rich-editor.markdown-copied', 'Copied as Markdown.')),
+    () => say(t('rich-editor.markdown-copy-failed', "Couldn't copy as Markdown.")),
+  );
+}
+
+/** A note as the Markdown it leaves in: each chip as a reader sees it. */
+export function noteMarkdown(editor: Editor, markdown: EditorMarkdown): string {
+  return markdown.docToMarkdown(editor.getJSON(), { chips: 'text' });
+}
+
+/**
+ * A note as Markdown, copied, downloaded or shared, inside the tap that
+ * chose it, as the clipboard and the share sheet ask in some browsers.
+ *
+ * The Markdown is for other apps, so each chip is written as a reader sees
+ * it (`@Name`, a date's label), never as a link to `kind:id`, which means
+ * nothing outside this one. Its file is named after the note (noteFileName),
+ * with `.md`, as `text/markdown`.
+ *
+ * Copy writes the clipboard, and says so; where it cannot, it says that,
+ * whatever the reason (refused, no clipboard in this context). Download and
+ * Share go to the host's saveFile where it lends one; else a download is a
+ * link's, and a share is the system's share sheet, with the file where it
+ * takes one, else its text; where there is none, Copy stands in, with its
+ * own word. A cancelled save or share says nothing; any other failure says
+ * it failed.
+ */
+export function exportNote({ editor, markdown, how, saveFile, translate: t, say }: NoteExport): void {
+  const text = noteMarkdown(editor, markdown);
+  const copy = () =>
+    sayCopied(
+      attempt(() => navigator.clipboard.writeText(text)),
+      t,
+      say,
+    );
+  if (how === 'copy') {
+    copy();
+
+    return;
+  }
+  const title = noteFileName(editor.state.doc, t('rich-editor.markdown-file-name', 'note'));
+  const file: EditorTextFile = { name: `${title}.md`, type: 'text/markdown', text };
+  const failed =
+    how === 'download'
+      ? t('rich-editor.markdown-download-failed', "Couldn't download the Markdown file.")
+      : t('rich-editor.markdown-share-failed', "Couldn't share the Markdown file.");
+  const sent = (sending: Promise<unknown>) => {
+    void sending.catch((error: unknown) => {
+      if (!cancelled(error)) {
+        say(failed);
+      }
+    });
+  };
+  if (saveFile) {
+    sent(attempt(() => saveFile(file)));
+  } else if (how === 'download') {
+    download(editor.view.dom.ownerDocument, file, () => say(failed));
+  } else {
+    const data = shareData(file, title);
+    if (data) {
+      sent(attempt(() => navigator.share(data)));
+    } else {
+      copy();
+    }
+  }
+}
+
+/** How long a download's address lives: it is read as the download starts, which is not at once everywhere. */
+const DOWNLOAD_URL_MS = 40_000;
+
+/** A file downloaded as a link's would be, by the browser. Its address is let go however that goes. */
+function download(page: Document, file: EditorTextFile, failed: () => void): void {
+  let url = '';
+  try {
+    url = URL.createObjectURL(new Blob([file.text], { type: file.type }));
+    const link = page.createElement('a');
+    link.href = url;
+    link.download = file.name;
+    link.hidden = true;
+    page.body.append(link);
+    link.click();
+    link.remove();
+  } catch {
+    failed();
+  } finally {
+    if (url) {
+      window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_MS);
+    }
+  }
+}
+
+/**
+ * What the system's share sheet takes of a file: the file itself, where it
+ * takes one of its type, else its text; null without a share sheet, or one
+ * that takes neither.
+ */
+function shareData(file: EditorTextFile, title: string): ShareData | null {
+  if (typeof navigator.share !== 'function') {
+    return null;
+  }
+  const can = (data: ShareData) => typeof navigator.canShare !== 'function' || navigator.canShare(data);
+  try {
+    const files = [new File([file.text], file.name, { type: file.type })];
+    if (typeof navigator.canShare === 'function' && navigator.canShare({ files })) {
+      return { files, title };
+    }
+  } catch {
+    // No File here: its text, then.
+  }
+  const text: ShareData = { title, text: file.text };
+
+  return can(text) ? text : null;
 }

@@ -154,7 +154,7 @@ export default [
   chunk(
     '@codertapsu/editor-react, Markdown when first used',
     'packages/react/dist/editor/markdown-actions.js',
-    '1.85 kB',
+    '2.75 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),

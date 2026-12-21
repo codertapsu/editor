@@ -9,8 +9,13 @@ import { Awareness } from 'y-protocols/awareness';
 import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector, XmlElement, type XmlFragment, XmlText } from 'yjs';
 
 import { collaborationExtensions } from './editor/collaboration.js';
+import { PROFILE_TOOLS } from './editor/profile-tools.js';
+import type { EditorHost } from './models/editor-host.model.js';
 import type { EditorMarkdown } from './models/editor-markdown.model.js';
+import type { EditorTextFile } from './models/editor-text-file.model.js';
+import type { HistoryProvider } from './models/history-provider.model.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
+import type { RichEditorProfile } from './models/rich-editor-profile.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import { mountEditor } from './mount-editor.js';
 
@@ -29,11 +34,15 @@ async function until(check: () => boolean, timeoutMs = 2000): Promise<void> {
 const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 /** A promise the spec settles when it says. */
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: Error) => void } {
   let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((settle) => (resolve = settle));
+  let reject: (error: Error) => void = () => undefined;
+  const promise = new Promise<T>((settle, fail) => {
+    resolve = settle;
+    reject = fail;
+  });
 
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 const t = (text: string): JSONContent => ({ type: 'text', text });
@@ -1016,5 +1025,482 @@ describe('pasted Markdown', () => {
         expect(shared().split(once)).toHaveLength(2);
       },
     );
+  });
+});
+
+describe('a note as Markdown, behind More options', () => {
+  let element: HTMLElement;
+  let mounted: MountedEditor | null;
+  let loader: Mock<() => Promise<EditorMarkdown>>;
+  let writeText: Mock<(text: string) => Promise<void>>;
+
+  const chip = (kind: string, id: string, label: string): JSONContent => ({
+    type: 'mention',
+    attrs: { kind, id, label },
+  });
+  const NOTE = doc(heading(1, 'Weekly plan: Q1/Q2?'), {
+    type: 'paragraph',
+    content: [t('Ask '), chip('user', '42', 'Ann'), t(' by '), chip('date', '2026-12-15', '15 Dec')],
+  });
+  /** The note as the exports write it: each chip as its text. */
+  const written = () => markdown.docToMarkdown(mounted?.handle?.getJSON() ?? EMPTY, { chips: 'text' });
+  const FILE_NAME = 'Weekly plan Q1 Q2.md';
+  const COPIED = 'Copied as Markdown.';
+  const PREPARING = 'Preparing Markdown… Try again in a moment.';
+
+  const surface = () => element.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror');
+  // The sheets open in <body>, outside the editor's element, and so does the dock by touch.
+  const button = (label: string) => document.body.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  const sheet = (selector: string) => document.body.querySelector<HTMLElement>(selector);
+  const notice = () => element.querySelector('.zre__notice')?.textContent;
+
+  const mount = async (props: RichEditorProps = {}, host: EditorHost = {}) => {
+    mounted = mountEditor(element, { defaultValue: NOTE, host: { markdown: loader, ...host }, ...props });
+    await until(() => Boolean(mounted?.handle) && surface() !== null);
+  };
+  /** The entries of More options, by id: none when the dock offers no More options at all. */
+  const moreEntries = async (): Promise<string[]> => {
+    await until(() => button('Undo') !== null);
+    const more = button('More options');
+    if (!more) {
+      return [];
+    }
+    more.click();
+    await until(() => sheet('.zre-sheet__item') !== null);
+
+    return [...document.body.querySelectorAll<HTMLElement>('.zre-sheet__item')].map(
+      (item) => item.dataset['item'] ?? '',
+    );
+  };
+  /** More options opened, what it preloads in, and an entry chosen. */
+  const choose = async (id: string) => {
+    expect(await moreEntries()).toContain(id);
+    await settled();
+    sheet(`[data-item="${id}"]`)?.click();
+  };
+
+  beforeAll(async () => {
+    const rects = Object.assign([], { item: () => null }) as unknown as DOMRectList;
+    Range.prototype.getClientRects = () => rects;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    document.elementFromPoint = () => null;
+    await import('./editor/markdown-actions.js');
+  });
+
+  beforeEach(() => {
+    element = document.body.appendChild(document.createElement('div'));
+    mounted = null;
+    loader = vi.fn(() => Promise.resolve(markdown));
+    writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  });
+
+  afterEach(() => {
+    mounted?.destroy();
+    element.remove();
+    document.body.querySelectorAll('.zre-sheet').forEach((left) => left.remove());
+    Reflect.deleteProperty(navigator, 'clipboard');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('is a tool of notes alone', () => {
+    const offered = Object.fromEntries(
+      Object.entries(PROFILE_TOOLS).map(([profile, tools]) => [profile, tools.markdown]),
+    );
+
+    expect(offered).toEqual({ comment: false, description: false, note: true });
+  });
+
+  it.each<[string, RichEditorProfile, boolean, string[]]>([
+    ["a note, with the host's Markdown", 'note', true, ['markdown-copy', 'markdown-download']],
+    ['a note, without it', 'note', false, []],
+    ["a comment, with the host's Markdown", 'comment', true, []],
+    ["a description, with the host's Markdown", 'description', true, []],
+  ])('is offered in More options on %s', async (_, profile, lent, entries) => {
+    mounted = mountEditor(element, { defaultValue: NOTE, profile, host: lent ? { markdown: loader } : {} });
+
+    expect((await moreEntries()).filter((id) => id.startsWith('markdown-'))).toEqual(entries);
+  });
+
+  it('comes after the outline and before Version history, with the shortcuts last', async () => {
+    const history: HistoryProvider = { list: () => Promise.resolve([]), load: () => Promise.resolve(EMPTY) };
+    await mount({}, { history });
+
+    expect(await moreEntries()).toEqual(['outline', 'markdown-copy', 'markdown-download', 'history', 'shortcuts']);
+  });
+
+  it('copies the note as Markdown inside the tap, each chip as its text, and says so', async () => {
+    await mount();
+    expect(await moreEntries()).toContain('markdown-copy');
+    // What More options started loading as it opened is in by the time an entry is chosen.
+    await settled();
+    expect(surface()?.contains(document.activeElement)).toBe(false);
+
+    sheet('[data-item="markdown-copy"]')?.click();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(written());
+    expect(written()).toBe('# Weekly plan: Q1/Q2?\n\nAsk @Ann by 15 Dec');
+    await until(() => notice() === COPIED);
+    // With a mouse, the editor takes focus back, as when More options closes.
+    await until(() => document.activeElement === surface());
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ['refuses', () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'))],
+    ['is cancelled', () => Promise.reject(new DOMException('The request was aborted.', 'AbortError'))],
+    [
+      'is not there',
+      () => {
+        throw new TypeError("Cannot read properties of undefined (reading 'writeText')");
+      },
+    ],
+  ])("says it couldn't copy when the clipboard %s", async (_, write) => {
+    writeText.mockImplementation(write);
+    await mount();
+
+    await choose('markdown-copy');
+    await until(() => notice() === "Couldn't copy as Markdown.");
+  });
+
+  describe('chosen before Markdown is in', () => {
+    /** What a ClipboardItem holds: a promise of each type's data, as the page gives it. */
+    interface Item {
+      data: Record<string, Promise<Blob>>;
+    }
+    let items: Item[];
+    let write: Mock<(items: Item[]) => Promise<void>>;
+
+    /** A clipboard that takes an item whose text is still to come, as it is written inside the tap. */
+    const lendClipboardItem = () => {
+      items = [];
+      vi.stubGlobal(
+        'ClipboardItem',
+        class {
+          constructor(readonly data: Record<string, Promise<Blob>>) {
+            items.push(this);
+          }
+        },
+      );
+      write = vi.fn(async ([item]: Item[]) => {
+        await item?.data['text/plain'];
+      });
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText, write }, configurable: true });
+    };
+
+    it('copies the note, the clipboard written inside the tap with the text to come', async () => {
+      const loading = deferred<EditorMarkdown>();
+      loader.mockReturnValue(loading.promise);
+      lendClipboardItem();
+      await mount();
+
+      expect(await moreEntries()).toContain('markdown-copy');
+      sheet('[data-item="markdown-copy"]')?.click();
+      expect(write).toHaveBeenCalledOnce();
+      loading.resolve(markdown);
+      await until(() => notice() === COPIED);
+      expect(await (await items[0]?.data['text/plain'])?.text()).toBe(written());
+      expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it("says Markdown couldn't load, not that the copy failed, when its load fails after Copy", async () => {
+      const loading = deferred<EditorMarkdown>();
+      loader.mockReturnValue(loading.promise);
+      lendClipboardItem();
+      await mount();
+
+      expect(await moreEntries()).toContain('markdown-copy');
+      sheet('[data-item="markdown-copy"]')?.click();
+      loading.reject(new Error('offline'));
+      await until(() => notice() === "Couldn't load Markdown. Check your connection and try again.");
+      await settled();
+      expect(notice()).toBe("Couldn't load Markdown. Check your connection and try again.");
+    });
+
+    it.each<[string, () => Promise<void>]>([
+      ['refuses the item', () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'))],
+      [
+        'throws as it is written',
+        () => {
+          throw new TypeError('Illegal invocation');
+        },
+      ],
+    ])("says it couldn't copy, once Markdown is in, when the clipboard %s", async (_, refuse) => {
+      const loading = deferred<EditorMarkdown>();
+      loader.mockReturnValue(loading.promise);
+      lendClipboardItem();
+      write.mockImplementation(refuse);
+      await mount();
+
+      expect(await moreEntries()).toContain('markdown-copy');
+      sheet('[data-item="markdown-copy"]')?.click();
+      expect(write).toHaveBeenCalledOnce();
+      await settled();
+      // Nothing is said until Markdown is in, whatever the clipboard did.
+      expect(notice()).toBe('');
+      loading.resolve(markdown);
+      await until(() => notice() === "Couldn't copy as Markdown.");
+      expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, string, () => void]>([
+      ['Download', 'markdown-download', () => undefined],
+      ['Download, where the clipboard takes text still to come', 'markdown-download', lendClipboardItem],
+      ['Copy, where the clipboard takes no text still to come', 'markdown-copy', () => undefined],
+      [
+        'Copy, where the clipboard writes items but there is no ClipboardItem to make one',
+        'markdown-copy',
+        () => {
+          Object.defineProperty(navigator, 'clipboard', { value: { writeText, write: vi.fn() }, configurable: true });
+        },
+      ],
+    ])('says to try again in a moment when %s is chosen, and does nothing more', async (_, id, clipboard) => {
+      const loading = deferred<EditorMarkdown>();
+      loader.mockReturnValue(loading.promise);
+      items = [];
+      clipboard();
+      await mount();
+
+      expect(await moreEntries()).toContain(id);
+      sheet(`[data-item="${id}"]`)?.click();
+      await until(() => notice() === PREPARING);
+      loading.resolve(markdown);
+      await settled();
+      expect(notice()).toBe(PREPARING);
+      expect(writeText).not.toHaveBeenCalled();
+      // Nor was the clipboard given an item with the text to come.
+      expect(items).toEqual([]);
+    });
+  });
+
+  describe('downloaded, with a mouse', () => {
+    let saved: { name: string; href: string; blob: Blob | null }[];
+    let blobs: Blob[];
+
+    beforeEach(() => {
+      saved = [];
+      blobs = [];
+      // jsdom has no object URLs, and follows no download link.
+      URL.createObjectURL = vi.fn((blob: Blob) => {
+        blobs.push(blob);
+
+        return `blob:note-${blobs.length}`;
+      });
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push({ name: this.download, href: this.href, blob: blobs.at(-1) ?? null });
+      });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(URL, 'createObjectURL');
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
+    });
+
+    it('is a Markdown file named after its first heading, and says nothing more', async () => {
+      await mount();
+
+      await choose('markdown-download');
+      expect(saved.map(({ name, href }) => ({ name, href }))).toEqual([{ name: FILE_NAME, href: 'blob:note-1' }]);
+      expect(saved[0]?.blob?.type).toBe('text/markdown');
+      expect(await saved[0]?.blob?.text()).toBe(written());
+      await settled();
+      expect(notice()).toBe('');
+      expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it("lets the file's address go once the browser has had time to read it, not before", async () => {
+      const timers = vi.spyOn(window, 'setTimeout');
+      await mount();
+
+      await choose('markdown-download');
+      expect(saved.map(({ href }) => href)).toEqual(['blob:note-1']);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      // The download's own timer: the only one of seconds, as a browser may start reading the file late.
+      const later = timers.mock.calls.filter(([, delay]) => (delay ?? 0) >= 10_000);
+      expect(later).toHaveLength(1);
+      (later[0]?.[0] as () => void)();
+      expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:note-1');
+    });
+
+    it("lets the file's address go when the browser refuses the download too, and says it failed", async () => {
+      const timers = vi.spyOn(window, 'setTimeout');
+      vi.mocked(HTMLAnchorElement.prototype.click).mockImplementation(() => {
+        throw new Error('Downloads are blocked.');
+      });
+      await mount();
+
+      await choose('markdown-download');
+      await until(() => notice() === "Couldn't download the Markdown file.");
+      const later = timers.mock.calls.filter(([, delay]) => (delay ?? 0) >= 10_000);
+      expect(later).toHaveLength(1);
+      (later[0]?.[0] as () => void)();
+      expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:note-1');
+    });
+
+    it("goes to the host's saveFile where it lends one, which then saves it", async () => {
+      const saveFile = vi.fn<(file: EditorTextFile) => Promise<void>>(() => Promise.resolve());
+      await mount({}, { saveFile });
+
+      await choose('markdown-download');
+      expect(saveFile).toHaveBeenCalledExactlyOnceWith({ name: FILE_NAME, type: 'text/markdown', text: written() });
+      expect(saved).toEqual([]);
+      await settled();
+      expect(notice()).toBe('');
+    });
+
+    it.each<[string, unknown, string]>([
+      ['cancelled, says nothing', new DOMException('Cancelled.', 'AbortError'), ''],
+      ['failed, says so', new Error('disk full'), "Couldn't download the Markdown file."],
+    ])('saved by the host and %s', async (_, error, said) => {
+      const saveFile = vi.fn<(file: EditorTextFile) => Promise<void>>(() => Promise.reject(error));
+      await mount({}, { saveFile });
+
+      await choose('markdown-download');
+      expect(saveFile).toHaveBeenCalledOnce();
+      await settled();
+      expect(notice()).toBe(said);
+    });
+  });
+
+  describe('shared, by touch', () => {
+    let share: Mock<(data: ShareData) => Promise<void>> | null;
+    let canShare: Mock<(data: ShareData) => boolean> | null;
+
+    beforeEach(() => {
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query: string) =>
+          ({
+            matches: query === '(pointer: coarse)',
+            media: query,
+            onchange: null,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+            addListener: () => undefined,
+            removeListener: () => undefined,
+            dispatchEvent: () => false,
+          }) as MediaQueryList,
+      );
+      share = vi.fn<(data: ShareData) => Promise<void>>(() => Promise.resolve());
+      canShare = vi.fn<(data: ShareData) => boolean>(() => true);
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'share');
+      Reflect.deleteProperty(navigator, 'canShare');
+    });
+
+    /** The system's share sheet, as far as this browser has one. */
+    const lend = () => {
+      if (share) {
+        Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+      }
+      if (canShare) {
+        Object.defineProperty(navigator, 'canShare', { value: canShare, configurable: true });
+      }
+    };
+    /** On a phone, the dock is there while the editor has focus. */
+    const mountByTouch = async (host: EditorHost = {}) => {
+      lend();
+      await mount({}, host);
+      mounted?.handle?.focus();
+      await until(() => button('More options') !== null);
+    };
+
+    it('is offered in place of Download, and shares the file where the share sheet takes one', async () => {
+      await mountByTouch();
+      // In the same place as with a mouse, the typing tips last.
+      expect(await moreEntries()).toEqual(['outline', 'markdown-copy', 'markdown-share', 'typing-tips']);
+      await settled();
+
+      sheet('[data-item="markdown-share"]')?.click();
+      expect(share).toHaveBeenCalledOnce();
+      const data = share?.mock.calls[0]?.[0];
+      expect(data?.title).toBe('Weekly plan Q1 Q2');
+      expect(data?.files?.map((file) => [file.name, file.type])).toEqual([[FILE_NAME, 'text/markdown']]);
+      expect(await data?.files?.[0]?.text()).toBe(written());
+      await settled();
+      expect(notice()).toBe('');
+      // By touch, the keyboard stays down: More options took the editor's focus, and nothing gives it back.
+      expect(surface()?.contains(document.activeElement)).toBe(false);
+    });
+
+    it('shares the text where the share sheet takes no such file', async () => {
+      canShare?.mockImplementation((data) => !data.files);
+      await mountByTouch();
+
+      await choose('markdown-share');
+      expect(share).toHaveBeenCalledExactlyOnceWith({ title: 'Weekly plan Q1 Q2', text: written() });
+    });
+
+    it('says nothing when the person cancels the share, and says so when it fails', async () => {
+      share?.mockRejectedValueOnce(new DOMException('Share canceled.', 'AbortError'));
+      share?.mockRejectedValueOnce(new DOMException('Not allowed.', 'NotAllowedError'));
+      await mountByTouch();
+
+      await choose('markdown-share');
+      await settled();
+      expect(notice()).toBe('');
+
+      mounted?.handle?.focus();
+      await choose('markdown-share');
+      await until(() => notice() === "Couldn't share the Markdown file.");
+      expect(share).toHaveBeenCalledTimes(2);
+    });
+
+    it('says to try again in a moment when Share is chosen before Markdown is in, and shares at the next tap', async () => {
+      const loading = deferred<EditorMarkdown>();
+      loader.mockReturnValue(loading.promise);
+      await mountByTouch();
+
+      expect(await moreEntries()).toContain('markdown-share');
+      sheet('[data-item="markdown-share"]')?.click();
+      await until(() => notice() === PREPARING);
+      loading.resolve(markdown);
+      await settled();
+      expect(share).not.toHaveBeenCalled();
+      expect(notice()).toBe(PREPARING);
+
+      mounted?.handle?.focus();
+      await choose('markdown-share');
+      expect(share).toHaveBeenCalledOnce();
+    });
+
+    it('copies the text where there is no share sheet, and says so', async () => {
+      share = null;
+      canShare = null;
+      await mountByTouch();
+
+      await choose('markdown-share');
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(written());
+      await until(() => notice() === COPIED);
+    });
+
+    it("goes to the host's saveFile where it lends one, and its share sheet is not asked", async () => {
+      const saveFile = vi.fn<(file: EditorTextFile) => Promise<void>>(() =>
+        Promise.reject(new DOMException('Cancelled.', 'AbortError')),
+      );
+      await mountByTouch({ saveFile });
+
+      await choose('markdown-share');
+      expect(saveFile).toHaveBeenCalledExactlyOnceWith({ name: FILE_NAME, type: 'text/markdown', text: written() });
+      expect(share).not.toHaveBeenCalled();
+      await settled();
+      expect(notice()).toBe('');
+    });
+  });
+
+  it("says so when the host's Markdown cannot load, and loads it on the next choice", async () => {
+    // Asked for twice: as More options opens, and again as Copy is chosen.
+    loader.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+    loader.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+    await mount();
+
+    await choose('markdown-copy');
+    await until(() => notice() === "Couldn't load Markdown. Check your connection and try again.");
+    expect(writeText).not.toHaveBeenCalled();
+
+    await choose('markdown-copy');
+    await until(() => notice() === COPIED);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(written());
   });
 });

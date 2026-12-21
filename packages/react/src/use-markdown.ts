@@ -4,20 +4,24 @@ import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef }
 import { followPaste, type PastedMarkdown } from './editor/markdown-paste.js';
 import type { EditorMarkdown } from './models/editor-markdown.model.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
+import type { EditorTextFile } from './models/editor-text-file.model.js';
+import type { MoreItem } from './models/more-item.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
 
 type MarkdownLoader = () => Promise<EditorMarkdown>;
-/** The host's Markdown, and Markdown's actions: what a paste needs. */
+/** The host's Markdown, and Markdown's actions: what a paste or an entry of More options needs. */
 type Loaded = [EditorMarkdown, typeof import('./editor/markdown-actions.js')];
 
 /**
  * The host's Markdown, by the loader it lends (EditorHost.markdown), and
  * Markdown's actions, a chunk of their own off the editor's first load, both
- * loaded the first time a paste needs them: one request per loader, shared
- * by every editor it is lent to, and forgotten if it fails, so that the
- * next time asks again.
+ * loaded the first time a paste or More options needs them: one request per
+ * loader, shared by every editor it is lent to, and forgotten if it fails,
+ * so that the next time asks again. Once in, they are kept (`loaded`), for
+ * an entry of More options to run at once, inside its tap.
  */
 const loading = new WeakMap<MarkdownLoader, Promise<Loaded>>();
+const loaded = new WeakMap<MarkdownLoader, Loaded>();
 
 function load(loader: MarkdownLoader): Promise<Loaded> {
   let both = loading.get(loader);
@@ -27,10 +31,17 @@ function load(loader: MarkdownLoader): Promise<Loaded> {
       Promise.resolve().then(loader),
       // Named for webpack, as the code highlighter's chunk is.
       import(/* webpackChunkName: "editor-markdown" */ './editor/markdown-actions.js'),
-    ]).catch((error: unknown) => {
-      loading.delete(loader);
-      throw error;
-    });
+    ]).then(
+      (pair): Loaded => {
+        loaded.set(loader, pair);
+
+        return pair;
+      },
+      (error: unknown) => {
+        loading.delete(loader);
+        throw error;
+      },
+    );
     loading.set(loader, both);
   }
 
@@ -53,11 +64,36 @@ const composed = (dom: HTMLElement) =>
     dom.addEventListener('compositionend', () => window.setTimeout(resolve, 50), { once: true });
   });
 
+/**
+ * The clipboard written now, inside the tap that chose Copy, with the
+ * note's text still to come (`text`): a ClipboardItem takes a promise of
+ * it. Null where the clipboard here takes no such item.
+ */
+function writeLater(text: () => Promise<string>): Promise<void> | null {
+  const clipboard = typeof ClipboardItem === 'function' ? (navigator as Partial<Navigator>).clipboard : undefined;
+  if (typeof clipboard?.write !== 'function') {
+    return null;
+  }
+  try {
+    return clipboard.write([
+      new ClipboardItem({ 'text/plain': text().then((value) => new Blob([value], { type: 'text/plain' })) }),
+    ]);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}
+
 interface MarkdownOptions {
   /** The host's Markdown (EditorHost.markdown); null without it, and nothing here shows or runs. */
   loader: MarkdownLoader | null;
+  /** Whether More options offers the note as Markdown on this surface (PROFILE_TOOLS). */
+  offer: boolean;
+  /** By touch, Share in place of Download, and the keyboard stays down. */
+  touch: boolean;
+  /** The host's (EditorHost.saveFile), which saves and shares a file in the editor's stead. */
+  saveFile: ((file: EditorTextFile) => Promise<void>) | null;
   allowedSchema: () => number;
-  /** The notice under the editor: pasted Markdown says so there, and offers Undo. */
+  /** The notice under the editor: pasted Markdown says so there, and offers Undo; a copy says so. */
   notify: Dispatch<SetStateAction<EditorNotice | null>>;
   translate: RefObject<EditorTranslate>;
 }
@@ -66,10 +102,17 @@ interface MarkdownOptions {
 interface MarkdownState {
   /** MarkdownPaste's `pasted`: null while the host lends no Markdown, and pasted text goes in as ever. */
   paste: ((paste: PastedMarkdown) => void) | null;
+  /** More options' entries, before Version history: Copy, then Download or Share; none where not offered. */
+  items: MoreItem[];
+  /** More options is opening: what its entries need starts loading, so that a choice runs inside its tap. */
+  preload: () => void;
 }
 
+const NONE: MarkdownState = { paste: null, items: [], preload: () => undefined };
+
 /**
- * Markdown in the editor, with the host's Markdown (EditorHost.markdown).
+ * Markdown in the editor, with the host's Markdown (EditorHost.markdown):
+ * pasted, and on a note taken out through More options.
  *
  * Pasted text that looks like Markdown (MarkdownPaste) goes in plain first,
  * as any paste does. Once the host's Markdown and this editor's actions
@@ -103,7 +146,7 @@ export function useMarkdown(editor: Editor | null, options: MarkdownOptions): Ma
   }, []);
   const { loader } = options;
   if (!editor || !loader) {
-    return { paste: null };
+    return NONE;
   }
 
   // Each paste is followed until its structure goes in, or it is given up:
@@ -148,5 +191,83 @@ export function useMarkdown(editor: Editor | null, options: MarkdownOptions): Ma
       });
   };
 
-  return { paste };
+  const say = (text: string) => latest.current.notify({ text, undo: false });
+
+  // An entry of More options: the note copied, downloaded or shared as
+  // Markdown (exportNote). With a mouse, the editor takes focus back, as
+  // when More options closes; by touch the keyboard stays down. It runs at
+  // once when what it needs came in as More options opened (preload), as
+  // the clipboard and the share sheet want inside a tap in some browsers.
+  // Chosen before that, Copy still writes the clipboard inside the tap, the
+  // text to come once Markdown is in, where the clipboard takes that
+  // (writeLater); else, and for Download and Share, which would be refused
+  // once the tap is over, the notice asks to try again in a moment. A load
+  // that fails says so.
+  const takeOut = (how: 'copy' | 'download' | 'share') => {
+    if (editor.isDestroyed) {
+      return;
+    }
+    if (!latest.current.touch) {
+      editor.commands.focus();
+    }
+    const { saveFile, translate } = latest.current;
+    const t = translate.current;
+    const ready = loaded.get(loader);
+    if (ready) {
+      const [markdown, { exportNote }] = ready;
+      exportNote({ editor, markdown, how, saveFile, translate: t, say });
+
+      return;
+    }
+    const loading = load(loader);
+    const unavailable = () =>
+      say(t('rich-editor.markdown-unavailable', "Couldn't load Markdown. Check your connection and try again."));
+    const writing =
+      how === 'copy'
+        ? writeLater(() => loading.then(([markdown, { noteMarkdown }]) => noteMarkdown(editor, markdown)))
+        : null;
+    if (writing) {
+      writing.catch(() => undefined);
+      loading.then(([, { sayCopied }]) => sayCopied(writing, t, say), unavailable);
+
+      return;
+    }
+    say(t('rich-editor.markdown-preparing', 'Preparing Markdown… Try again in a moment.'));
+    loading.catch(unavailable);
+  };
+
+  const t = options.translate.current;
+  const items: MoreItem[] = options.offer
+    ? [
+        {
+          id: 'markdown-copy',
+          label: t('rich-editor.markdown-copy', 'Copy as Markdown'),
+          icon: 'content_copy',
+          run: () => takeOut('copy'),
+        },
+        options.touch
+          ? {
+              id: 'markdown-share',
+              label: t('rich-editor.markdown-share', 'Share as Markdown'),
+              icon: 'share',
+              run: () => takeOut('share'),
+            }
+          : {
+              id: 'markdown-download',
+              label: t('rich-editor.markdown-download', 'Download as Markdown'),
+              icon: 'download',
+              run: () => takeOut('download'),
+            },
+      ]
+    : [];
+
+  // More options is opening: what its entries need starts loading. Each
+  // surface whose More options open at all offers these entries among them
+  // (PROFILE_TOOLS). A load that fails says so only once an entry is chosen,
+  // and is asked for again then.
+  const preload = () => {
+    load(loader).catch(() => undefined);
+  };
+
+  return { paste, items, preload };
 }

@@ -118,19 +118,21 @@ describe('the shortcuts', () => {
       expect(button('More options')).toBeNull();
     });
 
-    it('come last in More, after the outline and version history', async () => {
+    it('come last in More, after the outline, Markdown and version history', async () => {
       const history: HistoryProvider = { list: () => Promise.resolve([]), load: () => Promise.resolve(null) };
+      // As an app lends Markdown: More offers a note as Markdown with it.
+      const markdown: EditorHost['markdown'] = () => import('@codertapsu/editor-core/markdown');
       const titled: JSONContent = {
         type: 'doc',
         content: [{ type: 'heading', attrs: { level: 1 }, content: [text('Title')] }, p('Words')],
       };
-      mounted = mountEditor(element, { defaultValue: titled, profile: 'note', host: { history } });
+      mounted = mountEditor(element, { defaultValue: titled, profile: 'note', host: { history, markdown } });
       await until(() => mounted?.handle != null);
       button('More options')?.click();
       await until(() => item('outline') !== null && item('shortcuts') !== null);
 
       const order = Array.from(document.querySelectorAll('[data-item]'), (entry) => entry.getAttribute('data-item'));
-      expect(order).toEqual(['outline', 'history', 'shortcuts']);
+      expect(order).toEqual(['outline', 'markdown-copy', 'markdown-download', 'history', 'shortcuts']);
     });
 
     it('list every shortcut by group, with the keys as this platform names them, focus in the search', async () => {

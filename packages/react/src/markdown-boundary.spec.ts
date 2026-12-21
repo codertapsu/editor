@@ -4,8 +4,8 @@
 // marked builds only while the editor never imports the entry, nor marked.
 // Their types are erased, and may be named. The editor's own Markdown
 // actions are a chunk of their own, which an app loads the first time a
-// paste needs them (use-markdown.ts): one static import anywhere would put
-// them back in the editor's first load.
+// paste or More options needs them (use-markdown.ts): one static import
+// anywhere would put them back in the editor's first load.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 

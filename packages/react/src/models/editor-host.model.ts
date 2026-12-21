@@ -2,6 +2,7 @@ import type { CodeFormatter } from './code-formatter.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
 import type { EditorMarkdown } from './editor-markdown.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
+import type { EditorTextFile } from './editor-text-file.model.js';
 import type { HistoryProvider } from './history-provider.model.js';
 import type { ReferenceKind } from './reference-kind.model.js';
 import type { ReferenceProvider } from './reference-provider.model.js';
@@ -54,12 +55,23 @@ export interface EditorHost {
    * with import(), with marked installed (the README shows one). With it,
    * text pasted that looks like Markdown takes its structure (headings,
    * lists, tables and the rest), as a step of its own that Undo takes back
-   * to the text as pasted. Without it, nothing of Markdown shows, and a
-   * paste goes in as it always has. The editor never imports the entry
-   * itself, whose marked an app without Markdown would otherwise need to
-   * build.
+   * to the text as pasted, and a note's More options offer Copy as
+   * Markdown, and Download as Markdown with a mouse, or Share as Markdown
+   * by touch. Without it, nothing of Markdown shows, and a paste goes in as
+   * it always has. The editor never imports the entry itself, whose marked
+   * an app without Markdown would otherwise need to build.
    */
   markdown?: () => Promise<EditorMarkdown>;
+  /**
+   * Saves or shares a file the editor made (a note as Markdown, from More
+   * options), the way the app does: for a shell that cannot save a file a
+   * page makes. It resolves once the file is on its way, and rejects if it
+   * cannot be: with an AbortError when the person cancelled, which the
+   * editor lets be, else the editor says it failed. Without it, the editor
+   * downloads the file itself with a mouse, and by touch shares it through
+   * the system's share sheet where there is one, else copies its text.
+   */
+  saveFile?: (file: EditorTextFile) => Promise<void>;
   /**
    * Where chips of each kind come from: "#" lists tasks and "[[" notes, each
    * through its provider's search, and a chip shows what its provider's
