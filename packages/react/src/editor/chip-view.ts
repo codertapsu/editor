@@ -33,6 +33,14 @@ export const opensChip = ({ kind, id }: { kind: string; id: string }): boolean =
 /** The icon each kind of chip is drawn with; a person's has none, and shows "@". */
 export const CHIP_ICONS: Readonly<Record<string, IconName>> = { task: 'task_alt', note: 'description', date: 'event' };
 
+/**
+ * CHIP_ICONS for a kind read from the document: its own entries only, since
+ * there "constructor" is a string like any other. Null for a person, and for
+ * a kind the editor does not know.
+ */
+export const chipIcon = (kind: string): IconName | null =>
+  Object.prototype.hasOwnProperty.call(CHIP_ICONS, kind) ? (CHIP_ICONS[kind] ?? null) : null;
+
 type StatesCode = typeof import('./reference-states.js');
 
 /**
@@ -134,6 +142,42 @@ export interface ChipViewOptions {
 /** A stored string as editor-core's HTML writes it: trimmed, at most 512 characters, else ''. */
 const stored = (value: unknown): string => (typeof value === 'string' ? value.trim().slice(0, 512) : '');
 
+/** A chip as stored: its kind ('user' when it says none), id and label. */
+export interface StoredChip {
+  kind: string;
+  id: string;
+  label: string;
+}
+
+/** A mention's attributes as a chip reads them. */
+export const storedChip = (attrs: Readonly<Record<string, unknown>>): StoredChip => ({
+  kind: stored(attrs['kind']) || 'user',
+  id: stored(attrs['id']),
+  label: stored(attrs['label']),
+});
+
+/**
+ * The words a chip shows, by its kind: what its view draws, and what the
+ * dock's button for it says. A task or a note: what resolve said of it
+ * (`state`), else its stored label, else its id; "No access" where the
+ * reader has none. A day: as it reads at `now` ("Ngày mai"). A person, or a
+ * kind the editor does not know: "@" and the stored label.
+ */
+export function chipText(
+  chip: StoredChip,
+  state: ReferenceState | undefined,
+  { noAccess, locale, now }: { noAccess: string; locale: string; now: Date },
+): string {
+  if (isReferenceKind(chip.kind)) {
+    return state?.access === false ? noAccess : (state?.label ?? chip.label) || chip.id;
+  }
+  if (chip.kind === 'date') {
+    return isIsoDate(chip.id) ? formatDateLabel(chip.id, { locale, now }) : chip.label || chip.id;
+  }
+
+  return `@${chip.label}`;
+}
+
 /** What a chip shows, compared before it is drawn again: a live region hears every change. */
 interface Look {
   kind: string;
@@ -232,11 +276,11 @@ class ChipView implements NodeView {
   }
 
   private get kind(): string {
-    return stored(this.node.attrs['kind']) || 'user';
+    return storedChip(this.node.attrs).kind;
   }
 
   private get id(): string {
-    return stored(this.node.attrs['id']);
+    return storedChip(this.node.attrs).id;
   }
 
   /**
@@ -289,13 +333,17 @@ class ChipView implements NodeView {
 
   /** What the chip shows now, by its kind. */
   private looks(): Look {
-    const kind = this.kind;
-    const label = stored(this.node.attrs['label']);
+    const chip = storedChip(this.node.attrs);
+    const { kind } = chip;
     const words = this.options.words();
+    const text = chipText(chip, this.state, {
+      noAccess: words.noAccess,
+      locale: this.options.locale(),
+      now: chipNow(this.view.state) ?? this.options.now?.() ?? new Date(),
+    });
     if (isReferenceKind(kind)) {
-      const state = this.state;
-      const denied = state?.access === false;
-      const status = denied ? undefined : state?.status;
+      const denied = this.state?.access === false;
+      const status = denied ? undefined : this.state?.status;
       const modifiers = denied
         ? 'zre-chip--denied'
         : status === 'done'
@@ -307,25 +355,24 @@ class ChipView implements NodeView {
       return {
         kind,
         icon: CHIP_ICONS[kind] ?? null,
-        text: denied ? words.noAccess : (state?.label ?? label) || this.id,
+        text,
         spoken: status === 'done' ? words.done : status === 'closed' ? words.closed : '',
         modifiers,
       };
     }
     if (kind === 'date') {
-      const now = chipNow(this.view.state) ?? this.options.now?.() ?? new Date();
       const overdue = this.day?.zreChipOverdue === true;
 
       return {
         kind,
         icon: CHIP_ICONS['date'] ?? null,
-        text: isIsoDate(this.id) ? formatDateLabel(this.id, { locale: this.options.locale(), now }) : label || this.id,
+        text,
         spoken: overdue ? words.overdue : '',
         modifiers: overdue ? 'zre-chip--overdue' : '',
       };
     }
 
-    return { kind: kind === 'user' ? 'user' : 'other', icon: null, text: `@${label}`, spoken: '', modifiers: '' };
+    return { kind: kind === 'user' ? 'user' : 'other', icon: null, text, spoken: '', modifiers: '' };
   }
 
   /** Whether the chip opens from here: a read-only editor, a host that opens chips, and a chip it may be asked to. */

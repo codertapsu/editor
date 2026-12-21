@@ -20,6 +20,7 @@ import { chordsFor } from '../editor/shortcut-keys.js';
 import { runOnTable } from '../editor/table-repair.js';
 import { embedState, mediaState } from '../editor/media.js';
 import { insertMentionTrigger } from '../editor/mention-suggestion.js';
+import { chipBefore } from '../editor/references.js';
 import { stepState } from '../editor/steps.js';
 import { tabState } from '../editor/tabs.js';
 import { tableState } from '../editor/table.js';
@@ -27,6 +28,7 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { CalloutRow } from './callout-row.js';
 import { CarouselRow } from './carousel-row.js';
+import type { ChipActions } from './chip-row.js';
 import { CodeRow } from './code-row.js';
 import { ContentsRow } from './contents-row.js';
 import { DetailsRow } from './details-row.js';
@@ -53,6 +55,12 @@ export const ALIGNMENTS = [
 
 /** The bar's height on the keyboard; the page keeps this much room for it. */
 export const DOCK_HEIGHT = 56;
+
+/** How much of a chip's words the dock's button shows, so the row's other buttons stay on screen. */
+const SHOWN = 24;
+
+/** A chip's words on its button: cut short at the end, the button's name keeping them whole. */
+const shownChipText = (text: string) => (text.length > SHOWN ? `${text.slice(0, SHOWN - 1)}…` : text);
 
 const nodeKeys = new WeakMap<ProseMirrorNode, number>();
 let lastNodeKey = 0;
@@ -82,6 +90,7 @@ type DockRow =
   | 'text'
   | 'blocks'
   | 'callout'
+  | 'chip'
   | 'link'
   | 'code'
   | 'media'
@@ -113,6 +122,8 @@ interface DockProps {
   onLink: () => void;
   /** Opens a link's address, the way the app opens links. */
   onOpenLink: (href: string) => void;
+  /** What the chip the caret is after shows and offers: its button, and its row. */
+  chips: ChipActions;
   /** Opens the color sheet: text color and highlight for the selection. */
   onColors: () => void;
   /** The code block the caret is in: opens its language sheet, copies it, beautifies it. */
@@ -152,9 +163,10 @@ interface DockProps {
   onAddImageSlide: () => void;
   /**
    * A row that comes up once: a block's just inserted from "+" (a new
-   * table's), or the one an image slider's ⋯ asks for; null for none.
+   * table's), the one an image slider's ⋯ asks for, or a chip's, tapped or
+   * clicked; null for none.
    */
-  pendingRow: 'table' | 'carousel' | null;
+  pendingRow: 'table' | 'carousel' | 'chip' | null;
   /** The pending row is up: it is not asked for again. */
   onPendingRowShown: () => void;
   translate: EditorTranslate;
@@ -182,6 +194,7 @@ export function KeyboardDock({
   onMore,
   onLink,
   onOpenLink,
+  chips,
   onColors,
   onCodeLanguage,
   onCopyCode,
@@ -278,6 +291,8 @@ export function KeyboardDock({
       tab: capabilities.tabs && allowed() >= 2 ? tabState(e.state) : null,
       // The table of contents selected (schema 2), likewise.
       contents: capabilities.tableOfContents && allowed() >= 2 ? contentsState(e.state) : null,
+      // The chip the caret is directly after: its button, and its row.
+      chip: chipBefore(e.state),
       // Which block is selected whole (a tap), not where it starts: a
       // collaborator's edit above it moves it, and is no new selection.
       // Null for text.
@@ -334,6 +349,7 @@ export function KeyboardDock({
     row !== 'text' &&
     row !== 'blocks' &&
     row !== 'callout' &&
+    row !== 'chip' &&
     row !== 'link' &&
     row !== 'code' &&
     row !== 'media' &&
@@ -356,6 +372,7 @@ export function KeyboardDock({
   useEffect(() => {
     if (
       (row === 'callout' && !state.calloutVariant) ||
+      (row === 'chip' && !state.chip) ||
       (row === 'link' && !state.linkHref) ||
       (row === 'code' && !state.codeBlockAt) ||
       (row === 'media' && !state.media) ||
@@ -372,6 +389,7 @@ export function KeyboardDock({
   }, [
     row,
     state.calloutVariant,
+    state.chip,
     state.linkHref,
     state.codeBlockAt,
     state.media,
@@ -383,6 +401,23 @@ export function KeyboardDock({
     state.embed,
     state.divider,
   ]);
+  // A chip's row is a chunk of its own: it starts loading as the chip's
+  // button shows, so the tap that asks for the row finds it there. Asked for
+  // and not loading, the notice says so and the text row stays; the next
+  // tap asks again.
+  const { Row: ChipRow, row: loadChipRow } = chips;
+  const hasChip = state.chip !== null;
+  const wantsChipRow = row === 'chip';
+  useEffect(() => {
+    if (hasChip && !ChipRow) {
+      loadChipRow(null);
+    }
+  }, [hasChip, ChipRow, loadChipRow]);
+  useEffect(() => {
+    if (wantsChipRow && !ChipRow) {
+      loadChipRow(() => setRow((current) => (current === 'chip' ? 'text' : current)));
+    }
+  }, [wantsChipRow, ChipRow, loadChipRow]);
 
   const run = (command: (chain: ChainedCommands) => ChainedCommands) => command(editor.chain().focus()).run();
   // A block action, written only while the editor takes edits: one transaction each.
@@ -423,6 +458,17 @@ export function KeyboardDock({
   // Each block's button names the block as the "+" sheet does, so the two
   // connect; its label, which contains that name, says it opens the options.
   const blockButtons = [
+    // The chip the caret is after, by its words: its row is a tap away, as a
+    // tap on the chip itself brings it.
+    state.chip && (
+      <DockButton
+        key="chip"
+        label={t('rich-editor.chip-options', '{{ name }}: options', { name: chips.text(state.chip) })}
+        text={shownChipText(chips.text(state.chip))}
+        onPress={() => setRow('chip')}>
+        <Icon name={chips.icon(state.chip)} />
+      </DockButton>
+    ),
     state.media && (
       <DockButton
         key="media"
@@ -783,6 +829,8 @@ export function KeyboardDock({
       <div ref={rowRef} className="zre-dock__row">
         {row === 'blocks' ? (
           blockRow
+        ) : row === 'chip' && state.chip && ChipRow ? (
+          <ChipRow editor={editor} chip={state.chip} actions={chips} onBack={() => setRow('text')} translate={t} />
         ) : row === 'link' && state.linkHref ? (
           <LinkRow
             href={state.linkHref}

@@ -110,6 +110,7 @@ import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { useDraft } from './use-draft.js';
 import { useOutline } from './use-outline.js';
+import { useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
@@ -290,8 +291,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // into the notice's row (Tab).
   const undoButton = useRef<HTMLButtonElement | null>(null);
   const [undoRowFocused, setUndoRowFocused] = useState(false);
-  // A block just inserted from "+" whose row comes up once: a new table's.
-  const [pendingRow, setPendingRow] = useState<'table' | 'carousel' | null>(null);
+  // A block just inserted from "+" whose row comes up once (a new table's),
+  // or the chip tapped or clicked.
+  const [pendingRow, setPendingRow] = useState<'table' | 'carousel' | 'chip' | null>(null);
   const pendingRowShown = useCallback(() => setPendingRow(null), []);
   // The dialog this editor sits in, if any; found once the editor is in the page.
   const [dialog, setDialog] = useState<HTMLElement | null>(null);
@@ -327,13 +329,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     addColumn: () => undefined,
     options: () => undefined,
   });
-  // A chip tapped or clicked: what it brings up now.
-  const chipPressed = useRef<() => void>(() => undefined);
+  // A chip tapped or clicked brings its row up.
   const [chips] = useState(() =>
     chipKit({
       host: () => hostNow.current,
       translate: () => translate.current,
-      pressed: () => chipPressed.current(),
+      pressed: () => setPendingRow('chip'),
       menu,
     }),
   );
@@ -529,6 +530,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     allowedSchema: () => latest.current.allowedSchema(),
     notify: setNoticeState,
     translate,
+  });
+  // A chip's row: Open, Change, Remove.
+  const references = useReferences(editor, {
+    host,
+    people: props.getMentionResource(),
+    container: dialog ?? document.body,
+    locale: chips.locale,
+    notify: setNotice,
+    translate: t,
   });
 
   // Takes edits, or stops, in the same commit as what is drawn for it (the
@@ -774,6 +784,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     altSheet === undefined &&
     contentsTitle === undefined &&
     !linkSheet &&
+    !references.sheetOpen &&
     (placement === 'inline' || (focused && !keyboardDismissed));
   // The bottom bar makes way for the dock on a phone, with the keyboard up or
   // down, and for typing with the keyboard up (a dialog's dock is inline).
@@ -1790,6 +1801,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       onMore={moreItems.length > 0 ? openMore : null}
       onLink={openLink}
       onOpenLink={openHref}
+      chips={references.chips}
       onColors={openColors}
       onCodeLanguage={openLanguages}
       onCopyCode={copyCode}
@@ -2042,6 +2054,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         onClose={closeContentsTitle}
         translate={t}
       />
+      {references.view}
       <LinkSheet
         request={linkSheet}
         container={dialog ?? document.body}

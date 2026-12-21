@@ -1,11 +1,13 @@
 import { textLanguage } from '@codertapsu/editor-render';
-import type { AnyExtension } from '@tiptap/core';
+import type { AnyExtension, Editor } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { EditorState } from '@tiptap/pm/state';
 
 import type { EditorHost } from '../models/editor-host.model.js';
 import type { SuggestionMenu } from '../models/suggestion-menu.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
-import { withChipView } from './chip-view.js';
+import { type StoredChip, storedChip, withChipView } from './chip-view.js';
 import { createReferenceSuggestion } from './reference-suggestion.js';
 import type { Store } from './store.js';
 
@@ -64,4 +66,35 @@ export function chipKit({ host, translate, pressed, menu }: ChipKitOptions): Chi
         canOpen: () => typeof host().openReference === 'function',
       }),
   };
+}
+
+/** The chip just before an empty selection, and where it starts. */
+export interface ChipAtCaret extends StoredChip {
+  pos: number;
+}
+
+/**
+ * The chip the caret is directly after, which the dock offers a row for;
+ * null where there is none, or the selection is not a caret.
+ */
+export function chipBefore(state: EditorState): ChipAtCaret | null {
+  const { selection } = state;
+  const node = selection.empty ? selection.$from.nodeBefore : null;
+  if (node?.type.name !== 'mention') {
+    return null;
+  }
+
+  return { pos: selection.from - node.nodeSize, ...storedChip(node.attrs) };
+}
+
+/**
+ * The chip the caret is after now, if it is still `chip`, in an editor that
+ * takes edits: a row acts only on the chip it shows. Else null.
+ */
+export function chipStillThere(editor: Editor, chip: ChipAtCaret): ProseMirrorNode | null {
+  const now = editor.isEditable ? chipBefore(editor.state) : null;
+
+  return now && now.pos === chip.pos && now.kind === chip.kind && now.id === chip.id
+    ? editor.state.doc.nodeAt(chip.pos)
+    : null;
 }

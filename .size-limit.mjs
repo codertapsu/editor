@@ -124,6 +124,18 @@ export default [
     '1.15 kB',
     'packages/react/dist/index.js',
   ),
+  chunk(
+    '@codertapsu/editor-react, the chip row when the dock first offers one',
+    'packages/react/dist/mobile/chip-row.js',
+    '0.95 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, chip search and date picker when first wanted',
+    'packages/react/dist/chip-flows.js',
+    '2.8 kB',
+    'packages/react/dist/index.js',
+  ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
   entry('@codertapsu/editor-react/prettier, first load', 'packages/react/dist/prettier.js', '1 kB', {
     entry: ['index'],

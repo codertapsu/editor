@@ -2517,6 +2517,97 @@ $host: ".zre-host" !default;
   color: var(--ze-text-muted, #4b5565);
 }
 
+// --- the search sheet of a task, a note or a person ------------------------------
+
+.zre-reference-sheet__search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+}
+
+// The results scroll under the search, which stays in view.
+.zre-reference-sheet__list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// A result: its icon (a person's picture), its name and its detail under it.
+.zre-reference-sheet__option {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  text-align: start;
+  touch-action: manipulation;
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ze-surface-hover, #eef2ff);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: -2px;
+  }
+}
+
+.zre-reference-sheet__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zre-reference-sheet__label,
+.zre-reference-sheet__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zre-reference-sheet__detail {
+  color: var(--ze-text-muted, #4b5565);
+  font-size: 13px;
+}
+
+// Empty, it takes no room; it stays in the page as the list's live status.
+.zre-reference-sheet__empty {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--ze-text-muted, #4b5565);
+  font-size: 14px;
+
+  &:not(:empty) {
+    padding: 12px;
+  }
+}
+
+// The date picker's field (date-picker.ts): drawn, as showPicker needs, but
+// unseen, at the caret, where a desktop's calendar then opens.
+.zre-date-picker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--ze-z-dialog, 1064);
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 // --- the alt text sheet -------------------------------------------------------
 
 .zre-text-sheet__hint {
