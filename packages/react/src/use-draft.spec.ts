@@ -62,6 +62,12 @@ describe('drafts in the editor', () => {
   });
 
   const notice = () => element.querySelector('.zre__notice')?.textContent ?? '';
+  const offerBar = () => element.querySelector('.zre-draft-offer');
+  const offerButton = (name: string) =>
+    [...element.querySelectorAll<HTMLButtonElement>('.zre-draft-offer button')].find(
+      (each) => each.textContent === name,
+    ) ?? null;
+  const undoButton = () => element.querySelector<HTMLButtonElement>('button[aria-label="Undo"]');
   const button = () => element.querySelector<HTMLButtonElement>('.zre__notices .zre-undo');
   const content = () => element.querySelector('.ProseMirror')?.textContent ?? '';
   const kept = (key: string) => readDraft(storage, key, Date.now());
@@ -100,9 +106,8 @@ describe('drafts in the editor', () => {
     await until(() => notice() === 'Draft discarded.');
     expect(content()).toBe('');
 
-    const undo = () => element.querySelector<HTMLButtonElement>('button[aria-label="Undo"]');
-    await until(() => undo() !== null && !undo()!.hasAttribute('aria-disabled'));
-    undo()!.click();
+    await until(() => undoButton() !== null && !undoButton()!.hasAttribute('aria-disabled'));
+    undoButton()!.click();
     await until(() => content() === 'Chưa gửi');
     // "Draft discarded." is no longer so.
     await until(() => notice() === '');
@@ -138,14 +143,92 @@ describe('drafts in the editor', () => {
   it('offers a draft beside other words, and restores it when asked', async () => {
     keep('description', 'Bản nháp');
     mounted = mountEditor(element, { host: { storage }, draft: { key: 'description' }, defaultValue: '<p>Đã lưu</p>' });
-    await until(() => notice() === 'You have an unsaved draft.');
+    await until(() => offerBar() !== null);
 
+    expect(offerBar()?.textContent).toContain('You have an unsaved draft.');
     expect(content()).toBe('Đã lưu');
-    expect(button()?.textContent).toBe('Restore');
+    // Above the text, out of the notices under it, which others take over;
+    // the textbox says it as its description.
+    expect(notice()).toBe('');
+    const describedBy = element.querySelector('.ProseMirror')?.getAttribute('aria-describedby');
+    expect(describedBy && document.getElementById(describedBy)?.textContent).toBe('You have an unsaved draft.');
 
-    button()!.click();
+    offerButton('Restore')!.click();
     await until(() => content() === 'Bản nháp');
+    await until(() => offerBar() === null);
     expect(notice()).toBe('Draft restored.');
+    expect(element.querySelector('.ProseMirror')?.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('keeps its offer while the person types, and a late Restore can be undone', async () => {
+    keep('late', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'late' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+    const handle = await built();
+
+    handle.insertContent('Mới');
+    // What is typed is saved as ever; the draft offered is still at hand.
+    await until(() => textOf(kept('late')?.doc).includes('Mới'), DRAFT_SAVE_DELAY_MS + 2000);
+    expect(offerBar()).not.toBeNull();
+
+    offerButton('Restore')!.click();
+    await until(() => content() === 'Bản nháp');
+    await until(() => undoButton() !== null && !undoButton()!.hasAttribute('aria-disabled'));
+    undoButton()!.click();
+    await until(() => content().includes('Mới'));
+  });
+
+  it('lets an offered draft go on Discard, when nothing was typed since', async () => {
+    keep('dropped', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'dropped' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+
+    offerButton('Discard')!.click();
+    await until(() => offerBar() === null);
+
+    expect(kept('dropped')).toBeNull();
+    expect(content()).toBe('Đã lưu');
+    await until(() => notice() === 'Draft discarded.');
+  });
+
+  it('keeps what was typed as the draft when the offered one is discarded', async () => {
+    keep('typed-then', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'typed-then' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+    const handle = await built();
+
+    handle.insertContent('Mới');
+    await until(() => textOf(kept('typed-then')?.doc).includes('Mới'), DRAFT_SAVE_DELAY_MS + 2000);
+    offerButton('Discard')!.click();
+    await until(() => offerBar() === null);
+
+    expect(textOf(kept('typed-then')?.doc)).toContain('Mới');
+  });
+
+  it('withdraws an offer when the draft is let go of', async () => {
+    keep('sent-offer', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'sent-offer' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+    const handle = await built();
+
+    handle.clearDraft();
+    await until(() => offerBar() === null);
+
+    expect(kept('sent-offer')).toBeNull();
+    expect(content()).toBe('Đã lưu');
+  });
+
+  it('shows no offer while the editor takes no edits', async () => {
+    keep('locked', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'locked' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+
+    mounted.update({ readOnly: true });
+    await until(() => offerBar() === null);
+    expect(element.querySelector('.ProseMirror')?.hasAttribute('aria-describedby')).toBe(false);
+
+    mounted.update({ readOnly: false });
+    await until(() => offerBar() !== null);
   });
 
   it('says nothing when the draft holds what the editor holds', async () => {
@@ -217,7 +300,7 @@ describe('drafts in the editor', () => {
 
     handle.setContent('<p>Đã tải</p>');
     mounted.update({ ready: true });
-    await until(() => notice() === 'You have an unsaved draft.');
+    await until(() => offerBar() !== null);
     expect(content()).toBe('Đã tải');
 
     // What the host loads is no draft: the one kept stays.

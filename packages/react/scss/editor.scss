@@ -117,6 +117,28 @@ $host: ".zre-host" !default;
   white-space: nowrap;
 }
 
+// "You have an unsaved draft. Restore · Discard" above the text, until it
+// is answered (DraftOfferBar): a frame in the page's flow, covering nothing,
+// its words beside its buttons, which wrap under them on a narrow screen.
+.zre-draft-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  margin: 0 0 8px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--ze-surface-subtle, #f3f4f6);
+  color: var(--ze-text, #1f2328);
+  font-size: 14px;
+}
+
+.zre-draft-offer__text {
+  flex: 1 1 12em;
+  margin: 10px 0;
+}
+
 // "Hoàn tác": words in the link colour, a 44 px target. A press moves no
 // focus (keepFocus); Tab still reaches it.
 .zre-undo {

@@ -83,6 +83,7 @@ import { TextFieldSheet } from './mobile/text-field-sheet.js';
 import { deletedWords, UndoBar, UndoButton } from './mobile/undo-notice.js';
 import { DOCK_HEIGHT, type DockPlacement, KeyboardDock } from './mobile/keyboard-dock.js';
 import { LinkSheet, type LinkSheetRequest } from './mobile/link-sheet.js';
+import { DraftOfferBar } from './mobile/draft-offer.js';
 import { MoreSheet } from './mobile/more-sheet.js';
 import type { TableSize } from './mobile/table-size-picker.js';
 import type { CodeFormatResult } from './models/code-format-result.model.js';
@@ -233,6 +234,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const autoFocused = useRef(false);
 
   const listId = useId();
+  const draftOfferId = useId();
   const [menu] = useState(createSuggestionMenu);
   const [focused, setFocused] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -480,7 +482,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   }));
   const editor = useEditor(options);
   // What is typed, kept on this device until it is sent; never on a live note.
-  const drafts = useDraft(editor, {
+  const { controls: drafts, offer: draftOffer } = useDraft(editor, {
     draft: props.collaboration ? null : (props.draft ?? null),
     storage,
     editable: !props.readOnly && props.ready !== false,
@@ -568,6 +570,20 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
     return menu.subscribe(sync);
   }, [editor, menu, listId]);
+
+  // While a draft is offered above the text, the textbox's description is
+  // the offer, so a screen reader says it on coming into the text. Set on
+  // the DOM as above; drawn only while the editor takes edits, and so said.
+  const describeOffer = Boolean(draftOffer) && !props.readOnly && props.ready !== false;
+  useEffect(() => {
+    if (!editor || !describeOffer) {
+      return undefined;
+    }
+    const dom = editor.view.dom;
+    dom.setAttribute('aria-describedby', draftOfferId);
+
+    return () => dom.removeAttribute('aria-describedby');
+  }, [editor, describeOffer, draftOfferId]);
 
   // Read off the editor's element, so it holds from that touch on: a keyboard
   // can start going down then, before the click selects the block.
@@ -1695,6 +1711,14 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   return (
     <div className={`zre zre--${placement}${touch ? ' zre--touch' : ''}`} data-readonly={props.readOnly || undefined}>
       {placement === 'inline' && dock}
+      {draftOffer && editable && (
+        <DraftOfferBar
+          offer={draftOffer}
+          textId={draftOfferId}
+          editorFocused={() => editor.view.hasFocus()}
+          translate={t}
+        />
+      )}
       <EditorContent editor={editor} className="zre__content" />
       {/* Notes with a mouse: over a selection, as "/" is at the caret. */}
       {!touch && props.profile === 'note' && editable && (

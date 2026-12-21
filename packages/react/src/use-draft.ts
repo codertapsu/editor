@@ -6,6 +6,7 @@ import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, 
 
 import { draftDays, pruneDrafts, readDraft, removeDraft, writeDraft } from './editor/drafts.js';
 import { SCHEMA_LOAD } from './editor/schema-ceiling.js';
+import type { DraftOffer } from './models/draft-offer.model.js';
 import type { EditorDraft } from './models/editor-draft.model.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { EditorStorage } from './models/editor-storage.model.js';
@@ -32,6 +33,13 @@ interface DraftControls {
   clear: () => void;
 }
 
+interface DraftState {
+  /** The same object for the editor's life. */
+  controls: DraftControls;
+  /** A draft offered beside other words, until it is answered: drawn above the text. */
+  offer: DraftOffer | null;
+}
+
 /**
  * Keeps this editor's draft (RichEditorProps.draft), through the host's
  * storage. Each change is saved once typing pauses, and a pending one at
@@ -40,13 +48,19 @@ interface DraftControls {
  * whatever closes it, what was typed is kept until the host calls
  * clearDraft(). The draft is offered back the first time the editor takes
  * edits, so a value the host loads first (holding `ready` back meanwhile)
- * is in by then: an editor that holds nothing takes it back at once, with
- * a notice to discard it; one that holds other words offers it, with a
- * notice to restore it; one that holds the same says nothing. What these
- * notices say is about the document as it was: they end with the next
- * change to it, as a delete's Undo does, or when the draft is let go of.
+ * is in by then:
+ * - an editor that holds nothing takes it back at once, with a notice to
+ *   discard it. What that notice says is about the document as it was: it
+ *   ends with the next change, as a delete's Undo does (Discard would take
+ *   the new words too), or when the draft is let go of;
+ * - one that holds other words keeps them, and offers the draft (`offer`)
+ *   until it is answered, Restore or Discard, or the draft is let go of. No
+ *   time or edit ends it: until it is answered, the draft offered stays at
+ *   hand, and Restore is an edit Undo takes back, so answering late loses
+ *   nothing typed meanwhile;
+ * - one that holds the same says nothing.
  */
-export function useDraft(editor: Editor | null, options: DraftOptions): DraftControls {
+export function useDraft(editor: Editor | null, options: DraftOptions): DraftState {
   const latest = useRef(options);
   latest.current = options;
   const [kept] = useState(() =>
@@ -61,9 +75,18 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftCon
   // What the draft said last, while it shows: about the document as it was
   // then, it ends with the next change.
   const said = useRef<EditorNotice | null>(null);
+  const [offer, setOffer] = useState<DraftOffer | null>(null);
+  // Whether a draft is offered, and whether the person typed since it was.
+  const offered = useRef<{ typed: boolean } | null>(null);
 
   const [controls] = useState<
-    DraftControls & { flush: () => void; cancel: () => void; say: (notice: EditorNotice) => void; withdraw: () => void }
+    DraftControls & {
+      flush: () => void;
+      cancel: () => void;
+      say: (notice: EditorNotice) => void;
+      withdraw: () => void;
+      endOffer: () => void;
+    }
   >(() => {
     const cancel = () => {
       if (pending.current) {
@@ -97,16 +120,22 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftCon
         latest.current.notify((current) => (current === shown ? null : current));
       }
     };
+    const endOffer = () => {
+      offered.current = null;
+      setOffer(null);
+    };
 
     return {
       flush,
       cancel,
       say,
       withdraw,
+      endOffer,
       clear: () => {
         cancel();
         settled.current = true;
         withdraw();
+        endOffer();
         if (kept) {
           removeDraft(kept.storage, kept.key);
         }
@@ -122,6 +151,9 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftCon
     }
     // Every change here is this person's: a live note, where others' come in, keeps no draft.
     const changed = () => {
+      if (offered.current) {
+        offered.current.typed = true;
+      }
       if (pending.current) {
         clearTimeout(pending.current.timer);
       }
@@ -208,22 +240,30 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftCon
         },
       });
     } else {
-      // Other words are there: they stay unless the draft is asked for, and then Undo brings them back.
-      say({
-        text: t('rich-editor.draft-found', 'You have an unsaved draft.'),
-        undo: false,
-        action: {
-          label: t('rich-editor.draft-restore', 'Restore'),
-          run: ({ refocus }) => {
-            if (editor.isEditable) {
-              load(draft, true, refocus);
-              say({ text: t('rich-editor.draft-restored', 'Draft restored.'), undo: false });
-            }
-          },
+      // Other words are there: they stay unless the draft is asked for, and
+      // then Undo brings them back. What is typed meanwhile is saved as ever:
+      // it is the draft from then on, the one offered still at hand here.
+      const { endOffer } = controls;
+      offered.current = { typed: false };
+      setOffer({
+        restore: ({ refocus }) => {
+          if (editor.isEditable) {
+            endOffer();
+            load(draft, true, refocus);
+            say({ text: t('rich-editor.draft-restored', 'Draft restored.'), undo: false });
+          }
+        },
+        discard: () => {
+          // Nothing typed since: the draft kept is still the one offered.
+          if (offered.current && !offered.current.typed) {
+            removeDraft(kept.storage, kept.key);
+          }
+          endOffer();
+          say({ text: t('rich-editor.draft-discarded', 'Draft discarded.'), undo: false });
         },
       });
     }
   }, [editor, kept, options.editable, controls]);
 
-  return controls;
+  return { controls, offer };
 }

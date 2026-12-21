@@ -62,8 +62,9 @@ export interface RichEditorProps {
    * time the editor takes edits (after `ready`, so a value the host loads
    * first is in by then):
    * - an editor that holds nothing takes it back at once, with a notice to
-   *   discard it;
-   * - one that holds other words offers it, with a notice to restore it.
+   *   discard it, until the next change;
+   * - one that holds other words offers it above the text, Restore or
+   *   Discard, until the offer is answered.
    *
    * Call the handle's clearDraft() once what was typed is sent or saved.
    * Read once, when the editor is built. Ignored with `collaboration`, and
