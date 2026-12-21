@@ -443,7 +443,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         detailsTitle: translate.current('rich-editor.details-title-placeholder', 'Section title'),
         empty: placeholder.current,
       })),
-      createMentionSuggestion({ getResource: () => latest.current.getMentionResource(), menu }),
+      createMentionSuggestion({
+        getResource: () => latest.current.getMentionResource(),
+        // Days are built in: "@" offers them wherever the profile has mentions.
+        dates: () => (EDITOR_PROFILES[latest.current.profile].mentions ? { locale: chips.locale() } : null),
+        menu,
+      }),
       ...chips.suggestions,
       createEmojiSuggestion({ menu, storage }),
       createSlashSuggestion({

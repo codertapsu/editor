@@ -2,10 +2,13 @@ import { type ChainedCommands, Extension } from '@tiptap/core';
 import { type EditorState, PluginKey } from '@tiptap/pm/state';
 import { Suggestion, type SuggestionProps } from '@tiptap/suggestion';
 
+import type { SuggestionItem } from '../models/suggestion-item.model.js';
 import type { SuggestionMenu } from '../models/suggestion-menu.model.js';
 import type { MentionCandidate, MentionSource } from '../rich-editor.models.js';
 
-import { findMentionOptions } from './mention-options.js';
+import { chipFits } from './chip-fits.js';
+import { type DateChoice, dateChoices, peopleThenDays } from './date-chips.js';
+import { findMentionOptions, MENTION_LIST_LIMIT } from './mention-options.js';
 import { SAFE_INSERT } from './safe-insert.js';
 import type { Store } from './store.js';
 import { closeSuggestion, suggestionKeyDown } from './suggestion-menu.js';
@@ -24,19 +27,48 @@ export function insertMentionTrigger(chain: ChainedCommands, state: EditorState)
 interface MentionSuggestionOptions {
   /** Read on every query, so a member list that arrives late is used. */
   getResource: () => MentionSource | undefined;
+  /**
+   * The days "@" lists after the people, read on every query: the editor's
+   * language ("vi" or "en") where the surface offers them, null where "@"
+   * lists people only. Without it, "@" lists people only.
+   */
+  dates?: () => { locale: string } | null;
   /** What this editor's docked list renders. One per editor: a page can hold several. */
   menu: Store<SuggestionMenu>;
 }
 
+/** A choice "@" offers: a person, or a day. */
+type AtChoice = { kind: 'user'; person: MentionCandidate } | ({ kind: 'date' } & DateChoice);
+
+/** How a choice is drawn in the list: a person by their picture, a day by its icon and its date. */
+function listed(choice: AtChoice): SuggestionItem {
+  if (choice.kind === 'date') {
+    return { id: `date:${choice.iso}`, name: choice.label, icon: 'event', detail: choice.stored };
+  }
+  const { person } = choice;
+
+  return person.avatar
+    ? { id: person.id, name: person.name, avatar: person.avatar }
+    : { id: person.id, name: person.name };
+}
+
 /**
- * `@` mentions. Suggestion reads the trigger and query from the DOCUMENT after
- * every transaction, never from keydown, so it works the same with Android
- * IMEs (key "Unidentified", keyCode 229), iOS autocorrect, Telex and VNI
- * composition, and dictation. Inserts editor-core's `mention` atom, whose id
- * is the user id comments report as mentionedUserIds.
+ * `@` mentions, and days. Suggestion reads the trigger and query from the
+ * DOCUMENT after every transaction, never from keydown, so it works the same
+ * with Android IMEs (key "Unidentified", keyCode 229), iOS autocorrect, Telex
+ * and VNI composition, and dictation. A person goes in as editor-core's
+ * `mention` atom, whose id is the user id comments report as
+ * mentionedUserIds.
+ *
+ * Where the surface offers days (`dates`), what reads as one follows the
+ * people ("@mai" is Mai, and tomorrow; "@t6" Friday): people first, as a
+ * name is what "@" was for, then up to three days, the best one always
+ * shown. A day goes in as a mention of kind 'date': its id the day, its
+ * label the day with its year (date-chips.ts). Days are built in: "@" lists
+ * them where the host lends no people.
  */
-export function createMentionSuggestion({ getResource, menu }: MentionSuggestionOptions) {
-  const show = (props: SuggestionProps<MentionCandidate, MentionCandidate>): void => {
+export function createMentionSuggestion({ getResource, dates, menu }: MentionSuggestionOptions) {
+  const show = (props: SuggestionProps<AtChoice, AtChoice>): void => {
     // Spaces are allowed (Vietnamese names have them), so a query that matches
     // nobody is just text: keep the list closed and leave Enter to the editor.
     if (props.items.length === 0) {
@@ -44,18 +76,19 @@ export function createMentionSuggestion({ getResource, menu }: MentionSuggestion
 
       return;
     }
+    const shown = new Map(props.items.map((choice) => [listed(choice), choice]));
     menu.set({
       open: true,
       kind: 'mention',
       loading: false,
-      items: props.items,
+      items: [...shown.keys()],
       index: 0,
       rect: props.clientRect ?? null,
       select: (item) => {
         // The list hands back one of these options.
-        const option = props.items.find((candidate) => candidate === item);
-        if (option) {
-          props.command(option);
+        const choice = shown.get(item);
+        if (choice) {
+          props.command(choice);
         }
       },
     });
@@ -66,31 +99,49 @@ export function createMentionSuggestion({ getResource, menu }: MentionSuggestion
 
     addProseMirrorPlugins() {
       return [
-        Suggestion<MentionCandidate, MentionCandidate>({
+        Suggestion<AtChoice, AtChoice>({
           editor: this.editor,
           pluginKey: new PluginKey('zraMentionSuggestion'),
           char: '@',
           allowSpaces: true,
           // A no-break space too: some keyboards insert one before a typed "@".
           allowedPrefixes: [' ', '\u00a0'],
-          // No resource, no list: "@" stays plain text.
-          allow: () => Boolean(getResource()),
-          items: ({ query }) => findMentionOptions(query, getResource()),
-          command: ({ editor, range, props }) => {
+          // Neither people nor days, no list: "@" stays plain text; as it
+          // does where no chip may go (chipFits): code, a section's or a tab's title.
+          allow: ({ editor, state, range }) =>
+            editor.isEditable &&
+            (Boolean(getResource()) || Boolean(dates?.())) &&
+            chipFits(state, range.from, range.to),
+          items: async ({ query }) => {
+            const days = dates?.();
+            // A member search that fails lists no one; the days still show.
+            const [people, offered] = await Promise.all([
+              findMentionOptions(query, getResource()).catch((): MentionCandidate[] => []),
+              days ? dateChoices(query, { locale: days.locale, now: new Date() }) : [],
+            ]);
+            const shown = peopleThenDays(people, offered, MENTION_LIST_LIMIT);
+
+            return [
+              ...shown.people.map((person): AtChoice => ({ kind: 'user', person })),
+              ...shown.days.map((day): AtChoice => ({ kind: 'date', ...day })),
+            ];
+          },
+          command: ({ editor, range, props: choice }) => {
+            // A list still open as the editor stopped taking edits puts nothing in.
+            if (!editor.isEditable) {
+              return;
+            }
             // Reuse a space that is already there, as Tiptap's Mention does.
             const after = editor.state.selection.$to.nodeAfter;
             const to = after?.text?.startsWith(' ') ? range.to + 1 : range.to;
+            const chip =
+              choice.kind === 'date'
+                ? { type: 'mention', attrs: { id: choice.iso, label: choice.stored, kind: 'date' } }
+                : { type: 'mention', attrs: { id: choice.person.id, label: choice.person.name, kind: 'user' } };
             editor
               .chain()
               .focus()
-              .insertContentAt(
-                { from: range.from, to },
-                [
-                  { type: 'mention', attrs: { id: props.id, label: props.name, kind: 'user' } },
-                  { type: 'text', text: ' ' },
-                ],
-                SAFE_INSERT,
-              )
+              .insertContentAt({ from: range.from, to }, [chip, { type: 'text', text: ' ' }], SAFE_INSERT)
               .run();
           },
           render: () => ({

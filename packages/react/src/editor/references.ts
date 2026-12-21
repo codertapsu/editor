@@ -26,6 +26,8 @@ interface ChipKit {
   mention: (mention: AnyExtension) => AnyExtension;
   /** "#" for tasks and "[[" for notes, each live while the host lends its provider. */
   suggestions: AnyExtension[];
+  /** The editor's language now, "vi" or "en": what a day is read and stored in. */
+  locale: () => string;
 }
 
 /**
@@ -35,15 +37,18 @@ interface ChipKit {
  * host that lends a provider later, or a new language, needs no new editor.
  */
 export function chipKit({ host, translate, pressed, menu }: ChipKitOptions): ChipKit {
+  const locale = () => textLanguage(host().i18n?.locale());
+
   return {
     suggestions: [
       createReferenceSuggestion({ kind: 'task', provider: () => host().references?.task, menu }),
       createReferenceSuggestion({ kind: 'note', provider: () => host().references?.note, menu }),
     ],
+    locale,
     mention: (mention) =>
       withChipView(mention, {
         provider: (kind) => host().references?.[kind],
-        locale: () => textLanguage(host().i18n?.locale()),
+        locale,
         words: () => {
           const t = translate();
 
