@@ -74,10 +74,14 @@ const folded = (text: string): string => foldText(text).folded;
  * A provider over made-up items, as a host's would be over its API: search finds the items with every
  * word typed in their title, their second line or their number, without accents ("bao cao" finds "báo
  * cáo"), and lists the first ones for an empty query, as recent items; resolve says, a moment later,
- * each item's title and status now, or that the reader has no access.
+ * each item's title and status now, or that the reader has no access; parseUrl reads an item's number
+ * from its address on a made-up site (`https://example.com/tasks/101`, `/notes/201`), so a link to it
+ * pasted alone becomes its chip.
  */
-function madeUpProvider(items: readonly Made[]): ReferenceProvider {
+function madeUpProvider(items: readonly Made[], path: 'tasks' | 'notes'): ReferenceProvider {
+  const address = new RegExp(`^https://example\\.com/${path}/([^/?#]+)$`, 'u');
   return {
+    parseUrl: (url) => address.exec(url)?.[1] ?? null,
     search: async (query, { signal }) => {
       await pause(150, signal);
       const words = folded(query).split(/\s+/).filter(Boolean);
@@ -156,7 +160,7 @@ export const host: EditorHost = {
   maxFileSize: () => MAX_UPLOAD,
   storage: window.localStorage,
   codeFormatter: prettierFormatter,
-  references: { task: madeUpProvider(TASKS), note: madeUpProvider(NOTES) },
+  references: { task: madeUpProvider(TASKS, 'tasks'), note: madeUpProvider(NOTES, 'notes') },
   openReference,
 };
 
