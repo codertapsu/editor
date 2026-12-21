@@ -86,6 +86,7 @@ import { LinkSheet, type LinkSheetRequest } from './mobile/link-sheet.js';
 import { MoreSheet } from './mobile/more-sheet.js';
 import type { TableSize } from './mobile/table-size-picker.js';
 import type { CodeFormatResult } from './models/code-format-result.model.js';
+import type { EditorNotice } from './models/editor-notice.model.js';
 import type { MoreItem } from './models/more-item.model.js';
 import type { NoticeAction } from './models/notice-action.model.js';
 import type { SlashItem } from './models/slash-item.model.js';
@@ -183,16 +184,6 @@ interface InsertTarget {
 const NOTICE_MS = 6000;
 // A notice with a button stays longer: long enough to reach for it. Undo stays in the toolbar after.
 const UNDO_NOTICE_MS = 10000;
-
-/**
- * A line under the editor ("Đang tải lên…"). `undo`: it says a block was
- * deleted, and offers Undo; `action`: it offers another button (NoticeAction).
- */
-interface EditorNotice {
-  text: string;
-  undo: boolean;
-  action?: NoticeAction;
-}
 
 /**
  * The single-surface editor (Tiptap 3 on editor-core's schema) with the touch
