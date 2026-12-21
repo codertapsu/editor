@@ -67,6 +67,7 @@ alone, as with Next.js's `dynamic(..., { ssr: false })`. Importing the package o
 | `mentions`                                           | Whom `@` lists: `{ initialData }`, or `{ fetcher(query) }` to search                                                                                                                |
 | `schemaCeiling()`                                    | The newest schema the editor may write; 1 keeps schema 2 out for older readers. Default: the newest                                                                                 |
 | `collaboration`                                      | Edit a shared document: see below                                                                                                                                                   |
+| `draft`                                              | Keep what is typed on this device until it is sent: `{ key, ttlDays? }`, see Drafts below                                                                                           |
 | `readOnly`, `ready`                                  | `ready={false}` holds editing back without the read-only look, until a shared document's first sync, say                                                                            |
 | `placeholder`, `ariaLabel`, `autoFocus`, `className` |                                                                                                                                                                                     |
 | `onReady(handle)`                                    | The handle once the editor is built; null once it is gone                                                                                                                           |
@@ -74,8 +75,9 @@ alone, as with Next.js's `dynamic(..., { ssr: false })`. Importing the package o
 | `onError(error, info)`, `onContentError(stop)`       | The editor broke while drawing; a shared document did not fit the schema                                                                                                            |
 
 The handle: `setContent(value)` replaces the document without reporting a change, `getJSON()`,
-`focus()`, `blur()`, `insertContent(content)` inserts at the caret, and `changesReached(timeout)`
-tells whether a shared document's changes reached the server.
+`focus()`, `blur()`, `insertContent(content)` inserts at the caret, `clearDraft()` drops the draft once
+what was typed is sent, and `changesReached(timeout)` tells whether a shared document's changes
+reached the server.
 
 ## mountEditor
 
@@ -102,7 +104,7 @@ const host: EditorHost = {
   upload: async (file) => (await myUpload(file)).url, // without it, a file goes in as a local preview
   maxFileSize: () => 10 * 1024 * 1024,
   acceptedFileTypes: () => ['image/*', 'application/pdf'],
-  storage: window.localStorage, // where the recent emoji are kept
+  storage: window.localStorage, // where the recent emoji and the drafts are kept
   openUrl: (url, kind, fileName) => window.open(url, '_blank', 'noopener'),
   i18n: { locale: () => 'vi', subscribe: (onChange) => () => undefined },
   codeFormatter: prettierFormatter, // without it, code blocks have no Beautify
@@ -110,6 +112,27 @@ const host: EditorHost = {
 ```
 
 Pass it as `host`, or once for many editors with `<EditorHostProvider host={host}>`.
+
+## Drafts
+
+`draft={{ key }}` keeps what is typed on this device, through the host's `storage`, so a reload or a
+WebView the system closed in the background loses nothing. A change is saved once typing pauses, and
+at once when the page hides or the editor is taken out. The next editor built with the same key offers
+the draft back the first time it takes edits, after `ready`, so a value the host loads first is in by
+then:
+
+- an empty editor takes the draft back at once, with a notice whose button discards it (Undo brings the
+  draft back);
+- an editor holding other words keeps them, with a notice whose button restores the draft (Undo brings
+  the words back).
+
+Either notice ends with the next change to the document, or when `clearDraft()` is called.
+
+Call `handle.clearDraft()` once what was typed is sent or saved. Use one key per thing being written (a
+new comment on an item, a reply, a description), and make it tell apart the people who may share a
+device, with their user id, say: anyone with the device can read the storage. A draft nobody touches is
+dropped after `ttlDays` (7 by default); at most 50 are kept, and one over 256 kB is not kept. A shared
+document (`collaboration`) keeps no draft.
 
 ## Beautify
 
