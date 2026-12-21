@@ -1060,6 +1060,22 @@ $host: ".zre-host" !default;
     display: none;
   }
 
+  // There a picture opens full screen on a press, as in the read view
+  // (PictureViewer): a button, which Tab reaches and whose focus shows.
+  // A slide cuts off what lies outside it, so there the ring is inside.
+  &:not([contenteditable="true"]) .zre-media img[role="button"] {
+    cursor: zoom-in;
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+
+  &:not([contenteditable="true"]) div[data-type="carousel"] .zre-media img[role="button"]:focus-visible {
+    outline-offset: -3px;
+  }
+
   // "⋯ Video" (MediaView): how a finger selects a video, whose controls
   // take every touch on the player. Touch only, in an editor that can be
   // edited now (not read-only, and a note's first sync done): just above

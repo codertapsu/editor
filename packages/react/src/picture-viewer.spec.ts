@@ -230,6 +230,138 @@ describe('the picture viewer, in the editor', () => {
     });
   });
 
+  describe('while the editor takes edits', () => {
+    it('selects a picture on a click, and opens nothing', async () => {
+      await mount();
+      const [mountain] = pictures();
+      await select(mountain as HTMLImageElement);
+      await settled();
+
+      expect(dialog()).toBeNull();
+      expect(mountain?.hasAttribute('role')).toBe(false);
+      expect(mountain?.hasAttribute('tabindex')).toBe(false);
+    });
+  });
+
+  describe('while the editor takes no edits', () => {
+    const press = (target: Element, from: [number, number], to: [number, number]) => {
+      target.dispatchEvent(new PointerEvent('pointerdown', { clientX: from[0], clientY: from[1], bubbles: true }));
+      target.dispatchEvent(new MouseEvent('click', { clientX: to[0], clientY: to[1], bubbles: true }));
+    };
+
+    it('makes each picture a button that opens a dialog, named by its description, or by its place without one', async () => {
+      await mount({ readOnly: true });
+      const [mountain, lake, forest, unsafe, night] = pictures();
+
+      expect(
+        [mountain, lake, forest, night].map((picture) => [
+          picture?.tabIndex,
+          picture?.getAttribute('role'),
+          picture?.getAttribute('aria-haspopup'),
+          picture?.getAttribute('aria-label'),
+        ]),
+      ).toEqual([
+        [0, 'button', 'dialog', null],
+        [0, 'button', 'dialog', null],
+        [0, 'button', 'dialog', null],
+        [0, 'button', 'dialog', 'Picture 4 of 4'],
+      ]);
+      // Shown without an address, it is no button.
+      expect([unsafe?.hasAttribute('src'), unsafe?.hasAttribute('role')]).toEqual([false, false]);
+    });
+
+    it('opens a picture on a tap or a click, and gives focus back to it as the viewer closes', async () => {
+      await mount({ readOnly: true });
+      const lake = pictures()[1] as HTMLImageElement;
+      lake.focus();
+      press(lake, [10, 10], [12, 11]);
+      await opened();
+
+      expect(shown()).toEqual({ count: 'Picture 2 of 4', src: address('lake') });
+      close();
+      expect(document.activeElement).toBe(lake);
+    });
+
+    it('opens nothing at the end of a swipe: a pointer that moved, or a carousel that scrolled', async () => {
+      await mount({ readOnly: true });
+      const forest = pictures()[2] as HTMLImageElement;
+      const strip = forest.closest('div[data-type="carousel"]') as HTMLElement;
+      let scroll = 0;
+      Object.defineProperty(strip, 'scrollLeft', { configurable: true, get: () => scroll });
+
+      press(forest, [100, 10], [40, 12]);
+      await settled();
+      expect(dialog()).toBeNull();
+
+      forest.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true }));
+      scroll = 240;
+      forest.dispatchEvent(new MouseEvent('click', { clientX: 10, clientY: 10, bubbles: true }));
+      await settled();
+      expect(dialog()).toBeNull();
+
+      press(forest, [10, 10], [10, 10]);
+      await opened();
+      expect(shown().count).toBe('Picture 3 of 4');
+    });
+
+    it('opens a focused picture with Enter, and with Space as it comes up', async () => {
+      await mount({ readOnly: true });
+      const [mountain, , , , night] = pictures();
+      (mountain as HTMLImageElement).focus();
+      expect(key(mountain as HTMLImageElement, 'keydown', 'Enter').defaultPrevented).toBe(true);
+      await opened();
+      expect(shown().count).toBe('Picture 1 of 4');
+      close();
+
+      // Space coming up on a picture it did not go down on opens nothing.
+      (night as HTMLImageElement).focus();
+      key(night as HTMLImageElement, 'keyup', ' ');
+      await settled();
+      expect(dialog()).toBeNull();
+
+      expect(key(night as HTMLImageElement, 'keydown', ' ').defaultPrevented).toBe(true);
+      await settled();
+      expect(dialog()).toBeNull();
+      key(night as HTMLImageElement, 'keyup', ' ');
+      await opened();
+      expect(shown().count).toBe('Picture 4 of 4');
+    });
+
+    it('lets a picture go once its address may no longer be loaded, and counts the others again', async () => {
+      await mount({ readOnly: true });
+      const [mountain, , , , night] = pictures();
+      const content = (DOCUMENT.content ?? []).slice(1);
+
+      mounted?.handle?.setContent({ ...DOCUMENT, content: [{ type: 'image', attrs: { src: UNSAFE } }, ...content] });
+      await until(() => mountain?.hasAttribute('src') === false);
+
+      // The same elements, drawn again with their new attributes.
+      expect(pictures()[0]).toBe(mountain);
+      expect([mountain?.hasAttribute('role'), mountain?.hasAttribute('tabindex')]).toEqual([false, false]);
+      expect(night?.getAttribute('aria-label')).toBe('Picture 3 of 3');
+    });
+
+    it('names a picture in the editor language as it changes, and lets it go once the editor takes edits again', async () => {
+      await mount({ readOnly: true });
+      // Looked up each time: a new host draws the pictures anew.
+      const night = () => pictures()[4] as HTMLImageElement;
+      expect(night().getAttribute('aria-label')).toBe('Picture 4 of 4');
+
+      mounted?.update({ host: VIETNAMESE });
+      await until(() => night().getAttribute('aria-label') === 'Ảnh 4 trên 4');
+
+      mounted?.update({ readOnly: false });
+      await until(() => doc()?.getAttribute('contenteditable') === 'true');
+
+      expect(['tabindex', 'role', 'aria-haspopup', 'aria-label'].filter((name) => night().hasAttribute(name))).toEqual(
+        [],
+      );
+      await select(night());
+      await settled();
+      expect(dialog()).toBeNull();
+    });
+  });
+
   describe("the viewer's code", () => {
     const VIEWER = '@codertapsu/editor-render/image-viewer';
 
@@ -263,6 +395,17 @@ describe('the picture viewer, in the editor', () => {
 
     afterEach(() => {
       vi.doUnmock(VIEWER);
+    });
+
+    it('is not loaded for pictures made buttons, only once one is pressed', async () => {
+      const counts = await fresh({ readOnly: true });
+      await settled();
+      expect(pictures()[0]?.getAttribute('role')).toBe('button');
+      expect(counts.loads).toBe(0);
+
+      pictures()[0]?.click();
+      await opened();
+      expect(counts.loads).toBe(1);
     });
 
     it('loads on the first picture opened, never before, and once; a second press meanwhile opens no second viewer', async () => {
