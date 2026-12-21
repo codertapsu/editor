@@ -913,7 +913,7 @@ describe('enhanceRichContent: pictures', () => {
     expect(shown()).toEqual({ count: 'Ảnh 1 trên 4', alt: 'Một' });
   });
 
-  it('opens nothing at the end of a swipe: its pointer moved, or its carousel scrolled', async () => {
+  it('opens nothing at the end of a swipe, whose click it leaves alone: its pointer moved, or its carousel scrolled', async () => {
     const root = mount({ type: 'carousel', content: [image('a', 'Một'), image('b', 'Hai')] });
     enhance(root);
     const track = root.querySelector('.zdoc-carousel__track') as HTMLElement;
@@ -923,15 +923,19 @@ describe('enhanceRichContent: pictures', () => {
     const press = (from: number, to: number, scroll = 0) => {
       slide.dispatchEvent(new PointerEvent('pointerdown', { clientX: from, clientY: 50, bubbles: true }));
       left += scroll;
-      slide.dispatchEvent(new MouseEvent('click', { clientX: to, clientY: 50, bubbles: true }));
+      const click = new MouseEvent('click', { clientX: to, clientY: 50, bubbles: true, cancelable: true });
+      slide.dispatchEvent(click);
+      return click;
     };
 
-    press(100, 100, 300);
-    press(100, 160);
+    // A swipe's click goes on as it came: the page may act on it.
+    expect(press(100, 100, 300).defaultPrevented).toBe(false);
+    expect(press(100, 160).defaultPrevented).toBe(false);
     await settled();
     expect(dialog()).toBeNull();
 
-    press(100, 104);
+    // A tap opens the viewer, and its click says it was handled, for a page's own click handler.
+    expect(press(100, 104).defaultPrevented).toBe(true);
     await opened();
     expect(shown().count).toBe('Ảnh 1 trên 2');
   });

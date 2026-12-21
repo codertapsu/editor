@@ -487,6 +487,8 @@ function pictures(root: HTMLElement, texts: RichContentTexts, history: boolean):
         Math.abs(scrolled(image) - pressed.scroll) > 1);
     pressed = null;
     if (!swiped) {
+      // Handled here: a page's own click handler can tell (defaultPrevented).
+      event.preventDefault();
       open(image);
     }
   };
