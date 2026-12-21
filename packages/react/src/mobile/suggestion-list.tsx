@@ -32,7 +32,8 @@ interface SuggestionListProps {
 }
 
 /**
- * The suggestion list: members for "@", emoji for ":", blocks for "/". On
+ * The suggestion list: members and days for "@", emoji for ":", blocks for
+ * "/", tasks for "#" and notes for "[[". On
  * touch it docks just above the keyboard dock instead of floating at the
  * caret, which jumps around while the keyboard animates. With a mouse it sits
  * at the caret: under the editor it could be a long note away. Inside a
@@ -114,11 +115,15 @@ export function SuggestionList({ id, menu, placement, dockCover, translate: t }:
           ? t('rich-editor.emoji', 'Emoji')
           : state.kind === 'slash'
             ? t('rich-editor.slash-menu', 'Blocks')
-            : t('rich-editor.mention', 'Mention someone')
+            : state.kind === 'task'
+              ? t('rich-editor.reference-task', 'Link a task')
+              : state.kind === 'note'
+                ? t('rich-editor.reference-note', 'Link a note')
+                : t('rich-editor.mention', 'Mention someone')
       }
       aria-busy={state.loading || undefined}
       style={{ '--zre-dock-cover': `${dockCover}px` } as CSSProperties}>
-      {state.loading && (
+      {state.loading && state.kind === 'emoji' && (
         <li className="zre-suggest__loading" role="presentation">
           {t('rich-editor.emoji-loading', 'Loading emoji…')}
         </li>
@@ -147,7 +152,15 @@ export function SuggestionList({ id, menu, placement, dockCover, translate: t }:
               <span className="zre-suggest__icon" aria-hidden="true">
                 <Icon name={option.icon} />
               </span>
-              <span className="zre-suggest__name">{option.name}</span>
+              {option.detail ? (
+                // A task's project, a day's date with its year: under the name, quieter.
+                <span className="zre-suggest__text">
+                  <span className="zre-suggest__name">{option.name}</span>
+                  <span className="zre-suggest__detail">{option.detail}</span>
+                </span>
+              ) : (
+                <span className="zre-suggest__name">{option.name}</span>
+              )}
             </>
           ) : (
             <>

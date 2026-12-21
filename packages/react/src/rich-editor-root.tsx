@@ -330,7 +330,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // A chip tapped or clicked: what it brings up now.
   const chipPressed = useRef<() => void>(() => undefined);
   const [chips] = useState(() =>
-    chipKit({ host: () => hostNow.current, translate: () => translate.current, pressed: () => chipPressed.current() }),
+    chipKit({
+      host: () => hostNow.current,
+      translate: () => translate.current,
+      pressed: () => chipPressed.current(),
+      menu,
+    }),
   );
 
   // Built once: useEditor compares its options on every render and calls
@@ -439,6 +444,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         empty: placeholder.current,
       })),
       createMentionSuggestion({ getResource: () => latest.current.getMentionResource(), menu }),
+      ...chips.suggestions,
       createEmojiSuggestion({ menu, storage }),
       createSlashSuggestion({
         menu,

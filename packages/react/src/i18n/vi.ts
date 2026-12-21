@@ -383,6 +383,8 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.chip-done': 'hoàn thành',
   'rich-editor.chip-closed': 'đã đóng',
   'rich-editor.chip-overdue': 'Quá hạn',
+  'rich-editor.reference-task': 'Liên kết nhiệm vụ',
+  'rich-editor.reference-note': 'Liên kết ghi chú',
   'rich-editor.render-error': 'Trình soạn thảo gặp sự cố.',
   'rich-editor.collab-connecting': 'Đang kết nối…',
   'rich-editor.collab-retrying': 'Không kết nối được máy chủ. Đang thử lại…',

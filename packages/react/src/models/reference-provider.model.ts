@@ -10,7 +10,10 @@ export interface ReferenceProvider {
    * The items for what was typed after the trigger, or in the search sheet:
    * asked about 200 ms after typing pauses, and possibly for an empty query
    * ("[[" alone, the sheet as it opens), where recent items suit. `signal`
-   * aborts once a newer query replaces this one.
+   * aborts once a newer query replaces this one. After a query that finds
+   * nothing, more words typed on after it ("#12 is fixed" after "#12") are
+   * not asked about, while a longer word is, for a search that needs more
+   * of one.
    */
   search(query: string, options: { signal: AbortSignal }): Promise<ReferenceItem[]>;
   /**

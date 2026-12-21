@@ -1,10 +1,17 @@
 import type { SuggestionItem } from './suggestion-item.model.js';
 
-/** What the suggestion list shows: for "@" a member list, for ":" emoji, for "/" blocks. */
+/**
+ * What the suggestion list shows: for "@" members and days, for ":" emoji,
+ * for "/" blocks, for "#" tasks and for "[[" notes.
+ */
 export interface SuggestionMenu {
   open: boolean;
-  kind: 'mention' | 'emoji' | 'slash';
-  /** Its choices are on their way (the emoji set's first use): a quiet line, not an empty list. */
+  kind: 'mention' | 'emoji' | 'slash' | 'task' | 'note';
+  /**
+   * Its choices are on their way, and it takes no key: the emoji set's first
+   * use, a quiet line rather than an empty list; or the next answer of "#"
+   * or "[[", once a word has been typed past what the list shows.
+   */
   loading: boolean;
   items: SuggestionItem[];
   index: number;

@@ -386,6 +386,8 @@ export const EN = {
   'rich-editor.chip-done': 'done',
   'rich-editor.chip-closed': 'closed',
   'rich-editor.chip-overdue': 'Overdue',
+  'rich-editor.reference-task': 'Link a task',
+  'rich-editor.reference-note': 'Link a note',
   'rich-editor.render-error': 'The editor ran into a problem.',
   'rich-editor.collab-connecting': 'Connecting…',
   'rich-editor.collab-retrying': 'Cannot reach the server. Trying again…',

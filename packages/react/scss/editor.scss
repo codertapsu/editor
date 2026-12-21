@@ -2056,6 +2056,23 @@ $host: ".zre-host" !default;
   white-space: nowrap;
 }
 
+// A name over its detail (a task's project, a day's date): the two lines
+// share the row's height, which grows past 44px only if the text is large.
+.zre-suggest__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.zre-suggest__detail {
+  overflow: hidden;
+  color: var(--ze-text-muted, #6b7280);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 // While the emoji data loads: a quiet line, not an empty list.
 .zre-suggest__loading {
   display: flex;
