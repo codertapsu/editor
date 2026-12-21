@@ -89,6 +89,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.more': 'Tuỳ chọn khác',
   'rich-editor.back': 'Quay lại',
   'rich-editor.history-title': 'Lịch sử phiên bản',
+  'rich-editor.history-unavailable': 'Không tải được lịch sử phiên bản. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.history-loading': 'Đang tải các phiên bản…',
   'rich-editor.history-load-failed': 'Không tải được các phiên bản.',
   'rich-editor.history-retry': 'Thử lại',

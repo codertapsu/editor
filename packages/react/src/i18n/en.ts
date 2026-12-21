@@ -92,6 +92,7 @@ export const EN = {
   'rich-editor.more': 'More options',
   'rich-editor.back': 'Back',
   'rich-editor.history-title': 'Version history',
+  'rich-editor.history-unavailable': "Couldn't load version history. Check your connection and try again.",
   'rich-editor.history-loading': 'Loading versions…',
   'rich-editor.history-load-failed': "Couldn't load the versions.",
   'rich-editor.history-retry': 'Try again',

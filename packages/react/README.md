@@ -173,7 +173,9 @@ by day, each with its time, its author and why it was kept. A version picked sho
 the read view draws it, so a page that offers it loads editor-render's `content.css` too. While the
 editor takes edits, "Save this version" keeps the document under an optional name, and "Restore this
 version" puts a version back as one undo step, with Undo in the notice that says so. On a shared
-document the restore reaches everyone as one change of this person's.
+document the restore reaches everyone as one change of this person's. The sheet's code is a chunk of
+its own, which an app loads the first time the sheet opens; if it cannot load, offline say, the
+editor's notice says so, and the next press tries again.
 
 ```ts
 const versions: HistoryProvider = {

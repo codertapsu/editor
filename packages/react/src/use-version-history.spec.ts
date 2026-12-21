@@ -271,6 +271,8 @@ describe('version history, behind More options', () => {
     };
     await mount();
     await openHistory();
+    // Asked for once the sheet is drawn: its code may come in after the press.
+    await until(() => asked.length > 0);
     expect(asked.map((signal) => signal.aborted)).toEqual([false]);
 
     sheet('.zre-sheet__close')?.click();

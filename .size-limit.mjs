@@ -7,6 +7,12 @@
 // can load later too (the emoji picker and its data). So has `./prettier`, Beautify's formatter,
 // which is measured with Prettier: a few hundred bytes up front, and Prettier on the first press.
 // So has the read view's `./interactive`, whose picture viewer loads on the first picture opened.
+// Version history's sheet has a budget of its own too: what its chunk adds when it first opens,
+// the first load already in.
+
+import { readFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PEERS = [
   '@tiptap',
@@ -23,6 +29,55 @@ const entry = (name, path, limit, options = {}) => ({ name, path, import: '*', i
 
 /** @param {string} name @param {string} path @param {string} limit */
 const stylesheet = (name, path, limit) => ({ name, path, rolldown: false, limit });
+
+/**
+ * The files an entry loads up front: itself and what it imports statically, in turn (tsc writes
+ * one module per file). An import() starts a chunk of its own, so it ends the walk.
+ * @param {string} entryPath
+ */
+function firstLoad(entryPath) {
+  const files = new Set();
+  const statics =
+    /(?:^|[\s;])(?:import|export)\s[^'";]*?\bfrom\s*['"](\.{1,2}\/[^'"]+)['"]|(?:^|[\s;])import\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+  const visit = (/** @type {string} */ file) => {
+    if (files.has(file)) {
+      return;
+    }
+    files.add(file);
+    for (const [, from, bare] of readFileSync(file, 'utf8').matchAll(statics)) {
+      visit(resolve(dirname(file), from ?? bare));
+    }
+  };
+  visit(fileURLToPath(new URL(entryPath, import.meta.url)));
+
+  return files;
+}
+
+/**
+ * A chunk an entry loads later, alone: what it adds once the entry's first load is in, which is
+ * left out as the peers are.
+ * @param {string} name @param {string} path @param {string} limit @param {string} entryPath
+ */
+const chunk = (name, path, limit, entryPath) =>
+  entry(name, path, limit, {
+    // Read as the check runs, from the entry as built.
+    modifyRolldownConfig: (/** @type {{ external: RegExp, output: object }} */ config) => {
+      const loaded = firstLoad(entryPath);
+      const dist = dirname(fileURLToPath(new URL(entryPath, import.meta.url)));
+
+      return {
+        ...config,
+        external: (/** @type {string} */ id, /** @type {string | undefined} */ importer) =>
+          config.external.test(id) || loaded.has(id.startsWith('.') && importer ? resolve(dirname(importer), id) : id),
+        // Imported as an app's chunk would, by a short name: not by this checkout's path, whose
+        // length would change the size from one machine to the next.
+        output: {
+          ...config.output,
+          paths: (/** @type {string} */ id) => (loaded.has(id) ? `./${relative(dist, id)}` : id),
+        },
+      };
+    },
+  });
 
 export default [
   entry('@codertapsu/editor-core', 'packages/core/dist/esm/index.js', '22.6 kB'),
@@ -41,6 +96,12 @@ export default [
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '68 kB', { entry: ['index'] }),
   entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '160 kB'),
+  chunk(
+    '@codertapsu/editor-react, version history when it first opens',
+    'packages/react/dist/mobile/history-sheet.js',
+    '3.5 kB',
+    'packages/react/dist/index.js',
+  ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
   entry('@codertapsu/editor-react/prettier, first load', 'packages/react/dist/prettier.js', '1 kB', {
     entry: ['index'],

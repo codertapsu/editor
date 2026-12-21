@@ -14,13 +14,35 @@ import type { NoticeAction } from './models/notice-action.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
 import { atSchema, isRestorable, readEditorContent } from './rich-editor-value.js';
 
+type SheetModule = typeof import('./mobile/history-sheet.js');
+
+/**
+ * The sheet's code, loaded the first time version history opens, since most
+ * visits to a note never open it: a chunk of its own, off the editor's first
+ * load. One request, which every editor on the page shares; one that fails
+ * is forgotten, so the next press asks again.
+ */
+let sheetModule: Promise<SheetModule> | null = null;
+
+function loadSheet(): Promise<SheetModule> {
+  // Named for webpack, as the code highlighter's chunk is.
+  sheetModule ??= import(/* webpackChunkName: "editor-history" */ './mobile/history-sheet.js').catch(
+    (error: unknown) => {
+      sheetModule = null;
+      throw error;
+    },
+  );
+
+  return sheetModule;
+}
+
 interface VersionHistoryOptions {
   /** The host's versions, where this surface offers them (PROFILE_TOOLS); else null, and nothing shows. */
   provider: HistoryProvider | null;
   /** A coarse pointer: after a restore the keyboard stays down, and the version shows whole. */
   touch: boolean;
   allowedSchema: () => number;
-  /** The notice under the editor: a restore says so there, and offers Undo. */
+  /** The notice under the editor: a restore says so there, and offers Undo; a sheet that cannot load says so. */
   notify: Dispatch<SetStateAction<EditorNotice | null>>;
   translate: RefObject<EditorTranslate>;
 }
@@ -29,9 +51,11 @@ interface VersionHistoryOptions {
 interface VersionHistory {
   /** More options' entry; null where the surface offers no history. */
   item: MoreItem | null;
-  /** Whether the sheet is open: the dock makes way meanwhile, as for every sheet. */
+  /** Whether the sheet is open, or its code on the way: the dock makes way meanwhile, as for every sheet. */
   open: boolean;
   provider: HistoryProvider | null;
+  /** The sheet, once its code is in (it loads the first time the sheet opens); null until then. */
+  Sheet: SheetModule['HistorySheet'] | null;
   /** Closed with nothing restored: the editor takes focus back, inside the tap. */
   close: () => void;
   /** Puts a version's stored value in the editor, once the host has kept the document as it is. */
@@ -71,6 +95,7 @@ export function useVersionHistory(editor: Editor | null, options: VersionHistory
   const latest = useRef(options);
   latest.current = options;
   const [open, setOpen] = useState(false);
+  const [sheet, setSheet] = useState<SheetModule | null>(null);
   // Raised by every opening and closing: a restore still waiting for its
   // checkpoint when the sheet closes is called off.
   const attempt = useRef(0);
@@ -95,12 +120,21 @@ export function useVersionHistory(editor: Editor | null, options: VersionHistory
     };
   }, [editor]);
 
+  // Gone: a sheet still loading opens nowhere.
+  useEffect(
+    () => () => {
+      attempt.current += 1;
+    },
+    [],
+  );
+
   const { provider } = options;
   if (!editor || !provider) {
     return {
       item: null,
       open: false,
       provider: null,
+      Sheet: null,
       close: () => undefined,
       restore: () => Promise.resolve('failed'),
     };
@@ -177,18 +211,39 @@ export function useVersionHistory(editor: Editor | null, options: VersionHistory
     return 'restored';
   };
 
+  // Open at once, the dock out of the way; the sheet shows once its code is
+  // in. If it cannot load, the notice says so, and the next press asks again.
+  const show = () => {
+    attempt.current += 1;
+    const mine = attempt.current;
+    setOpen(true);
+    loadSheet().then(setSheet, () => {
+      if (attempt.current !== mine || editor.isDestroyed) {
+        return;
+      }
+      attempt.current += 1;
+      setOpen(false);
+      latest.current.notify({
+        text: latest.current.translate.current(
+          'rich-editor.history-unavailable',
+          "Couldn't load version history. Check your connection and try again.",
+        ),
+        undo: false,
+      });
+      editor.commands.focus();
+    });
+  };
+
   return {
     item: {
       id: 'history',
       label: options.translate.current('rich-editor.history-title', 'Version history'),
       icon: 'history',
-      run: () => {
-        attempt.current += 1;
-        setOpen(true);
-      },
+      run: show,
     },
     open,
     provider,
+    Sheet: sheet?.HistorySheet ?? null,
     close: () => {
       attempt.current += 1;
       setOpen(false);

@@ -80,7 +80,6 @@ import { AltTextSheet } from './mobile/alt-text-sheet.js';
 import { CodeLanguageSheet } from './mobile/code-language-sheet.js';
 import { ColorSheet } from './mobile/color-sheet.js';
 import { EmojiSheet } from './mobile/emoji-sheet.js';
-import { HistorySheet } from './mobile/history-sheet.js';
 import { InsertSheet, insertItems } from './mobile/insert-sheet.js';
 import { TableSheet } from './mobile/table-sheet.js';
 import { TextFieldSheet } from './mobile/text-field-sheet.js';
@@ -1869,8 +1868,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         onClose={closeMore}
         translate={t}
       />
-      {history.provider && (
-        <HistorySheet
+      {history.provider && history.Sheet && (
+        <history.Sheet
           open={history.open}
           provider={history.provider}
           editable={editable}
