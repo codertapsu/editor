@@ -58,11 +58,14 @@ function firstLoad(entryPath) {
 
 /**
  * A chunk an entry loads later, alone: what it adds once the entry's first load is in, which is
- * left out as the peers are.
+ * left out as the peers are. `options` as an entry's: `entry: ['index']` leaves out the chunks it
+ * loads later in turn.
  * @param {string} name @param {string} path @param {string} limit @param {string} entryPath
+ * @param {object} [options]
  */
-const chunk = (name, path, limit, entryPath) =>
+const chunk = (name, path, limit, entryPath, options = {}) =>
   entry(name, path, limit, {
+    ...options,
     // Read as the check runs, from the entry as built.
     modifyRolldownConfig: (/** @type {{ external: RegExp, output: object }} */ config) => {
       const loaded = firstLoad(entryPath);
@@ -110,9 +113,9 @@ export default [
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '68 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
-  // and the counts' parts add code that loads later, in the chunks below: raised with each, to what it
-  // measures with them plus about 1 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '172.3 kB'),
+  // and the counts' parts, and find and replace, add code that loads later, in the chunks below:
+  // raised with each, to what it measures with them plus about 1 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '178.1 kB'),
   chunk(
     '@codertapsu/editor-react, version history when it first opens',
     'packages/react/dist/mobile/history-sheet.js',
@@ -185,6 +188,19 @@ export default [
     "@codertapsu/editor-react, a limit's counter as the text nears it",
     'packages/react/dist/counts-limit.js',
     '0.75 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, the find bar when it first opens',
+    'packages/react/dist/find-bar.js',
+    '4.65 kB',
+    'packages/react/dist/index.js',
+    { entry: ['index'] },
+  ),
+  chunk(
+    '@codertapsu/editor-react, the replace row when Replace is first pressed',
+    'packages/react/dist/find-replace-row.js',
+    '1.2 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
