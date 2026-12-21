@@ -7,6 +7,7 @@ import { Doc } from 'yjs';
 
 import { collaborationExtensions } from './editor/collaboration.js';
 import { readDraft, writeDraft } from './editor/drafts.js';
+import type { DraftOffer } from './models/draft-offer.model.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { EditorStorage } from './models/editor-storage.model.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
@@ -203,6 +204,99 @@ describe('drafts in the editor', () => {
     await until(() => offerBar() === null);
 
     expect(textOf(kept('typed-then')?.doc)).toContain('Mới');
+  });
+
+  it('brings a discarded offer back with Undo, and its draft with it', async () => {
+    keep('slip', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'slip' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+
+    offerButton('Discard')!.click();
+    await until(() => notice() === 'Draft discarded.');
+    expect(kept('slip')).toBeNull();
+    expect(button()?.textContent).toBe('Undo');
+
+    button()!.click();
+    await until(() => offerBar() !== null);
+    expect(notice()).toBe('');
+    expect(textOf(kept('slip')?.doc)).toBe('Bản nháp');
+
+    offerButton('Restore')!.click();
+    await until(() => content() === 'Bản nháp');
+  });
+
+  it('ends the Undo of a discarded offer with the next change, keeping what is typed', async () => {
+    keep('slip-typed', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'slip-typed' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+    const handle = await built();
+
+    offerButton('Discard')!.click();
+    await until(() => notice() === 'Draft discarded.');
+    handle.insertContent('Mới');
+    await until(() => notice() === '');
+
+    await until(() => textOf(kept('slip-typed')?.doc).includes('Mới'), DRAFT_SAVE_DELAY_MS + 2000);
+    expect(offerBar()).toBeNull();
+  });
+
+  it('offers a discarded draft again on Undo, never over what was typed before the Discard', async () => {
+    keep('typed-slip', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'typed-slip' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+    const handle = await built();
+
+    handle.insertContent('Mới');
+    await until(() => textOf(kept('typed-slip')?.doc).includes('Mới'), DRAFT_SAVE_DELAY_MS + 2000);
+    offerButton('Discard')!.click();
+    await until(() => notice() === 'Draft discarded.');
+
+    button()!.click();
+    await until(() => offerBar() !== null);
+    expect(textOf(kept('typed-slip')?.doc)).toContain('Mới');
+
+    offerButton('Restore')!.click();
+    await until(() => content() === 'Bản nháp');
+  });
+
+  it('keeps what was typed through Discard, Undo and Discard again', async () => {
+    keep('twice', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'twice' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+    const handle = await built();
+
+    handle.insertContent('Mới');
+    await until(() => textOf(kept('twice')?.doc).includes('Mới'), DRAFT_SAVE_DELAY_MS + 2000);
+    offerButton('Discard')!.click();
+    await until(() => notice() === 'Draft discarded.');
+    button()!.click();
+    await until(() => offerBar() !== null);
+
+    // Discarded again, the words typed are still the draft kept, as the editor holds them.
+    offerButton('Discard')!.click();
+    await until(() => notice() === 'Draft discarded.');
+    expect(textOf(kept('twice')?.doc)).toContain('Mới');
+
+    // And this Discard's Undo writes nothing over them either.
+    button()!.click();
+    await until(() => offerBar() !== null);
+    expect(textOf(kept('twice')?.doc)).toContain('Mới');
+    expect(content()).toContain('Mới');
+  });
+
+  it('ends the Undo of a discarded offer when the draft is let go of', async () => {
+    keep('slip-sent', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'slip-sent' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+    const handle = await built();
+
+    offerButton('Discard')!.click();
+    await until(() => notice() === 'Draft discarded.');
+    handle.clearDraft();
+    await until(() => notice() === '');
+
+    expect(kept('slip-sent')).toBeNull();
+    expect(offerBar()).toBeNull();
   });
 
   it('withdraws an offer when the draft is let go of', async () => {
@@ -443,5 +537,83 @@ describe('useDraft', () => {
     editor.commands.insertContent('!');
 
     expect(notices.shown?.text).toBe('Code copied.');
+  });
+});
+
+describe('useDraft beside other words', () => {
+  const act_ = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  let wasAct: boolean | undefined;
+  let editor: Editor;
+  let root: Root;
+  let storage: EditorStorage;
+  const seen = { notice: null as EditorNotice | null, offer: null as DraftOffer | null };
+
+  beforeAll(() => {
+    wasAct = act_.IS_REACT_ACT_ENVIRONMENT;
+    act_.IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterAll(() => {
+    act_.IS_REACT_ACT_ENVIRONMENT = wasAct;
+  });
+
+  // An editor holding other words, and a draft kept: it is offered.
+  beforeEach(async () => {
+    const items = new Map<string, string>();
+    storage = {
+      getItem: (key) => items.get(key) ?? null,
+      setItem: (key, value) => {
+        items.set(key, String(value));
+      },
+      removeItem: (key) => {
+        items.delete(key);
+      },
+    };
+    writeDraft(storage, 'own', doc('Bản nháp'), { now: Date.now(), ttlDays: 7 });
+    editor = new Editor({
+      element: document.createElement('div'),
+      extensions: createSchemaExtensions(),
+      content: '<p>Đã lưu</p>',
+    });
+    seen.notice = null;
+    seen.offer = null;
+    const notify: Dispatch<SetStateAction<EditorNotice | null>> = (next) => {
+      seen.notice = typeof next === 'function' ? next(seen.notice) : next;
+    };
+    const translate = { current: ((_key: string, english: string) => english) as EditorTranslate };
+    const Harness = () => {
+      seen.offer = useDraft(editor, {
+        draft: { key: 'own' },
+        storage,
+        editable: true,
+        allowedSchema: () => 2,
+        notify,
+        translate,
+      }).offer;
+
+      return null;
+    };
+    root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(Harness)));
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    editor.destroy();
+  });
+
+  it('never writes a discarded draft back once a change has ended its Undo', () => {
+    act(() => seen.offer!.discard());
+    const undo = seen.notice?.action;
+    expect(seen.notice?.text).toBe('Draft discarded.');
+    expect(readDraft(storage, 'own', Date.now())).toBeNull();
+
+    editor.commands.insertContent('!');
+    expect(seen.notice).toBeNull();
+
+    // A press that comes too late, from a button still on screen a moment.
+    act(() => undo!.run({ refocus: false }));
+    expect(seen.offer).toBeNull();
+    expect(readDraft(storage, 'own', Date.now())).toBeNull();
   });
 });

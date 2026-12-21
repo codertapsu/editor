@@ -57,7 +57,8 @@ interface DraftState {
  *   until it is answered, Restore or Discard, or the draft is let go of. No
  *   time or edit ends it: until it is answered, the draft offered stays at
  *   hand, and Restore is an edit Undo takes back, so answering late loses
- *   nothing typed meanwhile;
+ *   nothing typed meanwhile. Discard says so with Undo, which brings the
+ *   draft and its offer back, until the next change;
  * - one that holds the same says nothing.
  */
 export function useDraft(editor: Editor | null, options: DraftOptions): DraftState {
@@ -246,25 +247,53 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftSta
       // Other words are there: they stay unless the draft is asked for, and
       // then Undo brings them back. What is typed meanwhile is saved as ever:
       // it is the draft from then on, the one offered still at hand here.
-      const { endOffer } = controls;
-      offered.current = { typed: false };
-      setOffer({
-        restore: ({ refocus }) => {
-          if (editor.isEditable) {
-            endOffer();
-            load(draft, true, refocus);
-            say({ text: t('rich-editor.draft-restored', 'Draft restored.'), undo: false });
-          }
-        },
-        discard: () => {
-          // Nothing typed since: the draft kept is still the one offered.
-          if (offered.current && !offered.current.typed) {
-            removeDraft(kept.storage, kept.key);
-          }
+      const { endOffer, withdraw } = controls;
+      const restore = ({ refocus }: { refocus: boolean }) => {
+        if (editor.isEditable) {
           endOffer();
-          say({ text: t('rich-editor.draft-discarded', 'Draft discarded.'), undo: false });
-        },
-      });
+          load(draft, true, refocus);
+          say({ text: t('rich-editor.draft-restored', 'Draft restored.'), undo: false });
+        }
+      };
+      const discard = () => {
+        // Nothing typed since: the draft kept is still the one offered.
+        const dropped = offered.current !== null && !offered.current.typed;
+        if (dropped) {
+          removeDraft(kept.storage, kept.key);
+        }
+        endOffer();
+        // Discard sits beside Restore, and a slip must not cost the draft:
+        // Undo writes back what was dropped and offers it again. Like every
+        // notice the draft says, this one ends with the next change, another
+        // notice, or the draft let go of (clearDraft): after a change the
+        // words typed are the draft, which writing this one back would
+        // overwrite.
+        const discarded: EditorNotice = {
+          text: t('rich-editor.draft-discarded', 'Draft discarded.'),
+          undo: false,
+          action: {
+            label: t('rich-editor.undo', 'Undo'),
+            run: () => {
+              if (!editor.isEditable || said.current !== discarded) {
+                return;
+              }
+              withdraw();
+              if (dropped) {
+                writeDraft(kept.storage, kept.key, stored.doc, { now: Date.now(), ttlDays: kept.ttlDays });
+              }
+              // Offered again as it was: with words typed since, those stay
+              // the draft kept, and a Discard after this one leaves them.
+              offerDraft(!dropped);
+            },
+          },
+        };
+        say(discarded);
+      };
+      const offerDraft = (typed: boolean) => {
+        offered.current = { typed };
+        setOffer({ restore, discard });
+      };
+      offerDraft(false);
     }
   }, [editor, kept, options.editable, controls]);
 
