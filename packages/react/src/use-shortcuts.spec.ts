@@ -132,7 +132,7 @@ describe('the shortcuts', () => {
       await until(() => item('outline') !== null && item('shortcuts') !== null);
 
       const order = Array.from(document.querySelectorAll('[data-item]'), (entry) => entry.getAttribute('data-item'));
-      expect(order).toEqual(['outline', 'markdown-copy', 'markdown-download', 'history', 'shortcuts']);
+      expect(order).toEqual(['find', 'outline', 'markdown-copy', 'markdown-download', 'history', 'shortcuts']);
     });
 
     it('list every shortcut by group, with the keys as this platform names them, focus in the search', async () => {
@@ -273,7 +273,7 @@ describe('the shortcuts', () => {
       await until(focused);
     });
 
-    it('come last in More, after the outline, Info and version history', async () => {
+    it('come last in More, after Find, the outline, Info and version history', async () => {
       const history: HistoryProvider = { list: () => Promise.resolve([]), load: () => Promise.resolve(null) };
       const titled: JSONContent = {
         type: 'doc',
@@ -287,7 +287,7 @@ describe('the shortcuts', () => {
       await until(() => item('outline') !== null && item('typing-tips') !== null);
 
       const order = Array.from(document.querySelectorAll('[data-item]'), (entry) => entry.getAttribute('data-item'));
-      expect(order).toEqual(['outline', 'info', 'history', 'typing-tips']);
+      expect(order).toEqual(['find', 'outline', 'info', 'history', 'typing-tips']);
     });
   });
 

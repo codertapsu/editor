@@ -1,0 +1,282 @@
+import type { Editor, JSONContent } from '@tiptap/core';
+
+import type { MountedEditor } from './models/mounted-editor.model.js';
+import type { RichEditorProps } from './models/rich-editor-props.model.js';
+import { mountEditor } from './mount-editor.js';
+
+/** Waits on real timers: React schedules its commits, the bar's code comes when it comes, and the search its wait. */
+async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
+  const start = Date.now();
+  while (!check()) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error('timed out');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A phone's pointer: the dock rides the keyboard, and Find is in More options. */
+function touchScreen() {
+  return vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === '(pointer: coarse)',
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
+
+const doc = (...lines: string[]): JSONContent => ({
+  type: 'doc',
+  content: lines.map((line) => ({ type: 'paragraph', content: [{ type: 'text', text: line }] })),
+});
+
+/** What typing into a field does: its value set as the browser sets it, and React told. */
+function typeInto(input: HTMLInputElement, value: string): void {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function press(target: Element, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+
+  return event;
+}
+
+describe('the find bar', () => {
+  let element: HTMLElement;
+  let mounted: MountedEditor | null;
+
+  beforeAll(() => {
+    // ProseMirror scrolls the caret into view; jsdom computes no layout.
+    const rects = Object.assign([], { item: () => null }) as unknown as DOMRectList;
+    Range.prototype.getClientRects = () => rects;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    document.elementFromPoint = () => null;
+  });
+
+  beforeEach(() => {
+    element = document.body.appendChild(document.createElement('div'));
+    mounted = null;
+  });
+
+  afterEach(() => {
+    mounted?.destroy();
+    element.remove();
+    vi.restoreAllMocks();
+  });
+
+  const mount = async (props: RichEditorProps) => {
+    mounted = mountEditor(element, props);
+    await until(() => mounted?.handle != null);
+
+    return mounted.handle!;
+  };
+  const tiptap = () => (element.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+  const bar = () => document.querySelector<HTMLElement>('[role="search"]');
+  const field = () => bar()?.querySelector<HTMLInputElement>('input[aria-label="Find in note"]') ?? null;
+  const count = () => bar()?.querySelector('[role="status"]')?.textContent ?? null;
+  const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+  const highlights = () => [...element.querySelectorAll('.zre-find-match')].map((match) => match.textContent);
+  const selected = () => {
+    const { from, to } = tiptap().state.selection;
+
+    return [from, tiptap().state.doc.textBetween(from, to)];
+  };
+  /** Mod-F in the text, as the keymap hears it (not a Mac: Ctrl). */
+  const modF = () => press(tiptap().view.dom, 'f', { ctrlKey: true });
+  const open = async (...lines: string[]) => {
+    await mount({ defaultValue: doc(...lines) });
+    modF();
+    await until(() => field() !== null);
+  };
+  const find = async (value: string, shown: string) => {
+    typeInto(field()!, value);
+    await until(() => count() === shown);
+  };
+
+  it("opens on Mod-F in a note, in the dock's place above the text, with the selection's text to find", async () => {
+    await mount({ defaultValue: doc('Việt Nam, việt nam, VIỆT NAM') });
+    tiptap().commands.setTextSelection({ from: 1, to: 5 });
+
+    expect(modF().defaultPrevented).toBe(true);
+    await until(() => field() !== null);
+    expect(field()!.value).toBe('Việt');
+    expect(document.activeElement).toBe(field());
+    expect([field()!.selectionStart, field()!.selectionEnd]).toEqual([0, 4]);
+    await until(() => count() === '1/3');
+    expect(highlights()).toEqual(['Việt', 'việt', 'VIỆT']);
+    expect(element.querySelector('.zre-find-match--current')?.textContent).toBe('Việt');
+    expect(bar()!.classList.contains('zre-find--inline')).toBe(true);
+    expect(bar()!.parentElement?.classList.contains('zre')).toBe(true);
+    expect(bar()!.nextElementSibling?.classList.contains('zre__content')).toBe(true);
+    expect(element.querySelector('.zre-dock')).toBeNull();
+
+    // Mod-F again from the text: the field again, with what is selected now.
+    tiptap().commands.setTextSelection({ from: 11, to: 19 });
+    modF();
+    await until(() => field()!.value === 'việt nam');
+    expect(document.activeElement).toBe(field());
+    await until(() => count() === '2/3');
+    // And in the field, its own text, never the browser's find.
+    field()!.setSelectionRange(2, 2);
+    expect(press(field()!, 'f', { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect([field()!.selectionStart, field()!.selectionEnd]).toEqual([0, 8]);
+  });
+
+  it('leaves Mod-F to the browser on a comment or a description, which have no find', async () => {
+    for (const profile of ['comment', 'description'] as const) {
+      await mount({ profile, defaultValue: doc('Một hai') });
+
+      expect(modF().defaultPrevented).toBe(false);
+      await pause(50);
+      expect(bar()).toBeNull();
+      mounted?.destroy();
+    }
+  });
+
+  it('goes to the next match on Enter and to the one before on Shift+Enter, never mid-composition', async () => {
+    await open('hai ba hai bốn hai');
+    await find('hai', '1/3');
+
+    press(field()!, 'Enter');
+    await until(() => count() === '2/3');
+    expect(selected()).toEqual([8, 'hai']);
+    press(field()!, 'Enter', { shiftKey: true });
+    await until(() => count() === '1/3');
+    press(field()!, 'Enter', { shiftKey: true });
+    await until(() => count() === '3/3');
+
+    // A keyboard composing a word takes its Enter, as some say only by keyCode 229: nothing moves.
+    press(field()!, 'Enter', { isComposing: true });
+    press(field()!, 'Enter', { keyCode: 229 });
+    await pause(20);
+    expect(count()).toBe('3/3');
+    button('Next match')!.click();
+    await until(() => count() === '1/3');
+    button('Previous match')!.click();
+    await until(() => count() === '3/3');
+  });
+
+  it('says when nothing matches, and counts case and accents only when asked', async () => {
+    await open('Việt viet VIỆT việt');
+    await find('xyz', 'No results');
+    expect(button('Next match')!.getAttribute('aria-disabled')).toBe('true');
+
+    await find('viet', '1/4');
+    button('Match case')!.click();
+    await until(() => count() === '1/2');
+    expect(button('Match case')!.getAttribute('aria-pressed')).toBe('true');
+    button('Match accents')!.click();
+    await until(() => count() === '1/1');
+    expect(highlights()).toEqual(['viet']);
+    button('Match case')!.click();
+    await until(() => count() === '1/1');
+    typeInto(field()!, '');
+    await until(() => count() === '');
+    expect(highlights()).toEqual([]);
+  });
+
+  it('closes on Escape: the highlights go, and the editor has focus at the current match', async () => {
+    await open('một hai một');
+    await find('một', '1/2');
+    press(field()!, 'Enter');
+    await until(() => count() === '2/2');
+
+    // A keyboard composing a word takes its Escape: the bar stays.
+    press(field()!, 'Escape', { isComposing: true });
+    await pause(20);
+    expect(bar()).not.toBeNull();
+    press(field()!, 'Escape');
+    await until(() => bar() === null);
+    expect(highlights()).toEqual([]);
+    await until(() => tiptap().view.hasFocus());
+    expect(selected()).toEqual([9, 'một']);
+    expect(element.querySelector('.zre-dock')).not.toBeNull();
+  });
+
+  it('follows a change made elsewhere, the current match kept', async () => {
+    await open('hai ba', 'bốn hai');
+    await find('hai', '1/2');
+    press(field()!, 'Enter');
+    await until(() => count() === '2/2');
+
+    // Before it, as a collaborator's typing would come.
+    tiptap().commands.insertContentAt(1, 'hai ');
+    await until(() => count() === '3/3');
+    expect(highlights()).toEqual(['hai', 'hai', 'hai']);
+  });
+
+  it('goes on finding in a note that stops taking edits', async () => {
+    await open('hai ba hai');
+    await find('hai', '1/2');
+
+    mounted!.update({ readOnly: true });
+    await until(() => !tiptap().isEditable);
+    press(field()!, 'Enter');
+    await until(() => count() === '2/2');
+    expect(highlights()).toEqual(['hai', 'hai']);
+  });
+
+  it('opens from Find in More options on touch, on the keyboard, and Close gives the editor focus back', async () => {
+    touchScreen();
+    await mount({ defaultValue: doc('một hai') });
+    tiptap().commands.focus();
+    await until(() => button('More options') !== null);
+    button('More options')!.click();
+    await until(() => document.querySelector('[data-item="find"]') !== null);
+    const item = document.querySelector<HTMLElement>('[data-item="find"]')!;
+    expect(item.textContent).toBe('Find');
+    expect(item.querySelector('[data-icon="search"]')).not.toBeNull();
+    // No chord on a phone's sheet: it has no keys to press.
+    expect(item.querySelector('kbd')).toBeNull();
+
+    item.click();
+    await until(() => field() !== null);
+    expect(bar()!.classList.contains('zre-find--keyboard')).toBe(true);
+    expect(bar()!.parentElement).toBe(document.body);
+    expect(document.activeElement).toBe(field());
+    expect(document.querySelector('.zre-dock')).toBeNull();
+    await find('hai', '1/1');
+
+    bar()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await until(() => bar() === null);
+    await until(() => button('More options') !== null);
+    expect(tiptap().view.hasFocus()).toBe(true);
+    expect(selected()).toEqual([5, 'hai']);
+  });
+
+  it('offers Find in More options with its chord with a mouse, and only where there is find', async () => {
+    await mount({ defaultValue: doc('một hai') });
+    // The focus command waits a frame: in, before More opens.
+    tiptap().commands.focus();
+    await until(() => tiptap().view.hasFocus());
+    await until(() => button('More options') !== null);
+    button('More options')!.click();
+    await until(() => document.querySelector('[data-item="find"]') !== null);
+    const item = document.querySelector<HTMLElement>('[data-item="find"]')!;
+    // As a menu shows it: at the entry's end, out of its name.
+    expect(item.getAttribute('aria-keyshortcuts')).toBe('Control+F');
+    expect(item.querySelector('kbd')?.textContent).toBe('Ctrl+F');
+    item.click();
+    await until(() => field() !== null);
+    expect(bar()!.classList.contains('zre-find--inline')).toBe(true);
+    expect(document.activeElement).toBe(field());
+    mounted?.destroy();
+
+    touchScreen();
+    await mount({ profile: 'comment', defaultValue: doc('một hai') });
+    tiptap().commands.focus();
+    await until(() => document.querySelector('.zre-dock') !== null);
+    expect(button('More options')).toBeNull();
+  });
+});

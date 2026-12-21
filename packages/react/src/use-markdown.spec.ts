@@ -1123,11 +1123,18 @@ describe('a note as Markdown, behind More options', () => {
     expect((await moreEntries()).filter((id) => id.startsWith('markdown-'))).toEqual(entries);
   });
 
-  it('comes after the outline and before Version history, with the shortcuts last', async () => {
+  it('comes after Find and the outline, and before Version history, with the shortcuts last', async () => {
     const history: HistoryProvider = { list: () => Promise.resolve([]), load: () => Promise.resolve(EMPTY) };
     await mount({}, { history });
 
-    expect(await moreEntries()).toEqual(['outline', 'markdown-copy', 'markdown-download', 'history', 'shortcuts']);
+    expect(await moreEntries()).toEqual([
+      'find',
+      'outline',
+      'markdown-copy',
+      'markdown-download',
+      'history',
+      'shortcuts',
+    ]);
   });
 
   it('copies the note as Markdown inside the tap, each chip as its text, and says so', async () => {
@@ -1408,8 +1415,15 @@ describe('a note as Markdown, behind More options', () => {
 
     it('is offered in place of Download, and shares the file where the share sheet takes one', async () => {
       await mountByTouch();
-      // In the same place as with a mouse, after the outline and Info (on touch only); the typing tips last.
-      expect(await moreEntries()).toEqual(['outline', 'info', 'markdown-copy', 'markdown-share', 'typing-tips']);
+      // In the same place as with a mouse, after Find, the outline and Info (on touch only); the typing tips last.
+      expect(await moreEntries()).toEqual([
+        'find',
+        'outline',
+        'info',
+        'markdown-copy',
+        'markdown-share',
+        'typing-tips',
+      ]);
       await settled();
 
       sheet('[data-item="markdown-share"]')?.click();

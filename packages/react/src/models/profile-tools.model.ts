@@ -18,4 +18,9 @@ export interface ProfileTools {
    * on every profile, apart from this.
    */
   counts: boolean;
+  /**
+   * Find and replace (More's "Find", Mod-F): the find bar, in the dock's
+   * place while it is open. Without it, Mod-F stays the browser's.
+   */
+  find: boolean;
 }

@@ -5,6 +5,9 @@ import { DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 const key = new PluginKey<DecorationSet>('zreFind');
 
+/** Opens the find bar (Find), as in most editors and browsers: More's "Find" shows it with a mouse. */
+export const FIND_KEY = 'Mod-f';
+
 /**
  * The matches as the find bar drew them, by the document it drew them for.
  * As CodeHighlight draws its tokens, drawing them dispatches nothing: a
@@ -53,7 +56,7 @@ export const Find = Extension.create<FindOptions>({
 
   addKeyboardShortcuts() {
     return {
-      'Mod-f': () => this.options.open(),
+      [FIND_KEY]: () => this.options.open(),
     };
   },
 

@@ -1765,6 +1765,135 @@ $host: ".zre-host" !default;
   }
 }
 
+// --- find and replace ----------------------------------------------------------
+
+// Each match, and the current one: see-through, so the text keeps its own
+// colours, light or dark, and a selection over a match still shows. Kept in
+// forced colors too, which would otherwise draw no background at all.
+.zre-find-match {
+  border-radius: 2px;
+  background: var(--ze-find-match, rgb(250 204 21 / 35%));
+  forced-color-adjust: none;
+}
+
+.zre-find-match--current {
+  background: var(--ze-find-match-current, rgb(249 115 22 / 55%));
+  box-shadow: 0 0 0 1px var(--ze-find-match-current-ring, rgb(234 88 12 / 85%));
+}
+
+// The find bar (FindBar), in the dock's place while it is open, coloured as
+// the dock is. Its targets are touch-sized everywhere.
+.zre-find {
+  background: var(--ze-surface-float, #f8fafc);
+  border-top: 1px solid var(--ze-border, #e5e7eb);
+}
+
+.zre-find__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+}
+
+// With a mouse, above the text as the dock is, and kept in view while the
+// note scrolls under it: below what the host keeps at the top of the page,
+// which it says in --ze-page-inset-top. One row, wrapping on a narrow page.
+.zre-find--inline {
+  position: sticky;
+  top: var(--ze-page-inset-top, 0px);
+  z-index: 2;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-bottom: 0;
+  border-radius: var(--ze-radius-field, 12px) var(--ze-radius-field, 12px) 0 0;
+
+  .zre-find__row {
+    flex-wrap: wrap;
+    min-height: 52px;
+    padding-block: 4px;
+  }
+}
+
+// On a phone, on the keyboard as the dock is (--kb-inset, set by
+// followKeyboard), in rows as tall as the dock.
+.zre-find--keyboard {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--ze-z-dialog, 1064);
+  transform: translate3d(0, calc(-1 * var(--kb-inset, 0px)), 0);
+  will-change: transform;
+
+  // The bar's colour runs on below it, behind the keyboard, as the dock's does.
+  &::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 48px;
+    background: var(--ze-surface-float, #f8fafc);
+  }
+
+  &[data-keyboard="closed"] {
+    padding-bottom: var(--ze-safe-area-bottom, env(safe-area-inset-bottom, 0px));
+  }
+
+  .zre-find__row {
+    height: 56px;
+  }
+}
+
+.zre-find__field {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-inline-end: 4px;
+}
+
+.zre-find__input {
+  flex: 1 1 auto;
+  min-width: 4rem;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: var(--ze-radius-field, 12px);
+  background: var(--ze-field, #f3f4f6);
+  color: var(--ze-text, #1f2328);
+  // 16px keeps iOS from zooming the page when the field takes focus.
+  font: inherit;
+  font-size: 16px;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 1px;
+  }
+}
+
+// "3/12", or "No results".
+.zre-find__count {
+  flex: 0 0 auto;
+  color: var(--ze-text-muted, #4b5565);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+// "Aa" and "Áá": letters standing in for an icon, as wide as one.
+.zre-find__glyph {
+  min-width: 24px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+
+.zre-find__gap {
+  flex: 1 1 auto;
+}
+
 // --- a table's sheet ("Bảng ▾") --------------------------------------------
 
 // Its actions in words, two to a row, under the row, column, cell and

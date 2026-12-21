@@ -21,6 +21,7 @@ import type {} from './editor/commands.js';
 import { BubbleToolbar } from './desktop/bubble-toolbar.js';
 import { withEmbedFacade } from './editor/embed-facade.js';
 import { formatFileSize } from './editor/file-size.js';
+import { Find, FIND_KEY } from './editor/find.js';
 import { languageChanged } from './editor/language.js';
 import { withSliderView } from './editor/slider-view.js';
 import { rememberEmoji } from './editor/emoji-recents.js';
@@ -115,6 +116,7 @@ import { useEditorI18n } from './rich-editor-i18n.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
+import { useFind } from './use-find.js';
 import { useDraft } from './use-draft.js';
 import { useMarkdown } from './use-markdown.js';
 import { useOutline } from './use-outline.js';
@@ -306,6 +308,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const openLinkSheet = useRef<() => boolean>(() => false);
   // Mod-/ likewise, for the list of shortcuts.
   const openShortcuts = useRef<() => boolean>(() => false);
+  // Mod-F likewise, for the find bar; false where the surface has no find.
+  const openFindBar = useRef<() => boolean>(() => false);
   // Links open the way the host opens them (in a Mini App, through its shell).
   const [openUrl] = useState(() => host.openUrl ?? null);
   const [notice, setNoticeState] = useState<EditorNotice | null>(null);
@@ -493,6 +497,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       TaskToggleWithoutFocus,
       LinkShortcut.configure({ open: () => openLinkSheet.current() }),
       ShortcutsKey.configure({ open: () => openShortcuts.current() }),
+      Find.configure({ open: () => openFindBar.current() }),
       SchemaCeiling.configure({ allowed: () => latest.current.allowedSchema() }),
       MarkdownPaste.configure({
         enabled: () => markdownPaste.current !== null,
@@ -828,6 +833,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
   const touch = metrics.coarsePointer;
   const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
+  // Find and replace, in a note: the find bar takes the dock's place while it is open.
+  const find = useFind(editor, {
+    enabled: PROFILE_TOOLS[props.profile].find,
+    placement,
+    near: moreSheet,
+    translate: t,
+  });
+  openFindBar.current = find.open;
+  const findShown = find.bar !== null;
   // "/" is for notes, with a mouse: phones keep the dock and "+", and the
   // comment and description composers never had it.
   slashEnabled.current = !touch && props.profile === 'note';
@@ -907,10 +921,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     contentsTitle === undefined &&
     !linkSheet &&
     !references.sheetOpen &&
+    !findShown &&
     (placement === 'inline' || (focused && !keyboardDismissed));
-  // The bottom bar makes way for the dock on a phone, with the keyboard up or
-  // down, and for typing with the keyboard up (a dialog's dock is inline).
-  const editing = (placement === 'keyboard' && dockShown) || (focused && editable && metrics.keyboardOpen);
+  // The bottom bar makes way for the dock on a phone, or the find bar in its
+  // place, with the keyboard up or down, and for typing with the keyboard up
+  // (a dialog's dock is inline).
+  const editing =
+    (placement === 'keyboard' && (dockShown || findShown)) || (focused && editable && metrics.keyboardOpen);
+  // What covers the bottom of the screen over the keyboard: the dock, or the find bar in its place.
+  const keyboardCover = dockShown ? DOCK_HEIGHT : find.cover;
 
   useEffect(() => {
     latest.current.onEditingChange(editing);
@@ -933,7 +952,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     if (!editor || placement !== 'keyboard') {
       return undefined;
     }
-    const margin = { top: 24, bottom: metrics.inset + DOCK_HEIGHT + 24, left: 0, right: 0 };
+    const margin = { top: 24, bottom: metrics.inset + Math.max(DOCK_HEIGHT, find.cover) + 24, left: 0, right: 0 };
     const apply = () => {
       editor.view.setProps({ scrollMargin: margin, scrollThreshold: margin });
       if (focused && metrics.keyboardOpen) {
@@ -956,7 +975,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       dom.removeEventListener('compositionend', later);
       window.clearTimeout(timer);
     };
-  }, [editor, placement, metrics.inset, metrics.keyboardOpen, focused]);
+  }, [editor, placement, metrics.inset, metrics.keyboardOpen, focused, find.cover]);
 
   // A file dialog closed without a file: the insert it was for is off.
   useEffect(() => {
@@ -1129,6 +1148,16 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // offers, in one order for every tool, top to bottom: find, the outline,
   // Info, Markdown's, version history, and help, always last.
   const moreItems: MoreItem[] = [];
+  // The find bar, in the dock's place; with a mouse, the entry shows Mod-F, which does the same.
+  if (PROFILE_TOOLS[props.profile].find) {
+    moreItems.push({
+      id: 'find',
+      label: t('rich-editor.find', 'Find'),
+      icon: 'search',
+      keys: touch ? undefined : FIND_KEY,
+      run: () => find.open(),
+    });
+  }
   if (outline.hasHeadings) {
     moreItems.push({ id: 'outline', label: t('rich-editor.outline', 'Outline'), icon: 'toc', run: outline.choose });
   }
@@ -1984,7 +2013,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       ref={outline.rootRef}
       className={`zre zre--${placement}${touch ? ' zre--touch' : ''}${outline.panel ? ' zre--outline' : ''}`}
       data-readonly={props.readOnly || undefined}>
-      {placement === 'inline' && dock}
+      {placement === 'inline' && (dock ?? find.bar)}
       {draftOffer && editable && (
         <DraftOfferBar
           offer={draftOffer}
@@ -2006,7 +2035,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           translate={t}
         />
       )}
-      {placement === 'keyboard' && dock}
+      {placement === 'keyboard' && (dock ?? find.bar)}
       <div className={noticeBar ? 'zre__notices zre__notices--twinned' : 'zre__notices'}>
         {/* Always in the page, so a screen reader hears each notice as it
             changes, and Tab reaches its button right after the editor. With
@@ -2038,12 +2067,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         />
       )}
       {notice && noticeAction && noticeBar && !undoRowFocused && (
-        <UndoBar
-          text={notice.text}
-          dockCover={dockShown ? DOCK_HEIGHT : 0}
-          label={noticeAction.label}
-          onUndo={runNoticeAction}
-        />
+        <UndoBar text={notice.text} dockCover={keyboardCover} label={noticeAction.label} onUndo={runNoticeAction} />
       )}
       {List && listDrawn && (
         <List
@@ -2051,7 +2075,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           menu={menu}
           // On desktop, at the caret: under the editor it could be a long note away.
           placement={placement === 'inline' && !dialog ? 'caret' : placement}
-          dockCover={dockShown && placement === 'keyboard' ? DOCK_HEIGHT : 0}
+          dockCover={placement === 'keyboard' ? keyboardCover : 0}
           translate={t}
         />
       )}
