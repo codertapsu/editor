@@ -5,15 +5,15 @@ import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import { mountEditor } from './mount-editor.js';
 
 /**
- * The find bar's chunk as a browser fetches it: how often it was asked for,
- * held back while a test wants it on its way, and failing as often as a
+ * The find bar's chunks as a browser fetches them: how often each was asked
+ * for, held back while a test wants it on its way, and failing as often as a
  * test says, as offline. A chunk that loaded stays loaded (a module), so the
  * tests run in order, each with what the ones before it loaded.
  */
 const chunks = vi.hoisted(() => {
   const chunk = () => ({ asked: 0, failures: 0, held: null as Promise<void> | null, release: () => undefined });
 
-  return { bar: chunk() };
+  return { bar: chunk(), replace: chunk() };
 });
 
 type Chunk = (typeof chunks)['bar'];
@@ -38,6 +38,12 @@ async function fetched(chunk: Chunk): Promise<void> {
 
 vi.mock('./find-bar.js', async (importOriginal) => {
   await fetched(chunks.bar);
+
+  return importOriginal();
+});
+
+vi.mock('./find-replace-row.js', async (importOriginal) => {
+  await fetched(chunks.replace);
 
   return importOriginal();
 });
@@ -155,5 +161,28 @@ describe('the find bar loads when it is first needed', () => {
     modF();
     await until(() => bar() !== null);
     expect(chunks.bar.asked).toBe(3);
+    expect(chunks.replace.asked).toBe(0);
+  });
+
+  it('loads the replace row the first time Replace is pressed, and asks again after a failure', async () => {
+    await mount({ defaultValue: doc('Một hai') });
+    modF();
+    await until(() => bar() !== null);
+    const toggle = () => bar()!.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    const row = () => bar()!.querySelector('input[aria-label="Replace with"]');
+    expect(chunks.replace.asked).toBe(0);
+
+    hold(chunks.replace);
+    chunks.replace.failures = 1;
+    toggle().click();
+    await until(() => chunks.replace.asked === 1);
+    expect(row()).toBeNull();
+    chunks.replace.release();
+    await until(() => toggle().getAttribute('aria-expanded') === 'false');
+    expect(row()).toBeNull();
+
+    toggle().click();
+    await until(() => row() !== null);
+    expect(chunks.replace.asked).toBe(2);
   });
 });

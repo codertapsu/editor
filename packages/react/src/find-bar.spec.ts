@@ -84,8 +84,10 @@ describe('the find bar', () => {
   const tiptap = () => (element.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
   const bar = () => document.querySelector<HTMLElement>('[role="search"]');
   const field = () => bar()?.querySelector<HTMLInputElement>('input[aria-label="Find in note"]') ?? null;
+  const replaceField = () => bar()?.querySelector<HTMLInputElement>('input[aria-label="Replace with"]') ?? null;
   const count = () => bar()?.querySelector('[role="status"]')?.textContent ?? null;
   const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+  const replaceToggle = () => bar()?.querySelector<HTMLButtonElement>('button[aria-expanded]') ?? null;
   const highlights = () => [...element.querySelectorAll('.zre-find-match')].map((match) => match.textContent);
   const selected = () => {
     const { from, to } = tiptap().state.selection;
@@ -216,12 +218,51 @@ describe('the find bar', () => {
     expect(highlights()).toEqual(['hai', 'hai', 'hai']);
   });
 
-  it('goes on finding in a note that stops taking edits', async () => {
+  it('replaces the current match, or all of them with one Undo, said in the notice', async () => {
+    await open('hai ba hai', 'hai');
+    await find('hai', '1/3');
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+    expect(replaceToggle()!.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(replaceField());
+
+    // Enter in its field replaces the current match, but not while a keyboard composes a word.
+    typeInto(replaceField()!, 'hai mươi');
+    press(replaceField()!, 'Enter', { isComposing: true });
+    press(replaceField()!, 'Enter', { keyCode: 229 });
+    await pause(20);
+    expect(tiptap().getText({ blockSeparator: '|' })).toBe('hai ba hai|hai');
+    press(replaceField()!, 'Enter');
+    await until(() => tiptap().getText({ blockSeparator: '|' }) === 'hai mươi ba hai|hai');
+    // On past what it put in: the next match.
+    await until(() => count() === '2/3');
+    button('Replace')!.click();
+    await until(() => tiptap().getText({ blockSeparator: '|' }) === 'hai mươi ba hai mươi|hai');
+    await until(() => count() === '3/3');
+
+    typeInto(replaceField()!, '2');
+    button('Replace all')!.click();
+    await until(() => tiptap().getText({ blockSeparator: '|' }) === '2 mươi ba 2 mươi|2');
+    await until(() => element.querySelector('.zre__notice')?.textContent === 'Replaced 3');
+    await until(() => count() === 'No results');
+
+    // The notice's Undo takes all three back at once.
+    const undo = [...element.querySelectorAll<HTMLButtonElement>('.zre__notices button')].find(
+      (candidate) => candidate.textContent === 'Undo',
+    );
+    undo!.click();
+    await until(() => tiptap().getText({ blockSeparator: '|' }) === 'hai mươi ba hai mươi|hai');
+  });
+
+  it('finds in a note that takes no edits, and offers no Replace there', async () => {
     await open('hai ba hai');
     await find('hai', '1/2');
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
 
     mounted!.update({ readOnly: true });
-    await until(() => !tiptap().isEditable);
+    await until(() => replaceToggle() === null);
+    expect(replaceField()).toBeNull();
     press(field()!, 'Enter');
     await until(() => count() === '2/2');
     expect(highlights()).toEqual(['hai', 'hai']);
@@ -278,5 +319,27 @@ describe('the find bar', () => {
     tiptap().commands.focus();
     await until(() => document.querySelector('.zre-dock') !== null);
     expect(button('More options')).toBeNull();
+  });
+
+  it("keeps a notice's Undo above the bar on the keyboard, its replace row too", async () => {
+    touchScreen();
+    await mount({ defaultValue: doc('một hai ba hai') });
+    tiptap().commands.focus();
+    await until(() => button('More options') !== null);
+    button('More options')!.click();
+    await until(() => document.querySelector('[data-item="find"]') !== null);
+    document.querySelector<HTMLElement>('[data-item="find"]')!.click();
+    await until(() => field() !== null);
+    await find('hai', '1/2');
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+
+    typeInto(replaceField()!, 'bốn');
+    button('Replace all')!.click();
+    await until(() => document.querySelector('.zre-undo-bar') !== null);
+    // Three rows of the dock's height: the field's, the options', and the replace row.
+    expect(document.querySelector<HTMLElement>('.zre-undo-bar')!.style.getPropertyValue('--zre-dock-cover')).toBe(
+      '168px',
+    );
   });
 });

@@ -253,6 +253,8 @@ export interface FindSession {
   previous(): void;
   /** The bar closes: the current match, if it was gone to or can be seen, selected, for the editor to take focus there. */
   finish(): void;
+  /** The bar grew over the text: the current match, if it was gone to or can be seen, scrolled clear of it again. */
+  show(): void;
   /** Every match now, found again first if a change waits. */
   matches(): readonly FindMatch[];
   /** The current match now, found again first if a change waits; null without one. */
@@ -356,6 +358,9 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
       search();
     }
   };
+
+  // The current match was gone to, or could be seen, and still can be.
+  const shown = () => current !== -1 && seen && !editor.isDestroyed && !hiddenAt(editor.view, at.from);
 
   // A new search, or one from the caret: its current match shows if it can be seen.
   const glance = () => {
@@ -464,9 +469,15 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     },
     finish: () => {
       flush();
-      if (current !== -1 && seen && !editor.isDestroyed && !hiddenAt(editor.view, at.from)) {
+      if (shown()) {
         const { view } = editor;
         view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at.from, at.to)));
+      }
+    },
+    show: () => {
+      flush();
+      if (shown()) {
+        scrollIntoBand(editor.view, at.from, band());
       }
     },
     matches: () => {

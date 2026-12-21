@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import type { DockPlacement } from './mobile/keyboard-dock.js';
+import type { EditorNotice } from './models/editor-notice.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
 
 type FindCode = typeof import('./find-bar.js');
@@ -32,12 +33,16 @@ interface FindOptions {
   enabled: boolean;
   /** The dock's place, which the bar takes while it is open. */
   placement: DockPlacement;
+  /** The editor takes edits: the bar offers Replace. */
+  editable: boolean;
   /**
    * Find is a press away (More options is open): its code comes now, so that
    * the press opens the bar at once, and on iOS its field takes focus, and
    * the keyboard comes up, only inside that tap.
    */
   near: boolean;
+  /** Says what Replace all did, with Undo: the editor's notice. */
+  notify: (notice: EditorNotice) => void;
   translate: EditorTranslate;
 }
 
@@ -105,6 +110,8 @@ export function useFind(editor: Editor | null, options: FindOptions): Find {
         editor={editor}
         asked={asked}
         placement={options.placement}
+        editable={options.editable}
+        notify={options.notify}
         onCover={setCover}
         onClose={close}
         translate={options.translate}

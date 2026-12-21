@@ -1894,6 +1894,12 @@ $host: ".zre-host" !default;
   flex: 1 1 auto;
 }
 
+// Replace, while its row shows: lit as a pressed toggle is.
+.zre-find__toggle[aria-expanded="true"] {
+  background: var(--ze-accent-soft, #e0e7ff);
+  color: var(--ze-accent, #2563eb);
+}
+
 // --- a table's sheet ("Bảng ▾") --------------------------------------------
 
 // Its actions in words, two to a row, under the row, column, cell and

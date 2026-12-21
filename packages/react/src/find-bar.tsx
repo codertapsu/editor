@@ -4,6 +4,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,11 +14,34 @@ import { createPortal } from 'react-dom';
 
 import { createFindSession, type FindBand } from './editor/find-session.js';
 import { useEditorHost } from './editor-host.js';
-import { DockButton, Icon } from './mobile/dock-button.js';
+import { DockButton, Icon, keepFocus } from './mobile/dock-button.js';
 import { swallowEscapeKeyup } from './mobile/insert-sheet.js';
 import { followKeyboard } from './mobile/keyboard.js';
 import { DOCK_HEIGHT, type DockPlacement } from './mobile/keyboard-dock.js';
+import type { EditorNotice } from './models/editor-notice.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
+
+type ReplaceCode = typeof import('./find-replace-row.js');
+
+/**
+ * The replace row (find-replace-row.tsx): a chunk of its own, loaded the
+ * first time Replace is pressed, as most finding replaces nothing. One
+ * promise for every bar on the page, forgotten if it fails, so the next
+ * press asks for it again. Named for webpack, as the other tools' chunks are.
+ */
+let replaceCode: Promise<ReplaceCode> | null = null;
+let replaceLoaded: ReplaceCode | null = null;
+function loadReplace(): Promise<ReplaceCode> {
+  replaceCode ??= import(/* webpackChunkName: "editor-find-replace" */ './find-replace-row.js').then(
+    (module) => (replaceLoaded = module),
+    (error: unknown) => {
+      replaceCode = null;
+      throw error;
+    },
+  );
+
+  return replaceCode;
+}
 
 /** Whether a key press is a keyboard still composing a word, which takes Enter and Escape as its own. */
 const composing = (event: ReactKeyboardEvent): boolean => event.nativeEvent.isComposing || event.keyCode === 229;
@@ -28,6 +52,10 @@ interface FindBarProps {
   asked: number;
   /** The dock's place, which the bar takes: above the text, or on the keyboard. */
   placement: DockPlacement;
+  /** The editor takes edits: Replace is offered. */
+  editable: boolean;
+  /** Says what Replace all did, with Undo: the editor's notice. */
+  notify: (notice: EditorNotice) => void;
   /** How much of the bottom of the screen the bar covers on the keyboard; none above the text. */
   onCover: (height: number) => void;
   /** Escape or Close: the editor has focus back, at the current match. */
@@ -42,13 +70,14 @@ interface FindBarProps {
  * is current, "No results" that there is none. Enter goes to the next match
  * and Shift+Enter to the one before, as the arrows do; Mod-F again selects
  * the field's text. "Aa" makes case count and "Áá" accents, both off at
- * first, so that "viet" finds "Việt" and "VIỆT".
+ * first, so that "viet" finds "Việt" and "VIỆT". Replace, while the editor
+ * takes edits, shows the replace row (find-replace-row.tsx).
  *
  * Escape or Close closes it: its highlights go, and the editor takes focus
  * back at the current match, inside the press, so a phone's keyboard comes
  * back with it. The bar's buttons never take focus from its field.
  */
-export function FindBar({ editor, asked, placement, onCover, onClose, translate: t }: FindBarProps) {
+export function FindBar({ editor, asked, placement, editable, notify, onCover, onClose, translate: t }: FindBarProps) {
   const onKeyboard = placement === 'keyboard';
   const root = useRef<HTMLDivElement | null>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -72,7 +101,11 @@ export function FindBar({ editor, asked, placement, onCover, onClose, translate:
   const [text, setText] = useState('');
   const [matchCase, setMatchCase] = useState(false);
   const [matchAccents, setMatchAccents] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  // The replace row's code came in: drawn again, with it.
+  const [, arrived] = useState(0);
   const language = textLanguage(useEditorHost().i18n?.locale());
+  const replaceId = useId();
 
   useEffect(() => {
     session.search({ text, matchCase, matchAccents });
@@ -94,10 +127,35 @@ export function FindBar({ editor, asked, placement, onCover, onClose, translate:
     input?.select();
   }, [session, asked]);
 
-  const rows = onKeyboard ? 2 : 0;
+  const rows = onKeyboard ? (replacing && editable ? 3 : 2) : 0;
   useEffect(() => {
     onCover(rows * DOCK_HEIGHT);
   }, [rows, onCover]);
+
+  useEffect(() => {
+    if (!replacing || replaceLoaded) {
+      return undefined;
+    }
+    let live = true;
+    loadReplace().then(
+      () => live && arrived((count) => count + 1),
+      // Not loaded (offline, say): the toggle is off again, for the next press to ask again.
+      () => live && setReplacing(false),
+    );
+
+    return () => {
+      live = false;
+    };
+  }, [replacing]);
+
+  // The replace row came, and the bar grew over the text (on the keyboard)
+  // or pushed it down (above it): the current match is shown clear of it again.
+  const replaceShown = replacing && editable && replaceLoaded !== null;
+  useLayoutEffect(() => {
+    if (replaceShown) {
+      session.show();
+    }
+  }, [session, replaceShown]);
 
   const attach = useCallback(
     (element: HTMLDivElement | null) => {
@@ -152,6 +210,7 @@ export function FindBar({ editor, asked, placement, onCover, onClose, translate:
         ? t('rich-editor.find-none', 'No results')
         : '';
   const fieldLabel = t('rich-editor.find-field', 'Find in note');
+  const ReplaceRow = replaceLoaded?.ReplaceRow;
 
   const search = (
     <div className="zre-find__field">
@@ -208,6 +267,17 @@ export function FindBar({ editor, asked, placement, onCover, onClose, translate:
       </DockButton>
     </>
   );
+  const replaceToggle = editable && (
+    <button
+      type="button"
+      className="zre-dock__button zre-dock__button--text zre-find__toggle"
+      aria-expanded={replacing}
+      aria-controls={replacing && ReplaceRow ? replaceId : undefined}
+      {...keepFocus}
+      onClick={() => setReplacing((on) => !on)}>
+      <span className="zre-dock__text">{t('rich-editor.find-replace', 'Replace')}</span>
+    </button>
+  );
   const closeButton = (
     <DockButton label={t('rich-editor.close', 'Close')} text={t('rich-editor.close', 'Close')} onPress={close} />
   );
@@ -229,6 +299,7 @@ export function FindBar({ editor, asked, placement, onCover, onClose, translate:
           <div className="zre-find__row">
             {options}
             <span className="zre-find__gap" />
+            {replaceToggle}
           </div>
         </>
       ) : (
@@ -236,8 +307,20 @@ export function FindBar({ editor, asked, placement, onCover, onClose, translate:
           {search}
           {moves}
           {options}
+          {replaceToggle}
           {closeButton}
         </div>
+      )}
+      {replacing && editable && ReplaceRow && (
+        <ReplaceRow
+          id={replaceId}
+          editor={editor}
+          session={session}
+          count={result.count}
+          notify={notify}
+          language={language}
+          translate={t}
+        />
       )}
     </div>
   );

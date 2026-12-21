@@ -837,7 +837,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const find = useFind(editor, {
     enabled: PROFILE_TOOLS[props.profile].find,
     placement,
+    editable,
     near: moreSheet,
+    notify: setNoticeState,
     translate: t,
   });
   openFindBar.current = find.open;
