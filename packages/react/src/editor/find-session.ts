@@ -1,0 +1,491 @@
+import { findAll } from '@codertapsu/editor-core';
+import type { Editor } from '@tiptap/core';
+import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
+import { type EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+
+import { offSlide, showSlide } from './carousel.js';
+import { drawFindHighlights } from './find.js';
+import { shownTab } from './tabs.js';
+
+/**
+ * While the document changes, the matches are found again at most this
+ * often, with every change made meanwhile: typing in a long note never waits
+ * for it, and a collaborator's burst of changes costs one search.
+ */
+export const FIND_DELAY_MS = 150;
+
+/** What is looked for: the text, and how strictly (editor-core's findAll). */
+export interface FindQuery {
+  text: string;
+  /** Upper and lower case differ: "viet" no longer finds "Viet". */
+  matchCase: boolean;
+  /** Accents count: "viet" no longer finds "Việt". */
+  matchAccents: boolean;
+}
+
+/** A match, as positions in the document. */
+export interface FindMatch {
+  from: number;
+  to: number;
+}
+
+/** What the find bar shows: how many matches, and which one is current (-1: none). */
+export interface FindResult {
+  count: number;
+  current: number;
+}
+
+/** Where on the screen a match is in view: between the bar and the far edge, in CSS pixels from the top. */
+export interface FindBand {
+  top: number;
+  bottom: number;
+}
+
+/** An inline atom (a mention) as find reads it: one character no query holds, so nothing matches across it. */
+const ATOM = '\uFFFC';
+const MATCH = 'zre-find-match';
+const CURRENT = 'zre-find-match zre-find-match--current';
+
+/**
+ * A text block's text as find reads it: its text nodes' text, and any other
+ * inline node (a mention) as one ATOM for each position it takes, so that
+ * an index in the text is where that character is in the block's content.
+ */
+function blockText(block: ProseMirrorNode): string {
+  let text = '';
+  block.forEach((child) => {
+    text += child.isText ? (child.text ?? '') : ATOM.repeat(child.nodeSize);
+  });
+
+  return text;
+}
+
+/** Each text block's matches for a query, from the block's content start: a node never changes in place. */
+const found = new WeakMap<ProseMirrorNode, { key: string; matches: readonly FindMatch[] }>();
+
+const keyOf = (query: FindQuery): string => `${Number(query.matchCase)}${Number(query.matchAccents)}${query.text}`;
+
+function blockMatches(block: ProseMirrorNode, query: FindQuery, key: string): readonly FindMatch[] {
+  const known = found.get(block);
+  if (known?.key === key) {
+    return known.matches;
+  }
+  const text = blockText(block);
+  const matches = findAll(text, query.text, { matchCase: query.matchCase, matchAccents: query.matchAccents })
+    .filter((match) => !text.slice(match.from, match.to).includes(ATOM))
+    .map(({ from, to }) => ({ from, to }));
+  found.set(block, { key, matches });
+
+  return matches;
+}
+
+/**
+ * Every match of `query` in `doc`, in order, as editor-core's findAll finds
+ * them in each text block's text: by default "viet" finds "Việt" and "VIỆT".
+ * A match never runs from one block into the next, nor across an inline
+ * atom (a mention), which reads as one character no query holds. A block
+ * unchanged since the last search is not searched again.
+ */
+export function findMatches(doc: ProseMirrorNode, query: FindQuery): FindMatch[] {
+  const matches: FindMatch[] = [];
+  if (query.text === '') {
+    return matches;
+  }
+  const key = keyOf(query);
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) {
+      return true;
+    }
+    for (const match of blockMatches(node, query, key)) {
+      matches.push({ from: pos + 1 + match.from, to: pos + 1 + match.to });
+    }
+
+    return false;
+  });
+
+  return matches;
+}
+
+/** The selection's text, to look for: some text in one block, with no inline atom in it; else null. */
+export function selectedText(state: EditorState): string | null {
+  const { selection, doc } = state;
+  if (!(selection instanceof TextSelection) || selection.empty || !selection.$from.sameParent(selection.$to)) {
+    return null;
+  }
+  const text = doc.textBetween(selection.from, selection.to, undefined, ATOM);
+
+  return text.includes(ATOM) ? null : text;
+}
+
+/** The toggle of the section around `$pos` at `depth`, if `$pos` is in its content (hidden while it is closed). */
+function sectionToggle(view: EditorView, $pos: ResolvedPos, depth: number): HTMLButtonElement | null {
+  if ($pos.node(depth).type.name !== 'details' || $pos.node(depth + 1).type.name !== 'detailsContent') {
+    return null;
+  }
+  const section = view.nodeDOM($pos.before(depth));
+
+  return section instanceof HTMLElement
+    ? section.querySelector<HTMLButtonElement>(':scope > button.zre-details__toggle')
+    : null;
+}
+
+const closed = (toggle: HTMLButtonElement | null): toggle is HTMLButtonElement =>
+  toggle?.getAttribute('aria-expanded') === 'false';
+
+/**
+ * Whether `pos` is hidden: in a closed section's content, in a tab not shown
+ * (its title shows), or on a slide its carousel was swiped away from.
+ */
+function hiddenAt(view: EditorView, pos: number): boolean {
+  const { state } = view;
+  const $pos = state.doc.resolve(pos);
+  for (let depth = 1; depth < $pos.depth; depth += 1) {
+    if (closed(sectionToggle(view, $pos, depth))) {
+      return true;
+    }
+    if (
+      $pos.node(depth).type.name === 'tab' &&
+      $pos.index(depth) > 0 &&
+      shownTab(state, $pos.before(depth - 1), $pos.node(depth - 1)) !== $pos.index(depth - 1)
+    ) {
+      return true;
+    }
+  }
+
+  return offSlide(view, pos);
+}
+
+/**
+ * Opens the closed sections around `pos`, outermost first, as a press on
+ * each one's toggle does: in an editor that takes edits, stored and shared,
+ * as the person's own press would be.
+ */
+function openSectionsAround(view: EditorView, pos: number): void {
+  const $pos = view.state.doc.resolve(pos);
+  for (let depth = 1; depth < $pos.depth; depth += 1) {
+    // Looked up again each time: a section opened above may draw anew.
+    const toggle = sectionToggle(view, $pos, depth);
+    if (closed(toggle)) {
+      toggle.click();
+    }
+  }
+}
+
+/**
+ * Scrolls the page, and any box the editor scrolls in, so that `pos` is in
+ * `band` with some room around it. ProseMirror scrolls only to a selection
+ * that is in the page's own (DOM) selection, which the find bar's field holds.
+ * Nothing moves for a position with no box (one that is not drawn).
+ */
+function scrollIntoBand(view: EditorView, pos: number, band: FindBand): void {
+  let box: { top: number; bottom: number };
+  try {
+    box = view.coordsAtPos(pos, 1);
+  } catch {
+    return;
+  }
+  if (box.top === 0 && box.bottom === 0) {
+    return;
+  }
+  const room = 24;
+  let delta =
+    box.top < band.top + room
+      ? box.top - band.top - room
+      : box.bottom > band.bottom - room
+        ? box.bottom - band.bottom + room
+        : 0;
+  for (let element = view.dom.parentElement; element && delta !== 0; element = element.parentElement) {
+    if (element === document.body || element === document.documentElement) {
+      break;
+    }
+    if (
+      !/auto|scroll|overlay/.test(getComputedStyle(element).overflowY) ||
+      element.scrollHeight <= element.clientHeight
+    ) {
+      continue;
+    }
+    const before = element.scrollTop;
+    element.scrollTop = before + delta;
+    delta -= element.scrollTop - before;
+  }
+  const page = document.scrollingElement;
+  if (page && delta !== 0) {
+    page.scrollTop += delta;
+  }
+}
+
+/**
+ * Where `match` is after `tr`: moved with the text, or where the change began
+ * (from = to) when the change took it whole. A collaborator's change comes as
+ * the whole document replaced, which maps nothing: then the documents are
+ * compared, and a match before or after what differs keeps its place.
+ */
+function follow(match: FindMatch, tr: Transaction): FindMatch {
+  const from = tr.mapping.mapResult(match.from, 1);
+  const to = tr.mapping.mapResult(match.to, -1);
+  if (!from.deletedAcross && !to.deletedAcross) {
+    return { from: from.pos, to: Math.max(from.pos, to.pos) };
+  }
+  const start = tr.before.content.findDiffStart(tr.doc.content);
+  if (start === null || match.to <= start) {
+    return match;
+  }
+  const end = tr.before.content.findDiffEnd(tr.doc.content);
+  if (end && match.from >= Math.max(end.a, start)) {
+    return { from: match.from + end.b - end.a, to: match.to + end.b - end.a };
+  }
+
+  return { from: start, to: start };
+}
+
+/** A find bar's search in one editor (createFindSession): a store for useSyncExternalStore, and what it does. */
+export interface FindSession {
+  subscribe(listener: () => void): () => void;
+  get(): FindResult;
+  /** Looks for `query` from the current match on (or from the caret): it becomes current, and is shown if it can be seen. */
+  search(query: FindQuery): void;
+  /** Looks from the caret again (the bar asked for again): the selection's text, to look for, or null. */
+  restart(): string | null;
+  /** Goes to the next match: revealed, selected and scrolled into view. The current one first, if it was not gone to. */
+  next(): void;
+  /** Goes to the match before the current one. */
+  previous(): void;
+  /** The bar closes: the current match, if it was gone to or can be seen, selected, for the editor to take focus there. */
+  finish(): void;
+  /** Every match now, found again first if a change waits. */
+  matches(): readonly FindMatch[];
+  /** The current match now, found again first if a change waits; null without one. */
+  current(): FindMatch | null;
+  /** After a replace that ends at `pos`: the first match from there on (or the first of all) is gone to. */
+  goFrom(pos: number): void;
+}
+
+/**
+ * The search a find bar runs in `editor`: every match drawn
+ * (drawFindHighlights) while something listens, and found again at most every
+ * FIND_DELAY_MS while the document changes, by this person or a collaborator.
+ * The current match stays current while it still matches, wherever the change
+ * moved it; if it went, the next one after where it was is current. Never
+ * while a keyboard composes a word in the text: its end searches.
+ *
+ * Going to a match (next, previous) reveals it first: its closed sections
+ * open (stored, as a press on their toggles is), and it is selected, so the
+ * tab it is in shows and its slide scrolls into the carousel's view
+ * (TabsView, showSlide). Then it scrolls into `band`. A search only shows the
+ * current match where it can already be seen: what it takes to reveal one
+ * waits for the person to go to it.
+ */
+export function createFindSession(editor: Editor, band: () => FindBand): FindSession {
+  const listeners = new Set<() => void>();
+  let query: FindQuery = { text: '', matchCase: false, matchAccents: false };
+  let key = keyOf(query);
+  let matches: FindMatch[] = [];
+  let current = -1;
+  // The current match, moved with each change; else where to look from.
+  let at: FindMatch = { from: editor.state.selection.from, to: editor.state.selection.from };
+  // The current match was gone to, or could be seen when it became current.
+  let seen = false;
+  let result: FindResult = { count: 0, current: -1 };
+  let timer = 0;
+  let pending = false;
+
+  const publish = () => {
+    if (result.count !== matches.length || result.current !== current) {
+      result = { count: matches.length, current };
+      for (const listener of [...listeners]) {
+        listener();
+      }
+    }
+  };
+
+  const draw = () => {
+    if (editor.isDestroyed) {
+      return;
+    }
+    const { doc } = editor.state;
+    drawFindHighlights(
+      editor.view,
+      matches.length === 0
+        ? DecorationSet.empty
+        : DecorationSet.create(
+            doc,
+            matches.map((match, index) =>
+              Decoration.inline(match.from, match.to, { class: index === current ? CURRENT : MATCH }),
+            ),
+          ),
+    );
+  };
+
+  // The match that is current now: the one that was, if it still matches;
+  // else the first from where it was on, or the first of all.
+  const pick = () => {
+    const same = matches.findIndex((match) => match.from === at.from && match.to === at.to);
+    if (same === -1) {
+      const after = matches.findIndex((match) => match.from >= at.from);
+      current = matches.length === 0 ? -1 : Math.max(after, 0);
+      seen = false;
+    } else {
+      current = same;
+    }
+    if (current !== -1) {
+      at = matches[current]!;
+    }
+  };
+
+  const search = () => {
+    window.clearTimeout(timer);
+    timer = 0;
+    if (editor.isDestroyed) {
+      return;
+    }
+    if (editor.view.composing) {
+      pending = true;
+
+      return;
+    }
+    pending = false;
+    matches = findMatches(editor.state.doc, query);
+    pick();
+    draw();
+    publish();
+  };
+
+  const flush = () => {
+    if (timer !== 0 || pending) {
+      search();
+    }
+  };
+
+  // A new search, or one from the caret: its current match shows if it can be seen.
+  const glance = () => {
+    if (current === -1 || hiddenAt(editor.view, at.from)) {
+      return;
+    }
+    seen = true;
+    scrollIntoBand(editor.view, at.from, band());
+  };
+
+  const go = (index: number) => {
+    current = index;
+    at = matches[index]!;
+    seen = true;
+    const { view } = editor;
+    openSectionsAround(view, at.from);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at.from, at.to)));
+    showSlide(view);
+    draw();
+    publish();
+    scrollIntoBand(view, at.from, band());
+  };
+
+  const changed = ({
+    transaction,
+    appendedTransactions,
+  }: {
+    transaction: Transaction;
+    appendedTransactions: Transaction[];
+  }) => {
+    let any = false;
+    for (const tr of [transaction, ...appendedTransactions]) {
+      if (tr.docChanged) {
+        at = follow(at, tr);
+        any = true;
+      }
+    }
+    if (any && query.text !== '' && timer === 0) {
+      timer = window.setTimeout(search, FIND_DELAY_MS);
+    }
+  };
+
+  const composed = () => {
+    if (pending && timer === 0) {
+      timer = window.setTimeout(search, FIND_DELAY_MS);
+    }
+  };
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      if (listeners.size === 1 && !editor.isDestroyed) {
+        editor.on('transaction', changed);
+        editor.view.dom.addEventListener('compositionend', composed);
+        // Back after a pause (React mounts twice in development): drawn again.
+        if (query.text !== '') {
+          search();
+        }
+      }
+
+      return () => {
+        if (!listeners.delete(listener) || listeners.size > 0) {
+          return;
+        }
+        window.clearTimeout(timer);
+        timer = 0;
+        editor.off('transaction', changed);
+        if (!editor.isDestroyed) {
+          editor.view.dom.removeEventListener('compositionend', composed);
+          drawFindHighlights(editor.view, DecorationSet.empty);
+        }
+      };
+    },
+    get: () => result,
+    search: (next) => {
+      if (keyOf(next) === key) {
+        return;
+      }
+      query = next;
+      key = keyOf(next);
+      search();
+      glance();
+    },
+    restart: () => {
+      const { state } = editor;
+      at = { from: state.selection.from, to: state.selection.from };
+      seen = false;
+      if (query.text !== '') {
+        search();
+        glance();
+      }
+
+      return selectedText(state);
+    },
+    next: () => {
+      flush();
+      if (matches.length > 0) {
+        go(seen ? (current + 1) % matches.length : current);
+      }
+    },
+    previous: () => {
+      flush();
+      if (matches.length > 0) {
+        go((current - 1 + matches.length) % matches.length);
+      }
+    },
+    finish: () => {
+      flush();
+      if (current !== -1 && seen && !editor.isDestroyed && !hiddenAt(editor.view, at.from)) {
+        const { view } = editor;
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at.from, at.to)));
+      }
+    },
+    matches: () => {
+      flush();
+
+      return matches;
+    },
+    current: () => {
+      flush();
+
+      return current === -1 ? null : at;
+    },
+    goFrom: (pos) => {
+      flush();
+      if (matches.length === 0) {
+        return;
+      }
+      const after = matches.findIndex((match) => match.from >= pos);
+      go(Math.max(after, 0));
+    },
+  };
+}

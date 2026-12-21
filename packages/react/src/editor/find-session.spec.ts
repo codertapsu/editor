@@ -1,0 +1,349 @@
+import { createSchemaExtensions, findAll } from '@codertapsu/editor-core';
+import { Editor, type JSONContent } from '@tiptap/core';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { TextSelection } from '@tiptap/pm/state';
+
+import { withDetailsToggle } from './details-view.js';
+import { Find } from './find.js';
+import {
+  createFindSession,
+  FIND_DELAY_MS,
+  type FindQuery,
+  type FindSession,
+  findMatches,
+  selectedText,
+} from './find-session.js';
+import { TabsView } from './tabs.js';
+
+// The matching is editor-core's: this spy only tells when a block is searched.
+vi.mock('@codertapsu/editor-core', async (importOriginal) => {
+  const core = await importOriginal<typeof import('@codertapsu/editor-core')>();
+
+  return { ...core, findAll: vi.fn(core.findAll) };
+});
+
+const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({ type: 'text', text: value, marks });
+const p = (...content: (string | JSONContent)[]): JSONContent => ({
+  type: 'paragraph',
+  content: content.map((part) => (typeof part === 'string' ? text(part) : part)),
+});
+const mention = (label: string): JSONContent => ({ type: 'mention', attrs: { id: 'u1', label } });
+const section = (open: boolean, title: string, ...body: JSONContent[]): JSONContent => ({
+  type: 'details',
+  attrs: { open },
+  content: [
+    { type: 'detailsSummary', content: [text(title)] },
+    { type: 'detailsContent', content: body },
+  ],
+});
+const tab = (title: string, ...panel: JSONContent[]): JSONContent => ({
+  type: 'tab',
+  content: [{ type: 'tabTitle', content: [text(title)] }, ...panel],
+});
+const tabs = (...items: JSONContent[]): JSONContent => ({ type: 'tabs', content: items });
+
+const query = (value: string, options: Partial<FindQuery> = {}): FindQuery => ({
+  text: value,
+  matchCase: false,
+  matchAccents: false,
+  ...options,
+});
+
+describe('find', () => {
+  let editor: Editor;
+  let session: FindSession;
+  let stop: () => void;
+
+  beforeAll(() => {
+    // ProseMirror measures the caret; jsdom computes no layout.
+    const rects = Object.assign([], { item: () => null }) as unknown as DOMRectList;
+    Range.prototype.getClientRects = () => rects;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    document.elementFromPoint = () => null;
+  });
+
+  afterEach(() => {
+    stop?.();
+    editor?.destroy();
+    document.body.replaceChildren();
+    vi.mocked(findAll).mockClear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** A note's sections, tabs and find, and a find bar's search in it, listened to. */
+  const create = (...content: JSONContent[]) => {
+    editor = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: [
+        ...createSchemaExtensions({
+          extend: { details: (details) => withDetailsToggle(details, () => ({ show: 'Show', hide: 'Hide' })) },
+        }),
+        TabsView.configure({ names: () => ({ tab: 'Tab {{ number }}' }) }),
+        Find,
+      ],
+      content: { type: 'doc', content },
+    });
+    session = createFindSession(editor, () => ({ top: 0, bottom: 800 }));
+    stop = session.subscribe(() => undefined);
+  };
+  /** The text of each match drawn, the current one in brackets. */
+  const drawn = () =>
+    [...editor.view.dom.querySelectorAll('.zre-find-match')].map((element) =>
+      element.classList.contains('zre-find-match--current') ? `[${element.textContent}]` : element.textContent,
+    );
+  const found = (value: string, options?: Partial<FindQuery>) =>
+    findMatches(editor.state.doc, query(value, options)).map(({ from, to }) => editor.state.doc.textBetween(from, to));
+  const selected = () => editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to);
+  /** The whole document replaced, as a collaborator's change comes from Yjs. */
+  const replaceDocument = (...content: JSONContent[]) => {
+    const { doc } = editor.state;
+    const next = doc.type.schema.nodeFromJSON({ type: 'doc', content });
+    editor.view.dispatch(editor.state.tr.replace(0, doc.content.size, new Slice(Fragment.from(next.content), 0, 0)));
+  };
+
+  it('finds "viet" in "Việt" and "VIỆT", and only as typed once case or accents count', () => {
+    create(p('Việt và việt, VIỆT và Viet'));
+
+    expect(found('viet')).toEqual(['Việt', 'việt', 'VIỆT', 'Viet']);
+    expect(found('viet', { matchCase: true })).toEqual(['việt']);
+    expect(found('viet', { matchAccents: true })).toEqual(['Viet']);
+    expect(found('Việt', { matchCase: true, matchAccents: true })).toEqual(['Việt']);
+    expect(found('')).toEqual([]);
+  });
+
+  it('reads a mention as one character no query holds, and maps a match after it to where it is', () => {
+    create(p('Gửi ', mention('Mai Võ'), ' bản Mai sửa'));
+
+    // The mention's name is not text of the note: only the word after it is found.
+    expect(found('mai')).toEqual(['Mai']);
+    const [match] = findMatches(editor.state.doc, query('bản mai'));
+    expect(match).toEqual({ from: 1 + 'Gửi '.length + 1 + ' '.length, to: 1 + 'Gửi '.length + 1 + ' bản Mai'.length });
+    expect(found('i  b')).toEqual([]);
+    expect(found('\uFFFC')).toEqual([]);
+  });
+
+  it('never runs a match from one block into the next', () => {
+    create(p('Một hai'), p('ba bốn'));
+
+    expect(found('hai ba')).toEqual([]);
+    expect(found('haiba')).toEqual([]);
+    expect(found('hai')).toEqual(['hai']);
+  });
+
+  it('draws every match and the current one, and takes them away once nothing listens', () => {
+    create(p('một, hai, một'), p('một'));
+    editor.commands.setTextSelection(4);
+    session.restart();
+    // Drawn without a transaction, which would run every plugin's appendTransaction.
+    const transactions = vi.fn();
+    editor.on('transaction', transactions);
+    session.search(query('một'));
+
+    // From the caret on: the second one is current.
+    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(drawn()).toEqual(['một', '[một]', 'một']);
+    expect(transactions).not.toHaveBeenCalled();
+
+    stop();
+    expect(drawn()).toEqual([]);
+    stop = session.subscribe(() => undefined);
+    expect(drawn()).toEqual(['một', '[một]', 'một']);
+  });
+
+  it('goes to the next match and the one before, round from the last to the first', () => {
+    create(p('a1 a2 a3'));
+    editor.commands.setTextSelection(1);
+    session.restart();
+    session.search(query('a'));
+    expect(session.get().current).toBe(0);
+
+    session.next();
+    expect(session.get().current).toBe(1);
+    expect(editor.state.selection.from).toBe(4);
+    expect(selected()).toBe('a');
+    session.next();
+    session.next();
+    expect(session.get().current).toBe(0);
+    session.previous();
+    expect(session.get().current).toBe(2);
+    expect(drawn()).toEqual(['a', 'a', '[a]']);
+  });
+
+  it('keeps the current match through changes made elsewhere, found again at most every FIND_DELAY_MS', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    create(p('một hai'), p('hai ba hai'));
+    editor.commands.setTextSelection(9);
+    session.restart();
+    session.search(query('hai'));
+    // From the caret on: the second one, at the start of the second block.
+    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.current()).toEqual({ from: 10, to: 13 });
+    const searched = vi.mocked(findAll).mock.calls.length;
+
+    // Typed before it, twice: it moves with the text, its highlight at once.
+    editor.commands.insertContentAt(1, 'X');
+    editor.commands.insertContentAt(1, 'Y');
+    expect(drawn()).toEqual(['hai', '[hai]', 'hai']);
+    vi.advanceTimersByTime(FIND_DELAY_MS - 1);
+    expect(vi.mocked(findAll).mock.calls.length).toBe(searched);
+    vi.advanceTimersByTime(1);
+    // One search for both changes, of the one block that changed.
+    expect(vi.mocked(findAll).mock.calls.length).toBe(searched + 1);
+    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.current()).toEqual({ from: 12, to: 15 });
+
+    // Deleted before it: back with the text, past where it was.
+    editor.commands.deleteRange({ from: 1, to: 7 });
+    vi.advanceTimersByTime(FIND_DELAY_MS);
+    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.current()).toEqual({ from: 6, to: 9 });
+
+    // A collaborator's change comes as the whole document replaced: one
+    // before it moves it all the same, and one after it leaves it in place.
+    replaceDocument(p('một hai'), p('hai ba hai'));
+    vi.advanceTimersByTime(FIND_DELAY_MS);
+    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.current()).toEqual({ from: 10, to: 13 });
+    replaceDocument(p('một hai'), p('hai ba hai bốn hai'));
+    vi.advanceTimersByTime(FIND_DELAY_MS);
+    expect(session.get()).toEqual({ count: 4, current: 1 });
+    expect(session.current()).toEqual({ from: 10, to: 13 });
+
+    // Still the one that could be seen: Next goes on from it.
+    session.next();
+    expect(session.get().current).toBe(2);
+  });
+
+  it('makes the next match current once the current one is gone, which closing selects only once seen', () => {
+    create(p('hai ba hai'));
+    editor.commands.setTextSelection(1);
+    session.restart();
+    session.search(query('hai'));
+    expect(session.current()).toEqual({ from: 1, to: 4 });
+
+    editor.commands.deleteRange({ from: 1, to: 4 });
+    expect(session.current()).toEqual({ from: 5, to: 8 });
+    expect(session.get()).toEqual({ count: 1, current: 0 });
+
+    // Never gone to, nor shown: the bar closes with the caret where it is.
+    editor.commands.setTextSelection(2);
+    session.finish();
+    expect(editor.state.selection.from).toBe(2);
+    expect(editor.state.selection.empty).toBe(true);
+  });
+
+  it('finds nothing again while a keyboard composes a word in the text, and searches once it ends', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    create(p('hai'));
+    session.search(query('hai'));
+    const composing = vi.spyOn(editor.view, 'composing', 'get').mockReturnValue(true);
+    editor.commands.insertContentAt(4, ' hai');
+    vi.advanceTimersByTime(FIND_DELAY_MS);
+    expect(session.get().count).toBe(1);
+
+    composing.mockReturnValue(false);
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionend'));
+    vi.advanceTimersByTime(FIND_DELAY_MS);
+    expect(session.get().count).toBe(2);
+  });
+
+  it('opens a closed section to go to a match in it, as a press on its toggle does', () => {
+    create(p('Mở đầu'), section(false, 'Tiêu đề', p('Chỉ hiện khi mở')), p('Hiện ra sau'));
+    session.search(query('hiện'));
+    // Found, not revealed: a search only shows what can already be seen.
+    expect(session.get()).toEqual({ count: 2, current: 0 });
+    expect(editor.state.doc.child(1).attrs['open']).toBe(false);
+
+    // Never seen, so Next goes to it, not past it.
+    session.next();
+    expect(session.get().current).toBe(0);
+    expect(editor.state.doc.child(1).attrs['open']).toBe(true);
+    expect(selected()).toBe('hiện');
+    expect(editor.view.dom.querySelector('.zre-details__toggle')?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows the tab a match is in, and a match in a tab title where it is', () => {
+    create(tabs(tab('npm', p('npm install')), tab('pnpm', p('pnpm add'))));
+    const active = () => editor.view.dom.querySelector('.zre-tab--active')?.textContent;
+    expect(active()).toBe('npmnpm install');
+
+    // Only in the tab not shown: found, and neither shown nor selected as the bar closes.
+    const caret = editor.state.selection.from;
+    session.search(query('add'));
+    expect(session.get()).toEqual({ count: 1, current: 0 });
+    session.finish();
+    expect(active()).toBe('npmnpm install');
+    expect(editor.state.selection.from).toBe(caret);
+
+    session.search(query('pnpm'));
+    // The second tab's title, which shows beside the first tab's panel.
+    expect(session.get()).toEqual({ count: 2, current: 0 });
+    expect(active()).toBe('npmnpm install');
+
+    session.next();
+    expect(selected()).toBe('pnpm');
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+    expect(active()).toBe('pnpmpnpm add');
+  });
+
+  it("scrolls a match's slide into its carousel's view, if the carousel was swiped away from it", () => {
+    create(p('Mở đầu'), { type: 'carousel', content: [p('Một'), p('Hai hai')] });
+    // The strip shows its first slide whole, and the second one only once scrolled to.
+    const strip = editor.view.dom.querySelector<HTMLElement>('div[data-type="carousel"]')!;
+    const [first, second] = [...strip.children];
+    Object.defineProperty(strip, 'clientWidth', { value: 300 });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const at = (left: number) => new DOMRect(left - strip.scrollLeft, 0, 300, 100);
+
+      return this === strip
+        ? new DOMRect(0, 0, 300, 100)
+        : this === first
+          ? at(0)
+          : this === second
+            ? at(308)
+            : new DOMRect();
+    });
+
+    session.search(query('hai'));
+    // Found, not shown: Next goes to it, not past it, and shows it.
+    expect(session.get()).toEqual({ count: 2, current: 0 });
+    expect(strip.scrollLeft).toBe(0);
+    session.next();
+    expect(selected()).toBe('Hai');
+    expect(strip.scrollLeft).toBe(308);
+  });
+
+  it('selects the current match as the bar closes, if it was gone to or could be seen', () => {
+    create(p('một'), section(false, 'Mục', p('một')));
+    editor.commands.setTextSelection(4);
+    session.restart();
+    session.search(query('một'));
+    // From the caret on, the current one is in the closed section: never gone to.
+    expect(session.get().current).toBe(1);
+    session.finish();
+    expect(editor.state.selection.from).toBe(4);
+    expect(editor.state.doc.child(1).attrs['open']).toBe(false);
+
+    session.previous();
+    editor.commands.setTextSelection(4);
+    session.finish();
+    expect(selected()).toBe('một');
+    expect(editor.state.selection.from).toBe(1);
+  });
+
+  it("looks for the selection's text: in one block, with no mention in it", () => {
+    create(p('Một ', mention('An'), ' hai'), p('ba'));
+    const select = (from: number, to: number) =>
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, from, to)));
+
+    select(1, 4);
+    expect(selectedText(editor.state)).toBe('Một');
+    select(1, 7);
+    expect(selectedText(editor.state)).toBeNull();
+    select(8, 12);
+    expect(selectedText(editor.state)).toBeNull();
+    select(2, 2);
+    expect(selectedText(editor.state)).toBeNull();
+  });
+});

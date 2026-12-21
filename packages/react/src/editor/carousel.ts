@@ -433,28 +433,55 @@ export const CarouselKeys = Extension.create({
 });
 
 /**
- * Scrolls the strip of the carousel the selection is in so the slide it is
- * on shows whole, if it does not: to the slide's own snap point (its start
- * at the strip's, inside its scroll padding), the strip alone. Nothing to
- * measure or move outside carousels.
+ * How far the strip that holds the slide starting at `pos` must scroll for
+ * it to show whole, to its own snap point (its start at the strip's, inside
+ * its scroll padding): 0 when it shows whole, or is not drawn.
  */
-function showSlide(view: EditorView): void {
-  const at = slideAt(view.state);
-  const slide = at ? view.nodeDOM(at.slide.pos) : null;
+function slideOffset(view: EditorView, pos: number): { strip: HTMLElement; offset: number } | null {
+  const slide = view.nodeDOM(pos);
   // The strip holds the slides: the carousel's own element, or the one its
   // view draws them in (SliderView), its bar beside it.
   const strip = slide instanceof HTMLElement ? slide.parentElement : null;
   if (!(strip instanceof HTMLElement) || !(slide instanceof HTMLElement)) {
-    return;
+    return null;
   }
   const style = getComputedStyle(strip);
   const box = strip.getBoundingClientRect();
   const start = box.left + strip.clientLeft + (parseFloat(style.scrollPaddingLeft) || 0);
   const end = box.left + strip.clientLeft + strip.clientWidth - (parseFloat(style.scrollPaddingRight) || 0);
   const shown = slide.getBoundingClientRect();
-  if (shown.left < start - 1 || shown.right > end + 1) {
-    strip.scrollLeft += shown.left - start;
+
+  return { strip, offset: shown.left < start - 1 || shown.right > end + 1 ? shown.left - start : 0 };
+}
+
+/**
+ * Scrolls the strip of the carousel the selection is in so the slide it is
+ * on shows whole, if it does not, the strip alone. Nothing to measure or
+ * move outside carousels. The find bar's too, for a match on a slide the
+ * strip was swiped away from.
+ */
+export function showSlide(view: EditorView): void {
+  const at = slideAt(view.state);
+  const moved = at ? slideOffset(view, at.slide.pos) : null;
+  if (moved && moved.offset !== 0) {
+    moved.strip.scrollLeft += moved.offset;
   }
+}
+
+/**
+ * Whether `pos` is on a slide its carousel's strip does not show whole, as
+ * when the strip was swiped away from it: showSlide would scroll to it.
+ * False outside carousels.
+ */
+export function offSlide(view: EditorView, pos: number): boolean {
+  const $pos = view.state.doc.resolve(pos);
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    if ($pos.node(depth - 1).type.name === 'carousel') {
+      return (slideOffset(view, $pos.before(depth))?.offset ?? 0) !== 0;
+    }
+  }
+
+  return false;
 }
 
 /**
