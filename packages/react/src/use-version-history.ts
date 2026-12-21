@@ -1,11 +1,10 @@
-import { closeHistory } from '@tiptap/pm/history';
 import type { Transaction } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 
 import { undoOffer } from './editor/deleted.js';
 import { SCHEMA_LOAD } from './editor/schema-ceiling.js';
-import { undoState } from './editor/y-keys.js';
+import { closeUndoStep } from './editor/undo-step.js';
 import type { HistoryRestoreResult } from './mobile/history-sheet.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { HistoryProvider } from './models/history-provider.model.js';
@@ -90,12 +89,6 @@ export function openerOf(element: Element | null, editor: Editor): Opener | null
     label: element.getAttribute('aria-label'),
     own: Boolean(editor.view.dom.closest('.zre')?.contains(element)),
   };
-}
-
-/** Ends the undo step under way: what comes next is a step of its own (prosemirror-history's, and Yjs's). */
-function closeUndoStep(editor: Editor) {
-  undoState(editor.state)?.undoManager.stopCapturing();
-  editor.view.dispatch(closeHistory(editor.state.tr));
 }
 
 /**
