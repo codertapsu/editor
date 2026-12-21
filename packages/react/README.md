@@ -154,6 +154,17 @@ that an app using it installs (`npm install prettier`). Prettier loads on the fi
 then the entry adds under a kilobyte to the page. Any `CodeFormatter` will do: `canFormat(language)`
 says which blocks get the button, and `format(code, language)` formats one.
 
+## Pictures
+
+A selected picture's row in the toolbar has View, a carousel's slide too. It shows the picture full
+screen in editor-render's picture viewer, among every picture of the document in order. While the
+editor takes no edits (`readOnly`, or `ready={false}`), a click or a tap on a picture opens it, as in
+the read view, and so do Enter and Space on a picture reached with Tab; a press that ends a swipe
+through a carousel opens nothing. The viewer speaks the editor's language, and the browser's Back
+closes it. Focus then goes back to the picture, or, while the editor takes edits, to the editor with
+the picture still selected. The viewer's code, editor-render's `./image-viewer`, loads on the first
+picture opened, as a chunk of its own.
+
 ## Values
 
 `readEditorValue(value)` reads any stored shape as a document, and `writeEditorValue(doc, ceiling)`
