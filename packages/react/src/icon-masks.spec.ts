@@ -33,9 +33,12 @@ const DRAWN_IN: Readonly<Record<string, readonly string[]>> = {
   'chevron-left': ['.zdoc-view', '.zdoc-viewer'],
   'chevron-right': ['.zdoc-view', '.zdoc-viewer'],
   close: ['.zdoc-viewer'],
+  description: ['.zdoc-view'],
+  event: ['.zdoc-view'],
   'fit-screen': ['.zdoc-viewer'],
   'play-circle': ['.zdoc-view'],
   remove: ['.zdoc-viewer'],
+  'task-alt': ['.zdoc-view'],
 };
 
 /** The stylesheet's text inside the first block `prelude` opens, and its text without that block. */

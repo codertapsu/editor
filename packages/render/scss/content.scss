@@ -153,6 +153,21 @@ $scope: ".zdoc-view" !default;
     mask-image: icon-masks.$chevron-right;
   }
 
+  .zdoc-icon--task-alt {
+    -webkit-mask-image: icon-masks.$task-alt;
+    mask-image: icon-masks.$task-alt;
+  }
+
+  .zdoc-icon--description {
+    -webkit-mask-image: icon-masks.$description;
+    mask-image: icon-masks.$description;
+  }
+
+  .zdoc-icon--event {
+    -webkit-mask-image: icon-masks.$event;
+    mask-image: icon-masks.$event;
+  }
+
   // Forced colors (Windows High Contrast) would paint an icon's background
   // in the page's color: each takes the color the font's glyph was forced
   // to instead, the text's, a button's or a link's.
@@ -244,6 +259,25 @@ $scope: ".zdoc-view" !default;
     color: var(--ze-accent, #0a7cff);
     font-weight: 500;
     line-height: 1.5;
+  }
+
+  // A task's, a note's or a day's chip, as the editor draws it: its icon, at
+  // the size every icon has, and its stored label, on one line of the text's
+  // height. A label longer than the line wraps inside it. A person's chip
+  // stays "@Name", as above.
+  .zdoc-mention--task,
+  .zdoc-mention--note,
+  .zdoc-mention--date {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    padding: 0 8px 0 2px;
+    vertical-align: top;
+  }
+
+  .zdoc-mention__icon {
+    flex: none;
   }
 
   strong {

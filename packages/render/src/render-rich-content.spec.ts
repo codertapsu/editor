@@ -217,6 +217,28 @@ const STEPS_AND_CONTENTS: JSONContent = {
   ],
 };
 
+/** A chip of every kind the editor draws, one without a label, a person's, and a kind the read view does not know. */
+const CHIPS: JSONContent = {
+  type: 'doc',
+  content: [
+    p(
+      { type: 'mention', attrs: { kind: 'task', id: 't-1', label: 'Plan the launch' } },
+      t(' '),
+      { type: 'mention', attrs: { kind: 'note', id: 'n-1', label: 'Meeting notes' } },
+      t(' '),
+      { type: 'mention', attrs: { kind: 'date', id: '2026-12-25', label: 'Fri 25 Dec 2026' } },
+      t(' '),
+      { type: 'mention', attrs: { kind: 'task', id: 't-2', label: '' } },
+      t(' '),
+      { type: 'mention', attrs: { kind: 'user', id: 'mai', label: 'Mai Võ' } },
+      t(' '),
+      { type: 'mention', attrs: { id: 'an', label: 'An Trần' } },
+      t(' '),
+      { type: 'mention', attrs: { kind: 'constructor', id: 'x-1', label: 'Odd one' } },
+    ),
+  ],
+};
+
 /** What the read view draws for each schema-2 sample (@testing/schema-2-samples), drawn as schema 2. */
 const DRAWS: Readonly<Record<string, string>> = {
   'a carousel': '<div class="zdoc-carousel zdoc-carousel--1-1"><div class="zdoc-carousel__track">',
@@ -325,10 +347,28 @@ describe('renderRichContent', () => {
     ]);
   });
 
+  it('draws a chip by its kind: its icon and its stored label, with "@" only before a person', () => {
+    const icon = (name: string) =>
+      `<span class="zdoc-icon zdoc-icon--${name} zdoc-mention__icon" aria-hidden="true"></span>`;
+
+    expect(docToDisplayHtml(CHIPS)).toBe(
+      '<p>' +
+        `<span class="zdoc-mention zdoc-mention--task">${icon('task-alt')}Plan the launch</span> ` +
+        `<span class="zdoc-mention zdoc-mention--note">${icon('description')}Meeting notes</span> ` +
+        `<span class="zdoc-mention zdoc-mention--date">${icon('event')}Fri 25 Dec 2026</span> ` +
+        `<span class="zdoc-mention zdoc-mention--task">${icon('task-alt')}t-2</span> ` +
+        '<span class="zdoc-mention">@Mai Võ</span> ' +
+        '<span class="zdoc-mention">@An Trần</span> ' +
+        '<span class="zdoc-mention">@Odd one</span>' +
+        '</p>',
+    );
+  });
+
   it('writes class-based markup that a strict sanitizer keeps: no inline style, handler, data or form control', () => {
     for (const html of [
       renderRichContent(SAMPLE),
       renderRichContent(EVERY_ATTRIBUTE),
+      docToDisplayHtml(CHIPS),
       docToDisplayHtml(SCHEMA_2_ATTRIBUTES, 2),
       docToDisplayHtml(STEPS_AND_CONTENTS, 2, TEXTS),
       ...SCHEMA_2_SAMPLES.map(({ doc }) => docToDisplayHtml(doc, 2, TEXTS)),
@@ -895,6 +935,21 @@ describe('renderRichContent — untrusted content', () => {
             type: 'codeBlock',
             attrs: { language: '" onmouseover="alert(1)"><script>alert(1)</script>' },
             content: [{ type: 'text', text: 'x' }],
+          },
+        ],
+      },
+    ],
+    [
+      'a chip whose label, and another whose kind, is written to break out',
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'mention', attrs: { kind: 'task', id: 't', label: '"><img src=x onerror=alert(1)>' } },
+              { type: 'mention', attrs: { kind: '" onclick="alert(1)', id: 'x', label: 'x' } },
+            ],
           },
         ],
       },

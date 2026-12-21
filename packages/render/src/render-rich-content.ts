@@ -18,6 +18,7 @@ import type { JSONContent } from '@tiptap/core';
 
 import type { RichContentTexts } from './models/rich-content-texts.model.js';
 import type { TocEntry } from './models/toc-entry.model.js';
+import { chipIcon } from './chip-icon.js';
 import { codeLanguageClass } from './code-language-class.js';
 import { ENGLISH_TEXTS, fill } from './rich-content-texts.js';
 import { plainText, todoName } from './todo-name.js';
@@ -183,6 +184,29 @@ function text(node: JSONContent): string {
   return html;
 }
 
+/**
+ * A mention, drawn by its kind as the editor draws it, in classes a sanitizer
+ * keeps: a task's, a note's or a day's chip as its icon and its stored label
+ * (`zdoc-mention zdoc-mention--task`); a person, and a kind the read view does
+ * not know, as "@Name". The label is the one stored with the chip: what a
+ * host's resolve says of a task or a note now, and whether a day has passed,
+ * the editor draws, and the read view does not yet.
+ */
+function mention(node: JSONContent): string {
+  const kind = attr(node, 'kind');
+  const icon = chipIcon(kind);
+  if (!icon) {
+    const label = attr(node, 'label') ?? attr(node, 'id');
+    return `<span class="zdoc-mention">@${escapeText(String(label ?? ''))}</span>`;
+  }
+  // A chip without a label shows its id, as the editor's does.
+  const label = escapeText(String(attr(node, 'label') || attr(node, 'id') || ''));
+  return (
+    `<span class="zdoc-mention zdoc-mention--${String(kind)}">` +
+    `<span class="zdoc-icon zdoc-icon--${icon} zdoc-mention__icon" aria-hidden="true"></span>${label}</span>`
+  );
+}
+
 function inline(content: JSONContent[] | undefined): string {
   return (content ?? [])
     .map((node) => {
@@ -191,10 +215,8 @@ function inline(content: JSONContent[] | undefined): string {
           return text(node);
         case 'hardBreak':
           return '<br>';
-        case 'mention': {
-          const label = attr(node, 'label') ?? attr(node, 'id');
-          return `<span class="zdoc-mention">@${escapeText(String(label ?? ''))}</span>`;
-        }
+        case 'mention':
+          return mention(node);
         default:
           return inline(node.content);
       }

@@ -1,6 +1,12 @@
 import type { JSONContent } from '@tiptap/core';
 
-/** Inline content as plain text, as a table of contents lists a heading: a mention as its name. */
+import { chipIcon } from './chip-icon.js';
+
+/**
+ * Inline content as plain text, as a table of contents lists a heading: a
+ * mention as its name, as the read view draws it: "@" before a person's, and
+ * a task's, a note's or a day's chip as its label alone.
+ */
 export function plainText(content: JSONContent[] | undefined): string {
   return (content ?? [])
     .map((node) => {
@@ -9,8 +15,12 @@ export function plainText(content: JSONContent[] | undefined): string {
           return node.text ?? '';
         case 'hardBreak':
           return ' ';
-        case 'mention':
-          return `@${String(node.attrs?.['label'] ?? node.attrs?.['id'] ?? '')}`;
+        case 'mention': {
+          const label: unknown = node.attrs?.['label'];
+          const id: unknown = node.attrs?.['id'];
+          // A chip without a label reads as its id, as it is drawn.
+          return chipIcon(node.attrs?.['kind']) ? String(label || id || '') : `@${String(label ?? id ?? '')}`;
+        }
         default:
           return plainText(node.content);
       }
