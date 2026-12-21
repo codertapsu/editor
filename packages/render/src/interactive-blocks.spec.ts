@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Mock } from 'vitest';
 
+import type { openImageViewer } from './image-viewer.js';
 import type { EnhanceRichContentOptions } from './models/enhance-options.model.js';
 import type { RichContentTexts } from './models/rich-content-texts.model.js';
 import { CAROUSEL_SETTLE_MS, enhanceRichContent, readerAllowsAutoplay } from './interactive-blocks.js';
@@ -782,6 +783,62 @@ describe('enhanceRichContent: pictures', () => {
       pictures(root)[0].click();
       await opened();
       expect(loads.count).toBe(1);
+    } finally {
+      vi.doUnmock('./image-viewer.js');
+    }
+  });
+
+  it('asks for the picture viewer again after a load that failed', async () => {
+    vi.resetModules();
+    const loads = { count: 0 };
+    vi.doMock('./image-viewer.js', (importOriginal) => {
+      loads.count += 1;
+      if (loads.count === 1) {
+        // Offline, say: the chunk never came.
+        throw new Error('offline');
+      }
+      return importOriginal();
+    });
+    try {
+      const fresh = await import('./interactive-blocks.js');
+      const root = mount(image('a', 'Núi'));
+      unwire.push(fresh.enhanceRichContent(root, TEXTS, { viewerHistory: false }));
+
+      pictures(root)[0].click();
+      await settled();
+      expect([loads.count, dialog()]).toEqual([1, null]);
+
+      pictures(root)[0].click();
+      await opened();
+      expect(loads.count).toBe(2);
+    } finally {
+      vi.doUnmock('./image-viewer.js');
+    }
+  });
+
+  it('opens one viewer for presses that come while it loads', async () => {
+    vi.resetModules();
+    const opens = { count: 0 };
+    vi.doMock('./image-viewer.js', async (importOriginal) => {
+      const original = await importOriginal<{ openImageViewer: typeof openImageViewer }>();
+      return {
+        ...original,
+        openImageViewer: (...args: Parameters<typeof openImageViewer>) => {
+          opens.count += 1;
+          return original.openImageViewer(...args);
+        },
+      };
+    });
+    try {
+      const fresh = await import('./interactive-blocks.js');
+      const root = mount(image('a', 'Núi'), image('b', 'Hồ'));
+      unwire.push(fresh.enhanceRichContent(root, TEXTS, { viewerHistory: false }));
+
+      pictures(root)[0].click();
+      pictures(root)[1].click();
+      await opened();
+      await settled();
+      expect([opens.count, shown().count]).toEqual([1, 'Ảnh 1 trên 2']);
     } finally {
       vi.doUnmock('./image-viewer.js');
     }

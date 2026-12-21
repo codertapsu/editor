@@ -460,6 +460,8 @@ describe('openImageViewer', () => {
 
       // The page moved on while it was open: closing leaves the page's entry alone.
       open(0, { history: true });
+      // Its entry goes on once the first one's Back has landed: the page moves on from there.
+      await vi.waitFor(() => expect(history.state).toHaveProperty('zdocImageViewer'));
       history.pushState({ route: 'other' }, '');
       button('close').click();
       await settled();
