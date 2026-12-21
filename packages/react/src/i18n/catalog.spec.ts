@@ -199,4 +199,10 @@ describe("the editor's own words", () => {
     expect(unchecked).toEqual([]);
     expect(calls).toBeGreaterThanOrEqual(Object.keys(BUILT_ENGLISH).length);
   });
+
+  it('ships no English table: no module but the catalogs takes en.ts for its values', () => {
+    const takes = /\bimport\s+(?!type\b)[^;]*?\bfrom\s*['"][^'"]*\/en(?:\.js)?['"]/;
+
+    expect(files.filter(({ text }) => takes.test(text)).map(({ file }) => file)).toEqual([]);
+  });
 });

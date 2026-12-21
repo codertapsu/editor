@@ -31,11 +31,14 @@ describe('interpolate', () => {
 });
 
 describe('editorWord', () => {
-  it("gives the editor's word in a language, the read view's ones included", () => {
+  it("gives the editor's word in Vietnamese, and the read view's in either language", () => {
     expect(editorWord('vi', 'rich-editor.code-plain')).toBe('Văn bản thuần');
-    expect(editorWord('en', 'rich-editor.code-plain')).toBe('Plain text');
     expect(editorWord('vi', 'rich-content.contents')).toBe('Mục lục');
     expect(editorWord('en', 'rich-content.contents')).toBe('Contents');
+  });
+
+  it("leaves the editor's own English to the caller, who writes it beside the key", () => {
+    expect(editorWord('en', 'rich-editor.code-plain')).toBeUndefined();
   });
 
   it('gives nothing for a key it has no word for', () => {
