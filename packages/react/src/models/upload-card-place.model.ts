@@ -11,8 +11,12 @@ export interface UploadCardPlace {
    * for a new image slider go into the one slider the first of them starts.
    */
   group: number;
-  /** The card itself, drawn as a widget: never part of the document. */
-  dom: HTMLElement;
+  /**
+   * The card itself, drawn as a widget: never part of the document. Null
+   * for a place held for files whose cards are not drawn yet, while what
+   * draws them loads: followed all the same, it shows nothing.
+   */
+  dom: HTMLElement | null;
   /**
    * The block that goes in: 'image', 'video' or 'file', or 'carousel' for a
    * picture that starts an image slider, which the others picked with it

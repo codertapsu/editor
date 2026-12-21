@@ -11,7 +11,7 @@ import { onLanguageChange } from './language.js';
  */
 export type UploadPhase = 'preparing' | 'uploading' | 'failed';
 
-/** What a card's buttons do: they belong to its upload (useUploads), not to the card. */
+/** What a card's buttons do: they belong to its upload (UploadEngine), not to the card. */
 interface UploadCardActions {
   cancel: () => void;
   retry: () => void;

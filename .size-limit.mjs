@@ -10,7 +10,8 @@
 // The editor's parts that load as they are first needed have a budget each too: what the chunk adds
 // when it first loads, the first load already in. Each one's name says when that is. Markdown's
 // actions are one of them; the Markdown itself is core's `./markdown` entry, which the host lends,
-// and is measured as that entry.
+// and is measured as that entry. So is what sends the editor's files (the checks, the cards, what
+// makes pictures smaller), which loads with the first file that goes.
 
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -203,6 +204,12 @@ export default [
     '@codertapsu/editor-react, the replace row when Replace is first pressed',
     'packages/react/dist/find-replace-row.js',
     '1.2 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, sending files with the first file that goes',
+    'packages/react/dist/upload-engine.js',
+    '5.15 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),

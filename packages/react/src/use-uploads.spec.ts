@@ -7,13 +7,36 @@ import { Awareness } from 'y-protocols/awareness';
 import { applyUpdate, Doc } from 'yjs';
 
 import { collaborationExtensions } from './editor/collaboration.js';
+import { cardPlace } from './editor/upload-cards.js';
 import type { EditorHost } from './models/editor-host.model.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorHandle } from './models/rich-editor-handle.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import type { UploadOptions } from './models/upload-options.model.js';
 import { mountEditor } from './mount-editor.js';
-import { PROGRESS_NOTICE_MS } from './use-uploads.js';
+import { PROGRESS_NOTICE_MS } from './upload-engine.js';
+
+// What sends files loads as it does in the app, unless a test makes its
+// next loads fail, as a dropped connection would, or holds them, as a slow
+// one would, until `held` settles.
+const loading = vi.hoisted(() => ({ failures: 0, held: null as Promise<void> | null }));
+vi.mock('./upload-engine-loader.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./upload-engine-loader.js')>();
+
+  return {
+    loadUploadEngine: () => {
+      if (loading.failures > 0) {
+        loading.failures -= 1;
+
+        return Promise.reject(new Error('offline'));
+      }
+
+      const { held } = loading;
+
+      return held ? held.then(() => original.loadUploadEngine()) : original.loadUploadEngine();
+    },
+  };
+});
 
 /** Waits on real timers: React schedules its commits. */
 async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
@@ -170,6 +193,8 @@ describe('uploads in the editor', () => {
     element.remove();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    loading.failures = 0;
+    loading.held = null;
   });
 
   /**
@@ -913,6 +938,108 @@ describe('uploads in the editor', () => {
     expect(shown()).toEqual(['p:Một', 'p:Hai', 'card:nhà.jpg']);
   });
 
+  it('says so under the editor when what sends a file did not load, sending nothing, and loads it again for the next', async () => {
+    stubPictures({ 'ảnh.jpg': [4032, 3024], 'mới.jpg': [4032, 3024] });
+    const handle = await mount({
+      host: { upload },
+      defaultValue: { type: 'doc', content: [...IMAGE_DOC.content!, p('Một')] },
+    });
+
+    // A replacement says so under the editor, and the picture stays as it was.
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+    loading.failures = 1;
+    button('Replace image')!.click();
+    choose('image', [file('mới.jpg', 'image/jpeg', 3 * MB)]);
+    await until(() => notice() === 'Could not upload mới.jpg. Try again.');
+
+    // Files to put in show no card, which loads with what sends them: the
+    // notice says they did not go, and their place goes with them.
+    tiptap().commands.setTextSelection(endOf('Một'));
+    loading.failures = 1;
+    await pickFromSheet('image');
+    choose('image', [file('ảnh.jpg', 'image/jpeg', 3 * MB), file('b.pdf', 'application/pdf')]);
+    await until(() => notice() === 'Could not upload ảnh.jpg. Try again. Could not upload b.pdf. Try again.');
+    expect([cards(), asked]).toEqual([[], []]);
+
+    // The next file loads it again, and goes in where it was picked for.
+    tiptap().commands.setTextSelection(endOf('Một'));
+    await pickFromSheet('image');
+    choose('image', [file('ảnh.jpg', 'image/jpeg', 3 * MB)]);
+    await until(() => asked.length === 1);
+    expect([asked[0]!.file.name, asked[0]!.file.size]).toEqual(['ảnh.jpg', 1.5 * MB]);
+    asked[0]!.resolve('https://example.com/anh.jpg');
+    await until(() => cards().length === 0);
+
+    expect(blocks(handle.getJSON())).toEqual([
+      'image:https://example.com/old.png',
+      'p:Một',
+      'image:https://example.com/anh.jpg',
+      'p:',
+    ]);
+  });
+
+  it('holds the place of files pasted while what sends them loads, and follows it through edits before it', async () => {
+    let load!: () => void;
+    loading.held = new Promise<void>((resolve) => {
+      load = resolve;
+    });
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('ảnh.png', 'image/png')]) });
+    await pause(20);
+    // No card yet: what draws it loads with what sends the file.
+    expect([cards(), asked]).toEqual([[], []]);
+
+    // A line put in above it meanwhile, as a collaborator might: its place moves with it.
+    tiptap().commands.insertContentAt(0, '<p>Đầu</p>');
+    tiptap().commands.setTextSelection(endOf('Đầu'));
+    load();
+    await until(() => asked.length === 1);
+    expect(shown()).toEqual(['p:Đầu', 'p:Một', 'p:Hai', 'card:ảnh.png']);
+    // Its card took the place held for it (the first id this editor gave), which is held no more.
+    expect([cardPlace(tiptap().state, 1), cardPlace(tiptap().state, 2)?.id]).toEqual([null, 2]);
+
+    asked[0]!.resolve('https://example.com/a.png');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Đầu', 'p:Một', 'p:Hai', 'image:https://example.com/a.png', 'p:']);
+  });
+
+  it('puts nothing in, and says so, when the editor takes no edits by the time what sends the files has loaded', async () => {
+    let load!: () => void;
+    loading.held = new Promise<void>((resolve) => {
+      load = resolve;
+    });
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('ảnh.png', 'image/png')]) });
+    await pause(20);
+
+    tiptap().setEditable(false);
+    load();
+    await until(() => notice() !== '');
+
+    expect(notice()).toBe("This can't be edited right now.");
+    expect([cards(), asked]).toEqual([[], []]);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai']);
+  });
+
+  it("says so under the editor when what sends a slider's new pictures did not load", async () => {
+    const handle = await mount({ host: { upload }, defaultValue: CAROUSEL_DOC });
+    tiptap().commands.setNodeSelection(endOf('Trước') + 2);
+    await until(() => button('Add picture slide') !== null);
+    const before = handle.getJSON();
+    loading.failures = 1;
+    button('Add picture slide')!.click();
+    choose('image', [file('1.png', 'image/png'), file('2.png', 'image/png')]);
+
+    await until(() => notice() !== '');
+    expect(notice()).toBe('Could not upload 1.png. Try again. Could not upload 2.png. Try again.');
+    expect(asked).toEqual([]);
+    expect(handle.getJSON()).toEqual(before);
+  });
+
   it('refuses what is not a picture from the picture picker, though its filter was turned off', async () => {
     await mount({ host: { upload }, defaultValue: TWO_LINES });
     await pickFromSheet('image');
@@ -1161,5 +1288,32 @@ describe('uploads in the editor', () => {
     // Rejected as the signal asked: nothing is said, and nothing breaks.
     asked[0]!.reject(new DOMException('Aborted', 'AbortError'));
     await pause(20);
+  });
+
+  it('starts nothing that waited for what sends it once the editor is taken out', async () => {
+    let load!: () => void;
+    loading.held = new Promise<void>((resolve) => {
+      load = resolve;
+    });
+    await mount({ host: { upload }, defaultValue: { type: 'doc', content: [...IMAGE_DOC.content!, p('Một')] } });
+    // A replacement, behind the notice under the editor...
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+    button('Replace image')!.click();
+    choose('image', [file('mới.png', 'image/png')]);
+    // ...and a picture to put in, both waiting for what sends them, which
+    // draws the picture's card too.
+    tiptap().commands.setTextSelection(endOf('Một'));
+    await pickFromSheet('image');
+    choose('image', [file('ảnh.png', 'image/png')]);
+    await pause(20);
+    expect(cards()).toEqual([]);
+
+    mounted!.destroy();
+    mounted = null;
+    load();
+    await pause(50);
+
+    expect(asked).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@ import type { EditorView } from '@tiptap/pm/view';
 
 import type { MediaDropOptions } from '../models/media-drop-options.model.js';
 
-import { onlyNamesOf } from './file-types.js';
+import { onlyNamesOf } from './file-names.js';
 
 /**
  * The files a clipboard or a drop holds: its file list, or, where a browser

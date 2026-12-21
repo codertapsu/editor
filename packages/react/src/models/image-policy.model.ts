@@ -16,6 +16,10 @@
  * its crisp text, and is only scaled down when it is larger than
  * `maxEdge`. A GIF, a PNG or WebP picture that moves, an SVG, a picture
  * under 100 KB and one the browser cannot read go as they are.
+ *
+ * What makes pictures smaller loads with what sends files, with the first
+ * file that goes rather than with the editor; a picture's card says
+ * "Preparing…" while it is made smaller.
  */
 export interface ImagePolicy {
   /**

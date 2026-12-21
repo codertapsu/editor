@@ -19,7 +19,8 @@ export interface LandedBlock {
 }
 
 /** What a transaction asks of the cards, besides following its changes. */
-type CardsMeta = { add: UploadCardPlace[] } | { remove: number } | { land: number; block: LandedBlock };
+type CardsMeta =
+  { add: UploadCardPlace[]; replace?: number } | { remove: number } | { land: number; block: LandedBlock };
 
 const CARDS = new PluginKey<readonly UploadCardPlace[]>('zreUploadCards');
 
@@ -105,31 +106,38 @@ function landed(
   });
 }
 
-/** The cards, each a widget at its spot, in their order where several share one. */
+/**
+ * The cards, each a widget at its spot, in their order where several share
+ * one. A place held for files whose cards are not drawn yet shows nothing.
+ */
 function decorate(state: EditorState): DecorationSet {
-  const cards = CARDS.getState(state) ?? [];
-  if (cards.length === 0) {
-    return DecorationSet.empty;
-  }
+  const widgets = (CARDS.getState(state) ?? []).flatMap((card) => {
+    const { dom } = card;
 
-  return DecorationSet.create(
-    state.doc,
-    cards.map((card) =>
-      // Drawn by a function, so a card that only moves keeps its element in
-      // place, and the focus on its button.
-      Decoration.widget(cardSpot(state.doc, card), () => card.dom, {
-        key: `zre-upload:${card.id}`,
-        side: -1,
-        ignoreSelection: true,
-        stopEvent: (event: Event) => !DRAG_AND_DROP.test(event.type),
-      }),
-    ),
-  );
+    return dom
+      ? [
+          // Drawn by a function, so a card that only moves keeps its element
+          // in place, and the focus on its button.
+          Decoration.widget(cardSpot(state.doc, card), () => dom, {
+            key: `zre-upload:${card.id}`,
+            side: -1,
+            ignoreSelection: true,
+            stopEvent: (event: Event) => !DRAG_AND_DROP.test(event.type),
+          }),
+        ]
+      : [];
+  });
+
+  return widgets.length === 0 ? DecorationSet.empty : DecorationSet.create(state.doc, widgets);
 }
 
-/** Shows cards: their places, in the document as it is now. */
-export function addCards(tr: Transaction, places: UploadCardPlace[]): Transaction {
-  return tr.setMeta(CARDS, { add: places } satisfies CardsMeta);
+/**
+ * Shows cards: their places, in the document as it is now; in place of the
+ * place held for them (`replace`), and in its order among the others, when
+ * one was.
+ */
+export function addCards(tr: Transaction, places: UploadCardPlace[], replace?: number): Transaction {
+  return tr.setMeta(CARDS, (replace === undefined ? { add: places } : { add: places, replace }) satisfies CardsMeta);
 }
 
 /** Takes a card away: called off, removed, or its block put in elsewhere. */
@@ -149,7 +157,11 @@ export function cardPlace(state: EditorState, id: number): UploadCardPlace | nul
 
 /**
  * Upload cards: where a file's block will go in, a card while the file
- * uploads (UploadCard, from useUploads), until the block takes its place.
+ * uploads (UploadCard, drawn by what sends files), until the block takes
+ * its place. From the moment files are pasted, dropped or picked, a place
+ * is held for them where they go, with no card yet: followed as a card's
+ * is while what sends them loads, then taken by their cards (`addCards`
+ * with `replace`).
  *
  * Decorations, never nodes: nothing half uploaded is stored, sent to a
  * collaborator or put in the undo history, and no local URL ever enters
@@ -180,7 +192,10 @@ export const UploadCards = Extension.create({
             }
             let next = tr.docChanged ? cards.map((card) => mapCard(card, tr)) : cards;
             if (meta && 'add' in meta) {
-              next = [...next, ...meta.add];
+              const { add, replace } = meta;
+              next = next.some((card) => card.id === replace)
+                ? next.flatMap((card) => (card.id === replace ? add : [card]))
+                : [...next, ...add];
             } else if (meta && 'remove' in meta) {
               next = next.filter((card) => card.id !== meta.remove);
             }

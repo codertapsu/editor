@@ -246,6 +246,10 @@ async function carriesExif(file: File): Promise<boolean> {
  * when there is nothing to make of it. Never rejects: whatever goes wrong
  * on the way, the original goes, never an error.
  *
+ * Loaded with what sends files (loadUploadEngine), in a chunk of its own:
+ * what decodes, scales and encodes pictures is no part of the editor's
+ * first load.
+ *
  * A photo (a JPEG; a HEIC or HEIF photo where the browser can decode one,
  * known by its name when it came with no type) is decoded the right way up
  * (`imageOrientation: 'from-image'`, from its metadata), scaled down so its

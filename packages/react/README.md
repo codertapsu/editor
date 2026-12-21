@@ -144,11 +144,16 @@ written for the file alone, `upload: (file) => …`, works as before.
 While a file uploads, its place in the document shows a card: its name, a small preview for a
 picture, a progress bar and Cancel. The card is not part of the document, so nothing half-sent is
 stored, seen by a collaborator or put in the undo history, and it follows every edit around it, a
-collaborator's too. Once the file is in, its block takes the card's place in one step, which Undo takes
-back, and only while the editor takes edits. If the upload fails, the card says so, with Retry, which
-sends the same file again, and Remove. Files that came together go in in their order, however their
-uploads finish, and only the last is selected. A carousel's new slides and a replacement say how far
-they have got in the notice under the editor instead.
+collaborator's too. Once the file is in, its block takes the card's place in one step, which Undo
+takes back, and only while the editor takes edits. If the upload fails, the card says so, with
+Retry, which sends the same file again, and Remove. Files that came together go in in their order,
+however their uploads finish, and only the last is selected. A carousel's new slides and a
+replacement say how far they have got in the notice under the editor instead. The code that sends
+files (the checks below, the cards, and what makes pictures smaller) is a chunk of its own, loaded
+with the first file that goes, not with the editor. A paste or a drop is taken at once, and the
+place the files go to is held from then on, through every edit; the first time, their cards, and any
+refusal, show a moment later. If that chunk cannot be loaded, the notice under the editor says the
+files did not upload, and the next file loads it again.
 
 Files come from the pickers, several at a time for pictures and files (one video at a time), from a
 paste and from a drop, where they go in where they were dropped. A paste takes the files on the
