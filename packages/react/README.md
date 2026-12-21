@@ -10,7 +10,8 @@ The editor of [codertapsu/editor](https://github.com/codertapsu/editor): Tiptap 
 - With a mouse, the same toolbar sits above the editor. Notes also get a "/" menu and a bubble
   toolbar. Keys cover marks, block types, alignment, links (Mod-K) and moving blocks (Alt+Shift+↑/↓).
 - Notes have an outline of their headings, in More options: a panel beside an editor wide enough,
-  with a mouse, and a sheet on a phone.
+  with a mouse, and a sheet on a phone. More options also list the keyboard's shortcuts (Mod-/), and on
+  a phone the typing tips.
 - Typed shortcuts work on phone keyboards too: `# `, `- `, `1. `, `[ ] `, `> `, ` ``` `, `---`,
   `**bold**`, `~~strike~~`, `` `code` ``, `==highlight==`.
 - `@` mentions and `:` emoji are matched from the document, not from keys, so input methods that
@@ -269,6 +270,23 @@ heading scrolled to stops under it.
 Until the outline first opens, the editor only reads the headings: the panel, the sheet and going to a
 heading are a chunk of their own, which loads then. A press while it loads opens the outline once it
 has come, and a press whose load fails opens nothing, so the next one asks again.
+
+## Keyboard shortcuts and typing tips
+
+With a mouse, a note's More options offer "Keyboard shortcuts", which Mod-/ also opens from the text:
+every shortcut by group (text, blocks, lists, moving around, links, tables), with a search that finds
+one by its name or its keys, accents and case aside. On a phone, More offers "Typing tips" instead:
+the shortcuts that are typed (`# `, `**…**`, `---` and the rest), which a phone's keyboard types as
+any other, each with an example.
+
+Keys show as the device names them: ⌘, ⌥, ⇧ and ⌃ on Apple's devices, Ctrl, Alt and Shift elsewhere.
+A toolbar button whose action a chord also does shows the chord in its tooltip ("Bold (Ctrl+B)", "Bold
+(⌘B)") and in `aria-keyshortcuts`; its name stays as it is.
+
+Both lists come from one table that describes the editor's own keymaps and input rules. A test checks
+it against an editor built with every extension, so the two cannot drift apart. The lists and the
+table, with the shortcuts' names, load the first time either list opens, as a chunk of their own; the
+chords the toolbar's buttons show, and Mod-/, are there from the start.
 
 ## Styles
 
