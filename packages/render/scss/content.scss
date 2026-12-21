@@ -904,6 +904,150 @@ $scope: ".zdoc-view" !default;
     ("mark.zdoc-highlight-", ""),
     "mark:not([class])"
   );
+
+  // On paper, and in a PDF: black on white whatever the theme; every tab's
+  // panel under its title and every slide under the one before; folded
+  // sections open; an embed as its link, and a link's address after it; no
+  // control, which paper cannot press. A picture, a table's row, a code
+  // block and a callout each stay on one page where they fit. Last, so
+  // that each rule here beats the one it undoes, of the same weight.
+  @media print {
+    & {
+      color: #000000 !important;
+      background-color: #ffffff !important;
+    }
+
+    // !important: a theme's colors come in rules weightier than these, and
+    // a dark theme's light text or dark surfaces must not reach the paper.
+    // An icon is drawn by its background, so it keeps its own.
+    *,
+    ::before,
+    ::after {
+      color: #000000 !important;
+    }
+
+    *:not(.zdoc-icon) {
+      background-color: transparent !important;
+    }
+
+    .zdoc-step::before {
+      background: none !important;
+    }
+
+    .zdoc-task__box {
+      border-color: #000000 !important;
+    }
+
+    .zdoc-task--checked > .zdoc-task__box::after {
+      border-color: #000000 !important;
+    }
+
+    .zdoc-tabs__list,
+    .zdoc-carousel__controls,
+    .zdoc-embed__icon,
+    .zdoc-embed__name,
+    .zdoc-audio {
+      display: none;
+    }
+
+    .zdoc-tabs--wired .zdoc-tab__title {
+      display: block;
+    }
+
+    .zdoc-tab__panel[hidden] {
+      display: block;
+    }
+
+    .zdoc-carousel__track {
+      display: block;
+      overflow: visible;
+    }
+
+    .zdoc-carousel .zdoc-carousel__slide {
+      display: block;
+      margin-bottom: 8px;
+      aspect-ratio: auto;
+      break-inside: avoid;
+    }
+
+    .zdoc-carousel .zdoc-carousel__slide > .zdoc-image {
+      height: auto;
+      object-fit: contain;
+    }
+
+    .zdoc-embed-row a.zdoc-embed {
+      display: block;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+    }
+
+    .zdoc-embed__link {
+      overflow: visible;
+      font-size: inherit;
+      white-space: normal;
+    }
+
+    a[href^="http"]::after {
+      content: " (" attr(href) ")";
+      overflow-wrap: anywhere;
+    }
+
+    // An embed shows its address already.
+    .zdoc-embed-row a::after {
+      content: none;
+    }
+
+    // A file card's name stands for the file: its address, a download link
+    // nobody types from paper, is left out.
+    .zdoc-file-row a::after {
+      content: none;
+    }
+
+    // Cut by nothing: a long line wraps, a wide table runs on.
+    .zdoc-code {
+      overflow: visible;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .zdoc-table {
+      overflow: visible;
+      mask-image: none;
+    }
+
+    img,
+    video {
+      max-width: 100%;
+    }
+
+    .zdoc-image,
+    .zdoc-video,
+    .zdoc-code,
+    .zdoc-callout,
+    tr {
+      break-inside: avoid;
+    }
+
+    h1,
+    h2,
+    h3,
+    .zdoc-tab__title,
+    .zdoc-step__title {
+      break-after: avoid;
+    }
+  }
+
+  // Folded sections print open: the content of a closed one is shown
+  // through ::details-content, where the browser has it (Chromium 131,
+  // Safari 18.4). A rule of its own, since a browser without it drops the
+  // whole rule the selector is in.
+  @media print {
+    details::details-content {
+      content-visibility: visible;
+    }
+  }
 }
 
 // The picture viewer (_image-viewer.scss), outside the scope: it is built

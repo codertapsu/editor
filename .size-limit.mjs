@@ -38,7 +38,7 @@ export default [
   ),
   entry('@codertapsu/editor-render/image-viewer', 'packages/render/dist/esm/image-viewer.js', '3.25 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
-  stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7 kB'),
+  stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '68 kB', { entry: ['index'] }),
   entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '160 kB'),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),

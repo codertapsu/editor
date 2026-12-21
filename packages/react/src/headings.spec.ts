@@ -9,7 +9,9 @@ import { compile } from 'sass';
 // every heading's weight to inherit, so one drawn without its own weight came
 // out as plain text, only larger. Not the read view's scroll-margin-top: it
 // places a heading that view's table of contents moves focus to, where the
-// editor's moves the caret and ProseMirror scrolls with its own margins.
+// editor's moves the caret and ProseMirror scrolls with its own margins. Nor
+// its break-after, which keeps a heading on the page of what follows it when
+// the read view is printed.
 
 // The read view's partials, which the editor's stylesheet uses, come from editor-render.
 const LOAD_PATHS = [join(__dirname, '../node_modules')];
@@ -32,7 +34,7 @@ function style(stylesheet: string, selector: string): Record<string, string> {
   return found;
 }
 
-const READ_VIEW_ONLY = new Set(['scroll-margin-top']);
+const READ_VIEW_ONLY = new Set(['scroll-margin-top', 'break-after']);
 
 describe("the editor's headings", () => {
   let readView = '';

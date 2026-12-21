@@ -78,6 +78,11 @@ viewer, built on `<body>` and dark in every theme, has its own: `--ze-viewer-bac
 `--ze-z-viewer` (1065, over the editor's dialogs), and the screen's safe areas,
 `--ze-safe-area-top`, `-right`, `-bottom` and `-left`.
 
+Printed, the content is black on white: every tab's panel under its title, every slide, folded
+sections open where the browser can show them (`::details-content`), an embed as its link, an
+outside link's address after it, a file card as its name alone, and no button, row of tabs or
+player.
+
 ## License
 
 MIT. The icons are Google's Material Symbols (Apache-2.0): see [NOTICE](NOTICE).

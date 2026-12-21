@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { compile } from 'sass';
 
 // What content.css promises beyond the read view's blocks on a screen: the
-// picture viewer, which is built on <body>, outside the read view.
+// picture viewer, which is built on <body>, outside the read view, and the
+// read view on paper.
 
 const css = compile(join(__dirname, '../scss/content.scss'), { style: 'expanded' }).css;
 
@@ -103,5 +104,74 @@ describe("content.css's picture viewer", () => {
   it('makes a picture of the read view look pressable, and rings it for the keyboard', () => {
     expect(rule('.zdoc-view .zdoc-image[role=button]')).toEqual({ cursor: 'zoom-in' });
     expect(rule('.zdoc-view .zdoc-image[role=button]:focus-visible')).toMatchObject({ 'outline-offset': '2px' });
+  });
+});
+
+describe('content.css on paper', () => {
+  const print = rules(blocks(css, '@media print').join('\n'));
+  const rule = (selector: string) => print.get(selector);
+
+  it('prints black text on white, whatever the theme, icons drawn as they are', () => {
+    expect(rule('.zdoc-view')).toEqual({ color: '#000000 !important', 'background-color': '#ffffff !important' });
+    expect(rule('.zdoc-view *, .zdoc-view ::before, .zdoc-view ::after')).toEqual({ color: '#000000 !important' });
+    expect(rule('.zdoc-view *:not(.zdoc-icon)')).toEqual({ 'background-color': 'transparent !important' });
+    // A step's number, and a checked to-do's tick, drawn on a surface that is gone.
+    expect(rule('.zdoc-view .zdoc-step::before')).toEqual({ background: 'none !important' });
+    expect(rule('.zdoc-view .zdoc-task--checked > .zdoc-task__box::after')).toEqual({
+      'border-color': '#000000 !important',
+    });
+  });
+
+  it('prints no control: no carousel buttons, no row of tabs, no play button, no player', () => {
+    expect(
+      rule(
+        '.zdoc-view .zdoc-tabs__list, .zdoc-view .zdoc-carousel__controls, .zdoc-view .zdoc-embed__icon, ' +
+          '.zdoc-view .zdoc-embed__name, .zdoc-view .zdoc-audio',
+      ),
+    ).toEqual({ display: 'none' });
+  });
+
+  it("prints every tab's panel under its title, and every slide whole, one under another", () => {
+    expect(rule('.zdoc-view .zdoc-tabs--wired .zdoc-tab__title')).toEqual({ display: 'block' });
+    expect(rule('.zdoc-view .zdoc-tab__panel[hidden]')).toEqual({ display: 'block' });
+    expect(rule('.zdoc-view .zdoc-carousel__track')).toEqual({ display: 'block', overflow: 'visible' });
+    expect(rule('.zdoc-view .zdoc-carousel .zdoc-carousel__slide')).toMatchObject({
+      display: 'block',
+      'aspect-ratio': 'auto',
+    });
+    expect(rule('.zdoc-view .zdoc-carousel .zdoc-carousel__slide > .zdoc-image')).toEqual({
+      height: 'auto',
+      'object-fit': 'contain',
+    });
+  });
+
+  it('prints folded sections open, in a rule of their own', () => {
+    expect(rule('.zdoc-view details::details-content')).toEqual({ 'content-visibility': 'visible' });
+  });
+
+  it("prints an embed as its link, and an outside link's address after it, once", () => {
+    expect(rule('.zdoc-view .zdoc-embed-row a.zdoc-embed')).toMatchObject({ display: 'block', border: '0' });
+    expect(rule('.zdoc-view .zdoc-embed__link')).toMatchObject({ 'white-space': 'normal' });
+    expect(rule('.zdoc-view a[href^=http]::after')).toMatchObject({ content: '" (" attr(href) ")"' });
+    expect(rule('.zdoc-view .zdoc-embed-row a::after')).toEqual({ content: 'none' });
+  });
+
+  it("prints a file card as its name alone, without the address a link's is printed with", () => {
+    expect(rule('.zdoc-view .zdoc-file-row a::after')).toEqual({ content: 'none' });
+    // Each undoes the address at the same weight, so it comes after the rule that adds it.
+    const order = [...print.keys()];
+    const address = order.indexOf('.zdoc-view a[href^=http]::after');
+    expect(order.indexOf('.zdoc-view .zdoc-file-row a::after')).toBeGreaterThan(address);
+    expect(order.indexOf('.zdoc-view .zdoc-embed-row a::after')).toBeGreaterThan(address);
+  });
+
+  it('keeps a picture, a table row, a code block and a callout on one page, and pictures within it', () => {
+    expect(
+      rule(
+        '.zdoc-view .zdoc-image, .zdoc-view .zdoc-video, .zdoc-view .zdoc-code, .zdoc-view .zdoc-callout, .zdoc-view tr',
+      ),
+    ).toEqual({ 'break-inside': 'avoid' });
+    expect(rule('.zdoc-view img, .zdoc-view video')).toEqual({ 'max-width': '100%' });
+    expect(rule('.zdoc-view .zdoc-code')).toMatchObject({ overflow: 'visible', 'white-space': 'pre-wrap' });
   });
 });
