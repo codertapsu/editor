@@ -107,6 +107,7 @@ import { type Opener, openerOf, useVersionHistory } from './use-version-history.
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { useDraft } from './use-draft.js';
+import { useOutline } from './use-outline.js';
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
 function focusFree(dom: HTMLElement): boolean {
@@ -627,6 +628,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   }, [focused, noKeyboard, metrics.keyboardOpen]);
 
   const editable = !props.readOnly && props.ready !== false;
+  // The outline of the headings, from More: a panel beside a wide editor, else a sheet.
+  const outline = useOutline(editor, {
+    enabled: PROFILE_TOOLS[props.profile].outline && editable,
+    coarse: metrics.coarsePointer,
+  });
 
   // autoFocus once the editor can be typed in: a note waits for its first
   // sync, so at creation it is not yet.
@@ -725,6 +731,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !emojiSheet &&
     !moreSheet &&
     !history.open &&
+    !outline.sheet &&
     altSheet === undefined &&
     contentsTitle === undefined &&
     !linkSheet &&
@@ -947,10 +954,17 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     editor.commands.focus();
   };
   // The "⋯" sheet's entries: the tools for the whole text this surface offers.
-  const moreItems: MoreItem[] = history.item ? [history.item] : [];
+  const moreItems: MoreItem[] = [];
+  if (outline.hasHeadings) {
+    moreItems.push({ id: 'outline', label: t('rich-editor.outline', 'Outline'), icon: 'toc', run: outline.choose });
+  }
+  if (history.item) {
+    moreItems.push(history.item);
+  }
   // As the "+" sheet: on a phone it takes the keyboard's place.
   const openMore = () => {
     moreOpener.current = openerOf(document.activeElement, editor);
+    outline.beforeMore();
     if (touch) {
       editor.commands.blur();
     }
@@ -1746,7 +1760,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   ) : null;
 
   return (
-    <div className={`zre zre--${placement}${touch ? ' zre--touch' : ''}`} data-readonly={props.readOnly || undefined}>
+    <div
+      ref={outline.rootRef}
+      className={`zre zre--${placement}${touch ? ' zre--touch' : ''}${outline.panel ? ' zre--outline' : ''}`}
+      data-readonly={props.readOnly || undefined}>
       {placement === 'inline' && dock}
       {draftOffer && editable && (
         <DraftOfferBar
@@ -1787,6 +1804,18 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           />
         )}
       </div>
+      {/* After the notices: Tab reaches a notice's button right after the text, then the outline. */}
+      {outline.panel && outline.views && (
+        <outline.views.OutlinePanel
+          editor={editor}
+          headings={outline.headings}
+          current={outline.current}
+          positions={outline.positions}
+          onChoose={outline.panelGo}
+          onClose={outline.panelClose}
+          translate={t}
+        />
+      )}
       {notice && noticeAction && noticeBar && !undoRowFocused && (
         <UndoBar
           text={notice.text}
@@ -1886,6 +1915,18 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           container={dialog ?? document.body}
           onRestore={history.restore}
           onClose={history.close}
+          translate={t}
+        />
+      )}
+      {/* Loaded as the outline first opens (useOutline). */}
+      {outline.views && (
+        <outline.views.OutlineSheet
+          open={outline.sheet}
+          headings={outline.headings}
+          current={outline.current}
+          container={dialog ?? document.body}
+          onChoose={outline.sheetGo}
+          onClose={outline.sheetClose}
           translate={t}
         />
       )}

@@ -6,4 +6,6 @@
 export interface ProfileTools {
   /** Version history, where the host keeps versions (EditorHost.history). */
   history: boolean;
+  /** The outline of the headings (More's "Outline"), to see the text's shape and go to a heading. */
+  outline: boolean;
 }
