@@ -15,6 +15,8 @@ agree on, and nothing that needs a browser:
 | `convert/sanitize`     | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it                                                                           |
 | `convert/lower`        | `lowerDoc`: a document as an older schema can hold it, for clients that have not caught up                                                                                   |
 | `render/`              | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds` (the people the HTML shows), `docMentions` (every chip), `docTodos` (every to-do item) |
+| `text/`                | `textStats` and `docStats` (words, characters, reading time), `foldText` and `findAll` (search with or without accents and case)                                             |
+| `dates`                | `parseDateQuery`, `formatDateLabel`, `isOverdue`, `isIsoDate`: calendar days for date chips                                                                                  |
 | `profiles`             | What the UI offers to insert on comments, descriptions and notes                                                                                                             |
 
 `@codertapsu/editor-core/collab`, a separate entry so that readers never load yjs:
@@ -148,6 +150,75 @@ sees.
   as `docToText` does (chips as `@Label`, hard breaks as line breaks, trimmed), `checked` is
   `attrs.checked === true`, `dates` holds the days of the line's date chips in order, each once,
   and `mentions` the line's other chips, each kind and id once.
+
+## Search, word counts and dates
+
+Pure functions that need no DOM, for an editor's UI and a server alike.
+
+### Search
+
+`foldText(text)` folds text for searching without accents or case, in four steps:
+
+1. Lower-case each code point on its own with `toLowerCase()`. There is no final-sigma context,
+   so Σ is always σ; İ becomes i and a combining dot above.
+2. Decompose the result (NFD).
+3. Drop U+0300–U+036F, the combining diacritical marks. Every Vietnamese mark is among them:
+   grave, acute, tilde, hook above, dot below, breve, circumflex and horn. Marks outside the range
+   stay, such as Thai vowel signs.
+4. Replace đ with d (step 1 made Đ đ).
+
+It returns `{ folded, map }`: `map[i]` is the index in `text` of the code point that folded unit
+`i` came from, and `map[folded.length]` is `text.length`. A dropped mark has no entry. The strings
+in `src/text/fold-corpus.ts` check the fold against those steps written out, and can check any
+other implementation of them.
+
+`findAll(text, query, { matchAccents, matchCase })` returns every match as `{ from, to }`, indices
+into `text`, in order and never overlapping, so `text.slice(from, to)` is what was found. By
+default it uses the fold: "viet" finds "Việt" and "VIỆT", and "đi" finds "di" and "Đi". A match
+ends after the marks the fold dropped from its last letter. `matchCase` keeps case, and folds Đ
+to D. `matchAccents` keeps accents: it lower-cases the text and the query a code point at a time
+(not with `matchCase` too) and composes them (NFC), so a letter typed with combining marks still
+matches the same letter typed as one character. A match then takes whole letters, each with all
+its marks: "e" finds no "ệ", and "q" no "q̣". An empty query finds nothing.
+
+### Word counts
+
+`textStats(text, locale?)` returns `{ words, characters, readingMinutes }`. Words are the segments
+`Intl.Segmenter` finds word-like, so "don't" and "3.14" are one word each and punctuation or emoji
+none; characters are grapheme clusters, whitespace included, so a letter with its combining marks
+or an emoji with its modifiers is one; reading time is 200 words a minute, rounded up. Without
+`Intl.Segmenter`, a regular expression stands in that counts the same words in text written with
+spaces between words. `docStats(doc, locale?)` does the same for a stored document through
+`docToText`, one line per text block, so the words of separate blocks never run together, and a
+mention counts as its label's words.
+
+### Dates
+
+A date chip's day is a calendar day, `YYYY-MM-DD`, with no time and no zone. Today is the calendar
+date `now` falls on in the options' `timeZone` (an IANA id), or in the runtime's zone when there is
+none.
+
+- `parseDateQuery(query, { locale, now, timeZone })` reads what someone typed after "@" as up to six
+  `{ iso, label }`, best first, or none. It matches as a search does, accents and case ignored, and
+  the start of a phrase will do: "to" offers today and tomorrow, "th" the weekdays "thứ …". Words
+  of either language match whatever the locale; the locale picks the labels' language and puts its
+  own words first. Weeks start on Monday.
+  - Vietnamese: "hôm nay", "nay"; "mai", "ngày mai"; "mốt", "ngày mốt", "ngày kia"; "hôm qua";
+    "thứ 2" to "thứ 7" (or "thứ hai" to "thứ bảy"), "t2" to "t7", "chủ nhật", "cn" for the next
+    such day, today included; "tuần sau" or "tuần tới" before or after one of those for that day
+    of next week, and alone for next week's Monday.
+  - English: "today", "tomorrow", "yesterday"; a weekday's name or its first three letters for the
+    next such day, today included; "next" and one of those for that day of next week; "next week"
+    for next week's Monday.
+  - Numbers, day first: "15/12", "15-12" or "15.12" is the next 15 December, this year's if it is
+    today or later; "15/12/2027", or "15/12/27" for 2027; "2027-12-15". A day and an English
+    month: "15 dec", "dec 15", "15 december 2027". A day the calendar lacks (31/02) is never
+    offered.
+- `formatDateLabel(iso, { locale, now, timeZone })` draws a day: "Hôm nay", "Ngày mai", "Hôm qua",
+  else "Thứ 6, 15/12" in Vietnamese; "Today", "Tomorrow", "Yesterday", else "Fri 15 Dec" in
+  English, for any other locale. The year follows only when it is not this one.
+- `isOverdue(iso, now, { timeZone })` is true for a day before today, and `isIsoDate(value)` for a
+  `YYYY-MM-DD` string of a day the calendar has.
 
 ## Rules
 
