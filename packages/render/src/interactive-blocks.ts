@@ -406,12 +406,13 @@ const PICTURE_TAP_SLOP = 10;
 
 /**
  * The picture viewer, loaded on the first picture opened, since most
- * readers open none: its own chunk, which keeps this one small. One that
- * fails to load is asked for again on the next press.
+ * readers open none: its own chunk, which keeps this one small. Named for
+ * webpack as the editor's import of it is, so a page with both shares one
+ * chunk. One that fails to load is asked for again on the next press.
  */
 let viewerModule: Promise<typeof openImageViewer> | null = null;
 function loadViewer(): Promise<typeof openImageViewer> {
-  viewerModule ??= import('./image-viewer.js').then(
+  viewerModule ??= import(/* webpackChunkName: "image-viewer" */ './image-viewer.js').then(
     (module) => module.openImageViewer,
     (error: unknown) => {
       viewerModule = null;
