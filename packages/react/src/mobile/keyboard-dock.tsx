@@ -40,8 +40,11 @@ import { StepsRow } from './steps-row.js';
 import { type TableDockRow, TableRows } from './table-rows.js';
 import { TabsRow } from './tabs-row.js';
 
-/** Text alignments the Aa row offers; left is the default, stored as none. */
-const ALIGNMENTS = [
+/**
+ * Text alignments the Aa row offers; left is the default, stored as none.
+ * Each label is the catalog's English for its key (built-keys.spec.ts).
+ */
+export const ALIGNMENTS = [
   { value: 'left', icon: 'format_align_left', label: 'Align left' },
   { value: 'center', icon: 'format_align_center', label: 'Align center' },
   { value: 'right', icon: 'format_align_right', label: 'Align right' },

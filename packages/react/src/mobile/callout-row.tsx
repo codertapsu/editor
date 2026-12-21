@@ -7,8 +7,11 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { DockButton, Icon } from './dock-button.js';
 
-/** How each of a callout's styles is shown in the row. */
-const VARIANTS: Readonly<Record<CalloutVariant, { icon: IconName; label: string }>> = {
+/**
+ * How each of a callout's styles is shown in the row: each label the
+ * catalog's English for its key (built-keys.spec.ts).
+ */
+export const VARIANTS: Readonly<Record<CalloutVariant, { icon: IconName; label: string }>> = {
   default: { icon: 'chat_bubble', label: 'Plain' },
   info: { icon: 'info', label: 'Info' },
   success: { icon: 'check_circle', label: 'Success' },

@@ -47,6 +47,20 @@ const TEMPLATES: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
+ * The English each call that builds a key passes, by the key it builds:
+ * the tables and the template that built-keys.spec.ts checks against the
+ * catalog, since the editor ships no English of its own beside them.
+ */
+const BUILT_ENGLISH: Readonly<Record<string, string>> = {
+  'rich-editor.align-${value}': 'label',
+  'rich-editor.callout-${value}': 'VARIANTS[value].label',
+  'rich-editor.color-${token}': 'NAMES[token]',
+  'rich-editor.heading-${level}': '`Heading ${level}`',
+  // divider-row.tsx's rows, whose short names SHORT checks.
+  '${key}-short': 'short',
+};
+
+/**
  * Words for a live document's status, which the page around a collaborative
  * editor shows through useEditorI18n (its provider knows the state): no module
  * here asks for them.
@@ -68,7 +82,7 @@ const BESIDE = [
 ];
 /** A divider line's row: its key, its label, and its short name (the key's `-short`). */
 const SHORT = new RegExp(String.raw`\bkey:\s*${KEY},\s*label:\s*(?:${STRING}),\s*short:\s*(${STRING})`, 'g');
-const TEMPLATE = /\b(?:t|translate|current)\(\s*`([^`]*\$\{[^`]*)`/g;
+const TEMPLATE = /\b(?:t|translate|current)\(\s*`([^`]*\$\{[^`]*)`\s*,\s*(`[^`]*`|[\w.[\]]+)/g;
 
 const unquote = (literal: string): string => literal.slice(1, -1).replace(/\\(.)/g, '$1');
 const placeholders = (text: string): string[] =>
@@ -168,5 +182,21 @@ describe("the editor's own words", () => {
     expect(elsewhere.sort()).toEqual(Object.keys(ENGLISH_ELSEWHERE).sort());
     // The check covers the code's keys, not a few of them.
     expect(beside).toBeGreaterThan(400);
+  });
+
+  it('passes with each key it builds the English of a table checked against the catalog', () => {
+    const unchecked: string[] = [];
+    let calls = 0;
+    for (const { file, text } of files) {
+      for (const [, template = '', english = ''] of text.matchAll(TEMPLATE)) {
+        calls += 1;
+        if (BUILT_ENGLISH[template] !== english) {
+          unchecked.push(`${file}: ${template} with ${english}`);
+        }
+      }
+    }
+
+    expect(unchecked).toEqual([]);
+    expect(calls).toBeGreaterThanOrEqual(Object.keys(BUILT_ENGLISH).length);
   });
 });

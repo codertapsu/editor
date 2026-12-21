@@ -11,8 +11,8 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 import { Icon } from './dock-button.js';
 import { swallowEscapeKeyup, wrapTab } from './insert-sheet.js';
 
-/** Each token's name, in the labels. */
-const NAMES: Readonly<Record<PaletteToken, string>> = {
+/** Each token's name, in the labels: the catalog's English for its key (built-keys.spec.ts). */
+export const NAMES: Readonly<Record<PaletteToken, string>> = {
   gray: 'Gray',
   brown: 'Brown',
   orange: 'Orange',
