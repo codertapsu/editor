@@ -419,8 +419,16 @@ export function openImageViewer(
       toggle(event.clientX, event.clientY);
     }
   };
+  /** Whether the wheel turns over the caption, where it holds more than it shows. */
+  const overLongCaption = (event: WheelEvent): boolean =>
+    event.target instanceof Node && caption.contains(event.target) && caption.scrollHeight > caption.clientHeight;
   const onWheel = (event: WheelEvent): void => {
-    // The page under the viewer never scrolls.
+    // A caption too long to show whole scrolls under the wheel, as text does,
+    // and hands no scroll on to the page (overscroll-behavior). Anywhere else
+    // the page under the viewer never scrolls.
+    if (!event.ctrlKey && !event.metaKey && overLongCaption(event)) {
+      return;
+    }
     event.preventDefault();
     // Lines (Firefox's mouse wheel) and pages, in pixels.
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;

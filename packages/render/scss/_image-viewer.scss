@@ -131,6 +131,8 @@ $surface: var(--ze-viewer-surface, rgba(0, 0, 0, 0.55));
     max-height: 30vh;
     padding: 6px 12px;
     overflow-y: auto;
+    // Scrolled to its end, it leaves the page under the viewer where it is.
+    overscroll-behavior: contain;
     overflow-wrap: anywhere;
     text-align: center;
 

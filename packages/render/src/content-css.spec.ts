@@ -84,6 +84,10 @@ describe("content.css's picture viewer", () => {
     expect(rule('.zdoc-viewer__button[aria-disabled=true]')).toMatchObject({ opacity: '0.4' });
   });
 
+  it('scrolls a long caption without the page', () => {
+    expect(rule('.zdoc-viewer__caption')).toMatchObject({ 'overflow-y': 'auto', 'overscroll-behavior': 'contain' });
+  });
+
   it('keeps what a screen reader hears unseen', () => {
     expect(rule('.zdoc-viewer__live')).toEqual({
       position: 'absolute',

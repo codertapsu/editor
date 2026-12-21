@@ -260,6 +260,29 @@ describe('openImageViewer', () => {
     expect(placed()).toEqual(at(-30, -10, 1.649));
   });
 
+  it('lets the wheel scroll a caption too long to show whole, and nothing else under the viewer', () => {
+    open(0);
+    layout();
+    const caption = part('.zdoc-viewer__caption');
+    const wheel = (init: WheelEventInit = {}) => {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40, ...init });
+      caption.dispatchEvent(event);
+      return event;
+    };
+
+    // Shown whole, it has nothing to scroll: the wheel moves nothing.
+    expect(wheel().defaultPrevented).toBe(true);
+    Object.defineProperties(caption, {
+      scrollHeight: { value: 400, configurable: true },
+      clientHeight: { value: 120, configurable: true },
+    });
+    expect(wheel().defaultPrevented).toBe(false);
+    expect(placed()).toEqual(FIT);
+    // Ctrl or ⌘ with the wheel still zooms the picture, wherever it turns.
+    expect(wheel({ ctrlKey: true, deltaY: -100 }).defaultPrevented).toBe(true);
+    expect(placed()).not.toEqual(FIT);
+  });
+
   it('toggles 2.5× about the point double-clicked, but not on the double click that opened it', () => {
     open(0);
     layout();
