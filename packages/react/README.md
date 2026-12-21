@@ -213,6 +213,40 @@ entries in "+" and "/" say so in the notice under the editor, and the next press
 an entry from "/" takes out what was typed for it, as every "/" item does. Remove needs nothing more
 than the row.
 
+## Pasted links as chips
+
+A link to a task or a note, pasted alone (an address and nothing else, as plain text or HTML), becomes
+its chip where the provider can tell which item the address points at: give it a `parseUrl` too.
+
+```ts
+const tasks: ReferenceProvider = {
+  search,
+  resolve,
+  // The task an address points at, read from the address alone (no request): its id, else null.
+  parseUrl: (url) => /^https:\/\/tasks\.example\.com\/t\/(\d+)$/.exec(url)?.[1] ?? null,
+};
+```
+
+- **What happens.** The link goes in as any link does. Once `resolve` says the reader may see the item,
+  and what it is called, the link becomes the item's chip, labelled with that title, and the notice under
+  the editor says "Pasted as a task" (or "Pasted as a note") with Undo, which puts the link back as it was
+  pasted, edits made since or not. The editor's own undo takes back the chip first, then the paste; what
+  is typed right after the chip is a step of its own, taken back before it.
+- **Following the document.** The link is found again where it was pasted, followed through whatever
+  changed while resolve was out, typed or a collaborator's, as an upload is; one edited or removed
+  meanwhile stays as it is. While a word is being composed (a phone's keyboard composes each one, as
+  Telex and VNI do), the chip waits for it to end.
+- **When it stays a link.** Without `parseUrl` or `resolve`, without access or a title, where a chip
+  cannot go (a code block, a section's or a tab's title), over a selection (a paste there links the
+  selection, as before), or where the editor stopped taking edits meanwhile.
+- **What `parseUrl` is asked.** The address as the link stores it, always http or https: "example.com/t/12"
+  pasted is asked as "https://example.com/t/12". A task's provider is asked before a note's, right after
+  the paste goes in, and answers at once, from the address alone; one that throws counts as knowing none.
+
+What makes a pasted link its chip, and reads the address, loads with the first word pasted alone where
+a provider has `parseUrl`; one that cannot load, offline say, leaves the link a link, and the next such
+paste asks for it again.
+
 ## Beautify
 
 A code block's Beautify button formats its code with the host's `codeFormatter`. Without one, code
