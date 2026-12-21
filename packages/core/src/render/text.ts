@@ -12,6 +12,14 @@ function leafText(leaf: ProseMirrorNode): string {
 }
 
 /**
+ * A text block as one line of docToText: mentions read `@Name`, like the chip, hard breaks are
+ * line breaks, and the ends are trimmed.
+ */
+export function lineText(block: ProseMirrorNode): string {
+  return block.textBetween(0, block.content.size, undefined, leafText).trim();
+}
+
+/**
  * The document as plain text, one line per text block — the comment `body`
  * the server turns into notification snippets. Mentions read `@Name`, like the
  * chip; media contributes nothing.
@@ -25,7 +33,7 @@ export function docToText(input: RenderableDoc): string {
       return true;
     }
 
-    const line = node.textBetween(0, node.content.size, undefined, leafText).trim();
+    const line = lineText(node);
     if (line.length > 0) {
       lines.push(line);
     }

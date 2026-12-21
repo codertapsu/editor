@@ -4,18 +4,18 @@ The framework-free half of [@codertapsu/editor](https://github.com/codertapsu/ed
 editor on ProseMirror via Tiptap 3. It holds what the editors, the read views and a server must
 agree on, and nothing that needs a browser:
 
-| Module                 | What it does                                                                                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `schema/`              | The document schema: Tiptap extensions for every node and mark, `SCHEMA_VERSION` and `SCHEMA_ADDITIONS`, the colour palette, the embed allowlist |
-| `envelope`             | How rich documents are stored (`{ format: 'zdoc', v, schema, doc }`) and `detectFormat` for every legacy shape                                   |
-| `convert/content`      | `contentToDoc`: any stored value — envelope, document, Yoopta value, Yoopta HTML, HTML, plain text — as a document                               |
-| `convert/html`         | `yooptaFromHtml` (Yoopta's JSON blob, no DOM needed), `htmlToDoc` (the schema's parse rules), `textToDoc`                                        |
-| `convert/yoopta-json`  | Yoopta content → a document in this schema, with a report of what was simplified or dropped                                                      |
-| `convert/pm-to-yoopta` | `docToYoopta`: a document back to Yoopta, for old clients, rollback and round-trip checks                                                        |
-| `convert/sanitize`     | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it                                               |
-| `convert/lower`        | `lowerDoc`: a document as an older schema can hold it, for clients that have not caught up                                                       |
-| `render/`              | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds` (the people the HTML shows)                                |
-| `profiles`             | What the UI offers to insert on comments, descriptions and notes                                                                                 |
+| Module                 | What it does                                                                                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema/`              | The document schema: Tiptap extensions for every node and mark, `SCHEMA_VERSION` and `SCHEMA_ADDITIONS`, the colour palette, the embed allowlist                             |
+| `envelope`             | How rich documents are stored (`{ format: 'zdoc', v, schema, doc }`) and `detectFormat` for every legacy shape                                                               |
+| `convert/content`      | `contentToDoc`: any stored value — envelope, document, Yoopta value, Yoopta HTML, HTML, plain text — as a document                                                           |
+| `convert/html`         | `yooptaFromHtml` (Yoopta's JSON blob, no DOM needed), `htmlToDoc` (the schema's parse rules), `textToDoc`                                                                    |
+| `convert/yoopta-json`  | Yoopta content → a document in this schema, with a report of what was simplified or dropped                                                                                  |
+| `convert/pm-to-yoopta` | `docToYoopta`: a document back to Yoopta, for old clients, rollback and round-trip checks                                                                                    |
+| `convert/sanitize`     | `toValidDoc`: the gate every document passes before an editor, renderer or the Yjs binding sees it                                                                           |
+| `convert/lower`        | `lowerDoc`: a document as an older schema can hold it, for clients that have not caught up                                                                                   |
+| `render/`              | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds` (the people the HTML shows), `docMentions` (every chip), `docTodos` (every to-do item) |
+| `profiles`             | What the UI offers to insert on comments, descriptions and notes                                                                                                             |
 
 `@codertapsu/editor-core/collab`, a separate entry so that readers never load yjs:
 
@@ -128,6 +128,26 @@ headings, lists, quotes, code, media, mentions, tables, callouts, details, embed
 `tableOfContents`. Notes offer everything; comments and descriptions the composer set. An app
 offers a schema-2 block only where it also allows schema 2 (for example, behind a feature
 switch while its readers roll out).
+
+## Chips and to-dos
+
+A chip is a `mention` node: a person (`kind: 'user'`), a page, a day. A date chip is a mention
+of kind `date` whose id is the day, `YYYY-MM-DD`, so it needs nothing new in the schema. Both
+walkers take what `docToHtml` takes (an envelope, a document's JSON or a ProseMirror node) and
+read the document as it renders, after `toValidDoc`'s repairs, so they list only what a reader
+sees.
+
+- `docMentions(doc)` lists every chip as `{ kind, id, label }`, each kind and id once, first
+  occurrence first. A chip with no id is left out, and so is a date chip whose id is not a real
+  day (`isIsoDate`). `label` is `''` when the chip has none, and a chip with no kind is a
+  person's, as it renders. `docMentionIds` still lists the people alone.
+- `docTodos(doc)` lists every to-do item in document order as `{ text, checked, dates, mentions }`,
+  wherever it sits: a list, a quote, a callout, a section, a table, a tab, a step. An item nested
+  under another is an entry of its own. Each is read from its own line, the item's first text
+  block; what is nested under it, or follows that line, is not part of it. `text` reads the line
+  as `docToText` does (chips as `@Label`, hard breaks as line breaks, trimmed), `checked` is
+  `attrs.checked === true`, `dates` holds the days of the line's date chips in order, each once,
+  and `mentions` the line's other chips, each kind and id once.
 
 ## Rules
 
