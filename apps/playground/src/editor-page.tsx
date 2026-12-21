@@ -9,7 +9,7 @@ import '@codertapsu/editor-render/content.css';
 import './playground.css';
 
 import { wireChrome } from './chrome';
-import { host, people, placeholderIn } from './host';
+import { editorPageHost, people, placeholderIn, versions } from './host';
 import { ReadView } from './read-view';
 import { sampleDocument } from './sample';
 import { param, rememberParam } from './settings';
@@ -51,6 +51,10 @@ function EditorPage() {
   useEffect(() => {
     localStorage.setItem(KEPT, writeEditorValue(settled, SCHEMA_VERSION));
   }, [settled]);
+  // A version kept now (Save this version, or before a restore) is of the document as it is.
+  useEffect(() => {
+    versions.follow(doc);
+  }, [doc]);
 
   const startOver = (): void => {
     localStorage.removeItem(KEPT);
@@ -124,7 +128,7 @@ function EditorPage() {
             defaultValue={doc}
             onChange={setDoc}
             profile={profile}
-            host={host}
+            host={editorPageHost}
             mentions={people}
             schemaCeiling={() => schema}
             readOnly={readOnly}
