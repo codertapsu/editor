@@ -11,6 +11,7 @@ export type { EditorTextFile } from './models/editor-text-file.model.js';
 export type { HistoryEntry } from './models/history-entry.model.js';
 export type { HistoryProvider } from './models/history-provider.model.js';
 export type { HistoryReason } from './models/history-reason.model.js';
+export type { ImagePolicy } from './models/image-policy.model.js';
 export type { MentionCandidate } from './models/mention-candidate.model.js';
 export type { MentionSource } from './models/mention-source.model.js';
 export type { MountedEditor } from './models/mounted-editor.model.js';

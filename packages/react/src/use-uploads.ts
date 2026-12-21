@@ -8,6 +8,7 @@ import { insertImageSlide } from './editor/carousel.js';
 import { formatFileSize } from './editor/file-size.js';
 import { accepts, kindOf } from './editor/file-types.js';
 import { insertBlock } from './editor/insert-block.js';
+import { canPrepare, prepareImage } from './editor/prepare-image.js';
 import { trackChanges, type TrackedChanges } from './editor/track-changes.js';
 import { UploadCard } from './editor/upload-card.js';
 import { addCards, cardPlace, landCard, removeCard } from './editor/upload-cards.js';
@@ -73,16 +74,18 @@ interface Uploads {
    * Uploads one file behind the notice under the editor ("Đang tải lên
    * ảnh.jpg… 45%"), as `kind`, and resolves once it is in, or not. Never
    * rejects. Without the host's `upload`, a local preview at once. For a
-   * replacement, which keeps its notice. A file of a type the editor does
-   * not take as `kind`, or larger than the host's limit, is not sent.
+   * replacement, which keeps its notice. A picture is made smaller first
+   * (prepareImage). A file of a type the editor does not take as `kind`, or
+   * larger than the host's limit as it would go, is not sent.
    */
   send: (file: File, kind: MediaKind) => Promise<SentFile>;
   /**
    * Puts files in as blocks, in their order, at `target`: each shown as a
-   * card while it uploads (UploadCards), or, without the host's `upload`,
-   * each a local preview at once, as before. A file of a type the editor
-   * does not take, or larger than the host's limit, stays out, and a notice
-   * names it; the others go in.
+   * card while it is made ready (a picture made smaller) and uploads
+   * (UploadCards), or, without the host's `upload`, each a local preview at
+   * once, as before. A file of a type the editor does not take, or larger
+   * than the host's limit as it would go, stays out, and a notice names it;
+   * the others go in.
    */
   insert: (files: readonly File[], target: UploadTarget) => void;
   /**
@@ -95,19 +98,36 @@ interface Uploads {
 
 /**
  * A file going in through a card: what it goes in as, its upload, and what
- * became of it. `live` while on its way, `failed` until Retry or Remove,
- * `in` once its block went in, `gone` once called off or removed.
+ * became of it. `live` while it is made ready and on its way, `failed`
+ * until Retry or Remove, `in` once its block went in, `gone` once called
+ * off, removed or refused.
  */
 interface Job {
   id: number;
-  // The jobs of the files that came with it, this one's too, in their order.
-  group: Job[];
+  // The files that came with it, this one too.
+  batch: Batch;
+  // The file as it was picked, pasted or dropped: its name is the one the
+  // card and the block show, and a picture's description.
   file: File;
+  // The file that goes: `file` itself, or the picture made smaller from it;
+  // null until it was (prepareImage). Retry sends it again as it is.
+  ready: File | null;
   media: MediaKind;
   card: UploadCard;
   // Its upload while one is on its way, to call off.
   controller: AbortController | null;
   state: 'live' | 'failed' | 'in' | 'gone';
+}
+
+/**
+ * Files picked, pasted or dropped together: their jobs, in their order, and
+ * why those refused were, as the notice said it. A picture is measured only
+ * once it was made smaller, after the others went in or not: its refusal is
+ * said with the earlier ones, so none of them goes unnamed.
+ */
+interface Batch {
+  jobs: Job[];
+  said: string[];
 }
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
@@ -205,12 +225,13 @@ function progressNotice(name: string, latest: RefObject<UploadsOptions>) {
  * file goes in as, a signal, and a way to say how far it has got.
  *
  * An insert shows each file as a card where its block will go (UploadCards),
- * with its progress and Cancel, and Retry once it failed; the block takes
- * the card's place once the file is in, in one transaction, and only while
- * the editor takes edits. Files that came together go in in their order,
- * however their uploads finish; only the last is selected, as a single file
- * is, and the editor takes the focus back only if nothing else took it
- * meanwhile.
+ * with its progress and Cancel, and Retry once it failed; a picture is made
+ * smaller first (prepareImage, EditorHost.imagePolicy), the card saying so.
+ * The block takes the card's place once the file is in, in one transaction,
+ * and only while the editor takes edits. Files that came together go in in
+ * their order, however their uploads finish; only the last is selected, as
+ * a single file is, and the editor takes the focus back only if nothing
+ * else took it meanwhile.
  *
  * A carousel's new slide and a replacement keep the notice under the
  * editor, which says how far they have got (`send`).
@@ -238,26 +259,40 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
      * filter is a hint the person can turn off, and a paste or a drop has
      * none. A picture or a video goes in as the picker's would (any
      * "image/*", any "video/*"); any other file must be one of the host's
-     * `acceptedFileTypes`, when it gives them. The server enforces the same
-     * size limit, but the person would wait for the whole file to travel
-     * first.
+     * `acceptedFileTypes`, when it gives them.
      */
-    const refusal = (file: File, media: MediaKind): string | null => {
-      const { host } = latest.current;
-      if (!accepts(file, media === 'file' ? (host.acceptedFileTypes?.() ?? []) : [`${media}/*`])) {
-        return t('rich-editor.upload-type-refused', "{{ name }} can't be added: this type of file isn't accepted.", {
-          name: file.name,
-        });
-      }
-      const limit = host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
-      if (file.size > limit) {
-        return t('rich-editor.upload-too-large', '{{ name }} is larger than {{ limit }}.', {
-          name: file.name,
-          limit: formatFileSize(limit),
-        });
-      }
+    const refusedType = (file: File, media: MediaKind): string | null => {
+      const accepted = media === 'file' ? (latest.current.host.acceptedFileTypes?.() ?? []) : [`${media}/*`];
 
-      return null;
+      return accepts(file, accepted)
+        ? null
+        : t('rich-editor.upload-type-refused', "{{ name }} can't be added: this type of file isn't accepted.", {
+            name: file.name,
+          });
+    };
+    /**
+     * Why `file` may not go, by its size, in a sentence that names it as
+     * `name` (the picture as it was picked, for one made smaller); null when
+     * it may. Measured as it would go: a picture once it was made smaller.
+     * The server enforces the same limit, but the person would wait for the
+     * whole file to travel first.
+     */
+    const refusedSize = (file: File, name = file.name): string | null => {
+      const limit = latest.current.host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
+
+      return file.size > limit
+        ? t('rich-editor.upload-too-large', '{{ name }} is larger than {{ limit }}.', {
+            name,
+            limit: formatFileSize(limit),
+          })
+        : null;
+    };
+    // Whether a file uploaded as `media` is made smaller first (a picture
+    // prepareImage may make something of): measured only once it was.
+    const prepares = (file: File, media: MediaKind) => {
+      const { upload, imagePolicy } = latest.current.host;
+
+      return Boolean(upload) && media === 'image' && canPrepare(file, imagePolicy);
     };
     // The editor, while there is one to put files in.
     const editorNow = () => {
@@ -300,8 +335,11 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
 
     // Whether no file after this one, of those that came with it, went in or
     // still may (failed ones wait for a person): the last is the one selected.
-    const isLast = (job: Job) =>
-      job.group.slice(job.group.indexOf(job) + 1).every((other) => other.state === 'gone' || other.state === 'failed');
+    const isLast = (job: Job) => {
+      const { jobs: all } = job.batch;
+
+      return all.slice(all.indexOf(job) + 1).every((other) => other.state === 'gone' || other.state === 'failed');
+    };
 
     /**
      * The file is in: its block takes the card's place, in one transaction,
@@ -368,19 +406,51 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
       job.card.destroy();
     };
 
-    // Its upload, from the start: on the first go, and on Retry once it failed.
+    /**
+     * The picture made smaller (prepareImage), the card saying "Preparing…"
+     * meanwhile, and measured then, as it will go: a 12 MB photo that
+     * becomes 1.5 MB goes in under a 2 MB limit. Null if it may not go after
+     * all (its card goes, and the notice names it with the others refused),
+     * or if it was called off meanwhile.
+     */
+    const prepare = async (job: Job): Promise<File | null> => {
+      job.card.setPhase('preparing');
+      const ready = await prepareImage(job.file, latest.current.host.imagePolicy);
+      if (job.state !== 'live') {
+        return null;
+      }
+      const refused = refusedSize(ready, job.file.name);
+      if (refused) {
+        job.state = 'gone';
+        takeAway(job);
+        job.batch.said.push(refused);
+        notify(job.batch.said.join(' '));
+
+        return null;
+      }
+      job.ready = ready;
+
+      return ready;
+    };
+
+    // Its upload, from the start: on the first go, made ready first, and on
+    // Retry once it failed, as it was made ready.
     const start = async (job: Job) => {
       const upload = latest.current.host.upload;
       if (!upload || job.state === 'in' || job.state === 'gone') {
         return;
       }
+      job.state = 'live';
+      const ready = job.ready ?? (await prepare(job));
+      if (!ready) {
+        return;
+      }
       const controller = new AbortController();
       job.controller = controller;
-      job.state = 'live';
       job.card.setPhase('uploading');
       live.add(controller);
       try {
-        const src = await upload(job.file, {
+        const src = await upload(ready, {
           kind: job.media,
           signal: controller.signal,
           onProgress: (fraction) => {
@@ -453,7 +523,8 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
 
     // Uploads one file behind the notice under the editor (Uploads.send).
     const send = async (file: File, kind: MediaKind): Promise<SentFile> => {
-      const refused = refusal(file, kind);
+      const prepared = prepares(file, kind);
+      const refused = refusedType(file, kind) ?? (prepared ? null : refusedSize(file));
       if (refused) {
         return { error: refused };
       }
@@ -463,11 +534,22 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
         return { src: URL.createObjectURL(file) };
       }
       notify(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
+      // On the list from the start, so that taking the editor out while the
+      // picture is made smaller calls its upload off before it begins.
       const controller = new AbortController();
       live.add(controller);
       const progress = progressNotice(file.name, latest);
       try {
-        const src = await upload(file, { kind, signal: controller.signal, onProgress: progress.report });
+        // A picture made smaller first, and measured then, as it will go.
+        const ready = prepared ? await prepareImage(file, latest.current.host.imagePolicy) : file;
+        if (controller.signal.aborted) {
+          return null;
+        }
+        const tooLarge = prepared ? refusedSize(ready, file.name) : null;
+        if (tooLarge) {
+          return { error: tooLarge };
+        }
+        const src = await upload(ready, { kind, signal: controller.signal, onProgress: progress.report });
 
         return controller.signal.aborted ? null : { src };
       } catch {
@@ -576,12 +658,14 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
         const said: string[] = [];
         const going = files.flatMap((file) => {
           const media = at.media ?? kindOf(file);
-          const refused = refusal(file, media);
+          // A picture made smaller first is measured once it was (prepare).
+          const prepared = prepares(file, media);
+          const refused = refusedType(file, media) ?? (prepared ? null : refusedSize(file));
           if (refused) {
             said.push(refused);
           }
 
-          return refused ? [] : [{ file, media }];
+          return refused ? [] : [{ file, media, prepared }];
         });
         if (said.length > 0) {
           notify(said.join(' '));
@@ -595,15 +679,16 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
           return;
         }
         ids += 1;
-        const group: Job[] = [];
+        const batch: Batch = { jobs: [], said };
         const places: UploadCardPlace[] = [];
         const place = { group: ids, from: at.from, to: at.to, assoc: 1 as const, text: at.text };
-        for (const { file, media } of going) {
+        for (const { file, media, prepared } of going) {
           ids += 1;
           const job: Job = {
             id: ids,
-            group,
+            batch,
             file,
+            ready: prepared ? null : file,
             media,
             controller: null,
             state: 'live',
@@ -623,7 +708,7 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
               media === 'image',
             ),
           };
-          group.push(job);
+          batch.jobs.push(job);
           jobs.set(job.id, job);
           places.push({
             ...place,
@@ -633,7 +718,7 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
           });
         }
         target.view.dispatch(addCards(target.state.tr, places));
-        for (const job of group) {
+        for (const job of batch.jobs) {
           void start(job);
         }
       },

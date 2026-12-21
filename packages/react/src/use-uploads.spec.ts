@@ -38,8 +38,19 @@ interface Asked {
 
 const MEDIA = ['image', 'video', 'file'] as const;
 
+const MB = 1024 * 1024;
+
 /** A file of `size` bytes. */
 const file = (name: string, type: string, size = 16): File => new File([new Uint8Array(size)], name, { type });
+
+/** A JPEG photo of `size` bytes, which says where it was taken (Exif) when `exif`. */
+const photo = (name: string, size: number, exif: boolean): File => {
+  const bytes = new Uint8Array(size);
+  // Its first marker, then an APP1 segment of 8 bytes: "Exif" and two zero bytes.
+  bytes.set([0xff, 0xd8, 0xff, 0xe1, 0, 8, ...(exif ? [0x45, 0x78, 0x69, 0x66] : [0, 0, 0, 0]), 0, 0]);
+
+  return new File([bytes], name, { type: 'image/jpeg' });
+};
 
 /** The blocks of a document, as `type:what` (a picture's address, a file's name, a line's text), at any depth. */
 function blocks(doc: JSONContent): string[] {
@@ -157,7 +168,46 @@ describe('uploads in the editor', () => {
     mounted?.destroy();
     others.forEach((other) => other.destroy());
     element.remove();
+    vi.unstubAllGlobals();
   });
+
+  /**
+   * jsdom decodes and draws no pictures: these stand in for the browser's.
+   * A picture decodes to the size given for its name, once the test lets it
+   * when it is `held` (the function returned does), and is encoded to
+   * `encoded` bytes (1.5 MB) of the type asked. Says which pictures were
+   * decoded.
+   */
+  const stubPictures = (sizes: Record<string, [number, number]>, held?: string, encoded = 1.5 * MB) => {
+    const decoded: string[] = [];
+    let release: () => void = () => undefined;
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal('createImageBitmap', async (source: File) => {
+      decoded.push(source.name);
+      if (source.name === held) {
+        await hold;
+      }
+      const [width, height] = sizes[source.name]!;
+
+      return { width, height, close: () => undefined };
+    });
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        public getContext() {
+          return { fillRect: () => undefined, drawImage: () => undefined };
+        }
+
+        public convertToBlob(options: { type: string }) {
+          return Promise.resolve(new Blob([new Uint8Array(encoded)], { type: options.type }));
+        }
+      },
+    );
+
+    return { decoded, release };
+  };
 
   const mount = async (props: RichEditorProps): Promise<RichEditorHandle> => {
     mounted = mountEditor(element, props);
@@ -573,6 +623,85 @@ describe('uploads in the editor', () => {
     expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai', 'file:a.pdf', 'file:c.txt', 'p:']);
   });
 
+  it('measures a picture once it was made smaller, and says Preparing… meanwhile', async () => {
+    const pictures = stubPictures({ 'ảnh.heic': [4032, 3024], 'chụp.png': [1200, 800] }, 'ảnh.heic');
+    const handle = await mount({ host: { upload, maxFileSize: () => 2 * MB }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [
+      file('ảnh.heic', 'image/heic', 12 * MB),
+      file('quay.gif', 'image/gif', 3 * MB),
+      file('chụp.png', 'image/png', 3 * MB),
+    ]);
+
+    // The GIF, never made smaller, is measured at once; the screenshot,
+    // which needed nothing, once that was known: both named.
+    await until(() => notice() === 'quay.gif is larger than 2.0 MB. chụp.png is larger than 2.0 MB.');
+    expect(shown()).toEqual(['p:Một', 'p:Hai', 'card:ảnh.heic']);
+    expect(cards()[0]!.querySelector('.zre-upload__status')?.textContent).toBe('Preparing…');
+    expect(asked).toEqual([]);
+
+    // 12 MB made 1.5 MB goes under the 2 MB limit, as a JPEG.
+    pictures.release();
+    await until(() => asked.length === 1);
+    expect([asked[0]!.file.name, asked[0]!.file.type, asked[0]!.file.size]).toEqual([
+      'ảnh.jpg',
+      'image/jpeg',
+      1.5 * MB,
+    ]);
+    expect(cards()[0]!.querySelector('.zre-upload__status')?.textContent).toBe('');
+    expect(pictures.decoded).toEqual(['ảnh.heic', 'chụp.png']);
+
+    asked[0]!.resolve('https://example.com/anh.jpg');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai', 'image:https://example.com/anh.jpg', 'p:']);
+  });
+
+  it('sends a picture as it is with no image policy, and measures it as it is', async () => {
+    const pictures = stubPictures({ 'ảnh.jpg': [4032, 3024], 'nhỏ.jpg': [1600, 1200] });
+    const small = file('nhỏ.jpg', 'image/jpeg', 1 * MB);
+    await mount({ host: { upload, maxFileSize: () => 2 * MB, imagePolicy: false }, defaultValue: TWO_LINES });
+    await pickFromSheet('image');
+    choose('image', [file('ảnh.jpg', 'image/jpeg', 12 * MB), small]);
+
+    await until(() => asked.length === 1);
+    expect(asked[0]!.file).toBe(small);
+    await noticeSays('ảnh.jpg is larger than 2.0 MB.');
+    expect(pictures.decoded).toEqual([]);
+  });
+
+  it('makes a picture that replaces another smaller before it uploads', async () => {
+    stubPictures({ 'mới.heic': [4032, 3024] });
+    const handle = await mount({ host: { upload, maxFileSize: () => 2 * MB }, defaultValue: IMAGE_DOC });
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+
+    button('Replace image')!.click();
+    choose('image', [file('mới.heic', 'image/heic', 12 * MB)]);
+    await until(() => asked.length === 1);
+    expect([asked[0]!.file.name, asked[0]!.file.size]).toEqual(['mới.jpg', 1.5 * MB]);
+
+    asked[0]!.resolve('https://example.com/moi.jpg');
+    await until(() => notice() === '');
+    expect(blocks(handle.getJSON())).toContain('image:https://example.com/moi.jpg');
+  });
+
+  it('refuses a photo that says where it was taken once made larger than the limit, rather than send its original', async () => {
+    const pictures = stubPictures({ 'đi.jpg': [1600, 1200], 'nhà.jpg': [1600, 1200] }, undefined, 2100 * 1024);
+    await mount({ host: { upload, maxFileSize: () => 2 * MB }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    const plain = photo('nhà.jpg', 1900 * 1024, false);
+    choose('image', [photo('đi.jpg', 1900 * 1024, true), plain]);
+
+    // With no Exif, the original goes: encoded again, it came out larger.
+    await until(() => asked.length === 1 && notice() !== '');
+    expect(asked[0]!.file).toBe(plain);
+    expect(notice()).toBe('đi.jpg is larger than 2.0 MB.');
+    expect(pictures.decoded).toEqual(['đi.jpg', 'nhà.jpg']);
+    expect(shown()).toEqual(['p:Một', 'p:Hai', 'card:nhà.jpg']);
+  });
+
   it('refuses what is not a picture from the picture picker, though its filter was turned off', async () => {
     await mount({ host: { upload }, defaultValue: TWO_LINES });
     await pickFromSheet('image');
@@ -660,6 +789,23 @@ describe('uploads in the editor', () => {
 
     expect([asked, cards()]).toEqual([[], []]);
     expect(blocks(handle.getJSON())).toEqual(['p:Mộtảnh.png', 'p:Hai']);
+  });
+
+  it('takes a HEIC photo pasted with no type as a picture, by its name, and makes it smaller', async () => {
+    stubPictures({ 'IMG_0001.HEIC': [4032, 3024] });
+    await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('IMG_0001.HEIC', '', 12 * MB)]) });
+    await until(() => asked.length === 1);
+
+    expect([asked[0]!.options.kind, asked[0]!.file.name, asked[0]!.file.type, asked[0]!.file.size]).toEqual([
+      'image',
+      'IMG_0001.jpg',
+      'image/jpeg',
+      1.5 * MB,
+    ]);
+    expect(shown()).toEqual(['p:Một', 'p:Hai', 'card:IMG_0001.HEIC']);
   });
 
   it('puts files dropped on the editor where they were dropped, and shows where while they are dragged', async () => {

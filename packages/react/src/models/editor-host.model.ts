@@ -4,6 +4,7 @@ import type { EditorMarkdown } from './editor-markdown.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
 import type { EditorTextFile } from './editor-text-file.model.js';
 import type { HistoryProvider } from './history-provider.model.js';
+import type { ImagePolicy } from './image-policy.model.js';
 import type { ReferenceKind } from './reference-kind.model.js';
 import type { ReferenceProvider } from './reference-provider.model.js';
 import type { UploadOptions } from './upload-options.model.js';
@@ -23,7 +24,19 @@ export interface EditorHost {
    * which dies with the page.
    */
   upload?: (file: File, options: UploadOptions) => Promise<string>;
-  /** The largest file an upload takes, in bytes: read when a file is picked. */
+  /**
+   * How a picture is made smaller before it uploads (ImagePolicy): on by
+   * default, with ImagePolicy's defaults, for every picture the host's
+   * `upload` takes; `false` sends each one as it was picked. Read as each
+   * picture goes. Without `upload` there is nothing to send, and a picture
+   * goes in as it is.
+   */
+  imagePolicy?: ImagePolicy | false;
+  /**
+   * The largest file an upload takes, in bytes: read as each file goes. A
+   * picture is measured once it was made smaller (`imagePolicy`), so a 12 MB
+   * photo that becomes 1.5 MB goes in under a 2 MB limit.
+   */
   maxFileSize?: () => number;
   /**
    * What the file picker offers, as `accept` takes it (MIME types or
