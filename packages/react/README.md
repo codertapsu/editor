@@ -14,8 +14,9 @@ The editor of [codertapsu/editor](https://github.com/codertapsu/editor): Tiptap 
   a phone the typing tips.
 - Typed shortcuts work on phone keyboards too: `# `, `- `, `1. `, `[ ] `, `> `, ` ``` `, `---`,
   `**bold**`, `~~strike~~`, `` `code` ``, `==highlight==`.
-- `@` mentions and `:` emoji are matched from the document, not from keys, so input methods that
-  compose words (Vietnamese Telex and VNI among them) keep working.
+- `@` mentions (people, and days), `#` tasks, `[[` notes and `:` emoji are matched from the document,
+  not from keys, so input methods that compose words (Vietnamese Telex and VNI among them) keep
+  working. Tasks and notes come from the host: see [References](#references).
 - Uploads go through the host. Shared documents work through Yjs, with carets and presence.
 - Vietnamese and English are built in.
 
@@ -112,6 +113,8 @@ const host: EditorHost = {
   i18n: { locale: () => 'vi', subscribe: (onChange) => () => undefined },
   codeFormatter: prettierFormatter, // without it, code blocks have no Beautify
   history: versions, // a note's versions: without it, no Version history
+  references: { task: tasks, note: notes }, // what "#" and "[[" link: see References
+  openReference: ({ kind, id }) => openItem(kind, id), // a chip's Open; without it, a chip has none
 };
 ```
 
@@ -148,6 +151,67 @@ tell apart the people who may share a device, with their user id, say: anyone wi
 the storage. A draft nobody touches is dropped after `ttlDays` (7 by default); at most 50 are kept, and
 one longer than 256 K characters, as stored, is not kept. A shared document (`collaboration`) keeps no
 draft.
+
+## References
+
+Chips link a task, a note or a day into the text. Tasks and notes come from the host, a provider for
+each kind, and each kind is offered only where its provider is; days are built in, offered wherever
+`@` is.
+
+```ts
+const tasks: ReferenceProvider = {
+  // The items for what was typed: { id, label, detail? }, detail a second line (a project's name).
+  search: async (query, { signal }) => (await fetch(`/api/tasks?q=${encodeURIComponent(query)}`, { signal })).json(),
+  // What each chip shows now, by id: { access, label?, status?: 'open' | 'done' | 'closed' }.
+  resolve: async (ids, { signal }) =>
+    (await fetch('/api/tasks/states', { method: 'POST', body: JSON.stringify(ids), signal })).json(),
+};
+```
+
+- **Typing.** `#` followed by anything but a space or another `#` lists tasks: `# `, `## ` and `### `
+  still make headings, and `C#` in a word opens nothing. `[[` lists notes. `@` lists people, then
+  days, read in the editor's language by editor-core's `parseDateQuery`: "@mai" is a name, and
+  tomorrow in Vietnamese, so the person comes first and the day after. A list asks `search` once
+  typing pauses (about 200 ms), and a newer query aborts the request before.
+- **Without a trigger.** "Link a task" and "Link a note" in the "+" sheet, and on a desktop among the
+  "/" items, open the same search in a sheet; "Date" opens the browser's own date picker. The chip
+  goes in where the caret was, followed through whatever changed meanwhile, and only while the editor
+  takes edits.
+- **What is stored.** A chip is editor-core's `mention` node, `{ kind, id, label }`, of kind `'task'`,
+  `'note'` or `'date'` (a person's is `'user'`): its HTML and text keep "@label" for every kind. A day's
+  id is its date, `YYYY-MM-DD`, and its label the day with its year in the author's language ("Thứ 6,
+  25/12/2026", "Fri 25 Dec 2026", editor-core's `dateChipLabel`), right on any later day. The editor
+  draws a day as it reads today ("Ngày mai"), and in the error colour once it has passed on an unticked
+  to-do.
+- **What resolve says.** With `resolve`, a task's or a note's chip shows its title and status now: done
+  struck through, closed muted, and "No access" where the reader has none. It is asked once for every
+  chip of a kind drawn at the same moment, up to 100 ids a call and only for ids it does not know yet;
+  answers are kept for the page's life, for each provider object, so keep the same object; an id an
+  answer leaves out keeps its stored label and is not asked about again while the page is open; a call
+  that fails is asked again on the next need (the editor's focus, the page shown again), never in a
+  loop. What it says is drawn, never written into the document: every reader would rewrite it, and in
+  a shared note one without access would erase the title. Without it, chips show their stored labels.
+- **"No access" hides nothing.** The label a chip was made with is part of the document: a reader
+  without access still finds it in the read view, in text copied out and in the page's HTML. "No
+  access" is how the editor draws the chip, not a redaction; keep out of a document what some of its
+  readers may not see.
+- **A chip's row.** A tap or a click on a chip brings up its row in the toolbar, as does the button
+  the toolbar shows for the chip right before the caret: Open, through `openReference` (a day has
+  none), Change, which opens the same search or the date picker, and Remove. A tap with a phone's
+  keyboard down leaves it down. In a read-only editor a task's, a note's or a person's chip is a link
+  where the host has `openReference`: a click opens it, and so do Enter and Space once Tab reaches it.
+- **What Open is given.** `openReference` gets the chip's kind and id as the document holds them, and
+  any client that writes documents may have set them: check both (a kind you know, an id of the form
+  yours take) and encode them before building an address from them. The editor asks it only for a
+  `'task'`, `'note'` or `'user'` chip whose id is at most 128 characters long.
+
+What only a chip being asked for needs loads then, so an editor that links nothing never downloads it:
+the search sheet and the date picker as the "+" sheet opens, "/" lists its items or a chip's row comes
+up; the row itself as the toolbar first shows a chip's button; and what reads resolve's answers with
+the first chip whose provider has one. Where that code cannot load, offline say, Change and the
+entries in "+" and "/" say so in the notice under the editor, and the next press asks for it again;
+an entry from "/" takes out what was typed for it, as every "/" item does. Remove needs nothing more
+than the row.
 
 ## Beautify
 
