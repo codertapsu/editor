@@ -69,8 +69,9 @@ function EditorPage() {
         <h1>The editor</h1>
         <p>
           One surface for the mouse and for the on-screen keyboard. On a phone, the toolbar docks on the keyboard; with
-          a mouse it sits above the editor, and notes add a &ldquo;/&rdquo; menu and a toolbar over selected text.
-          Uploads stay in this browser. The document is kept here between visits.
+          a mouse it sits above the editor, and notes add a &ldquo;/&rdquo; menu and a toolbar over selected text. Find,
+          in More options (&#8943;) or with Ctrl+F (&#8984;F on a Mac), finds and replaces in a note. Uploads stay in
+          this browser. The document is kept here between visits.
         </p>
       </section>
 
