@@ -260,6 +260,52 @@ What makes a pasted link its chip, and reads the address, loads with the first w
 a provider has `parseUrl`; one that cannot load, offline say, leaves the link a link, and the next such
 paste asks for it again.
 
+## Find and replace
+
+In a note, Find, the first entry in More options, opens the find bar in the toolbar's place: above the
+text with a mouse, where the entry shows its chord, and over the keyboard on touch. Mod-F (Ctrl+F, or
+⌘F on a Mac) opens it too while the text has focus. Text selected within one block fills its field. It
+finds what is typed once typing pauses, or once a keyboard has composed the word: each match is
+highlighted, the current one more strongly, and "3/12" says which one is current, or "No results" that
+nothing matches. A screen reader is told "3 of 12" once typing pauses, and at once after Next or
+Previous. Enter goes to the next match and Shift+Enter to the one before, as the arrows do, but not
+while a keyboard is composing a word, and Mod-F again, anywhere in the bar, selects the field's text.
+Escape or Close closes the bar and takes the highlights away, and the text has focus again, with the
+current match selected if it was gone to or could be seen.
+
+Each block is searched on its own, so no match runs from one block into the next, and a mention or a
+line break reads as one character that no query holds. Case and accents count only while Match case
+("Aa") or Match accents ("Áá") is on: by default "viet" finds "Việt" and "VIỆT", as editor-core's
+`findAll` finds them. The matches follow the document as it changes: found again at most every 150 ms
+while this person types, and at once after a change from someone else on a shared document. The
+current match stays current while it is there. At most 500 matches are highlighted at once, those
+around the current one, moving on with it; the count still counts every match.
+
+Going to a match shows it first: the closed sections around it open, its tab shows, and its slide
+scrolls into the carousel's view; then it scrolls into view, clear of the bar and the keyboard, and
+within any box the note scrolls in. A section opened so is stored and shared, as a press on its toggle
+is, so others on a shared document see it open too, but it is no step of Undo. A search alone only
+shows the current match where it can already be seen: what it takes to reveal one waits until it is
+gone to.
+
+While the editor takes edits, Replace shows a second row. There Replace, or Enter in its field,
+changes the current match and goes on to the next; a current match not shown yet (in a closed
+section, say) is gone to first, and changed on the next press. Replace all changes every match in one
+step, which one Undo takes back, said in the editor's notice ("Replaced 12") with Undo beside it. A
+replacement takes the marks of the first character it replaces. The bar opens from the text, so only
+while the editor takes edits; if the editor stops taking edits while it is open, it goes on finding,
+and Replace goes. Comments and descriptions have no find: there Mod-F stays the browser's. Nor do read
+views or a note that takes no edits, which are not the editor: the browser's own find (Ctrl+F, ⌘F)
+finds the text they show.
+
+The highlights are `--ze-find-match` and `--ze-find-match-current`, with
+`--ze-find-match-current-ring` around the current one: see-through, so that the text keeps its
+colours, light or dark, and a selection over a match still shows. Above the text the bar stays in view
+as the page scrolls, below what the host keeps at the top of the page (`--ze-page-inset-top`). Its code
+is a chunk of its own, which an app loads the first time the bar opens, or as More options opens,
+and so is the replace row's, the first time Replace is pressed. If one cannot load, offline say, the
+editor's notice says so, the bar stays closed, or Replace off, and the next press tries again.
+
 ## Beautify
 
 A code block's Beautify button formats its code with the host's `codeFormatter`. Without one, code
