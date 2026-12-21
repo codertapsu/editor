@@ -315,6 +315,88 @@ describe('docToMarkdown: blocks', () => {
   });
 });
 
+describe('docToMarkdown: chips as text', () => {
+  /** A chip with no label, as one is stored. */
+  const unlabelled = (kind: string, id: string): JSONContent => ({ type: 'mention', attrs: { kind, id, label: null } });
+  const chips = doc(
+    p(
+      t('Hi '),
+      mention('user', '42', 'Ann'),
+      t(', see '),
+      mention('task', '7', 'Fix the build'),
+      t(' by '),
+      mention('date', '2026-12-15', '15 Dec'),
+    ),
+  );
+
+  it("writes them as links unless asked, and as a reader sees them with `chips: 'text'`", () => {
+    expect(docToMarkdown(chips)).toBe('Hi [Ann](user:42), see [Fix the build](task:7) by [15 Dec](date:2026-12-15)');
+    expect(docToMarkdown(chips, { chips: 'link' })).toBe(docToMarkdown(chips));
+    expect(docToMarkdown(chips, { chips: 'text' })).toBe('Hi @Ann, see @Fix the build by 15 Dec');
+  });
+
+  it('writes a date chip without a label as its day, and any other chip without one as nothing', () => {
+    expect(
+      docToMarkdown(
+        doc(
+          p(t('a'), unlabelled('user', '42'), t(' b '), unlabelled('date', '2026-12-15'), t(' c'), {
+            type: 'mention',
+            attrs: { kind: 'date', id: 'tomorrow', label: null },
+          }),
+        ),
+        { chips: 'text' },
+      ),
+    ).toBe('a b 2026-12-15 c');
+    expect(docToMarkdown(doc(p(unlabelled('user', '42'))), { chips: 'text' })).toBe('');
+  });
+
+  it('escapes the text as any text, keeps the marks, and joins whitespace in a label', () => {
+    expect(
+      docToMarkdown(doc(p(t('To '), { ...mention('user', '42', 'B*b  [x]'), marks: [{ type: 'bold' }] })), {
+        chips: 'text',
+      }),
+    ).toBe('To **@B\\*b \\[x\\]**');
+    expect(docToMarkdown(doc(heading(1, mention('user', '42', '# Ann'))), { chips: 'text' })).toBe('# @# Ann');
+  });
+
+  it('writes them as text everywhere they can be: tables, lists, quotes and the blocks of the newer schema', () => {
+    const steps: JSONContent = {
+      type: 'steps',
+      content: [
+        {
+          type: 'step',
+          content: [
+            { type: 'stepTitle', content: [mention('user', '42', 'Ann')] },
+            p(t('then '), mention('date', '2026-12-15', '15 Dec')),
+          ],
+        },
+      ],
+    };
+    const markdown = docToMarkdown(
+      doc(
+        { type: 'table', content: [row(cell('tableHeader', null, p(mention('user', '42', 'Ann'))))] },
+        bullets(item(p(mention('user', '43', 'Bình')))),
+        { type: 'blockquote', content: [p(mention('user', '44', 'Chi'))] },
+        steps,
+      ),
+      { chips: 'text' },
+    );
+
+    expect(markdown).not.toMatch(/\]\((?:user|date):/);
+    expect(markdown).toContain('| @Ann |');
+    expect(markdown).toContain('- @Bình');
+    expect(markdown).toContain('> @Chi');
+    expect(markdown).toContain('then 15 Dec');
+  });
+
+  it('reads back as text, with no chip even where `chips` would let one in', () => {
+    const back = markdownToDoc(docToMarkdown(chips, { chips: 'text' }), EVERY_CHIP);
+
+    expect(JSON.stringify(back)).not.toContain('"mention"');
+    expect(back).toEqual(valid(doc(p(t('Hi @Ann, see @Fix the build by 15 Dec')))));
+  });
+});
+
 describe('docToMarkdown: input', () => {
   const json = doc(p(t('Hello', 'bold')));
 

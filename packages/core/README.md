@@ -147,6 +147,11 @@ document wherever Markdown can say it.
   mentions would otherwise notify them for pasted text. Markdown the app wrote itself (its own
   templates, a document written out to be read back) can pass `chips: () => true`, and a round
   trip needs it; a model's answer, only the chips that were in what it was sent.
+- **Chips on the way out.** `docToMarkdown` writes each chip as a link to `kind:id`, which reads
+  back as the chip. For Markdown that leaves the app (a copy, a file), where such a link leads
+  nowhere, `docToMarkdown(value, { chips: 'text' })` writes what a reader sees instead: a date chip
+  as its label, or its day when it has none, and any other chip as `@` and its label, or nothing
+  when it has none. That text is escaped as any text is.
 - **Blocks.** Headings 1 to 3 (4 to 6 read as 3), quotes, bulleted, numbered and to-do lists (a
   list that mixes to-dos and other items is split into lists of one kind), code with its language,
   dividers, tables (each cell on one line; the first row is the header when it holds header

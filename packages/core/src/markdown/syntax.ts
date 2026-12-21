@@ -181,7 +181,8 @@ const URL_SCHEMES = new Set([
 // A lowercase word, a colon and 1 to 128 characters a URL never needs to escape.
 const MENTION_LINK = /^([a-z]{1,32}):([A-Za-z0-9._~-]{1,128})$/;
 
-function isCalendarDate(value: string): boolean {
+/** Whether `value` is a `YYYY-MM-DD` day the calendar has: a date chip's id. */
+export function isCalendarDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) {
     return false;

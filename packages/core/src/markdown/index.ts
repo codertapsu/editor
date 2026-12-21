@@ -4,4 +4,4 @@
  * marked.
  */
 export { markdownToDoc, type MarkdownImportOptions } from './read.js';
-export { docToMarkdown } from './write.js';
+export { docToMarkdown, type MarkdownExportOptions } from './write.js';

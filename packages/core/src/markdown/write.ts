@@ -14,11 +14,27 @@ import {
   charBefore,
   codeLanguage,
   delimiterSides,
+  isCalendarDate,
   isPunctuation,
   isWhitespace,
   mentionTarget,
   type MentionTarget,
 } from './syntax.js';
+
+export interface MarkdownExportOptions {
+  /**
+   * How chips (mention nodes) are written. `'link'`, the default, writes
+   * each as a link to `kind:id` (`[Ann](user:42)`), which markdownToDoc
+   * reads back as the chip where its `chips` option lets it in: for
+   * Markdown that comes back to the app. `'text'` writes each as a reader
+   * sees it, for Markdown that leaves the app (a copy, a file), where a link
+   * to `kind:id` leads nowhere: a date chip as its label, or as its day
+   * (`YYYY-MM-DD`) when it has none; any other chip as `@` and its label,
+   * or as nothing when it has none, as the sanitiser writes a chip as text.
+   * That text is escaped as any other text is, and keeps the chip's marks.
+   */
+  chips?: 'link' | 'text';
+}
 
 /**
  * The writer. Whatever it writes, markdownToDoc reads back as the same
@@ -107,6 +123,46 @@ function writtenMarks(marks: JSONContent['marks']): { marks: WrittenMark[]; code
 
 const EMPHASIS = new Set<MarkName>(['bold', 'italic', 'strike', 'highlight']);
 
+/** A chip's label as it is written, its whitespace one space; null when it has none. */
+function chipLabel(node: JSONContent): string | null {
+  return shortString(node.attrs?.['label'])?.replace(/\s+/g, ' ') ?? null;
+}
+
+/**
+ * A chip as a reader sees it (MarkdownExportOptions.chips): a date chip as
+ * its label, else its day; any other as `@` and its label. Empty when it
+ * says nothing: a chip with no label, a date chip whose id is no day.
+ */
+function chipText(node: JSONContent): string {
+  const label = chipLabel(node);
+  if (node.attrs?.['kind'] === 'date') {
+    const day = node.attrs['id'];
+    return label ?? (typeof day === 'string' && isCalendarDate(day) ? day : '');
+  }
+  return label ? `@${label}` : '';
+}
+
+/**
+ * The content with every chip as its text (chipText), a text node with the
+ * chip's marks, so that the writer escapes it as it escapes any text. A chip
+ * whose text is empty leaves nothing.
+ */
+function withChipsAsText(node: JSONContent): JSONContent {
+  if (!node.content) {
+    return node;
+  }
+  return {
+    ...node,
+    content: node.content.flatMap((child): JSONContent[] => {
+      if (child.type !== 'mention') {
+        return [withChipsAsText(child)];
+      }
+      const text = chipText(child);
+      return text ? [{ type: 'text', text, ...(child.marks ? { marks: child.marks } : {}) }] : [];
+    }),
+  };
+}
+
 /** Inline content as pieces, whitespace at the edges of text split off. */
 function piecesOf(content: readonly JSONContent[]): Piece[] {
   const pieces: Piece[] = [];
@@ -139,7 +195,7 @@ function piecesOf(content: readonly JSONContent[]): Piece[] {
     } else if (node.type === 'hardBreak') {
       pieces.push({ kind: 'break', text: '', marks });
     } else if (node.type === 'mention') {
-      const label = shortString(node.attrs?.['label'])?.replace(/\s+/g, ' ') ?? null;
+      const label = chipLabel(node);
       const id = typeof node.attrs?.['id'] === 'string' ? node.attrs['id'] : '';
       const kind = typeof node.attrs?.['kind'] === 'string' ? node.attrs['kind'] : 'user';
       const target = mentionTarget(`${kind}:${id}`);
@@ -842,11 +898,16 @@ function withoutContents(node: JSONContent): JSONContent {
  * as its images and lines. A table of contents is left out (its entries are
  * the headings). Text colour, underline, alignment and indent have no
  * Markdown and are dropped, their text kept. No trailing newline.
+ *
+ * Chips are links to `kind:id`, or with `chips: 'text'` what a reader sees
+ * of them (MarkdownExportOptions).
  */
-export function docToMarkdown(input: RenderableDoc): string {
+export function docToMarkdown(input: RenderableDoc, options: MarkdownExportOptions = {}): string {
   const valid = toValidDoc(docJson(input)).doc;
   const json = valid.copy(withLinkHrefs(valid.content)).toJSON() as JSONContent;
-  const written = writtenBlocks(lowerDoc(withoutContents(json), 1).content ?? [], false);
+  const lowered = lowerDoc(withoutContents(json), 1);
+  const blocks = (options.chips === 'text' ? withChipsAsText(lowered) : lowered).content ?? [];
+  const written = writtenBlocks(blocks, false);
   // An editor keeps an empty paragraph at the end of a document; it is not content.
   while (written[0]?.markdown === EMPTY_PARAGRAPH) {
     written.shift();
