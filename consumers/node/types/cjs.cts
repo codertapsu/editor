@@ -1,6 +1,18 @@
 // Core's and render's types as CommonJS resolves them (the `require`
 // condition): a server that compiles to CommonJS.
-import { SCHEMA_VERSION, contentToDoc, docToHtml, type ZdocEnvelope } from '@codertapsu/editor-core';
+import {
+  SCHEMA_VERSION,
+  contentToDoc,
+  docTodos,
+  docToHtml,
+  findAll,
+  parseDateQuery,
+  textStats,
+  type DateCandidate,
+  type DocTodo,
+  type TextMatch,
+  type ZdocEnvelope,
+} from '@codertapsu/editor-core';
 import { readYDoc, seedYDoc } from '@codertapsu/editor-core/collab';
 import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codertapsu/editor-render';
 import { highlightRanges, type TokenRange } from '@codertapsu/editor-render/code-highlighter';
@@ -12,5 +24,22 @@ const html: string = docToHtml(doc);
 const display: string = renderRichContent(doc, texts);
 const ranges: TokenRange[] = highlightRanges('typescript', 'const x = 1;');
 const envelope: ZdocEnvelope | null = null;
+const words: number = textStats('Xin chào').words;
+const matches: TextMatch[] = findAll('Việt', 'viet');
+const offered: DateCandidate[] = parseDateQuery('mai', { locale: 'vi', now: new Date() });
+const todos: DocTodo[] = docTodos(doc);
 
-export = { SCHEMA_VERSION, display, enhanceRichContent, envelope, html, ranges, readYDoc, seedYDoc };
+export = {
+  SCHEMA_VERSION,
+  display,
+  enhanceRichContent,
+  envelope,
+  html,
+  matches,
+  offered,
+  ranges,
+  readYDoc,
+  seedYDoc,
+  todos,
+  words,
+};

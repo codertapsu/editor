@@ -1,5 +1,28 @@
 // Every entry's types as an ES module resolves them (the `import` condition).
-import { SCHEMA_VERSION, contentToDoc, type ContentConversion, type ZdocEnvelope } from '@codertapsu/editor-core';
+import {
+  SCHEMA_VERSION,
+  contentToDoc,
+  docMentions,
+  docStats,
+  docTodos,
+  findAll,
+  foldText,
+  formatDateLabel,
+  isIsoDate,
+  isOverdue,
+  parseDateQuery,
+  textStats,
+  type ContentConversion,
+  type DateCandidate,
+  type DateOptions,
+  type DocMention,
+  type DocTodo,
+  type FindOptions,
+  type FoldedText,
+  type TextMatch,
+  type TextStats,
+  type ZdocEnvelope,
+} from '@codertapsu/editor-core';
 import { readYDoc, type ReadYDoc } from '@codertapsu/editor-core/collab';
 import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codertapsu/editor-render';
 import { highlightCodeBlocks, type TokenRange } from '@codertapsu/editor-render/code-highlighter';
@@ -21,6 +44,22 @@ import type { Doc } from 'yjs';
 const texts: RichContentTexts = ENGLISH_TEXTS;
 const html: string = renderRichContent('Hello', texts);
 const conversion: ContentConversion = contentToDoc(html);
+
+// The text kit.
+const stats: TextStats = textStats('Xin chào', 'vi');
+const counted: TextStats = docStats(conversion.doc);
+const folded: FoldedText = foldText('Việt');
+const search: FindOptions = { matchAccents: false, matchCase: true };
+const matches: TextMatch[] = findAll('Tiếng Việt', 'viet', search);
+const reader: DateOptions = { locale: 'vi', now: new Date(), timeZone: 'Asia/Ho_Chi_Minh' };
+const offered: DateCandidate[] = parseDateQuery('mai', reader);
+const label: string = formatDateLabel('2026-12-25', reader);
+const late: boolean = isOverdue('2026-12-20', reader.now, { timeZone: reader.timeZone });
+const stored: unknown = '2026-12-25';
+const day: string | null = isIsoDate(stored) ? stored : null;
+const chips: DocMention[] = docMentions(conversion.doc);
+const todos: DocTodo[] = docTodos(conversion.doc);
+const kit = { chips, counted, day, folded, label, late, matches, offered, stats, todos };
 const props: RichEditorProps = {
   defaultValue: html,
   onChange: (doc) => writeEditorValue(doc, SCHEMA_VERSION).length,
@@ -38,4 +77,4 @@ const unwire: () => void = enhanceRichContent(document.body, texts);
 const highlighted: Promise<void> = highlightCodeBlocks(document.body);
 
 export type { TokenRange, ZdocEnvelope };
-export { RichEditor, conversion, highlighted, host, mount, read, shared, shouting, unwire };
+export { RichEditor, conversion, highlighted, host, kit, mount, read, shared, shouting, unwire };

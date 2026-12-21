@@ -1,7 +1,7 @@
 {
   "name": "consumer-node",
   "private": true,
-  "description": "The packages on Node: every entry as an ES module and through require, documents drawn without a DOM, a Y.Doc round trip, Beautify's formatter without Prettier, and the types under nodenext and bundler resolution.",
+  "description": "The packages on Node: every entry as an ES module and through require, documents drawn and counted without a DOM, text searched, dates read, a Y.Doc round trip, Beautify's formatter without Prettier, and the types under nodenext and bundler resolution.",
   "type": "module",
   "scripts": {
     "check": "node esm.mjs && node cjs.cjs && tsc -p tsconfig.nodenext.json && tsc -p tsconfig.bundler.json"

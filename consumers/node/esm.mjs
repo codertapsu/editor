@@ -4,7 +4,22 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 
-import { SCHEMA_VERSION, contentToDoc, docToHtml, docToText } from '@codertapsu/editor-core';
+import {
+  SCHEMA_VERSION,
+  contentToDoc,
+  docMentions,
+  docStats,
+  docTodos,
+  docToHtml,
+  docToText,
+  findAll,
+  foldText,
+  formatDateLabel,
+  isIsoDate,
+  isOverdue,
+  parseDateQuery,
+  textStats,
+} from '@codertapsu/editor-core';
 import { readYDoc, seedYDoc } from '@codertapsu/editor-core/collab';
 import { ENGLISH_TEXTS, renderRichContent, richContentTextsIn } from '@codertapsu/editor-render';
 import { highlightRanges } from '@codertapsu/editor-render/code-highlighter';
@@ -36,6 +51,51 @@ const read = readYDoc(ydoc);
 assert.equal(read.repaired, false);
 assert.equal(docToText(read.doc), TEXT);
 
+// The text kit on a server: word counts, search, dates, and a document's chips and to-dos.
+const now = new Date('2026-12-21T03:00:00Z');
+const task = {
+  type: 'doc',
+  content: [
+    {
+      type: 'taskList',
+      content: [
+        {
+          type: 'taskItem',
+          attrs: { checked: true },
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Gọi ' },
+                { type: 'mention', attrs: { id: 'u-1', label: 'An', kind: 'user' } },
+                { type: 'text', text: ' ' },
+                { type: 'mention', attrs: { id: '2026-12-25', label: 'Thứ 6, 25/12', kind: 'date' } },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+assert.deepEqual(textStats('Xin chào thế giới', 'vi'), { words: 4, characters: 17, readingMinutes: 1 });
+assert.deepEqual(docStats(doc), { words: 11, characters: 50, readingMinutes: 1 });
+assert.equal(foldText('Tiếng Việt').folded, 'tieng viet');
+assert.deepEqual(findAll('Tiếng Việt', 'viet'), [{ from: 6, to: 10 }]);
+assert.deepEqual(parseDateQuery('mai', { locale: 'vi', now, timeZone: 'Asia/Ho_Chi_Minh' }), [
+  { iso: '2026-12-22', label: 'Ngày mai' },
+]);
+assert.equal(formatDateLabel('2026-12-25', { locale: 'en', now, timeZone: 'UTC' }), 'Fri 25 Dec');
+assert.equal(isOverdue('2026-12-20', now, { timeZone: 'UTC' }), true);
+assert.equal(isIsoDate('2026-02-30'), false);
+assert.deepEqual(docMentions(task), [
+  { kind: 'user', id: 'u-1', label: 'An' },
+  { kind: 'date', id: '2026-12-25', label: 'Thứ 6, 25/12' },
+]);
+assert.deepEqual(docTodos(task), [
+  { text: 'Gọi @An @Thứ 6, 25/12', checked: true, dates: ['2026-12-25'], mentions: [docMentions(task)[0]] },
+]);
+
 assert.equal(writeEditorValue(doc, SCHEMA_VERSION), docToHtml(doc));
 for (const entry of [enhanceRichContent, RichEditor, mountEditor, collaborationExtensions]) {
   assert.equal(typeof entry, 'function');
@@ -48,4 +108,6 @@ assert.equal(prettierFormatter.canFormat('typescript'), true);
 assert.equal(prettierFormatter.canFormat(''), false);
 assert.deepEqual(await prettierFormatter.format('const x=1', 'typescript'), { failed: 'unavailable' });
 
-console.log('esm: every entry imported; documents converted, drawn and shared without a DOM; no Prettier needed');
+console.log(
+  'esm: every entry imported; documents converted, drawn, counted, searched and shared without a DOM; no Prettier needed',
+);
