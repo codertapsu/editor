@@ -1,6 +1,6 @@
 /**
- * The tools a surface offers beside writing, behind More options: UI only,
- * as core's ProfileCapabilities says what a surface offers to insert. What a
+ * The tools a surface offers beside writing: UI only, as core's
+ * ProfileCapabilities says what a surface offers to insert. What a
  * document holds and how it shows are the same on every surface.
  */
 export interface ProfileTools {
@@ -12,4 +12,9 @@ export interface ProfileTools {
   outline: boolean;
   /** The keyboard's shortcuts with a mouse, the typing tips by touch (More's "Keyboard shortcuts", Mod-/). */
   shortcuts: boolean;
+  /**
+   * Words, characters and reading time: a status line under the text with a
+   * mouse, and "Info" in More options on touch.
+   */
+  counts: boolean;
 }

@@ -84,6 +84,43 @@ $host: ".zre-host" !default;
   background: transparent;
 }
 
+// The foot of a note's frame (CountsFooter): its status line. The frame
+// makes room at its foot and the line is drawn there, inside the frame's
+// border and its focus ring. A browser without :has() draws it under the
+// frame.
+.zre__content:has(+ .zre-counts) {
+  padding-bottom: 28px;
+
+  + .zre-counts {
+    margin: -28px 0 2px;
+  }
+}
+
+.zre-counts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 26px;
+  padding: 0 13px;
+  color: var(--ze-text-muted, #4b5565);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#{$host}[data-read-only] .zre-counts {
+  padding-inline: 1px;
+}
+
+// One line, cut short with an ellipsis rather than wrapped out of its room.
+.zre-counts__line {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 // Always in the page (a live region must exist before its text changes);
 // empty, it takes no room.
 .zre__notice {
@@ -3096,6 +3133,35 @@ $host: ".zre-host" !default;
 
   &:not(:empty) {
     padding-block: 12px;
+  }
+}
+
+// "Info" (CountsSheet): each count beside its name, the numbers at the end.
+.zre-counts-sheet {
+  margin: 0;
+  padding: 0 4px 4px;
+}
+
+.zre-counts-sheet__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--ze-border, #e5e7eb);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  dt {
+    color: var(--ze-text-muted, #4b5565);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 }
 

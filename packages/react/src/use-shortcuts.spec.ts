@@ -272,6 +272,23 @@ describe('the shortcuts', () => {
       await until(() => dialog('Mẹo gõ nhanh') === null);
       await until(focused);
     });
+
+    it('come last in More, after the outline, Info and version history', async () => {
+      const history: HistoryProvider = { list: () => Promise.resolve([]), load: () => Promise.resolve(null) };
+      const titled: JSONContent = {
+        type: 'doc',
+        content: [{ type: 'heading', attrs: { level: 1 }, content: [text('Title')] }, p('Words')],
+      };
+      mounted = mountEditor(element, { defaultValue: titled, profile: 'note', host: { history } });
+      await until(() => mounted?.handle != null);
+      editor().commands.focus(1);
+      await until(() => button('More options') !== null);
+      button('More options')?.click();
+      await until(() => item('outline') !== null && item('typing-tips') !== null);
+
+      const order = Array.from(document.querySelectorAll('[data-item]'), (entry) => entry.getAttribute('data-item'));
+      expect(order).toEqual(['outline', 'info', 'history', 'typing-tips']);
+    });
   });
 
   // Last in the file: each test starts the modules afresh, to ask for the chunk anew.

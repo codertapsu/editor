@@ -7,6 +7,7 @@ import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { richContentTexts } from '@codertapsu/editor-render';
+import { CountsFooter } from './counts-footer.js';
 import { AddButtons } from './editor/add-buttons.js';
 import { CodeHighlight } from './editor/code-highlight.js';
 import { deleting, selectedDeleted, slideDeleted, undoOffer } from './editor/deleted.js';
@@ -88,6 +89,7 @@ import { findAgain, trackChanges, type TrackedChanges } from './editor/track-cha
 import { AltTextSheet } from './mobile/alt-text-sheet.js';
 import { CodeLanguageSheet } from './mobile/code-language-sheet.js';
 import { ColorSheet } from './mobile/color-sheet.js';
+import { CountsSheet } from './mobile/counts-sheet.js';
 import { EmojiSheet } from './mobile/emoji-sheet.js';
 import { InsertSheet, insertItems, type ReferenceEntry } from './mobile/insert-sheet.js';
 import { TableSheet } from './mobile/table-sheet.js';
@@ -120,6 +122,7 @@ import { useMarkdown } from './use-markdown.js';
 import { useOutline } from './use-outline.js';
 import { prepareChipFlows, useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
+import { useCounts } from './use-counts.js';
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
 function focusFree(dom: HTMLElement): boolean {
@@ -280,6 +283,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const openVersionHistory = useRef<() => boolean>(() => false);
   // Pasted text that looks like Markdown, for use-markdown.ts: null while the host lends no Markdown.
   const markdownPaste = useRef<((paste: PastedMarkdown) => void) | null>(null);
+  // "Info" from the "⋯" sheet, on touch: a note's counts (CountsSheet).
+  const [infoSheet, setInfoSheet] = useState(false);
   // A picture's alt text while its sheet is open (null: it has none); undefined while closed.
   const [altSheet, setAltSheet] = useState<string | null | undefined>(undefined);
   // A table of contents' title while its sheet is open (null: it has none); undefined while closed.
@@ -560,6 +565,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNotice,
     translate: t,
   });
+  // Words, characters and reading time, counted while something shows them.
+  const counts = useCounts(editor);
 
   // Takes edits, or stops, in the same commit as what is drawn for it (the
   // draft's offer, data-readonly), as the offer's description does: a key
@@ -865,6 +872,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !history.open &&
     !outline.sheet &&
     !shortcuts.sheet &&
+    !infoSheet &&
     altSheet === undefined &&
     contentsTitle === undefined &&
     !linkSheet &&
@@ -1087,10 +1095,23 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     setLanguageSheet(false);
     editor.commands.focus();
   };
-  // The "⋯" sheet's entries: the tools for the whole text this surface offers.
+  // The "⋯" sheet's entries: the tools for the whole text this surface
+  // offers, in one order for every tool, top to bottom: find, the outline,
+  // Info, Markdown's, version history, and help, always last.
   const moreItems: MoreItem[] = [];
   if (outline.hasHeadings) {
     moreItems.push({ id: 'outline', label: t('rich-editor.outline', 'Outline'), icon: 'toc', run: outline.choose });
+  }
+  const tools = PROFILE_TOOLS[props.profile];
+  // With a mouse, the status line under the text says it all; on touch, a sheet does.
+  const countsLine = tools.counts && !touch;
+  if (tools.counts && touch) {
+    moreItems.push({
+      id: 'info',
+      label: t('rich-editor.counts-info', 'Info'),
+      icon: 'info',
+      run: () => setInfoSheet(true),
+    });
   }
   moreItems.push(...markdown.items);
   if (history.item) {
@@ -1134,6 +1155,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const chooseMore = (item: MoreItem) => {
     setMoreSheet(false);
     item.run();
+  };
+  // As the "⋯" sheet it came from: closed, the editor takes focus back, inside the tap.
+  const closeInfo = () => {
+    setInfoSheet(false);
+    editor.commands.focus();
   };
   // As the color sheet: on a phone it takes the keyboard's place; a pick brings it back.
   const openEmoji = () => {
@@ -1945,6 +1971,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         />
       )}
       <EditorContent editor={editor} className="zre__content" />
+      {counts && countsLine && <CountsFooter counts={counts} translate={t} />}
       {/* Notes with a mouse: over a selection, as "/" is at the caret. */}
       {!touch && props.profile === 'note' && editable && (
         <BubbleToolbar
@@ -2119,6 +2146,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
             translate={t}
           />
         </>
+      )}
+      {counts && (
+        <CountsSheet
+          open={infoSheet}
+          counts={counts}
+          container={dialog ?? document.body}
+          onClose={closeInfo}
+          translate={t}
+        />
       )}
       <CodeLanguageSheet
         open={languageSheet}

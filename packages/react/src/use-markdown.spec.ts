@@ -1408,8 +1408,8 @@ describe('a note as Markdown, behind More options', () => {
 
     it('is offered in place of Download, and shares the file where the share sheet takes one', async () => {
       await mountByTouch();
-      // In the same place as with a mouse, the typing tips last.
-      expect(await moreEntries()).toEqual(['outline', 'markdown-copy', 'markdown-share', 'typing-tips']);
+      // In the same place as with a mouse, after the outline and Info (on touch only); the typing tips last.
+      expect(await moreEntries()).toEqual(['outline', 'info', 'markdown-copy', 'markdown-share', 'typing-tips']);
       await settled();
 
       sheet('[data-item="markdown-share"]')?.click();
