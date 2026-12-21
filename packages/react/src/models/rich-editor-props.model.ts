@@ -1,6 +1,7 @@
 import type { AnyExtension, JSONContent } from '@tiptap/core';
 import type { ErrorInfo } from 'react';
 
+import type { EditorDraft } from './editor-draft.model.js';
 import type { EditorHost } from './editor-host.model.js';
 import type { MentionSource } from './mention-source.model.js';
 import type { RichEditorHandle } from './rich-editor-handle.model.js';
@@ -53,6 +54,22 @@ export interface RichEditorProps {
   readOnly?: boolean;
   /** False holds editing back without the read-only look: before a shared document's first sync, say. */
   ready?: boolean;
+  /**
+   * Keeps what is typed on this device until it is sent, through the host's
+   * storage, so a reload or a WebView closed in the background loses
+   * nothing. Each change is saved once typing pauses, and at once when the
+   * page hides or the editor is taken out. The draft comes back the first
+   * time the editor takes edits (after `ready`, so a value the host loads
+   * first is in by then):
+   * - an editor that holds nothing takes it back at once, with a notice to
+   *   discard it;
+   * - one that holds other words offers it, with a notice to restore it.
+   *
+   * Call the handle's clearDraft() once what was typed is sent or saved.
+   * Read once, when the editor is built. Ignored with `collaboration`, and
+   * without a host storage.
+   */
+  draft?: EditorDraft;
   placeholder?: string;
   /** The textbox's accessible name; without one, the placeholder, then "Content". */
   ariaLabel?: string;

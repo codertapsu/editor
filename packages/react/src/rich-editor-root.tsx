@@ -86,6 +86,7 @@ import { LinkSheet, type LinkSheetRequest } from './mobile/link-sheet.js';
 import { MoreSheet } from './mobile/more-sheet.js';
 import type { TableSize } from './mobile/table-size-picker.js';
 import type { CodeFormatResult } from './models/code-format-result.model.js';
+import type { EditorDraft } from './models/editor-draft.model.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { MoreItem } from './models/more-item.model.js';
 import type { NoticeAction } from './models/notice-action.model.js';
@@ -100,6 +101,7 @@ import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
+import { useDraft } from './use-draft.js';
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
 function focusFree(dom: HTMLElement): boolean {
@@ -147,6 +149,12 @@ export interface RichEditorRootProps {
   collaboration?: AnyExtension[];
   /** False holds editing back without read-only styling: before first sync, or in a viewer's mode. */
   ready?: boolean;
+  /**
+   * Where what is typed is kept on this device until it is sent
+   * (RichEditorProps.draft), through the host's storage. Read once, when the
+   * editor is built; ignored with `collaboration`.
+   */
+  draft?: EditorDraft;
   /** The document did not fit the schema (a newer app wrote it): the editor must stop writing. */
   onContentError?: (disableCollaboration: () => void) => void;
   /**
@@ -471,6 +479,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     },
   }));
   const editor = useEditor(options);
+  // What is typed, kept on this device until it is sent; never on a live note.
+  const drafts = useDraft(editor, {
+    draft: props.collaboration ? null : (props.draft ?? null),
+    storage,
+    editable: !props.readOnly && props.ready !== false,
+    allowedSchema: () => latest.current.allowedSchema(),
+    notify: setNoticeState,
+    translate,
+  });
 
   useEffect(() => {
     editor?.setEditable(!props.readOnly && props.ready !== false, false);
@@ -522,10 +539,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         // its transaction: only a changed document is an insert.
         return editor.state.doc === before ? 'refused' : 'inserted';
       },
+      clearDraft: () => drafts.clear(),
     });
 
     return () => latest.current.onReady(null);
-  }, [editor]);
+  }, [editor, drafts]);
 
   // The textbox names the open list and its highlighted option, so a screen
   // reader follows the arrows while focus stays in the text. Set on the DOM

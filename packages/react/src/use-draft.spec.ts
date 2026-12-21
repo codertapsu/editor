@@ -1,0 +1,312 @@
+import { createSchemaExtensions } from '@codertapsu/editor-core';
+import { Editor, type JSONContent } from '@tiptap/core';
+import { act, createElement, type Dispatch, type SetStateAction } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Awareness } from 'y-protocols/awareness';
+import { Doc } from 'yjs';
+
+import { collaborationExtensions } from './editor/collaboration.js';
+import { readDraft, writeDraft } from './editor/drafts.js';
+import type { EditorNotice } from './models/editor-notice.model.js';
+import type { EditorStorage } from './models/editor-storage.model.js';
+import type { MountedEditor } from './models/mounted-editor.model.js';
+import { mountEditor } from './mount-editor.js';
+import type { EditorTranslate } from './rich-editor-i18n.js';
+import { DRAFT_SAVE_DELAY_MS, useDraft } from './use-draft.js';
+
+/** Waits on real timers: React schedules its commits. */
+async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
+  const start = Date.now();
+  while (!check()) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error('timed out');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const doc = (text: string): JSONContent => ({
+  type: 'doc',
+  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+});
+
+const textOf = (node: JSONContent | undefined): string =>
+  (node?.content ?? []).map((child) => (child.text ?? '') + textOf(child)).join('');
+
+describe('drafts in the editor', () => {
+  let element: HTMLElement;
+  let mounted: MountedEditor | null;
+  let items: Map<string, string>;
+  let storage: EditorStorage;
+
+  beforeEach(() => {
+    element = document.body.appendChild(document.createElement('div'));
+    mounted = null;
+    items = new Map();
+    storage = {
+      getItem: (key) => items.get(key) ?? null,
+      setItem: (key, value) => {
+        items.set(key, String(value));
+      },
+      removeItem: (key) => {
+        items.delete(key);
+      },
+    };
+  });
+
+  afterEach(() => {
+    mounted?.destroy();
+    element.remove();
+  });
+
+  const notice = () => element.querySelector('.zre__notice')?.textContent ?? '';
+  const button = () => element.querySelector<HTMLButtonElement>('.zre__notices .zre-undo');
+  const content = () => element.querySelector('.ProseMirror')?.textContent ?? '';
+  const kept = (key: string) => readDraft(storage, key, Date.now());
+  const keep = (key: string, text: string) => writeDraft(storage, key, doc(text), { now: Date.now(), ttlDays: 7 });
+  const built = async () => {
+    await until(() => mounted?.handle != null);
+
+    return mounted!.handle!;
+  };
+
+  it('takes a draft back into an empty editor, and lets it be discarded', async () => {
+    keep('reply', 'Chưa gửi');
+    const onChange = vi.fn();
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'reply' }, profile: 'comment', onChange });
+    await until(() => notice() === 'Draft restored.');
+
+    expect(content()).toBe('Chưa gửi');
+    expect(textOf(onChange.mock.lastCall?.[0] as JSONContent)).toBe('Chưa gửi');
+    expect(button()?.textContent).toBe('Discard');
+
+    button()!.click();
+    await until(() => notice() === 'Draft discarded.');
+
+    expect(content()).toBe('');
+    expect(kept('reply')).toBeNull();
+    await pause(DRAFT_SAVE_DELAY_MS + 100);
+    expect(kept('reply')).toBeNull();
+  });
+
+  it('lets Undo bring back a discarded draft', async () => {
+    keep('undone', 'Chưa gửi');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'undone' }, profile: 'comment' });
+    await until(() => notice() === 'Draft restored.');
+
+    button()!.click();
+    await until(() => notice() === 'Draft discarded.');
+    expect(content()).toBe('');
+
+    const undo = () => element.querySelector<HTMLButtonElement>('button[aria-label="Undo"]');
+    await until(() => undo() !== null && !undo()!.hasAttribute('aria-disabled'));
+    undo()!.click();
+    await until(() => content() === 'Chưa gửi');
+    // "Draft discarded." is no longer so.
+    await until(() => notice() === '');
+  });
+
+  it('ends its offer with the next change, which Discard would take too', async () => {
+    keep('typed', 'Chưa gửi');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'typed' } });
+    await until(() => notice() === 'Draft restored.');
+    const handle = await built();
+
+    handle.insertContent('Thêm');
+    await until(() => notice() === '');
+
+    expect(button()).toBeNull();
+    expect(content()).toContain('Chưa gửi');
+    expect(content()).toContain('Thêm');
+  });
+
+  it('withdraws its offer when the draft is let go of', async () => {
+    keep('sent', 'Đã gửi');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'sent' } });
+    await until(() => notice() === 'Draft restored.');
+    const handle = await built();
+
+    handle.clearDraft();
+    await until(() => notice() === '');
+
+    expect(kept('sent')).toBeNull();
+    expect(content()).toBe('Đã gửi');
+  });
+
+  it('offers a draft beside other words, and restores it when asked', async () => {
+    keep('description', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'description' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => notice() === 'You have an unsaved draft.');
+
+    expect(content()).toBe('Đã lưu');
+    expect(button()?.textContent).toBe('Restore');
+
+    button()!.click();
+    await until(() => content() === 'Bản nháp');
+    expect(notice()).toBe('Draft restored.');
+  });
+
+  it('says nothing when the draft holds what the editor holds', async () => {
+    keep('same', 'Giống nhau');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'same' }, defaultValue: '<p>Giống nhau</p>' });
+    await built();
+    await pause(50);
+
+    expect(notice()).toBe('');
+  });
+
+  it('saves a change once typing pauses, and drops the draft on clearDraft', async () => {
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'comment' } });
+    const handle = await built();
+
+    handle.insertContent('Một');
+    expect(kept('comment')).toBeNull();
+    await until(() => kept('comment') !== null, DRAFT_SAVE_DELAY_MS + 2000);
+    expect(textOf(kept('comment')?.doc)).toBe('Một');
+
+    handle.insertContent(' hai');
+    handle.clearDraft();
+    await pause(DRAFT_SAVE_DELAY_MS + 100);
+    expect(kept('comment')).toBeNull();
+  });
+
+  it('saves a waiting change at once when the page hides', async () => {
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'hidden' } });
+    const handle = await built();
+
+    handle.insertContent('Ẩn đi');
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(textOf(kept('hidden')?.doc)).toBe('Ẩn đi');
+  });
+
+  it('keeps a waiting change when the editor is taken out', async () => {
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'closed' } });
+    const handle = await built();
+
+    handle.insertContent('Đóng lại');
+    mounted.destroy();
+    mounted = null;
+
+    expect(textOf(kept('closed')?.doc)).toBe('Đóng lại');
+  });
+
+  it('drops the draft once the person empties the editor', async () => {
+    keep('emptied', 'Sẽ xoá');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'emptied' } });
+    await until(() => notice() === 'Draft restored.');
+    const handle = await built();
+
+    handle.setContent('');
+    handle.insertContent(' ');
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(kept('emptied')).toBeNull();
+  });
+
+  it('offers a draft only once the editor takes edits, after the value the host loads', async () => {
+    keep('later', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'later' }, ready: false });
+    const handle = await built();
+    await pause(50);
+
+    expect(notice()).toBe('');
+    expect(content()).toBe('');
+
+    handle.setContent('<p>Đã tải</p>');
+    mounted.update({ ready: true });
+    await until(() => notice() === 'You have an unsaved draft.');
+    expect(content()).toBe('Đã tải');
+
+    // What the host loads is no draft: the one kept stays.
+    await pause(DRAFT_SAVE_DELAY_MS + 100);
+    expect(textOf(kept('later')?.doc)).toBe('Bản nháp');
+  });
+
+  it('keeps no draft for a live document', async () => {
+    keep('live', 'Cũ');
+    const shared = new Doc();
+    const collaboration = collaborationExtensions({
+      doc: shared,
+      field: 'zdoc',
+      provider: { awareness: new Awareness(shared) },
+      user: { id: 'u1', name: 'An', color: '#0a7cff' },
+    });
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'live' }, collaboration });
+    const handle = await built();
+
+    handle.insertContent('Mới');
+    window.dispatchEvent(new Event('pagehide'));
+    await pause(50);
+
+    expect(notice()).toBe('');
+    expect(textOf(kept('live')?.doc)).toBe('Cũ');
+  });
+});
+
+describe('useDraft', () => {
+  const act_ = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  let wasAct: boolean | undefined;
+  let editor: Editor;
+  let root: Root;
+  const notices = { shown: null as EditorNotice | null };
+
+  // act() flushes React's renders and effects in place.
+  beforeAll(() => {
+    wasAct = act_.IS_REACT_ACT_ENVIRONMENT;
+    act_.IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterAll(() => {
+    act_.IS_REACT_ACT_ENVIRONMENT = wasAct;
+  });
+
+  // An empty editor with a draft kept: it comes back, with its notice.
+  beforeEach(async () => {
+    const items = new Map<string, string>();
+    const storage: EditorStorage = {
+      getItem: (key) => items.get(key) ?? null,
+      setItem: (key, value) => {
+        items.set(key, String(value));
+      },
+    };
+    writeDraft(storage, 'own', doc('Bản nháp'), { now: Date.now(), ttlDays: 7 });
+    editor = new Editor({ element: document.createElement('div'), extensions: createSchemaExtensions() });
+    notices.shown = null;
+    const notify: Dispatch<SetStateAction<EditorNotice | null>> = (next) => {
+      notices.shown = typeof next === 'function' ? next(notices.shown) : next;
+    };
+    const translate = { current: ((_key: string, english: string) => english) as EditorTranslate };
+    const Harness = () => {
+      useDraft(editor, { draft: { key: 'own' }, storage, editable: true, allowedSchema: () => 2, notify, translate });
+
+      return null;
+    };
+    root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(Harness)));
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    editor.destroy();
+  });
+
+  it('lets its notice stand while only the caret moves', () => {
+    expect(notices.shown?.text).toBe('Draft restored.');
+
+    editor.commands.setTextSelection({ from: 1, to: 3 });
+    expect(notices.shown?.text).toBe('Draft restored.');
+
+    editor.commands.insertContent('!');
+    expect(notices.shown).toBeNull();
+  });
+
+  it('withdraws only its own notice: one the editor said since stays', () => {
+    notices.shown = { text: 'Code copied.', undo: false };
+    editor.commands.insertContent('!');
+
+    expect(notices.shown?.text).toBe('Code copied.');
+  });
+});

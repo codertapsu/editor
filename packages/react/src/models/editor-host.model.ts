@@ -22,8 +22,8 @@ export interface EditorHost {
    */
   acceptedFileTypes?: () => readonly string[];
   /**
-   * Where the recent emoji are kept, device-local. The editor uses nothing
-   * else: without it, recent emoji are not kept.
+   * Where the recent emoji and the drafts (RichEditorProps.draft) are kept,
+   * device-local. The editor uses nothing else: without it, neither is kept.
    */
   storage?: EditorStorage;
   /**
