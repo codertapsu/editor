@@ -19,7 +19,9 @@ The editor of [codertapsu/editor](https://github.com/codertapsu/editor): Tiptap 
 - `@` mentions (people, and days), `#` tasks, `[[` notes and `:` emoji are matched from the document,
   not from keys, so input methods that compose words (Vietnamese Telex and VNI among them) keep
   working. Tasks and notes come from the host: see [References](#references).
-- Uploads go through the host. Shared documents work through Yjs, with carets and presence.
+- Uploads go through the host, each shown as a card with its progress, Cancel and Retry. Files can be
+  picked several at a time, pasted or dropped, and photos are made smaller before they go.
+- Shared documents work through Yjs, with carets and presence.
 - Vietnamese and English are built in.
 
 ## Install
@@ -111,7 +113,9 @@ and no global storage. All of it is optional.
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 
 const host: EditorHost = {
-  upload: async (file) => (await myUpload(file)).url, // without it, a file goes in as a local preview
+  // Without it, a file goes in as a local preview. See Uploads below.
+  upload: async (file, { signal, onProgress }) => (await myUpload(file, { signal, onProgress })).url,
+  imagePolicy: { maxEdge: 2048, quality: 0.82, type: 'image/jpeg' }, // the default; false sends pictures as they are
   maxFileSize: () => 10 * 1024 * 1024,
   acceptedFileTypes: () => ['image/*', 'application/pdf'],
   storage: window.localStorage, // where the recent emoji and the drafts are kept
@@ -127,6 +131,51 @@ const host: EditorHost = {
 ```
 
 Pass it as `host`, or once for many editors with `<EditorHostProvider host={host}>`.
+
+## Uploads
+
+The host's `upload(file, { kind, signal, onProgress })` sends a file and resolves to the address the
+document stores for it. `kind` says what the file goes in as (`'image'`, `'video'` or `'file'`).
+`onProgress` takes how much of it has gone, from 0 to 1, as often as the host likes, or never: the bar
+then only shows that something is happening. `signal` is aborted when the person cancels or the editor
+is taken out; whatever the upload does after that is taken as cancelled, never as a failure. A host
+written for the file alone, `upload: (file) => …`, works as before.
+
+While a file uploads, its place in the document shows a card: its name, a small preview for a
+picture, a progress bar and Cancel. The card is not part of the document, so nothing half-sent is
+stored, seen by a collaborator or put in the undo history, and it follows every edit around it, a
+collaborator's too. Once the file is in, its block takes the card's place in one step, which Undo takes
+back, and only while the editor takes edits. If the upload fails, the card says so, with Retry, which
+sends the same file again, and Remove. Files that came together go in in their order, however their
+uploads finish, and only the last is selected. A carousel's new slides and a replacement say how far
+they have got in the notice under the editor instead.
+
+Files come from the pickers, several at a time for pictures and files (one video at a time), from a
+paste and from a drop, where they go in where they were dropped. A paste takes the files on the
+clipboard when it has no text beside them (a screenshot, a picture copied), or text that only names
+them or gives their paths, with no HTML (a file manager's copy); any other text is pasted as text. A
+file pasted or dropped goes in as a picture or a video by its type, and anything else, sound
+included, as a file block; a HEIC or HEIF photo that came with no type is told by its name. Each file
+is checked on its own: a picture must be an image and a video a video, any other file one of
+`acceptedFileTypes` (MIME types, wildcards or extensions, read as a file input's `accept` reads them),
+and none may be larger than `maxFileSize` (20 MB when the host names none). A notice names each file
+refused, and the others go in.
+
+Pictures are made smaller before they upload. A photo (a JPEG, or a HEIC or HEIF photo where the
+browser can read one) is scaled so that its long edge is at most 2048 pixels and encoded as a JPEG at
+0.82, which also leaves its metadata behind, where it was taken included. A PNG or WebP picture keeps
+its type, for its transparency and its crisp text, and is only scaled when it is larger than that. A
+GIF, a PNG or WebP picture that moves, an SVG, a picture under 100 KB and anything the browser cannot
+read go as they are, and so does the original whenever making it smaller fails, or would make a photo
+that needed no scaling larger. Not a JPEG that carries Exif, though: where it was taken never leaves
+the device, so it goes encoded again even when that is larger. The size limit is checked against the
+picture as it goes, so a 12 MB photo that becomes 1.5 MB goes in under a 2 MB limit, and a photo with
+Exif that comes out over the limit is refused rather than sent as it was. `imagePolicy` changes the
+numbers (`{ maxEdge, quality, type }`, `type` being `'image/jpeg'` or `'image/webp'`: a browser that
+cannot write WebP gets a JPEG at the same quality), and `imagePolicy: false` sends every picture as it
+was picked.
+
+Without `upload`, a file goes in at once as a local preview, which lasts only as long as the page.
 
 ## Drafts
 
