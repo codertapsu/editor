@@ -78,6 +78,9 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftSta
   const [offer, setOffer] = useState<DraftOffer | null>(null);
   // Whether a draft is offered, and whether the person typed since it was.
   const offered = useRef<{ typed: boolean } | null>(null);
+  // The key the draft was read with, to tell a host that changes it later.
+  const [firstKey] = useState(() => options.draft?.key ?? null);
+  const warned = useRef(false);
 
   const [controls] = useState<
     DraftControls & {
@@ -264,6 +267,20 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftSta
       });
     }
   }, [editor, kept, options.editable, controls]);
+
+  // The key is read once: another one later would save one item's words
+  // under another's key, so the host hears of it, once, where its
+  // developers look.
+  const key = options.draft?.key ?? null;
+  useEffect(() => {
+    if (key !== firstKey && !warned.current) {
+      warned.current = true;
+      console.warn(
+        'RichEditor: `draft` changed after the editor was built, and drafts keep the first one. ' +
+          'To write another item, mount a new editor (in React, give it a new `key`).',
+      );
+    }
+  }, [key, firstKey]);
 
   return { controls, offer };
 }

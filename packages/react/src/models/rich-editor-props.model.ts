@@ -68,8 +68,8 @@ export interface RichEditorProps {
    *
    * Call the handle's clearDraft() once what was typed is sent or saved, or
    * discardDraft() when the editor may be gone by then. Read once, when the
-   * editor is built. Ignored with `collaboration`, and without a host
-   * storage.
+   * editor is built: to write another item, mount a new editor. Ignored with
+   * `collaboration`, and without a host storage.
    */
   draft?: EditorDraft;
   placeholder?: string;

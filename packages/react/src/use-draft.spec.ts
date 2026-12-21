@@ -231,6 +231,28 @@ describe('drafts in the editor', () => {
     await until(() => offerBar() !== null);
   });
 
+  it('warns once when the key changes after the editor is built, and keeps the first', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mounted = mountEditor(element, { host: { storage }, draft: { key: 'first' } });
+      const handle = await built();
+
+      mounted.update({ draft: { key: 'second' } });
+      await until(() => warn.mock.calls.length > 0);
+      // Changed again, in a render of its own: said once all the same.
+      mounted.update({ draft: { key: 'third' } });
+      await pause(50);
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      handle.insertContent('Một');
+      await until(() => kept('first') !== null, DRAFT_SAVE_DELAY_MS + 2000);
+      expect(kept('second')).toBeNull();
+      expect(kept('third')).toBeNull();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('says nothing when the draft holds what the editor holds', async () => {
     keep('same', 'Giống nhau');
     mounted = mountEditor(element, { host: { storage }, draft: { key: 'same' }, defaultValue: '<p>Giống nhau</p>' });
