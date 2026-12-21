@@ -13,6 +13,7 @@ import {
   isCodeGroup,
   moveTab,
   shownTab,
+  showTab,
   tabAt,
   TabKeys,
   tabState,
@@ -176,6 +177,56 @@ describe('tabs', () => {
 
       expect(shown()).toEqual(['A2', 'B1']);
       expect(editor.state.doc.eq(before)).toBe(true);
+    });
+
+    it('is one chosen without the selection (showTab), never over the caret’s, nothing written', () => {
+      create(
+        p('Trước'),
+        tabs(tab('Một', p('Trong một')), tab('Hai', tabs(tab('Ba', p('Trong ba')), tab('Bốn', p('Trong bốn'))))),
+        tabs(tab('Năm', p('Trong năm')), tab('Sáu', p('Trong sáu'))),
+        p('Sau'),
+      );
+      // Where each tabs block starts now: read again after a change moves them.
+      const blocks = (): number[] => {
+        const found: number[] = [];
+        editor.state.doc.descendants((node, pos) => {
+          if (node.type.name === 'tabs') {
+            found.push(pos);
+          }
+        });
+        return found;
+      };
+      const [outer = -1, inner = -1] = blocks();
+      editor.commands.setTextSelection(at('Trước', 1));
+      const before = editor.state.doc;
+      let transactions = 0;
+      editor.on('transaction', () => {
+        transactions += 1;
+      });
+
+      // Each block it is asked to, in one transaction; the selection and the document as they were.
+      editor
+        .chain()
+        .command(({ state, dispatch }) => showTab(outer, 1)(state, dispatch))
+        .command(({ state, dispatch }) => showTab(inner, 1)(state, dispatch))
+        .run();
+      expect(transactions).toBe(1);
+      expect(shown()).toEqual(['Hai', 'Bốn', 'Năm']);
+      expect(caret()).toBe('paragraph: Trước@1');
+      expect(editor.state.doc).toBe(before);
+      // Kept through a change before the blocks.
+      editor.commands.insertContentAt(1, 'x');
+      expect(shown()).toEqual(['Hai', 'Bốn', 'Năm']);
+
+      // A block holding the selection shows the selection's tab.
+      const last = blocks()[2] ?? -1;
+      editor.commands.setTextSelection(at('Trong năm', 1));
+      expect(run(showTab(last, 1))).toBe(true);
+      expect(shown()).toEqual(['Hai', 'Bốn', 'Năm']);
+      // Only a tab the block has, at a position that holds tabs.
+      expect(run(showTab(last, 2))).toBe(false);
+      expect(run(showTab(last, -1))).toBe(false);
+      expect(run(showTab(at('Sau'), 0))).toBe(false);
     });
 
     it('names an untitled tab by its number, and marks a code group', () => {

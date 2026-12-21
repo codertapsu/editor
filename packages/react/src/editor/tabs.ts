@@ -42,6 +42,11 @@ export function isCodeGroup(tabs: ProseMirrorNode): boolean {
 /** The tab chosen in each tabs block (by where it starts), mapped through every change: local, never stored. */
 const tabsKey = new PluginKey<{ chosen: ReadonlyMap<number, number>; decorations: DecorationSet }>('zreTabs');
 
+/** A transaction's tabs to show without the selection going there (showTab): where each block starts, and which tab. */
+interface ShowTabs {
+  show: readonly (readonly [number, number])[];
+}
+
 /** The tab shown in the tabs block at `tabsPos`, given the tabs chosen so far (shownTab). */
 function shownIn(
   state: EditorState,
@@ -68,6 +73,30 @@ function shownIn(
  */
 export function shownTab(state: EditorState, tabsPos: number, tabs: ProseMirrorNode): number {
   return shownIn(state, tabsPos, tabs, tabsKey.getState(state)?.chosen ?? new Map());
+}
+
+/**
+ * Chooses the tab at `index` of the tabs block at `tabsPos` as if it had
+ * been picked there, the selection left where it is: what the outline does
+ * to bring out a heading while the person is not editing, so that no caret
+ * moves. Local, as every choice of tab is: nothing is written. A tabs block
+ * that holds the selection still shows the selection's tab (shownTab), and
+ * in a chain each call adds to the transaction's choices.
+ */
+export function showTab(tabsPos: number, index: number): Command {
+  return (state, dispatch) => {
+    const tabs = state.doc.nodeAt(tabsPos);
+    if (tabs?.type.name !== 'tabs' || index < 0 || index >= tabs.childCount) {
+      return false;
+    }
+    if (dispatch) {
+      const tr = state.tr;
+      const shown = (tr.getMeta(tabsKey) as ShowTabs | undefined)?.show ?? [];
+      dispatch(tr.setMeta(tabsKey, { show: [...shown, [tabsPos, index]] } satisfies ShowTabs));
+    }
+
+    return true;
+  };
 }
 
 /**
@@ -127,6 +156,10 @@ function createTabsPlugin(names: () => { tab: string }): Plugin {
           if (!mapped.deleted) {
             chosen.set(mapped.pos, index);
           }
+        }
+        // Tabs chosen without the selection (showTab), in the transaction's document.
+        for (const [pos, index] of (tr.getMeta(tabsKey) as ShowTabs | undefined)?.show ?? []) {
+          chosen.set(pos, index);
         }
         // Every tabs block around the selection now shows the tab holding it.
         const { $from } = state.selection;
