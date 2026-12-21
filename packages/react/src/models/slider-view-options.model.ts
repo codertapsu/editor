@@ -24,4 +24,11 @@ export interface SliderViewOptions {
   };
   /** Whether its slides may be changed now: the profile has sliders, and schema 2 may be written. */
   offer: () => boolean;
+  /**
+   * Whether pictures may be picked now: the host has an upload service to
+   * send them to (EditorHost.upload). Without one the bar has no "Add
+   * picture" and no "Change picture"; a slide may still be deleted. Read as
+   * the bar is drawn, and again on each tap.
+   */
+  pictures: () => boolean;
 }

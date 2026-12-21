@@ -1,4 +1,10 @@
-import { createSchemaExtensions, EDITOR_PROFILES, parseEmbedUrl, safeMediaSrc } from '@codertapsu/editor-core';
+import {
+  createSchemaExtensions,
+  EDITOR_PROFILES,
+  parseEmbedUrl,
+  type ProfileCapabilities,
+  safeMediaSrc,
+} from '@codertapsu/editor-core';
 import type { AnyExtension, ChainedCommands, Editor as CoreEditor, JSONContent, Range } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { deleteSelection } from '@tiptap/pm/commands';
@@ -94,6 +100,7 @@ import { DraftOfferBar } from './mobile/draft-offer.js';
 import { MoreSheet } from './mobile/more-sheet.js';
 import type { TableSize } from './mobile/table-size-picker.js';
 import type { CodeFormatResult } from './models/code-format-result.model.js';
+import type { EditorHost } from './models/editor-host.model.js';
 import type { EditorDraft } from './models/editor-draft.model.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { MoreItem } from './models/more-item.model.js';
@@ -212,6 +219,16 @@ interface InsertTarget {
   text: string;
 }
 
+/**
+ * What the "+" sheet and the "/" menu may insert with `host`: the profile's
+ * blocks, but no picture, video, file or image slider without the host's
+ * upload service (EditorHost.upload), since each starts with a file picked
+ * on the device, and the editor takes no file it cannot send.
+ */
+function insertableWith(capabilities: Readonly<ProfileCapabilities>, host: EditorHost): Readonly<ProfileCapabilities> {
+  return host.upload ? capabilities : { ...capabilities, media: false };
+}
+
 const NOTICE_MS = 6000;
 // A notice with a button stays longer: long enough to reach for it. Undo stays in the toolbar after.
 const UNDO_NOTICE_MS = 10000;
@@ -242,7 +259,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const metrics = useViewportMetrics();
   // What the page lends the editor (EditorHostProvider).
   const host = useEditorHost();
-  // Read by what is built once with the editor (chips): the host as it is now.
+  // Read by what is built once with the editor (chips, MediaDrop, an image
+  // slider's bar): the host as it is now, its upload service included.
   const hostNow = useRef(host);
   hostNow.current = host;
   // Read when a file is picked: the host fills its limit in from the server.
@@ -421,6 +439,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
               }),
               actions: () => sliderActions.current,
               offer: () => EDITOR_PROFILES[latest.current.profile].carousel && latest.current.allowedSchema() >= 2,
+              pictures: () => Boolean(hostNow.current.upload),
             }),
           tableOfContents: (contents) =>
             withContentsView(contents, () => ({
@@ -507,9 +526,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       BlockMoves,
       // A file on its way shows as a card where its block will go.
       UploadCards,
-      // Files pasted or dropped go in as blocks, where the profile has media.
+      // Files pasted or dropped go in as blocks, where the profile has media
+      // and the host an upload service to send them to.
       MediaDrop.configure({
-        offer: () => EDITOR_PROFILES[latest.current.profile].media,
+        offer: () => EDITOR_PROFILES[latest.current.profile].media && Boolean(hostNow.current.upload),
         take: (files, pos) => takeFiles.current(files, pos),
         dragging: setDropping,
       }),
@@ -861,7 +881,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     return slashItems(
       current,
       {
-        capabilities,
+        capabilities: insertableWith(capabilities, hostNow.current),
         canMention: capabilities.mentions && Boolean(latest.current.getMentionResource()),
         allowed: latest.current.allowedSchema(),
         references: references.offer,
@@ -1040,8 +1060,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   }
 
   const capabilities = EDITOR_PROFILES[props.profile];
+  // What "+" offers: no file to pick without an upload service to send it to.
+  const insertable = insertableWith(capabilities, host);
   const canMention = capabilities.mentions && Boolean(props.getMentionResource());
-  const canInsert = insertItems(capabilities, canMention, props.allowedSchema(), t, references.offer).length > 0;
+  const canInsert = insertItems(insertable, canMention, props.allowedSchema(), t, references.offer).length > 0;
 
   // The sheet edits the link the caret is in, links the selection, or puts a
   // new link at the caret, asking for its text. Not in code: no link goes there.
@@ -1453,7 +1475,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
   const pick = (media: Media, target: PickTarget = { kind: 'insert' }) => {
     const input = pickers.current[media];
-    if (!input) {
+    // No picker opens without an upload service to send what is picked to
+    // (EditorHost.upload), even from a sheet drawn while there was one.
+    if (!input || !host.upload) {
+      if (target.kind === 'slide') {
+        target.changes.stop();
+      }
+
       return;
     }
     // A slide's picker closed with no file picked: its place is followed no more.
@@ -1890,10 +1918,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       onMediaAttrs={setMediaAttributes}
       onMediaAlt={openAlt}
       onContentsTitle={openContentsTitle}
-      onAddImageSlide={addImageSlide}
+      onAddImageSlide={host.upload ? addImageSlide : null}
       pendingRow={pendingRow}
       onPendingRowShown={pendingRowShown}
-      onMediaReplace={pickReplacement}
+      onMediaReplace={host.upload ? pickReplacement : null}
       onMediaDelete={deleteMedia}
       onEmbedDelete={deleteMedia}
       onDividerAttrs={setDividerAttributes}
@@ -1979,14 +2007,14 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       <InsertSheet
         editor={editor}
         open={sheetOpen}
-        capabilities={capabilities}
+        capabilities={insertable}
         canMention={canMention}
         allowed={() => latest.current.allowedSchema()}
         container={dialog ?? document.body}
         refocusAfterPick={!touch}
         coarse={touch}
         uploadHint={
-          capabilities.media
+          insertable.media
             ? t('rich-editor.file-size-hint', 'Files up to {{ size }}', { size: formatFileSize(maxFileSize()) })
             : null
         }

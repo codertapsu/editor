@@ -44,8 +44,9 @@ const carriesFiles = (event: DragEvent): boolean => Array.from(event.dataTransfe
 /**
  * Files pasted into the editor or dropped on it go in as blocks, through
  * `take`: a picture for an image, a video for a video, a file block for
- * anything else. Only while the editor takes edits and the profile offers
- * media (`offer`); otherwise ProseMirror pastes and drops as before.
+ * anything else. Only while the editor takes edits, and files may go in
+ * (`offer`: the profile offers media, and the host uploads them); otherwise
+ * ProseMirror pastes and drops as before, and files are left alone.
  *
  * A paste whose clipboard holds files and no plain text (a screenshot, a
  * copied picture), or text that only names them (a file manager's copy,

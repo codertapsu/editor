@@ -20,10 +20,13 @@ interface CarouselRowProps {
   picture: boolean;
   canMoveLeft: boolean;
   canMoveRight: boolean;
-  /** Opens the picker for a picture slide after this one (the "+" sheet's upload path). */
-  onAddImage: () => void;
-  /** Opens the picker for another picture in this slide's place (the picture's own Replace). */
-  onChangeImage: () => void;
+  /**
+   * Opens the picker for a picture slide after this one (the "+" sheet's
+   * upload path); null when no file may be picked (no upload service).
+   */
+  onAddImage: (() => void) | null;
+  /** Opens the picker for another picture in this slide's place (the picture's own Replace); null likewise. */
+  onChangeImage: (() => void) | null;
   /** Shows the slide's picture full screen; null for a slide of text, or a picture with no address it may load. */
   onView: (() => void) | null;
   /** Runs one of the carousel's commands, only while the editor takes edits. */
@@ -39,7 +42,8 @@ interface CarouselRowProps {
  * picture slide), deleting this slide (the slider with its last one), ＋ a
  * slide of text; then moving the slide left or right, the slider's shape,
  * and deleting the whole slider. Each change is one transaction; a picture
- * lands once uploaded.
+ * lands once uploaded. Without an upload service no picture may be picked:
+ * neither ＋ a picture nor another picture in its place is there.
  */
 export function CarouselRow({
   aspect,
@@ -66,13 +70,15 @@ export function CarouselRow({
       <DockButton label={t('rich-editor.back', 'Back')} onPress={onBack}>
         <Icon name="arrow_back" />
       </DockButton>
-      <DockButton
-        label={t('rich-editor.carousel-add-image', 'Add picture slide')}
-        text={t('rich-editor.carousel-add-image-short', 'Add picture')}
-        onPress={onAddImage}>
-        <Icon name="add" />
-      </DockButton>
-      {picture && (
+      {onAddImage && (
+        <DockButton
+          label={t('rich-editor.carousel-add-image', 'Add picture slide')}
+          text={t('rich-editor.carousel-add-image-short', 'Add picture')}
+          onPress={onAddImage}>
+          <Icon name="add" />
+        </DockButton>
+      )}
+      {picture && onChangeImage && (
         <DockButton
           label={t('rich-editor.carousel-change-image', 'Change picture')}
           text={t('rich-editor.carousel-change-image', 'Change picture')}

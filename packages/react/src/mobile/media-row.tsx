@@ -16,7 +16,8 @@ interface MediaRowProps {
   /** Sets canonical attribute values on it: one transaction, still selected. */
   onAttrs: (attrs: Readonly<Record<string, unknown>>) => void;
   onAlt: () => void;
-  onReplace: () => void;
+  /** Null when no file may be picked (no upload service): there is no Replace then. */
+  onReplace: (() => void) | null;
   /** Null when there is no way to open it: no opener in the app, or an address it may not open. */
   onOpen: (() => void) | null;
   onDownload: (() => void) | null;
@@ -35,9 +36,9 @@ interface MediaRowProps {
  * (Square, 8, 16, 24 px: a stored value off these presses none, and stays
  * until another is chosen), again not for a slide; a video's playback, as
  * the read view plays it. A picture: its description (alt text). Each:
- * replace it and delete it first, in words, then a picture's View, which
- * shows it full screen among the document's pictures, then the rest; open
- * or download it last.
+ * replace it (where a file may be picked) and delete it first, in words,
+ * then a picture's View, which shows it full screen among the document's
+ * pictures, then the rest; open or download it last.
  */
 export function MediaRow({
   media,
@@ -70,18 +71,20 @@ export function MediaRow({
       <DockButton label={t('rich-editor.back', 'Back')} onPress={onBack}>
         <Icon name="arrow_back" />
       </DockButton>
-      <DockButton
-        label={
-          kind === 'image'
-            ? t('rich-editor.media-replace-image', 'Replace image')
-            : kind === 'video'
-              ? t('rich-editor.media-replace-video', 'Replace video')
-              : t('rich-editor.media-replace-file', 'Replace file')
-        }
-        text={t('rich-editor.replace-short', 'Replace')}
-        onPress={onReplace}>
-        <Icon name="swap_horiz" />
-      </DockButton>
+      {onReplace && (
+        <DockButton
+          label={
+            kind === 'image'
+              ? t('rich-editor.media-replace-image', 'Replace image')
+              : kind === 'video'
+                ? t('rich-editor.media-replace-video', 'Replace video')
+                : t('rich-editor.media-replace-file', 'Replace file')
+          }
+          text={t('rich-editor.replace-short', 'Replace')}
+          onPress={onReplace}>
+          <Icon name="swap_horiz" />
+        </DockButton>
+      )}
       <DockButton
         label={
           kind === 'image'

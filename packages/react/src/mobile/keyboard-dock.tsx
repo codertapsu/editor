@@ -143,7 +143,11 @@ interface DockProps {
   /** Sets canonical attribute values on the selected media or embed: one transaction, still selected. */
   onMediaAttrs: (attrs: Readonly<Record<string, unknown>>) => void;
   onMediaAlt: () => void;
-  onMediaReplace: () => void;
+  /**
+   * Opens the picker for a file in the selected one's place (a picture
+   * slide's too); null without an upload service, when there is none.
+   */
+  onMediaReplace: (() => void) | null;
   onMediaDelete: () => void;
   onEmbedDelete: () => void;
   /** The selected divider's line or color (schema 2): canonical values, one transaction, still selected. */
@@ -159,8 +163,8 @@ interface DockProps {
   onMediaView: () => void;
   /** The selected table of contents: opens the sheet for its title. */
   onContentsTitle: () => void;
-  /** A carousel's slide: opens the picker for a picture slide after it. */
-  onAddImageSlide: () => void;
+  /** A carousel's slide: opens the picker for a picture slide after it; null without an upload service. */
+  onAddImageSlide: (() => void) | null;
   /**
    * A row that comes up once: a block's just inserted from "+" (a new
    * table's), the one an image slider's ⋯ asks for, or a chip's, tapped or

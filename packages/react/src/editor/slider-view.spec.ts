@@ -158,6 +158,7 @@ describe("an image slider's view, and its bar on touch", () => {
       options: (pos, index) => calls.push(`options ${pos} ${index}`),
     }),
     offer: () => true,
+    pictures: () => true,
     ...overrides,
   });
 
@@ -283,6 +284,33 @@ describe("an image slider's view, and its bar on touch", () => {
     expect(fixed.view.dom.querySelector<HTMLElement>('.zre-slider__actions')?.hidden).toBe(true);
     button(fixed, 'Delete picture')?.click();
     expect(calls).toEqual([]);
+  });
+
+  it('offers no picture to pick where none may be, and acts on no such press, but still deletes a slide', () => {
+    let pictures = false;
+    const editor = create(
+      { type: 'doc', content: [p('Trước'), carousel(image('a'), p('Một'), image('b')), p('Sau')] },
+      options({ pictures: () => pictures }),
+    );
+    const carouselPos = editor.state.doc.child(0).nodeSize;
+
+    expect([button(editor, 'Add picture slide')?.hidden, button(editor, 'Change picture')?.hidden]).toEqual([
+      true,
+      true,
+    ]);
+    button(editor, 'Add picture slide')?.click();
+    button(editor, 'Change picture')?.click();
+    expect(calls).toEqual([]);
+    button(editor, 'Delete picture')?.click();
+    expect(calls).toEqual([`deleteSlide ${carouselPos} 0`]);
+
+    // Read again as the bar is drawn: on a language change, say.
+    pictures = true;
+    languageChanged(editor.view);
+    expect([button(editor, 'Add picture slide')?.hidden, button(editor, 'Change picture')?.hidden]).toEqual([
+      false,
+      false,
+    ]);
   });
 
   it('shows nothing to step through with one slide', () => {

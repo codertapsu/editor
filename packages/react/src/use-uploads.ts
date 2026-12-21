@@ -36,7 +36,8 @@ interface UploadsOptions {
 /**
  * A file sent: the address the document stores for it, or why it did not
  * go, for a notice. Null when there is nothing to say: it was called off,
- * as the editor was taken out.
+ * as the editor was taken out, or there is no upload service to send it to
+ * (EditorHost.upload).
  */
 export type SentFile = { src: string } | { error: string } | null;
 
@@ -73,19 +74,18 @@ interface Uploads {
   /**
    * Uploads one file behind the notice under the editor ("Đang tải lên
    * ảnh.jpg… 45%"), as `kind`, and resolves once it is in, or not. Never
-   * rejects. Without the host's `upload`, a local preview at once. For a
-   * replacement, which keeps its notice. A picture is made smaller first
-   * (prepareImage). A file of a type the editor does not take as `kind`, or
-   * larger than the host's limit as it would go, is not sent.
+   * rejects. For a replacement, which keeps its notice. A picture is made
+   * smaller first (prepareImage). A file of a type the editor does not take
+   * as `kind`, or larger than the host's limit as it would go, is not sent;
+   * nor is any file without the host's `upload`.
    */
   send: (file: File, kind: MediaKind) => Promise<SentFile>;
   /**
    * Puts files in as blocks, in their order, at `target`: each shown as a
-   * card while it is made ready (a picture made smaller) and uploads
-   * (UploadCards), or, without the host's `upload`, each a local preview at
-   * once, as before. A file of a type the editor does not take, or larger
-   * than the host's limit as it would go, stays out, and a notice names it;
-   * the others go in.
+   * card at once, while it is made ready (a picture made smaller) and
+   * uploads (UploadCards). A file of a type the editor does not take, or
+   * larger than the host's limit as it would go, stays out, and a notice
+   * names it; the others go in. Without the host's `upload`, none does.
    */
   insert: (files: readonly File[], target: UploadTarget) => void;
   /**
@@ -222,7 +222,8 @@ function progressNotice(name: string, latest: RefObject<UploadsOptions>) {
 
 /**
  * The editor's uploads, through the host's `upload`: each is given what the
- * file goes in as, a signal, and a way to say how far it has got.
+ * file goes in as, a signal, and a way to say how far it has got. Without
+ * one, no file goes in at all: the editor keeps no file it cannot send.
  *
  * An insert shows each file as a card where its block will go (UploadCards),
  * with its progress and Cancel, and Retry once it failed; a picture is made
@@ -289,11 +290,8 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
     };
     // Whether a file uploaded as `media` is made smaller first (a picture
     // prepareImage may make something of): measured only once it was.
-    const prepares = (file: File, media: MediaKind) => {
-      const { upload, imagePolicy } = latest.current.host;
-
-      return Boolean(upload) && media === 'image' && canPrepare(file, imagePolicy);
-    };
+    const prepares = (file: File, media: MediaKind) =>
+      media === 'image' && canPrepare(file, latest.current.host.imagePolicy);
     // The editor, while there is one to put files in.
     const editorNow = () => {
       const now = editorRef.current;
@@ -476,62 +474,17 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
       }
     };
 
-    /**
-     * Without the host's upload service, as before: each file a local
-     * preview (it dies with the page), at once and in its order, the last
-     * one selected; the editor focused again unless something else took
-     * the focus.
-     */
-    const insertLocal = (target: Editor, files: readonly { file: File; media: MediaKind }[], at: UploadTarget) => {
-      if (!target.isEditable) {
-        notify(t('rich-editor.not-editable-now', "This can't be edited right now."));
-
-        return;
-      }
-      const nodes = files.map(({ file, media }) => blockOf(media, file, URL.createObjectURL(file)));
-      const range = placeRange(target.state.doc, at);
-      const free = focusFree(target.view.dom);
-      const select = (tr: Transaction, pos: number) => {
-        tr.setSelection(NodeSelection.create(tr.doc, pos));
-        if (free) {
-          tr.scrollIntoView();
-        }
-      };
-      let chain = target.chain().deleteRange(range);
-      if (at.into === 'carousel' && at.media === 'image') {
-        // A new carousel, the pictures its slides, the last one selected.
-        chain = insertBlock(
-          chain,
-          { type: 'carousel', content: nodes },
-          (tr, pos) => {
-            const carousel = tr.doc.nodeAt(pos);
-            const last = carousel?.lastChild;
-            select(tr, carousel && last ? pos + 1 + carousel.content.size - last.nodeSize : pos + 1);
-          },
-          range.from,
-        );
-      } else {
-        // Each after the one before: where the selection, on that one, ends.
-        nodes.forEach((node, index) => {
-          chain = insertBlock(chain, node, select, index === 0 ? range.from : undefined);
-        });
-      }
-      if (chain.run() && free) {
-        target.commands.focus();
-      }
-    };
-
     // Uploads one file behind the notice under the editor (Uploads.send).
     const send = async (file: File, kind: MediaKind): Promise<SentFile> => {
+      const upload = latest.current.host.upload;
+      if (!upload) {
+        // Nothing to send it to: the editor takes no files (EditorHost.upload).
+        return null;
+      }
       const prepared = prepares(file, kind);
       const refused = refusedType(file, kind) ?? (prepared ? null : refusedSize(file));
       if (refused) {
         return { error: refused };
-      }
-      const upload = latest.current.host.upload;
-      if (!upload) {
-        // Without the host's upload service, a local preview only: it dies with the page.
-        return { src: URL.createObjectURL(file) };
       }
       notify(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
       // On the list from the start, so that taking the editor out while the
@@ -652,7 +605,8 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
       slides,
       insert: (files, at) => {
         const target = editorNow();
-        if (!target) {
+        // Nothing to send them to: the editor takes no files (EditorHost.upload).
+        if (!target || !latest.current.host.upload) {
           return;
         }
         const said: string[] = [];
@@ -671,11 +625,6 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
           notify(said.join(' '));
         }
         if (going.length === 0) {
-          return;
-        }
-        if (!latest.current.host.upload) {
-          insertLocal(target, going, at);
-
           return;
         }
         ids += 1;

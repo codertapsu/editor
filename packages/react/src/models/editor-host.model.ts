@@ -11,8 +11,8 @@ import type { UploadOptions } from './upload-options.model.js';
 
 /**
  * What the page around the editor lends it (EditorHostProvider). All of it
- * is optional: an editor without a host still works, in English, with
- * uploads kept as local previews and no recent emoji.
+ * is optional: an editor without a host still works, in English, taking no
+ * files, and with no recent emoji.
  */
 export interface EditorHost {
   i18n?: EditorI18n;
@@ -20,16 +20,21 @@ export interface EditorHost {
    * Uploads a file and resolves to the address the document stores for it.
    * With the file come what it goes in as, a signal that aborts it, and a
    * way to report how far it has got (UploadOptions); a host that takes the
-   * file alone still works. Without it a file goes in as a local preview,
-   * which dies with the page.
+   * file alone still works.
+   *
+   * Without it the editor takes no files, since it keeps none it cannot
+   * send: it offers nothing to pick one from the device with (no picture,
+   * video, file or image slider in the "+" sheet or the "/" menu, no
+   * Replace, no picture to add to a slider or change in it), and leaves
+   * files pasted or dropped on it to the page. Read as each file goes, and
+   * as each of those is drawn.
    */
   upload?: (file: File, options: UploadOptions) => Promise<string>;
   /**
    * How a picture is made smaller before it uploads (ImagePolicy): on by
    * default, with ImagePolicy's defaults, for every picture the host's
    * `upload` takes; `false` sends each one as it was picked. Read as each
-   * picture goes. Without `upload` there is nothing to send, and a picture
-   * goes in as it is.
+   * picture goes.
    */
   imagePolicy?: ImagePolicy | false;
   /**

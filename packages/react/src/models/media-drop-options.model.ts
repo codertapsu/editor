@@ -1,7 +1,8 @@
 /** What files pasted into the editor or dropped on it do (MediaDrop), and when. */
 export interface MediaDropOptions {
   /**
-   * Whether files may go in now: the profile offers media. Read on each
+   * Whether files may go in now: the profile offers media, and the host has
+   * an upload service to send them to (EditorHost.upload). Read on each
    * paste, drop and drag; the editor must take edits too.
    */
   offer: () => boolean;

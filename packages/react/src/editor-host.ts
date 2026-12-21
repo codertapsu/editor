@@ -2,7 +2,7 @@ import { createContext, createElement, type PropsWithChildren, useContext } from
 
 import type { EditorHost } from './models/editor-host.model.js';
 
-/** An editor without a host: English, local previews, no recent emoji. */
+/** An editor without a host: English, no files taken, no recent emoji. */
 const NO_HOST: EditorHost = {};
 
 const EditorHostContext = createContext<EditorHost>(NO_HOST);

@@ -169,6 +169,7 @@ describe('uploads in the editor', () => {
     others.forEach((other) => other.destroy());
     element.remove();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   /**
@@ -640,6 +641,150 @@ describe('uploads in the editor', () => {
     expect(asked).toEqual([]);
     expect(cards()).toEqual([]);
     expect(handle.getJSON()).toEqual(before);
+  });
+
+  it('offers no file to pick from "+" without an upload service, nor says how large one may be', async () => {
+    await mount({ defaultValue: TWO_LINES });
+    await until(() => button('Insert') !== null);
+    button('Insert')!.click();
+    const sheet = () => document.querySelector<HTMLElement>('.zre-sheet');
+    await until(() => sheet()?.querySelector('[data-item="table"]') != null);
+
+    const offered = Array.from(sheet()!.querySelectorAll<HTMLElement>('[data-item]'), (item) => item.dataset['item']);
+    expect(offered.filter((item) => ['image', 'video', 'file', 'carousel'].includes(item ?? ''))).toEqual([]);
+    expect(sheet()!.textContent).not.toContain('Files up to');
+  });
+
+  it('offers no file to pick from "/" without an upload service', async () => {
+    await mount({ profile: 'note', defaultValue: { type: 'doc', content: [p('Một'), { type: 'paragraph' }] } });
+    const { view } = tiptap();
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.content.size - 1)));
+    view.dispatch(view.state.tr.insertText('/'));
+    const names = () =>
+      Array.from(document.querySelectorAll('[role="option"] .zre-suggest__name'), (name) => name.textContent ?? '');
+    await until(() => names().includes('Table'));
+
+    expect(names().filter((name) => ['Image', 'Video', 'File', 'Image slider'].includes(name))).toEqual([]);
+  });
+
+  it('leaves files pasted, dropped or dragged over it to the page without an upload service', async () => {
+    const handle = await mount({ defaultValue: TWO_LINES });
+    const before = handle.getJSON();
+    const { view } = tiptap();
+    const root = element.querySelector('.zre')!;
+    view.posAtCoords = () => ({ pos: 2, inside: -1, affinity: 0 });
+
+    fire(view.dom, 'dragenter', { dataTransfer: { types: ['Files'] } });
+    await pause(20);
+    expect(root.classList.contains('zre--drop')).toBe(false);
+    const dropped = fire(view.dom, 'drop', {
+      dataTransfer: transfer([file('bảng.pdf', 'application/pdf', 300)]),
+      clientX: 10,
+      clientY: 10,
+    });
+    const pasted = fire(view.dom, 'paste', { clipboardData: transfer([file('chụp.png', 'image/png')]) });
+    // The browser's own way with them, as on any page.
+    expect([dropped.defaultPrevented, pasted.defaultPrevented]).toEqual([false, false]);
+    await pause(80);
+
+    expect(cards()).toEqual([]);
+    expect(handle.getJSON()).toEqual(before);
+  });
+
+  it('offers no Replace, and no picture to add to an image slider or change in it, without an upload service', async () => {
+    await mount({
+      defaultValue: {
+        type: 'doc',
+        content: [...IMAGE_DOC.content!, p('Trước'), CAROUSEL_DOC.content![1]!],
+      },
+    });
+    const shown = (name: string) =>
+      Array.from(element.querySelectorAll<HTMLButtonElement>('button')).filter(
+        (each) => !each.closest('[hidden]') && (each.getAttribute('aria-label') ?? each.textContent) === name,
+      );
+
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Delete image') !== null);
+    expect(button('Replace image')).toBeNull();
+
+    // A slide: neither the slider's row in the dock nor its bar offers one.
+    tiptap().commands.setNodeSelection(endOf('Trước') + 2);
+    await until(() => button('Delete image slider') !== null);
+    expect([shown('Add picture slide'), shown('Change picture')]).toEqual([[], []]);
+    expect(shown('Delete picture')).toHaveLength(2);
+  });
+
+  it('opens no picker once the upload service has gone, and takes no file picked as it went', async () => {
+    const host: EditorHost = { upload };
+    const handle = await mount({ host, defaultValue: { type: 'doc', content: [...IMAGE_DOC.content!, p('Một')] } });
+    const before = handle.getJSON();
+    const opened = vi.spyOn(HTMLInputElement.prototype, 'click');
+
+    // Pickers open as it went: what is picked is neither sent nor put in,
+    // as a replacement or as an insert.
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+    button('Replace image')!.click();
+    delete host.upload;
+    choose('image', [file('mới.png', 'image/png')]);
+    await pause(20);
+    host.upload = upload;
+    tiptap().commands.setTextSelection(endOf('Một'));
+    await pickFromSheet('image');
+    delete host.upload;
+    choose('image', [file('ảnh.png', 'image/png')]);
+    await pause(20);
+    expect(opened).toHaveBeenCalledTimes(2);
+    expect([asked, cards(), notice()]).toEqual([[], [], '']);
+    expect(handle.getJSON()).toEqual(before);
+
+    // A "+" sheet drawn while there was one: its Image opens nothing now.
+    host.upload = upload;
+    await until(() => button('Insert') !== null);
+    button('Insert')!.click();
+    const image = () => document.querySelector<HTMLButtonElement>('.zre-sheet [data-item="image"]');
+    await until(() => image() !== null);
+    delete host.upload;
+    image()!.click();
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends nothing on Retry once the upload service has gone', async () => {
+    const host: EditorHost = { upload };
+    await mount({ host, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('file');
+    choose('file', [file('bảng.pdf', 'application/pdf', 300)]);
+    await until(() => asked.length === 1);
+    asked[0]!.reject(new Error('offline'));
+    await until(() => cards()[0]?.dataset['phase'] === 'failed');
+
+    delete host.upload;
+    action(cards()[0]!, 'retry').click();
+    expect(cards()[0]!.dataset['phase']).toBe('failed');
+    await pause(20);
+    expect([asked.length, cards()[0]!.dataset['phase']]).toEqual([1, 'failed']);
+  });
+
+  it('follows an image slider no more once no picker opens for its new pictures', async () => {
+    const host: EditorHost = { upload };
+    await mount({ host, defaultValue: CAROUSEL_DOC });
+    tiptap().commands.setNodeSelection(endOf('Trước') + 2);
+    const add = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Add picture slide"]');
+    await until(() => add() !== null);
+    const followed = vi.spyOn(tiptap(), 'on');
+    const unfollowed = vi.spyOn(tiptap(), 'off');
+    const opened = vi.spyOn(HTMLInputElement.prototype, 'click');
+
+    // The keyboard's row, drawn while there was an upload service.
+    delete host.upload;
+    add()!.click();
+
+    const tracking = followed.mock.calls.find(([event]) => event === 'transaction')?.[1];
+    expect(tracking).toBeDefined();
+    expect(unfollowed).toHaveBeenCalledWith('transaction', tracking);
+    expect(opened).not.toHaveBeenCalled();
   });
 
   it('puts a picture in place of the "/image" typed for it, if that is still there', async () => {

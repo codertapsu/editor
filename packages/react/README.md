@@ -113,7 +113,7 @@ and no global storage. All of it is optional.
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 
 const host: EditorHost = {
-  // Without it, a file goes in as a local preview. See Uploads below.
+  // Without it, the editor takes no files. See Uploads below.
   upload: async (file, { signal, onProgress }) => (await myUpload(file, { signal, onProgress })).url,
   imagePolicy: { maxEdge: 2048, quality: 0.82, type: 'image/jpeg' }, // the default; false sends pictures as they are
   maxFileSize: () => 10 * 1024 * 1024,
@@ -175,7 +175,9 @@ numbers (`{ maxEdge, quality, type }`, `type` being `'image/jpeg'` or `'image/we
 cannot write WebP gets a JPEG at the same quality), and `imagePolicy: false` sends every picture as it
 was picked.
 
-Without `upload`, a file goes in at once as a local preview, which lasts only as long as the page.
+Without `upload`, the editor takes no files, since it keeps none it cannot send: it offers no picker
+(no picture, video, file or image slider in the "+" sheet or the "/" menu, no Replace, and no picture
+to add to a slider or change in it), and leaves files pasted or dropped on it to the page.
 
 ## Drafts
 

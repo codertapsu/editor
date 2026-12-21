@@ -19,8 +19,9 @@ const SETTLE_MS = 120;
  * after, the count between them ("2 / 5"), and for the slide in view "Thêm
  * ảnh" (a picture after it), "Đổi ảnh" (another picture in its place, for a
  * picture), "Xóa ảnh" (or "Xóa trang" for text), and ⋯, which opens the
- * slider's row in the dock. CSS shows the bar on touch, in an editor that
- * can be edited now.
+ * slider's row in the dock; the two that pick a picture only where one may
+ * be picked (`pictures`). CSS shows the bar on touch, in an editor that can
+ * be edited now.
  *
  * A view, not schema: wrapped around editor-core's node through
  * createSchemaExtensions' `extend`, the strip drawn as its renderHTML draws
@@ -137,10 +138,12 @@ class SliderView implements NodeView {
     setAttr(this.next, 'aria-disabled', String(index >= total - 1));
 
     const picture = this.node.maybeChild(index)?.type.name === 'image';
+    const pictures = this.options.pictures();
     setHidden(this.actions, !this.options.offer());
+    setHidden(this.add, !pictures);
     setAttr(this.add, 'aria-label', words.addPicture);
     setText(this.addText, words.addPictureShort);
-    setHidden(this.change, !picture);
+    setHidden(this.change, !picture || !pictures);
     setText(this.change, words.changePicture);
     setText(this.remove, picture ? words.deletePicture : words.deleteSlide);
     setAttr(this.more, 'aria-label', words.options);
@@ -190,10 +193,14 @@ class SliderView implements NodeView {
     this.show(index);
   }
 
-  /** A button's action on the slide in view, as laid out at the tap; nothing once the slider is gone. */
+  /**
+   * A button's action on the slide in view, as laid out at the tap; nothing
+   * once the slider is gone, nor a picture to pick where none may be.
+   */
   private act(action: SliderAction): void {
     const pos = this.getPos();
-    if (pos === undefined || !this.view.editable || !this.options.offer()) {
+    const picks = action === 'addPicture' || action === 'changePicture';
+    if (pos === undefined || !this.view.editable || !this.options.offer() || (picks && !this.options.pictures())) {
       return;
     }
     const index = this.inView();
