@@ -416,8 +416,9 @@ describe('renderRichContent', () => {
       { name: 'clip.webm' },
       { name: 'clip.webm', format: 'webm' },
       { name: 'clip', format: 'video/webm' },
-      // The MIME type decides.
+      // The format decides, a MIME type or an extension.
       { name: 'song.mp3', format: 'video/mp4' },
+      { name: 'song.mp3', format: 'pdf' },
       { name: 'notes.md', format: 'md' },
       { name: 'mp3' },
     ]) {

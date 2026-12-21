@@ -87,8 +87,9 @@ const AUDIO_SUBTYPES = new Set([
 ]);
 
 /**
- * Whether a file is audio: by its format, where that is a MIME type (which
- * decides, so audio/webm is audio and video/ogg is not), or an extension;
+ * Whether a file is audio: by its format where it states one, which
+ * decides, a MIME type (so audio/webm is audio and video/ogg is not) or an
+ * extension (so a file stated a PDF is no player, whatever its name says);
  * else by its name's extension (its address's, without a name).
  */
 function isAudio(format: unknown, name: string): boolean {
@@ -98,8 +99,11 @@ function isAudio(format: unknown, name: string): boolean {
     const [type, subtype] = stated.split(';')[0].trim().split('/');
     return type === 'audio' && AUDIO_SUBTYPES.has(subtype);
   }
+  if (stated) {
+    return AUDIO_EXTENSIONS.has(stated.replace(/^\./, ''));
+  }
   const extension = /\.([a-z0-9]+)$/i.exec(name.split(/[?#]/)[0])?.[1]?.toLowerCase() ?? '';
-  return AUDIO_EXTENSIONS.has(stated.replace(/^\./, '')) || AUDIO_EXTENSIONS.has(extension);
+  return AUDIO_EXTENSIONS.has(extension);
 }
 
 /** ` name="value"` for every set attribute; `true` writes the bare name. */
