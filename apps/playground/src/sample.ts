@@ -153,6 +153,8 @@ export function sampleDocument(): JSONContent {
         type: 'file',
         attrs: { src: asset('release-notes.md'), name: 'release-notes.md', size: 174, format: 'md' },
       },
+      // An audio file: the read view plays it under its card.
+      { type: 'file', attrs: { src: asset('chime.wav'), name: 'chime.wav', size: 9644, format: 'wav' } },
       {
         type: 'embed',
         attrs: {
