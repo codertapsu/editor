@@ -1,9 +1,11 @@
+import { EDITOR_PROFILES, type EditorProfile } from '@codertapsu/editor-core';
 import type { Editor } from '@tiptap/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ChipFlows, ChipFlowsOptions } from './chip-flows.js';
-import { chipIcon, chipText, isReferenceKind, knownState, opensChip } from './editor/chip-view.js';
+import type { ChipFlows, ChipFlowsOptions, ChipPlace } from './chip-flows.js';
+import { chipIcon, chipText, isReferenceKind, knownState, opensChip, REFERENCE_KINDS } from './editor/chip-view.js';
 import type { ChipActions } from './mobile/chip-row.js';
+import type { ReferenceEntry, ReferenceOffer } from './mobile/insert-sheet.js';
 
 type FlowsCode = typeof import('./chip-flows.js');
 type RowCode = typeof import('./mobile/chip-row.js');
@@ -11,8 +13,8 @@ type RowCode = typeof import('./mobile/chip-row.js');
 /**
  * The search sheet, the date picker, and Change (chip-flows):
  * one chunk for the page, loaded when one may soon be asked for
- * (prepareChipFlows) or on the first press, as most editors never change a
- * chip. One that fails to load is asked for again on the next press.
+ * (prepareChipFlows) or on the first press, as most editors never link
+ * anything. One that fails to load is asked for again on the next press.
  * Once it is here, a press runs it at once, inside the tap, where a phone
  * raises its keyboard and a browser opens its date picker.
  */
@@ -48,14 +50,22 @@ function loadRow(): Promise<RowCode> {
   return rowLoading;
 }
 
-/** A chip may be changed soon (its row up): the code starts loading. */
+/** A chip may be asked for soon (the "+" sheet open, "/" typed, a chip's row up): its code starts loading. */
 export function prepareChipFlows(): void {
   if (!flowsCode) {
     loadFlows().then(undefined, () => undefined);
   }
 }
 
+interface ReferencesOptions extends ChipFlowsOptions {
+  profile: EditorProfile;
+}
+
 interface References {
+  /** The chips "+" and "/" offer here. */
+  offer: ReferenceOffer;
+  /** An entry from "+" or "/": its search, or the date picker, in the same tap; the chip lands at `place`. */
+  insert: (entry: ReferenceEntry, place: ChipPlace) => void;
   /** The dock's button and row for the chip the caret is after. */
   chips: ChipActions;
   /** The search sheet is open: the dock gives way to it. */
@@ -65,11 +75,15 @@ interface References {
 }
 
 /**
- * A chip's own row: Open, Change and Remove for the chip the caret is after
- * (a tap or a click on a chip puts it there). What is here is what the row
- * needs to show; what it does (chip-flows) loads when first wanted.
+ * Chips for people who type no trigger, and a chip's own row: "Link a task",
+ * "Link a note" (each only where the host lends its provider) and "Date" in
+ * the "+" sheet and the "/" menu; Open, Change and Remove for the chip the
+ * caret is after (a tap or a click on a chip puts it there).
+ *
+ * What is here is what the entries and the row need to show; what they do
+ * (chip-flows) loads when first wanted.
  */
-export function useReferences(editor: Editor | null, options: ChipFlowsOptions): References {
+export function useReferences(editor: Editor | null, options: ReferencesOptions): References {
   const latest = useRef(options);
   latest.current = options;
   const [sheet, setSheet] = useState<ReactNode>(null);
@@ -111,10 +125,15 @@ export function useReferences(editor: Editor | null, options: ChipFlowsOptions):
 
   /**
    * Does `act` with this editor's flows: at once once their code is here,
-   * else once it is. `cancel` if it never is: a newer press, or code that
-   * cannot load, which the notice says too.
+   * else once it is. `cancel` if it never is, a newer press taking over;
+   * `failed` (`cancel` unless given) for code that cannot load, which the
+   * notice says too.
    */
-  const withFlows = (act: (flows: ChipFlows) => void, cancel: () => void = () => undefined) => {
+  const withFlows = (
+    act: (flows: ChipFlows) => void,
+    cancel: () => void = () => undefined,
+    failed: () => void = cancel,
+  ) => {
     waiting.current?.cancel();
     waiting.current = null;
     if (!editor) {
@@ -147,11 +166,24 @@ export function useReferences(editor: Editor | null, options: ChipFlowsOptions):
         // Offline, say: the notice says so, and the next press tries again.
         if (waiting.current === press) {
           waiting.current = null;
-          cancel();
+          failed();
           unavailable();
         }
       },
     );
+  };
+
+  /**
+   * An entry whose code cannot load: from "/", the "/query" typed for it goes,
+   * as every "/" command's does, where it is still there as typed; from "+",
+   * there is nothing to take out.
+   */
+  const giveUp = (place: ChipPlace) => {
+    const range = editor && !editor.isDestroyed && editor.isEditable ? place.range() : null;
+    place.stop();
+    if (editor && range && range.from < range.to) {
+      editor.chain().deleteRange(range).run();
+    }
   };
 
   const chips: ChipActions = {
@@ -182,6 +214,16 @@ export function useReferences(editor: Editor | null, options: ChipFlowsOptions):
   };
 
   return {
+    offer: {
+      kinds: REFERENCE_KINDS.filter((kind) => Boolean(host.references?.[kind])),
+      dates: EDITOR_PROFILES[options.profile].mentions,
+    },
+    insert: (entry, place) =>
+      withFlows(
+        (code) => code.insert(entry, place),
+        place.stop,
+        () => giveUp(place),
+      ),
     chips,
     sheetOpen: sheet !== null,
     view: sheet,

@@ -2,12 +2,13 @@ import type { ProfileCapabilities } from '@codertapsu/editor-core';
 import type { Editor } from '@tiptap/core';
 import { isInTable } from '@tiptap/pm/tables';
 
-import { insertItems } from '../mobile/insert-sheet.js';
+import { insertItems, type ReferenceOffer } from '../mobile/insert-sheet.js';
 import type { IconName } from '../models/icon-name.model.js';
 import type { SlashItem } from '../models/slash-item.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { blockTypes } from './block-types.js';
+import { chipFits } from './chip-fits.js';
 import { fold } from './mention-options.js';
 
 /** What the menu's own items make: schema 1. The "+" sheet's say what theirs need (stack B's blocks: 2). */
@@ -43,6 +44,9 @@ const INSERTS: Readonly<Record<string, { icon: IconName; keywords: readonly stri
   tabs: { icon: 'tab', keywords: ['tabs', 'tab', 'panels', 'the', 'cac the'] },
   'code-group': { icon: 'data_object', keywords: ['code group', 'code tabs', 'files', 'snippets', 'nhom ma', 'tep'] },
   contents: { icon: 'toc', keywords: ['contents', 'toc', 'table of contents', 'outline', 'muc luc'] },
+  task: { icon: 'task_alt', keywords: ['task', 'issue', 'ticket', 'reference', 'cong viec', 'nhiem vu', 'lien ket'] },
+  note: { icon: 'description', keywords: ['note', 'page', 'doc', 'wiki', 'reference', 'ghi chu', 'trang', 'lien ket'] },
+  date: { icon: 'event', keywords: ['date', 'day', 'due', 'deadline', 'calendar', 'ngay', 'han', 'lich'] },
 };
 
 interface Offer {
@@ -51,20 +55,25 @@ interface Offer {
   canMention: boolean;
   /** The newest schema the editor may write now (the ceiling). */
   allowed: number;
+  /** The chips offered here: tasks and notes where the host lends their provider, and days. */
+  references?: ReferenceOffer;
 }
 
 /**
  * What "/" offers at the caret, in order: the blocks the current one can turn
- * into, then what the "+" sheet inserts, then a mention and an emoji. Each is
+ * into, then what the "+" sheet inserts (its chips among them), then a
+ * mention and an emoji. Each is
  * offered only where the profile has it and its schema is within the ceiling.
  * A block the current one already is, or cannot become here (a heading in a
  * list item), is not offered; nor is a table inside a table.
  */
 export function slashItems(
   editor: Editor,
-  { capabilities, canMention, allowed }: Offer,
+  { capabilities, canMention, allowed, references }: Offer,
   t: EditorTranslate,
 ): SlashItem[] {
+  const { state } = editor;
+  const chips = chipFits(state, state.selection.to, state.selection.to);
   const items: (SlashItem | null)[] = [
     ...blockTypes(capabilities, allowed, t)
       .filter((type) => !type.active(editor) && type.run(editor.can().chain(), editor).run())
@@ -78,9 +87,15 @@ export function slashItems(
       })),
     // The "+" sheet's own items, so both offer the same and do the same. Its
     // callout is the one above; its mention inserts "@" after a space, which
-    // "/" already stands after.
-    ...insertItems(capabilities, false, allowed, t)
-      .filter((item) => item.id in INSERTS && (item.id !== 'table' || !isInTable(editor.state)))
+    // "/" already stands after. A chip only where one can go: not in a
+    // section's or a tab's title.
+    ...insertItems(capabilities, false, allowed, t, references)
+      .filter(
+        (item) =>
+          item.id in INSERTS &&
+          (item.id !== 'table' || !isInTable(editor.state)) &&
+          (chips || (item.action.kind !== 'reference' && item.action.kind !== 'date')),
+      )
       .map((item): SlashItem => ({
         id: item.id,
         label: item.label,

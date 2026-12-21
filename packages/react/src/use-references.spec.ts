@@ -74,7 +74,7 @@ function typeInto(field: HTMLInputElement, value: string): void {
   field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-describe("a chip's row in the editor", () => {
+describe('chips in the editor: their row, and the entries in "+" and "/"', () => {
   let element: HTMLElement;
   let mounted: MountedEditor | null;
 
@@ -428,5 +428,194 @@ describe("a chip's row in the editor", () => {
 
     expect(opened).toHaveBeenCalledWith({ kind: 'note', id: 'n-1' });
     expect(element.querySelector('.zre-dock')).toBeNull();
+  });
+
+  // The entries for people who type no trigger.
+
+  const toEnd = (editor: Editor) => editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+  const openInsert = async () => {
+    dockButton('Insert')?.click();
+    await until(() => sheet('Insert') !== null);
+  };
+  const closeInsert = async () => {
+    document.querySelector<HTMLButtonElement>('.zre-sheet__close')?.click();
+    await until(() => sheet('Insert') === null);
+  };
+  const insertItem = (id: string) => document.querySelector<HTMLButtonElement>(`.zre-sheet__item[data-item="${id}"]`);
+  /** An entry's label and hint. */
+  const insertWords = (id: string) =>
+    Array.from(insertItem(id)?.querySelectorAll('span, small') ?? [], (part) => part.textContent);
+  const insertIds = () =>
+    Array.from(document.querySelectorAll('.zre-sheet__item'), (item) => item.getAttribute('data-item'));
+
+  it('offers "Link a task" and "Link a note" in "+" only with their provider, and "Date" with mentions, last', async () => {
+    const tasks = fakeProvider(TASKS);
+    const notes = fakeProvider(NOTES);
+    const editor = await mount([p(text('Hỏi về '))], { references: { task: tasks.provider } });
+    toEnd(editor);
+    await openInsert();
+
+    expect(insertIds().slice(-2)).toEqual(['task', 'date']);
+    expect(insertWords('task')).toEqual(['Link a task', 'Searches the tasks, to link one']);
+    expect(insertWords('date')).toEqual(['Date', 'Picks a day from the calendar']);
+    expect(insertItem('note')).toBeNull();
+
+    await closeInsert();
+    mounted?.update({ host: { references: { task: tasks.provider, note: notes.provider } } });
+    await openInsert();
+    expect(insertIds().slice(-3)).toEqual(['task', 'note', 'date']);
+    expect(insertWords('note')).toEqual(['Link a note', 'Searches the notes, to link one']);
+
+    await closeInsert();
+    mounted?.update({ host: {} });
+    await openInsert();
+    expect(insertIds().filter((id) => id === 'task' || id === 'note' || id === 'date')).toEqual(['date']);
+  });
+
+  it('offers no chip where none can go: code, a section’s title', async () => {
+    const tasks = fakeProvider(TASKS);
+    const editor = await mount(
+      [
+        { type: 'codeBlock', content: [text('let a = 1;')] },
+        {
+          type: 'details',
+          content: [
+            { type: 'detailsSummary', content: [text('Ý chính')] },
+            { type: 'detailsContent', content: [p(text('Chi tiết'))] },
+          ],
+        },
+      ],
+      { references: { task: tasks.provider } },
+    );
+    editor.commands.setTextSelection(3);
+    await openInsert();
+
+    expect(insertIds()).not.toContain('task');
+    expect(insertIds()).not.toContain('date');
+
+    await closeInsert();
+    // In the section's title.
+    const title = editor.state.doc.firstChild?.nodeSize ?? 0;
+    editor.commands.setTextSelection(title + 4);
+    expect(editor.state.selection.$from.parent.type.name).toBe('detailsSummary');
+    await openInsert();
+    expect(insertIds()).not.toContain('task');
+    expect(insertIds()).not.toContain('date');
+
+    await closeInsert();
+    // In the section's body, where one can go.
+    editor.commands.setTextSelection(title + 14);
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+    await openInsert();
+    expect(insertIds().slice(-2)).toEqual(['task', 'date']);
+  });
+
+  it('links a task found in the sheet where "+" was opened, followed through a change made meanwhile', async () => {
+    const tasks = fakeProvider(TASKS);
+    const editor = await mount([p(text('Hỏi về'))], { references: { task: tasks.provider } });
+    toEnd(editor);
+    await openInsert();
+    insertItem('task')?.click();
+    await until(() => results().length === 3);
+    expect(sheet('Link a task')).not.toBeNull();
+
+    // A collaborator writes before the place meanwhile.
+    editor.commands.insertContentAt(1, 'Mai: ');
+    result('Plan the launch')?.click();
+    await until(() => sheet('Link a task') === null);
+
+    // A space before it after a word, and one after it.
+    expect(line()).toEqual([text('Mai: Hỏi về '), chip('task', 't-1', 'Plan the launch'), text(' ')]);
+    expect(editor.state.selection.from).toBe(editor.state.doc.content.size - 1);
+  });
+
+  it('links a task from "/" in place of what was typed for it', async () => {
+    const tasks = fakeProvider(TASKS);
+    const editor = await mount([p(text('Xem'))], { references: { task: tasks.provider } });
+    toEnd(editor);
+    // The "/" list shows while the editor has focus.
+    editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+    editor.view.dispatch(editor.state.tr.insertText(' /task'));
+    const option = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((each) =>
+        each.textContent?.includes('Link a task'),
+      );
+    await until(() => option() !== undefined);
+    option()?.click();
+    await until(() => results().length === 3);
+
+    // "/task" stays until the chip takes its place.
+    expect(line()).toEqual([text('Xem /task')]);
+    result('Write the release notes')?.click();
+    await until(() => sheet('Link a task') === null);
+
+    expect(line()).toEqual([text('Xem '), chip('task', 't-2', 'Write the release notes'), text(' ')]);
+  });
+
+  it('puts nothing in where the place became code meanwhile', async () => {
+    const tasks = fakeProvider(TASKS);
+    const editor = await mount([p(text('Hỏi về '))], { references: { task: tasks.provider } });
+    toEnd(editor);
+    await openInsert();
+    insertItem('task')?.click();
+    await until(() => results().length === 3);
+
+    editor.chain().setTextSelection(2).setCodeBlock().run();
+    const before = editor.getJSON();
+    expect(before.content?.[0]).toEqual({ type: 'codeBlock', attrs: { language: null }, content: [text('Hỏi về ')] });
+    result('Plan the launch')?.click();
+    await until(() => sheet('Link a task') === null);
+
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it('puts nothing in once the editor stopped taking edits, and says so', async () => {
+    const tasks = fakeProvider(TASKS);
+    const editor = await mount([p(text('Hỏi về '))], { references: { task: tasks.provider } });
+    toEnd(editor);
+    await openInsert();
+    insertItem('task')?.click();
+    await until(() => results().length === 3);
+
+    mounted?.update({ readOnly: true });
+    await until(() => !editor.isEditable);
+    result('Plan the launch')?.click();
+    await until(() => notice() === "This can't be edited right now.");
+
+    expect(sheet('Link a task')).toBeNull();
+    expect(line()).toEqual([text('Hỏi về ')]);
+  });
+
+  it('puts in a day from the browser’s date picker where "+" was opened, stored with its year', async () => {
+    const showPicker = vi.fn();
+    Object.defineProperty(HTMLInputElement.prototype, 'showPicker', { configurable: true, value: showPicker });
+    const editor = await mount([p(text('Hạn'))], {});
+    toEnd(editor);
+    await openInsert();
+    insertItem('date')?.click();
+    await until(() => picker() !== null);
+
+    expect(showPicker).toHaveBeenCalledTimes(1);
+    expect(picker()?.getAttribute('aria-label')).toBe('Date');
+    expect(picker()?.value).toBe('');
+    pickDay('2026-12-25');
+
+    expect(picker()).toBeNull();
+    expect(line()).toEqual([text('Hạn '), chip('date', '2026-12-25', 'Fri 25 Dec 2026'), text(' ')]);
+  });
+
+  it('puts nothing in when the date picker closes without a day', async () => {
+    const editor = await mount([p(text('Hạn'))], {});
+    toEnd(editor);
+    await openInsert();
+    insertItem('date')?.click();
+    await until(() => picker() !== null);
+
+    // Without showPicker, the field itself opens it.
+    expect(document.activeElement).toBe(picker());
+    picker()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(picker()).toBeNull();
+    expect(line()).toEqual([text('Hạn')]);
   });
 });

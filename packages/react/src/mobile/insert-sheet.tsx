@@ -6,28 +6,45 @@ import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useLayoutEffect, u
 import { createPortal } from 'react-dom';
 
 import { insertCallout } from '../editor/callout.js';
+import { chipFits } from '../editor/chip-fits.js';
 import { insertContents } from '../editor/contents.js';
 import { insertDetails } from '../editor/details.js';
 import { insertDivider } from '../editor/divider.js';
 import { insertMentionTrigger } from '../editor/mention-suggestion.js';
 import { insertSteps } from '../editor/steps.js';
 import { insertTabs } from '../editor/tabs.js';
+import type { ReferenceKind } from '../models/reference-kind.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { Icon } from './dock-button.js';
 import { type TableSize, TableSizePicker } from './table-size-picker.js';
 
-/** What a "+" item does: run an editor command, open a file picker, ask a table's size, or ask for a link to embed. */
+/**
+ * What a "+" item does: run an editor command, open a file picker, ask a
+ * table's size, ask for a link to embed, search for a task or a note to link,
+ * or open the date picker.
+ */
 export type InsertAction =
   | { kind: 'command'; run: (chain: ChainedCommands, editor: CoreEditor) => ChainedCommands }
   | { kind: 'pick'; media: 'image' | 'video' | 'file'; into?: 'carousel' }
   | { kind: 'table' }
-  | { kind: 'embed' };
+  | { kind: 'embed' }
+  | ReferenceEntry;
+
+/** A chip to put in: a task or a note found by a search, or a day from the date picker. */
+export type ReferenceEntry = { kind: 'reference'; reference: ReferenceKind } | { kind: 'date' };
+
+/** The chips "+" and "/" offer: tasks and notes where the host lends their provider, and days where "@" is. */
+export interface ReferenceOffer {
+  kinds: readonly ReferenceKind[];
+  dates: boolean;
+}
 
 interface InsertItem {
   id: string;
   label: string;
-  hint: string;
+  /** What it does, under its name; a chip's entry needs none. */
+  hint?: string;
   /** The schema what it inserts needs: 2 for stack B's blocks, offered only within the ceiling. */
   schema: number;
   action: InsertAction;
@@ -52,6 +69,9 @@ interface InsertSheetProps {
   onPick: (media: 'image' | 'video' | 'file', into?: 'carousel') => void;
   /** Asks for a link to a video or a page to embed (the link sheet). */
   onEmbed: () => void;
+  /** The chips this surface offers (`offer`) and what starts one: a search, or the date picker, in the same tap. */
+  references: ReferenceOffer;
+  onReference: (entry: ReferenceEntry) => void;
   /** Opened by "/table": straight to the table's size. */
   startWithTable: boolean;
   /** Inserts the table where the sheet was opened, or in place of "/table". */
@@ -63,13 +83,15 @@ interface InsertSheetProps {
 /**
  * What this surface can insert from the sheet, within the schema ceiling
  * (`allowed`): stack B's blocks only where the profile has them and schema 2
- * may be written. Empty when there is nothing.
+ * may be written; the chips `references` offers, last. Empty when there is
+ * nothing.
  */
 export function insertItems(
   capabilities: Readonly<ProfileCapabilities>,
   canMention: boolean,
   allowed: number,
   t: EditorTranslate,
+  references: ReferenceOffer = { kinds: [], dates: false },
 ): InsertItem[] {
   const items: Omit<InsertItem, 'schema'>[] = [];
   const newer: InsertItem[] = [];
@@ -190,10 +212,38 @@ export function insertItems(
   }
   // Stack B's blocks after the others, before mentioning someone.
   const mention = items.findIndex((item) => item.id === 'mention');
-  const older: InsertItem[] = items.map((item) => ({ ...item, schema: 1 }));
-  older.splice(mention < 0 ? older.length : mention, 0, ...newer);
+  const listed: InsertItem[] = items.map((item) => ({ ...item, schema: 1 }));
+  listed.splice(mention < 0 ? listed.length : mention, 0, ...newer);
+  // Chips last, after mentioning someone: what links a task or a note, or a day.
+  if (references.kinds.includes('task')) {
+    listed.push({
+      id: 'task',
+      label: t('rich-editor.reference-task', 'Link a task'),
+      hint: t('rich-editor.reference-task-hint', 'Searches the tasks, to link one'),
+      schema: 1,
+      action: { kind: 'reference', reference: 'task' },
+    });
+  }
+  if (references.kinds.includes('note')) {
+    listed.push({
+      id: 'note',
+      label: t('rich-editor.reference-note', 'Link a note'),
+      hint: t('rich-editor.reference-note-hint', 'Searches the notes, to link one'),
+      schema: 1,
+      action: { kind: 'reference', reference: 'note' },
+    });
+  }
+  if (references.dates) {
+    listed.push({
+      id: 'date',
+      label: t('rich-editor.insert-date', 'Date'),
+      hint: t('rich-editor.insert-date-hint', 'Picks a day from the calendar'),
+      schema: 1,
+      action: { kind: 'date' },
+    });
+  }
 
-  return older.filter((item) => item.schema <= allowed);
+  return listed.filter((item) => item.schema <= allowed);
 }
 
 /**
@@ -266,6 +316,8 @@ export function InsertSheet({
   coarse,
   onPick,
   onEmbed,
+  references,
+  onReference,
   startWithTable,
   onInsertTable,
   onClose,
@@ -305,9 +357,15 @@ export function InsertSheet({
   }
 
   // No table inside a table: Yoopta's cells held text only, and on a phone a
-  // nested table is all but impossible to edit.
+  // nested table is all but impossible to edit. No chip where none can go
+  // (code, a section's or a tab's title): they hold text only.
   const inTable = isInTable(editor.state);
-  const items = insertItems(capabilities, canMention, allowed(), t).filter((item) => item.id !== 'table' || !inTable);
+  const at = editor.state.selection.to;
+  const chips = chipFits(editor.state, at, at);
+  const items = insertItems(capabilities, canMention, allowed(), t, references).filter(
+    (item) =>
+      !(item.id === 'table' && inTable) && (chips || (item.action.kind !== 'reference' && item.action.kind !== 'date')),
+  );
 
   const dismiss = () => {
     onClose();
@@ -387,13 +445,17 @@ export function InsertSheet({
                       } else if (action.kind === 'embed') {
                         onClose();
                         onEmbed();
+                      } else if (action.kind === 'reference' || action.kind === 'date') {
+                        // In the same tap: the date picker opens only inside one.
+                        onClose();
+                        onReference(action);
                       } else {
                         onClose();
                         action.run(editor.chain().focus(), editor).run();
                       }
                     }}>
                     <span>{item.label}</span>
-                    <small>{item.hint}</small>
+                    {item.hint && <small>{item.hint}</small>}
                   </button>
                 </li>
               ))}

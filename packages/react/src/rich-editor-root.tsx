@@ -82,7 +82,7 @@ import { AltTextSheet } from './mobile/alt-text-sheet.js';
 import { CodeLanguageSheet } from './mobile/code-language-sheet.js';
 import { ColorSheet } from './mobile/color-sheet.js';
 import { EmojiSheet } from './mobile/emoji-sheet.js';
-import { InsertSheet, insertItems } from './mobile/insert-sheet.js';
+import { InsertSheet, insertItems, type ReferenceEntry } from './mobile/insert-sheet.js';
 import { TableSheet } from './mobile/table-sheet.js';
 import { TextFieldSheet } from './mobile/text-field-sheet.js';
 import { deletedWords, UndoBar, UndoButton } from './mobile/undo-notice.js';
@@ -110,7 +110,7 @@ import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { useDraft } from './use-draft.js';
 import { useOutline } from './use-outline.js';
-import { useReferences } from './use-references.js';
+import { prepareChipFlows, useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
@@ -531,9 +531,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNoticeState,
     translate,
   });
-  // A chip's row: Open, Change, Remove.
+  // Chips for people who type no trigger ("+" and "/"), and a chip's row.
   const references = useReferences(editor, {
     host,
+    profile: props.profile,
     people: props.getMentionResource(),
     container: dialog ?? document.body,
     locale: chips.locale,
@@ -755,6 +756,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   slashEnabled.current = !touch && props.profile === 'note';
   slashOffer.current = (current) => {
     const capabilities = EDITOR_PROFILES[latest.current.profile];
+    // "/" may be for a chip: what finds one starts loading.
+    if (references.offer.dates || references.offer.kinds.length > 0) {
+      prepareChipFlows();
+    }
 
     return slashItems(
       current,
@@ -762,6 +767,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         capabilities,
         canMention: capabilities.mentions && Boolean(latest.current.getMentionResource()),
         allowed: latest.current.allowedSchema(),
+        references: references.offer,
       },
       translate.current,
     );
@@ -894,7 +900,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
   const capabilities = EDITOR_PROFILES[props.profile];
   const canMention = capabilities.mentions && Boolean(props.getMentionResource());
-  const canInsert = insertItems(capabilities, canMention, props.allowedSchema(), t).length > 0;
+  const canInsert = insertItems(capabilities, canMention, props.allowedSchema(), t, references.offer).length > 0;
 
   // The sheet edits the link the caret is in, links the selection, or puts a
   // new link at the caret, asking for its text. Not in code: no link goes there.
@@ -1227,6 +1233,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     const at = editor.state.selection.to;
     insertTarget.current = { from: at, to: at, text: '' };
     insertChanges.current = trackChanges(editor);
+    // The sheet may offer chips: what finds one starts loading.
+    if (references.offer.dates || references.offer.kinds.length > 0) {
+      prepareChipFlows();
+    }
     // On a phone the sheet takes the keyboard's place; a choice brings it back.
     if (touch) {
       editor.commands.blur();
@@ -1261,9 +1271,20 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     } else if (action.kind === 'table') {
       setSheetTable(true);
       setSheetOpen(true);
+    } else if (action.kind === 'reference' || action.kind === 'date') {
+      insertReference(action);
     } else {
       setEmojiSheet(true);
     }
+  };
+  // A chip from "+" or "/" takes the insert's place over, as an upload does:
+  // another "+" follows its own from here.
+  const insertReference = (entry: ReferenceEntry) => {
+    const changes = insertChanges.current;
+    const target = insertTarget.current;
+    insertChanges.current = null;
+    insertPending.current = false;
+    references.insert(entry, { range: () => insertRange(changes, target), stop: () => changes?.stop() });
   };
 
   const pick = (media: Media, target: PickTarget = { kind: 'insert' }) => {
@@ -1919,6 +1940,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         }
         onPick={(media, into) => pick(media, { kind: 'insert', into })}
         onEmbed={openEmbed}
+        references={references.offer}
+        onReference={insertReference}
         startWithTable={sheetTable}
         onInsertTable={insertTable}
         onClose={() => {

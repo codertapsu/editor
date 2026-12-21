@@ -1,6 +1,7 @@
 import { createSchemaExtensions, EDITOR_PROFILES } from '@codertapsu/editor-core';
 import { Editor, type JSONContent } from '@tiptap/core';
 
+import type { ReferenceOffer } from '../mobile/insert-sheet.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { matchSlashItems, slashItems } from './slash-items.js';
@@ -146,6 +147,73 @@ describe('the "/" items', () => {
     expect(ids('comment', { allowed: 2 })).not.toContain('contents');
     expect(ids('comment', { allowed: 2 })).not.toContain('tabs');
     expect(ids('comment', { allowed: 2 })).not.toContain('carousel');
+  });
+
+  it('offers chips after what "+" inserts: a task or a note where the host lends its provider, and a day', () => {
+    create(p('a'));
+    const offered = (references: ReferenceOffer, allowed = 1) =>
+      slashItems(editor, { capabilities: EDITOR_PROFILES.note, canMention: true, allowed, references }, english);
+    const ids = (references: ReferenceOffer, allowed = 1) => offered(references, allowed).map((item) => item.id);
+
+    expect(ids({ kinds: ['task'], dates: true }).slice(-4)).toEqual(['task', 'date', 'mention', 'emoji']);
+    // Stack B's blocks come before them.
+    expect(ids({ kinds: ['task', 'note'], dates: true }, 2).slice(-6)).toEqual([
+      'contents',
+      'task',
+      'note',
+      'date',
+      'mention',
+      'emoji',
+    ]);
+    expect(ids({ kinds: [], dates: false })).not.toContain('date');
+    expect(
+      offered({ kinds: ['task', 'note'], dates: true })
+        .slice(-5, -2)
+        .map(({ label, icon }) => [label, icon]),
+    ).toEqual([
+      ['Link a task', 'task_alt'],
+      ['Link a note', 'description'],
+      ['Date', 'event'],
+    ]);
+
+    const found = (query: string) =>
+      matchSlashItems(offered({ kinds: ['task', 'note'], dates: true }), query).map((item) => item.id);
+    expect(found('issue')).toEqual(['task']);
+    expect(found('wiki')).toEqual(['note']);
+    expect(found('deadline')).toEqual(['date']);
+    expect(found('cong viec')).toEqual(['task']);
+    expect(found('ghi chú')).toEqual(['note']);
+  });
+
+  it('offers no chip in a section’s title, which holds text only', () => {
+    create({
+      type: 'details',
+      content: [
+        { type: 'detailsSummary', content: [{ type: 'text', text: 'Ý chính' }] },
+        { type: 'detailsContent', content: [p('Chi tiết')] },
+      ],
+    });
+    const ids = () =>
+      slashItems(
+        editor,
+        {
+          capabilities: EDITOR_PROFILES.note,
+          canMention: true,
+          allowed: 1,
+          references: { kinds: ['task'], dates: true },
+        },
+        english,
+      ).map((item) => item.id);
+    expect(editor.state.selection.$from.parent.type.name).toBe('detailsSummary');
+
+    expect(ids()).not.toContain('task');
+    expect(ids()).not.toContain('date');
+
+    // In its body, where one can go.
+    editor.commands.setTextSelection(14);
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+    expect(ids()).toContain('task');
+    expect(ids()).toContain('date');
   });
 
   it('finds an item by a word of its label, a keyword or part of its label, diacritics and case ignored', () => {

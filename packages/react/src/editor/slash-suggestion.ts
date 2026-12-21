@@ -11,7 +11,7 @@ import type { Store } from './store.js';
 import { closeSuggestion, suggestionKeyDown } from './suggestion-menu.js';
 import { startsSuggestion } from './suggestion-start.js';
 
-/** What finishes after the menu: a file to pick, a link to embed, a table's size, an emoji. */
+/** What finishes after the menu: a file to pick, a link to embed, a table's size, an emoji, a chip. */
 export type SlashLater = Exclude<SlashAction, { kind: 'command' }>;
 
 interface SlashSuggestionOptions {
@@ -39,7 +39,8 @@ interface SlashSuggestionOptions {
  *
  * A pick that acts at once takes "/query" out in the same transaction: one
  * undo step. One that finishes later (a file, an embed's link, a table's
- * size, an emoji) leaves "/query" until it lands in its place.
+ * size, an emoji, a chip's search or day) leaves "/query" until it lands in
+ * its place.
  */
 export function createSlashSuggestion({ menu, enabled, items, later }: SlashSuggestionOptions) {
   const pluginKey = new PluginKey('zreSlashSuggestion');
