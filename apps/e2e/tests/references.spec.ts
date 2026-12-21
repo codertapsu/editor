@@ -1,0 +1,201 @@
+import type { Locator, Page } from '@playwright/test';
+
+import { documentEditor, expect, newLineAfter, test } from './support';
+
+// The playground lends the editor made-up tasks and notes (apps/playground/src/host.ts): its search
+// answers after 150 ms and its resolve after 400 ms, and a chip's Open says in a notice what an app
+// would open.
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./');
+});
+
+// The sample's last heading: new lines go right after it.
+const lastHeading = (page: Page) => documentEditor(page).locator('h2', { hasText: 'Tiếng Việt' });
+
+/** A chip of one kind, by the kind it stores. */
+const chip = (kind: string) => `[data-type="mention"][data-mention-type="${kind}"]`;
+
+/** The editor's chips of one kind. */
+const chips = (page: Page, kind: string): Locator => documentEditor(page).locator(chip(kind));
+
+/** The editor's paragraph that holds a chip of `kind`. */
+const lineWith = (page: Page, kind: string): Locator =>
+  documentEditor(page).locator('p', { has: page.locator(chip(kind)) });
+
+/** A button of the toolbar's row, docked on the keyboard on a phone. */
+const rowButton = (page: Page, name: string): Locator =>
+  page.locator('.zre-dock__row').getByRole('button', { name, exact: true });
+
+test('"#" lists tasks once a letter follows it; "# " still makes a heading', async ({ page, press }) => {
+  const editor = documentEditor(page);
+  const tasks = page.getByRole('listbox', { name: 'Link a task' });
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('# Plans');
+  await expect(editor.locator('h1', { hasText: 'Plans' })).toHaveCount(1);
+  await expect(tasks).toBeHidden();
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('See #release');
+  await press(tasks.getByRole('option', { name: /Write the release notes/ }));
+  await expect(tasks).toBeHidden();
+  const task = chips(page, 'task');
+  await expect(task).toHaveAttribute('data-mention-name', 'Write the release notes');
+  // Resolve says it is done: struck through, and said so.
+  await expect(task).toHaveClass(/zre-chip--done/);
+  await expect(task).toContainText('Write the release notes');
+  // Stored as editor-core writes every chip, and drawn by its kind in the read view.
+  await expect(page.getByTestId('stored-value')).toContainText('data-mention-type="task"');
+  await expect(page.getByTestId('stored-value')).toContainText('@Write the release notes');
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveText('Write the release notes');
+});
+
+test('a task the reader cannot see reads "No access", and keeps the label it was stored with', async ({
+  page,
+  press,
+}) => {
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('#budget');
+  await press(page.getByRole('listbox', { name: 'Link a task' }).getByRole('option', { name: /Review the budget/ }));
+  const task = chips(page, 'task');
+  await expect(task).toHaveText('No access');
+  await expect(task).toHaveClass(/zre-chip--denied/);
+  await expect(page.getByTestId('stored-value')).toContainText('@Review the budget');
+  await expect(page.getByTestId('stored-value')).not.toContainText('No access');
+});
+
+test('"[[" lists notes', async ({ page, press }) => {
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('Read [[check');
+  const notes = page.getByRole('listbox', { name: 'Link a note' });
+  await press(notes.getByRole('option', { name: /Launch checklist/ }));
+  await expect(notes).toBeHidden();
+  await expect(chips(page, 'note')).toHaveText('Launch checklist');
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--note')).toHaveText('Launch checklist');
+});
+
+test('"@" lists people above days; a day shows as it reads today and stores its date', async ({ page, press }) => {
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('Due @tomorrow');
+  const list = page.getByRole('listbox', { name: 'Mention someone' });
+  await press(list.getByRole('option', { name: /^Tomorrow/ }));
+  await expect(list).toBeHidden();
+  const day = chips(page, 'date');
+  await expect(day).toContainText('Tomorrow');
+  await expect(day).toHaveAttribute('data-mention-id', /^\d{4}-\d{2}-\d{2}$/);
+  // Stored, and in the read view, with its year: right on any later day.
+  const stored = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2} \d{4}$/;
+  await expect(day).toHaveAttribute('data-mention-name', stored);
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--date')).toHaveText(stored);
+
+  // "mai" is a name and, in Vietnamese, tomorrow: the person first.
+  await page.getByLabel('Editor language').selectOption('vi');
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('Hỏi @mai');
+  const options = page.getByRole('listbox', { name: 'Nhắc tên' }).getByRole('option');
+  await expect(options.first()).toContainText('Mai Võ');
+  await expect(options.nth(1)).toContainText('Ngày mai');
+});
+
+test("a chip's row opens it, changes it in the search sheet, and removes it", async ({
+  page,
+  press,
+  phone,
+  browserName,
+}) => {
+  const editor = documentEditor(page);
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('Then #spring');
+  await press(
+    page.getByRole('listbox', { name: 'Link a task' }).getByRole('option', { name: /Plan the spring launch/ }),
+  );
+  const task = chips(page, 'task');
+  await expect(task).toHaveText('Plan the spring launch');
+
+  if (phone) {
+    // With the keyboard put away, a tap on the chip leaves it down.
+    await press(page.getByRole('button', { name: 'Hide keyboard' }));
+    await expect(editor).not.toBeFocused();
+  }
+  await press(task);
+  // Only a real tap tells: WebKit's phone presses with the mouse here (see support.ts).
+  if (phone && browserName === 'chromium') {
+    await expect(editor).toHaveAttribute('inputmode', 'none');
+  }
+  await press(rowButton(page, 'Open'));
+  await expect(page.locator('#pg-notice')).toHaveText('An app would open the task “Plan the spring launch” here.');
+
+  await press(rowButton(page, 'Change'));
+  const sheet = page.getByRole('dialog', { name: 'Link a task' });
+  await sheet.getByRole('searchbox', { name: 'Search tasks' }).fill('banners');
+  await press(sheet.getByRole('button', { name: /Order the banners/ }));
+  await expect(sheet).toBeHidden();
+  await expect(task).toHaveAttribute('data-mention-name', 'Order the banners');
+  // Closed: muted, and said so.
+  await expect(task).toHaveClass(/zre-chip--closed/);
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveText('Order the banners');
+
+  await press(task);
+  await press(rowButton(page, 'Remove'));
+  await expect(task).toHaveCount(0);
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveCount(0);
+});
+
+test('"Link a note" and "Date" in "+" put a chip where the caret was', async ({ page, press }) => {
+  const insert = page.getByRole('button', { name: 'Insert', exact: true });
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('Notes:');
+
+  await press(insert);
+  await press(
+    page
+      .getByRole('dialog', { name: 'Insert' })
+      .getByRole('button', { name: 'Link a note Searches the notes, to link one' }),
+  );
+  const sheet = page.getByRole('dialog', { name: 'Link a note' });
+  await sheet.getByRole('searchbox', { name: 'Search notes' }).fill('ghi chu');
+  await press(sheet.getByRole('button', { name: /Ghi chú họp tuần/ }));
+  await expect(sheet).toBeHidden();
+  await expect(lineWith(page, 'note')).toHaveText('Notes: Ghi chú họp tuần');
+
+  await press(insert);
+  await press(
+    page.getByRole('dialog', { name: 'Insert' }).getByRole('button', { name: 'Date Picks a day from the calendar' }),
+  );
+  // The browser's own date picker, on a field made for it: a day picked there lands as a chip.
+  await page.locator('.zre-date-picker').fill('2030-03-15');
+  await expect(page.locator('.zre-date-picker')).toHaveCount(0);
+  const day = chips(page, 'date');
+  await expect(day).toHaveAttribute('data-mention-id', '2030-03-15');
+  await expect(day).toHaveAttribute('data-mention-name', 'Fri 15 Mar 2030');
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--date')).toHaveText('Fri 15 Mar 2030');
+});
+
+test('"/" offers the same entries, and the chip takes the place of what was typed', async ({ page, press, phone }) => {
+  test.skip(phone, 'the "/" menu is for the mouse and keyboard');
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('Next: /task');
+  await press(page.getByRole('listbox', { name: 'Blocks' }).getByRole('option', { name: /Link a task/ }));
+  const sheet = page.getByRole('dialog', { name: 'Link a task' });
+  const search = sheet.getByRole('searchbox', { name: 'Search tasks' });
+  await search.fill('help pages');
+  // Enter takes the first result, once there is one.
+  await expect(sheet.getByRole('button', { name: /Translate the help pages/ })).toBeVisible();
+  await search.press('Enter');
+  await expect(sheet).toBeHidden();
+  await expect(lineWith(page, 'task')).toHaveText('Next: Translate the help pages');
+});
+
+test('in a read-only editor a click on a chip opens it', async ({ page, press }) => {
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('Ask #room');
+  await press(page.getByRole('listbox', { name: 'Link a task' }).getByRole('option', { name: /Book a room/ }));
+  await expect(chips(page, 'task')).toHaveText('Book a room for the workshop');
+  await page.getByRole('checkbox', { name: 'Read-only' }).check();
+  await expect(documentEditor(page)).toHaveAttribute('contenteditable', 'false');
+  await press(chips(page, 'task'));
+  await expect(page.locator('#pg-notice')).toHaveText(
+    'An app would open the task “Book a room for the workshop” here.',
+  );
+  await expect(page.locator('.zre-dock__row').getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
+});
