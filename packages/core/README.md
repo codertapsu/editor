@@ -16,7 +16,7 @@ agree on, and nothing that needs a browser:
 | `convert/lower`        | `lowerDoc`: a document as an older schema can hold it, for clients that have not caught up                                                                                   |
 | `render/`              | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds` (the people the HTML shows), `docMentions` (every chip), `docTodos` (every to-do item) |
 | `text/`                | `textStats` and `docStats` (words, characters, reading time), `foldText` and `findAll` (search with or without accents and case)                                             |
-| `dates`                | `parseDateQuery`, `formatDateLabel`, `isOverdue`, `isIsoDate`: calendar days for date chips                                                                                  |
+| `dates`                | `parseDateQuery`, `formatDateLabel`, `dateChipLabel`, `isOverdue`, `isIsoDate`: calendar days for date chips                                                                 |
 | `profiles`             | What the UI offers to insert on comments, descriptions and notes                                                                                                             |
 
 `@codertapsu/editor-core/collab`, a separate entry so that readers never load yjs:
@@ -269,6 +269,11 @@ none.
 - `formatDateLabel(iso, { locale, now, timeZone })` draws a day: "Hôm nay", "Ngày mai", "Hôm qua",
   else "Thứ 6, 15/12" in Vietnamese; "Today", "Tomorrow", "Yesterday", else "Fri 15 Dec" in
   English, for any other locale. The year follows only when it is not this one.
+- `dateChipLabel(iso, { locale })` is the label a date chip stores: the day with its year and no
+  relative words, "Thứ 6, 25/12/2026" or "Fri 25 Dec 2026", in `formatDateLabel`'s names. It reads
+  no clock, so a reader that shows the stored label as it is (the document's text, an older client)
+  never says "Ngày mai" a day late; an editor draws `formatDateLabel` at display time instead. A
+  value that is not a day comes back as it is.
 - `isOverdue(iso, now, { timeZone })` is true for a day before today, and `isIsoDate(value)` for a
   `YYYY-MM-DD` string of a day the calendar has.
 

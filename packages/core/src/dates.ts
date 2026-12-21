@@ -355,6 +355,19 @@ export function formatDateLabel(iso: string, { locale, now, timeZone }: DateOpti
   return days === null ? iso : labelOf(days, todayIn(now, timeZone), isVietnamese(locale));
 }
 
+/**
+ * The label a date chip stores: the day with its year and no relative words, "Thứ 6, 25/12/2026" in
+ * Vietnamese and "Fri 25 Dec 2026" in English, for any other locale, in formatDateLabel's names
+ * ("Chủ nhật, 27/12/2026" for a Sunday). A reader that shows a chip's stored label as it is (the
+ * document's text, an older client) shows the same day on any later day, where "Ngày mai" would be
+ * wrong by tomorrow, and "Thứ 6, 25/12" by next year. It reads no clock. A value that is not a
+ * `YYYY-MM-DD` day comes back as it is.
+ */
+export function dateChipLabel(iso: string, { locale }: { locale: string }): string {
+  const days = daysOfIso(iso);
+  return days === null ? iso : labelOf(days, null, isVietnamese(locale));
+}
+
 /** Whether the day is before today, in `timeZone` or the runtime's zone. Never for a malformed day. */
 export function isOverdue(iso: string, now: Date, { timeZone }: { timeZone?: string } = {}): boolean {
   const days = daysOfIso(iso);

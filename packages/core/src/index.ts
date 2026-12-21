@@ -99,6 +99,7 @@ export { docTodos, type DocTodo } from './render/todos.js';
 export { docStats, textStats, type TextStats } from './text/stats.js';
 export { findAll, foldText, type FindOptions, type FoldedText, type TextMatch } from './text/fold.js';
 export {
+  dateChipLabel,
   formatDateLabel,
   isIsoDate,
   isOverdue,

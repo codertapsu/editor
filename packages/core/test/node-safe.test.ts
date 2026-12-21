@@ -102,6 +102,7 @@ it('imports the entry and runs every helper of the text kit with no DOM', async 
       findAll: core.findAll('Tiếng Việt', 'viet'),
       parseDateQuery: core.parseDateQuery('mai', { locale: 'vi', now, timeZone: 'Asia/Ho_Chi_Minh' }),
       formatDateLabel: core.formatDateLabel('2026-12-25', { locale: 'en', now, timeZone: 'UTC' }),
+      dateChipLabel: core.dateChipLabel('2026-12-25', { locale: 'vi' }),
       isOverdue: core.isOverdue('2026-12-20', now, { timeZone: 'UTC' }),
       isIsoDate: core.isIsoDate('2026-12-25'),
       docMentions: core.docMentions(value),
@@ -117,6 +118,7 @@ it('imports the entry and runs every helper of the text kit with no DOM', async 
     findAll: [{ from: 6, to: 10 }],
     parseDateQuery: [{ iso: '2026-12-22', label: 'Ngày mai' }],
     formatDateLabel: 'Fri 25 Dec',
+    dateChipLabel: 'Thứ 6, 25/12/2026',
     isOverdue: true,
     isIsoDate: true,
     docMentions: [

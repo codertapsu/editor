@@ -1,7 +1,14 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi as vitest } from 'vitest';
 
-import { formatDateLabel, isIsoDate, isOverdue, parseDateQuery, type DateOptions } from '../src/index.js';
+import {
+  dateChipLabel,
+  formatDateLabel,
+  isIsoDate,
+  isOverdue,
+  parseDateQuery,
+  type DateOptions,
+} from '../src/index.js';
 
 // Fixed moments, in the runtime's own zone: Monday 21 and Sunday 27 December 2026.
 const MONDAY = new Date(2026, 11, 21, 10, 30);
@@ -371,6 +378,70 @@ describe('formatDateLabel', () => {
 
   it('writes the year when now is not a date', () => {
     expect(formatDateLabel('2026-12-25', vi(new Date(Number.NaN)))).toBe('Thứ 6, 25/12/2026');
+  });
+});
+
+describe('dateChipLabel', () => {
+  afterEach(() => {
+    vitest.useRealTimers();
+  });
+
+  it('never comes back as today, tomorrow or yesterday, whatever the clock says', () => {
+    vitest.useFakeTimers({ now: MONDAY });
+
+    expect(dateChipLabel('2026-12-21', { locale: 'vi' })).toBe('Thứ 2, 21/12/2026');
+    expect(dateChipLabel('2026-12-22', { locale: 'vi' })).toBe('Thứ 3, 22/12/2026');
+    expect(dateChipLabel('2026-12-20', { locale: 'vi' })).toBe('Chủ nhật, 20/12/2026');
+    expect(dateChipLabel('2026-12-21', { locale: 'en' })).toBe('Mon 21 Dec 2026');
+    expect(dateChipLabel('2026-12-22', { locale: 'en' })).toBe('Tue 22 Dec 2026');
+    expect(dateChipLabel('2026-12-20', { locale: 'en' })).toBe('Sun 20 Dec 2026');
+  });
+
+  it('never comes back as a relative word around the real today either', () => {
+    const today = new Date();
+    for (const offset of [-1, 0, 1]) {
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+      const iso = [day.getFullYear(), day.getMonth() + 1, day.getDate()]
+        .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0'))
+        .join('-');
+
+      expect(dateChipLabel(iso, { locale: 'vi' })).toMatch(/^(Thứ [2-7]|Chủ nhật), \d{2}\/\d{2}\/\d{4}$/);
+      expect(dateChipLabel(iso, { locale: 'en' })).toMatch(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+    }
+  });
+
+  it('writes the year even for a day of this year', () => {
+    vitest.useFakeTimers({ now: MONDAY });
+
+    expect(dateChipLabel('2026-12-25', { locale: 'vi' })).toBe('Thứ 6, 25/12/2026');
+    expect(dateChipLabel('2026-03-02', { locale: 'vi' })).toBe('Thứ 2, 02/03/2026');
+    expect(dateChipLabel('2026-12-25', { locale: 'en' })).toBe('Fri 25 Dec 2026');
+    expect(dateChipLabel('2026-03-02', { locale: 'en' })).toBe('Mon 2 Mar 2026');
+    expect(dateChipLabel('2027-01-01', { locale: 'en' })).toBe('Fri 1 Jan 2027');
+  });
+
+  it('names a Sunday as formatDateLabel does', () => {
+    expect(dateChipLabel('2026-12-27', { locale: 'vi' })).toBe('Chủ nhật, 27/12/2026');
+    expect(dateChipLabel('2026-12-27', { locale: 'en' })).toBe('Sun 27 Dec 2026');
+    expect(dateChipLabel('2026-12-27', { locale: 'vi' })).toBe(
+      formatDateLabel('2026-12-27', { locale: 'vi', now: new Date(Number.NaN) }),
+    );
+  });
+
+  it('reads the language from the locale’s tag', () => {
+    for (const locale of ['vi', 'vi-VN', 'VI', 'vi_VN']) {
+      expect(dateChipLabel('2026-12-25', { locale })).toBe('Thứ 6, 25/12/2026');
+    }
+    for (const locale of ['en', 'en-GB', 'fr', 'vie', '']) {
+      expect(dateChipLabel('2026-12-25', { locale })).toBe('Fri 25 Dec 2026');
+    }
+  });
+
+  it('gives back a value that is not a day as it is', () => {
+    for (const value of ['2026-02-30', 'tomorrow', '', '2026-1-5', ' 2026-12-25']) {
+      expect(dateChipLabel(value, { locale: 'vi' })).toBe(value);
+      expect(dateChipLabel(value, { locale: 'en' })).toBe(value);
+    }
   });
 });
 
