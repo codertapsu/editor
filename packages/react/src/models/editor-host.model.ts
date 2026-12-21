@@ -1,5 +1,6 @@
 import type { CodeFormatter } from './code-formatter.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
+import type { EditorMarkdown } from './editor-markdown.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
 import type { HistoryProvider } from './history-provider.model.js';
 import type { ReferenceKind } from './reference-kind.model.js';
@@ -47,6 +48,18 @@ export interface EditorHost {
    * and save one by hand. Without it, nothing shows.
    */
   history?: HistoryProvider;
+  /**
+   * editor-core's Markdown entry, which the editor loads the first time it
+   * needs it: lend a function that imports `@codertapsu/editor-core/markdown`
+   * with import(), with marked installed (the README shows one). With it,
+   * text pasted that looks like Markdown takes its structure (headings,
+   * lists, tables and the rest), as a step of its own that Undo takes back
+   * to the text as pasted. Without it, nothing of Markdown shows, and a
+   * paste goes in as it always has. The editor never imports the entry
+   * itself, whose marked an app without Markdown would otherwise need to
+   * build.
+   */
+  markdown?: () => Promise<EditorMarkdown>;
   /**
    * Where chips of each kind come from: "#" lists tasks and "[[" notes, each
    * through its provider's search, and a chip shows what its provider's

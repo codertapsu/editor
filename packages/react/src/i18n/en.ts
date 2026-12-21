@@ -144,6 +144,7 @@ export const EN = {
   'rich-editor.history-restored': 'Version restored.',
   'rich-editor.history-not-kept': "Couldn't save the current version first, so nothing was restored. Try again.",
   'rich-editor.history-restore-failed': "Couldn't restore this version.",
+  'rich-editor.markdown-pasted': 'Pasted as Markdown.',
   'rich-editor.paragraph': 'Text',
   'rich-editor.heading-1': 'Heading 1',
   'rich-editor.heading-2': 'Heading 2',

@@ -141,6 +141,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.history-not-kept':
     'Không lưu được phiên bản hiện tại trước, nên chưa có gì được khôi phục. Hãy thử lại.',
   'rich-editor.history-restore-failed': 'Không khôi phục được phiên bản này.',
+  'rich-editor.markdown-pasted': 'Đã dán dưới dạng Markdown.',
   'rich-editor.paragraph': 'Văn bản',
   'rich-editor.heading-1': 'Tiêu đề 1',
   'rich-editor.heading-2': 'Tiêu đề 2',

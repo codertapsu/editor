@@ -8,7 +8,9 @@
 // which is measured with Prettier: a few hundred bytes up front, and Prettier on the first press.
 // So has the read view's `./interactive`, whose picture viewer loads on the first picture opened.
 // The editor's parts that load as they are first needed have a budget each too: what the chunk adds
-// when it first loads, the first load already in. Each one's name says when that is.
+// when it first loads, the first load already in. Each one's name says when that is. Markdown's
+// actions are one of them; the Markdown itself is core's `./markdown` entry, which the host lends,
+// and is measured as that entry.
 
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -97,9 +99,10 @@ export default [
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '68 kB', { entry: ['index'] }),
-  // References (chips for tasks, notes and days) and pasted links as chips add code that loads
-  // later, in the chunks below: raised with them, to what it measures with them plus about 1 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '165.45 kB'),
+  // References (chips for tasks, notes and days), pasted links as chips, and Markdown's paste and
+  // export add code that loads later, in the chunks below: raised with each, to what it measures with
+  // them plus about 1 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '169.45 kB'),
   chunk(
     '@codertapsu/editor-react, version history when it first opens',
     'packages/react/dist/mobile/history-sheet.js',
@@ -146,6 +149,12 @@ export default [
     '@codertapsu/editor-react, a pasted link to a chip when first pasted',
     'packages/react/dist/editor/link-chips.js',
     '2.35 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, Markdown when first used',
+    'packages/react/dist/editor/markdown-actions.js',
+    '1.85 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),

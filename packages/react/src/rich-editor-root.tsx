@@ -37,6 +37,7 @@ import {
 import { downloadName, MEDIA_WIDTHS, mediaRatio, selectedMedia, setMediaAttrs, sizeAttrs } from './editor/media.js';
 import { BlockMoves } from './editor/blocks.js';
 import { LeaveBlock } from './editor/leave-block.js';
+import { MarkdownPaste, type PastedMarkdown } from './editor/markdown-paste.js';
 import { KeepSelectedMedia } from './editor/media-keep.js';
 import { SelectMediaOnTap } from './editor/media-select.js';
 import { withMediaView } from './editor/media-view.js';
@@ -115,6 +116,7 @@ import { type Opener, openerOf, useVersionHistory } from './use-version-history.
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { useDraft } from './use-draft.js';
+import { useMarkdown } from './use-markdown.js';
 import { useOutline } from './use-outline.js';
 import { prepareChipFlows, useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
@@ -276,6 +278,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const moreOpener = useRef<Opener | null>(null);
   // The handle is built once with the editor: its openHistory calls whatever opens the sheet now.
   const openVersionHistory = useRef<() => boolean>(() => false);
+  // Pasted text that looks like Markdown, for use-markdown.ts: null while the host lends no Markdown.
+  const markdownPaste = useRef<((paste: PastedMarkdown) => void) | null>(null);
   // A picture's alt text while its sheet is open (null: it has none); undefined while closed.
   const [altSheet, setAltSheet] = useState<string | null | undefined>(undefined);
   // A table of contents' title while its sheet is open (null: it has none); undefined while closed.
@@ -473,6 +477,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       LinkShortcut.configure({ open: () => openLinkSheet.current() }),
       ShortcutsKey.configure({ open: () => openShortcuts.current() }),
       SchemaCeiling.configure({ allowed: () => latest.current.allowedSchema() }),
+      MarkdownPaste.configure({
+        enabled: () => markdownPaste.current !== null,
+        pasted: (paste) => markdownPaste.current?.(paste),
+      }),
       NativeFormatInput,
       TableRepairFirst,
       CodeHighlight,
@@ -738,7 +746,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // A block deleted from its controls: say so, and offer Undo until this
   // person's next edit, undo or redo, after which Undo would take back
   // something else. A collaborator's edits leave the offer: Undo takes back
-  // one's own changes only.
+  // one's own changes only. Any notice that offers Undo (`undo`) ends so.
   useEffect(() => {
     if (!editor) {
       return undefined;
@@ -768,6 +776,14 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     translate,
   });
   openVersionHistory.current = history.openHistory;
+  // Pasted Markdown given its structure, where the host lends Markdown.
+  const markdown = useMarkdown(editor, {
+    loader: host.markdown ?? null,
+    allowedSchema: () => latest.current.allowedSchema(),
+    notify: setNoticeState,
+    translate,
+  });
+  markdownPaste.current = markdown.paste;
 
   const touch = metrics.coarsePointer;
   const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
@@ -1841,12 +1857,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       .command(({ state, dispatch }) => command(state, dispatch))
       .run();
   };
-  // The notice's Undo: the delete taken back. Focus goes to the editor only
-  // from the editor itself, or from this button reached with Tab: it goes
-  // once the notice changes, and focus would fall to the page. A tap moves
-  // none (keepFocus), so with the editor's focus elsewhere (the keyboard
-  // closed, or a sheet in its place) the keyboard stays down. Offered only
-  // while the editor takes edits.
+  // The notice's Undo: the delete taken back, or pasted Markdown's structure
+  // (use-markdown.ts). Focus goes to the editor only from the editor itself,
+  // or from this button reached with Tab: it goes once the notice changes,
+  // and focus would fall to the page. A tap moves none (keepFocus), so with
+  // the editor's focus elsewhere (the keyboard closed, or a sheet in its
+  // place) the keyboard stays down. Offered only while the editor takes
+  // edits.
   const undoDelete: NoticeAction['run'] = ({ refocus }) => {
     if (editor.isEditable && (refocus ? editor.chain().focus() : editor.chain()).undo().run()) {
       setNoticeState({ text: t('rich-editor.undone', 'Action undone.'), undo: false });
