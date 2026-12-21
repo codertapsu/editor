@@ -231,6 +231,36 @@ describe('drafts in the editor', () => {
     await until(() => offerBar() !== null);
   });
 
+  it('names the offer as the description in the same change that draws it, and takes it off with it', async () => {
+    // Each batch a MutationObserver is given holds the changes of one turn of
+    // the page: the offer and the description must come and go in the same.
+    const batches: MutationRecord[][] = [];
+    const observer = new MutationObserver((records) => batches.push(records));
+    observer.observe(element, { subtree: true, childList: true, attributeFilter: ['aria-describedby'] });
+    const described = (records: MutationRecord[]) =>
+      records.some((record) => record.type === 'attributes' && record.attributeName === 'aria-describedby');
+    try {
+      keep('together', 'Bản nháp');
+      mounted = mountEditor(element, { host: { storage }, draft: { key: 'together' }, defaultValue: '<p>Đã lưu</p>' });
+      await until(() => offerBar() !== null && element.querySelector('.ProseMirror[aria-describedby]') !== null);
+      const bar = offerBar() as Element;
+      const drawn = batches.find((records) =>
+        records.some((record) => [...record.addedNodes].some((node) => node === bar || node.contains(bar))),
+      );
+      expect(drawn && described(drawn)).toBe(true);
+
+      batches.length = 0;
+      mounted.update({ readOnly: true });
+      await until(() => offerBar() === null && element.querySelector('.ProseMirror[aria-describedby]') === null);
+      const gone = batches.find((records) =>
+        records.some((record) => [...record.removedNodes].some((node) => node === bar || node.contains(bar))),
+      );
+      expect(gone && described(gone)).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
   it('warns once when the key changes after the editor is built, and keeps the first', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {

@@ -4,7 +4,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { deleteSelection } from '@tiptap/pm/commands';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from '@tiptap/react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { AddButtons } from './editor/add-buttons.js';
 import { CodeHighlight } from './editor/code-highlight.js';
@@ -573,9 +573,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
   // While a draft is offered above the text, the textbox's description is
   // the offer, so a screen reader says it on coming into the text. Set on
-  // the DOM as above; drawn only while the editor takes edits, and so said.
+  // the DOM as above, in the same commit as the offer: the description never
+  // names an offer that is gone, or misses one drawn. Drawn only while the
+  // editor takes edits, and so said.
   const describeOffer = Boolean(draftOffer) && !props.readOnly && props.ready !== false;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editor || !describeOffer) {
       return undefined;
     }
