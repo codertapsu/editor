@@ -8,4 +8,6 @@ export interface ProfileTools {
   history: boolean;
   /** The outline of the headings (More's "Outline"), to see the text's shape and go to a heading. */
   outline: boolean;
+  /** The keyboard's shortcuts with a mouse, the typing tips by touch (More's "Keyboard shortcuts", Mod-/). */
+  shortcuts: boolean;
 }

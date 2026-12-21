@@ -2815,6 +2815,125 @@ $host: ".zre-host" !default;
   scroll-margin-top: calc(var(--ze-page-inset-top, 0px) + 24px);
 }
 
+// --- the shortcuts (More's "Keyboard shortcuts" and "Typing tips") ----------------
+
+// A chord, framed as a key is: in the list of shortcuts, and at the end of
+// the More entry a chord also opens. Its words are the page's, so a symbol
+// (⌘) and a name (Ctrl) sit alike.
+.zre-key,
+.zre-sheet__keys {
+  display: inline-block;
+  min-width: 24px;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-bottom-width: 2px;
+  border-radius: 8px;
+  background: var(--ze-field, #f3f4f6);
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.zre-sheet__keys {
+  margin-inline-start: auto;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+.zre-shortcuts__search {
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+}
+
+// The list of shortcuts scrolls under its search, which stays in view, and
+// is a stop of Tab of its own, so that the keys scroll it too.
+.zre-shortcuts--scroll {
+  max-height: min(52vh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 8px;
+}
+
+// The typing tips take focus as they open, for a screen reader to start
+// there; Tab never stops on them.
+.zre-shortcuts--scroll,
+.zre-shortcuts--tips {
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
+.zre-shortcuts__name {
+  margin: 12px 4px 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ze-text-muted, #4b5565);
+}
+
+.zre-shortcuts__list {
+  margin: 0;
+}
+
+// A name, and its keys at the row's end, or under it where the two do not fit.
+.zre-shortcuts__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 4px;
+  border-bottom: 1px solid var(--ze-border, #e5e7eb);
+
+  > dd {
+    margin: 0;
+  }
+}
+
+.zre-shortcuts__keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+// What is typed, as code, and the space that sets it off as a key after it.
+.zre-shortcuts__typed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.zre-shortcuts__typed code,
+.zre-shortcuts__example {
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: var(--ze-field, #f3f4f6);
+  color: var(--ze-text, #1f2328);
+  font-family: var(--ze-font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  // Its spaces are what is typed.
+  white-space: pre-wrap;
+}
+
+// Empty, it takes no room; it stays in the page as the list's live status.
+.zre-shortcuts__none {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--ze-text-muted, #4b5565);
+
+  &:not(:empty) {
+    padding-block: 12px;
+  }
+}
+
 // A table wider than its space fades at the edge it can scroll towards, so a
 // table that happens to end on a column border still shows there is more.
 // CSS only, driven by the scroll itself (animation-timeline: Chrome 115+,

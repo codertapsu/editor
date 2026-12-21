@@ -179,11 +179,14 @@ describe('the outline', () => {
 
   it('is offered in More on notes, while the document has a heading', async () => {
     await mount({ doc: { type: 'doc', content: [p('No headings yet')] } });
-    // Nothing else is in More yet: with no entry, no button.
-    expect(button('More options')).toBeNull();
+    // More lists the other tools.
+    button('More options')?.click();
+    await until(() => document.querySelector('[data-item]') !== null);
+    expect(document.querySelector('[data-item="outline"]')).toBeNull();
+    document.querySelector<HTMLButtonElement>('.zre-sheet__close')?.click();
+    await until(() => document.querySelector('[data-item]') === null);
 
     mounted?.handle?.insertContent(heading(2, 'Now one'));
-    await until(() => button('More options') !== null);
     button('More options')?.click();
     await until(() => document.querySelector('[data-item="outline"]') !== null);
     expect(document.querySelector('[data-item="outline"]')?.textContent).toBe('Outline');
@@ -459,11 +462,12 @@ describe('the outline', () => {
 
     afterEach(() => {
       vi.doUnmock('./outline-chunk.js');
+      vi.doUnmock('./editor/outline.js');
     });
 
     it('is loaded only as the outline first opens, and asked for again after a load that failed', async () => {
       vi.resetModules();
-      const loads = { count: 0 };
+      const loads = { count: 0, outline: 0 };
       vi.doMock('./outline-chunk.js', (importOriginal) => {
         loads.count += 1;
         if (loads.count === 1) {
@@ -472,11 +476,16 @@ describe('the outline', () => {
         }
         return importOriginal();
       });
+      vi.doMock('./editor/outline.js', (importOriginal) => {
+        loads.outline += 1;
+        return importOriginal();
+      });
       await mountAfresh(800);
-      // The headings are read, so More offers the outline: nothing else of it is here yet.
+      // The headings are read, so More offers the outline: nothing else of it
+      // is here yet, what goes to a heading neither.
       button('More options')?.click();
       await until(() => document.querySelector('[data-item="outline"]') !== null);
-      expect(loads.count).toBe(0);
+      expect(loads).toEqual({ count: 0, outline: 0 });
 
       document.querySelector<HTMLButtonElement>('[data-item="outline"]')?.click();
       await until(() => loads.count === 1);
@@ -485,7 +494,7 @@ describe('the outline', () => {
 
       await chooseOutline();
       await until(sheetOpen);
-      expect(loads.count).toBe(2);
+      expect(loads).toEqual({ count: 2, outline: 1 });
       expect(names(sheet())).toEqual(['Tour', 'Lists', 'Untitled heading', 'Inside', 'Tabbed']);
     });
 

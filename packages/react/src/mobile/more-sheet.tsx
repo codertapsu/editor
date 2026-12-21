@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import { ariaKeys, formatKeys } from '../editor/key-names.js';
 import type { MoreItem } from '../models/more-item.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
@@ -22,7 +23,8 @@ interface MoreSheetProps {
  * The "⋯" sheet (More options): the tools for the whole text that this
  * surface offers, one entry each, behind the dock's last button. On a phone
  * it opens with the keyboard down, in its place, as the "+" sheet does.
- * Focus starts on the first entry.
+ * Focus starts on the first entry. An entry a chord also opens shows it at
+ * its end, as a menu does.
  */
 export function MoreSheet({ open, items, container, onChoose, onClose, translate: t }: MoreSheetProps) {
   const panel = useRef<HTMLDivElement>(null);
@@ -51,9 +53,16 @@ export function MoreSheet({ open, items, container, onChoose, onClose, translate
               type="button"
               className="zre-sheet__item zre-sheet__item--icon"
               data-item={item.id}
+              aria-keyshortcuts={item.keys ? ariaKeys([item.keys]) : undefined}
               onClick={() => onChoose(item)}>
               <Icon name={item.icon} />
               <span>{item.label}</span>
+              {/* Out of its name: aria-keyshortcuts says it to a screen reader. */}
+              {item.keys && (
+                <kbd className="zre-sheet__keys" aria-hidden="true">
+                  {formatKeys(item.keys)}
+                </kbd>
+              )}
             </button>
           </li>
         ))}

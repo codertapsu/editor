@@ -8,7 +8,7 @@ import type { ProfileTools } from '../models/profile-tools.model.js';
  * comment and description composers keep to writing.
  */
 export const PROFILE_TOOLS: Readonly<Record<EditorProfile, Readonly<ProfileTools>>> = {
-  comment: { history: false, outline: false },
-  description: { history: false, outline: false },
-  note: { history: true, outline: true },
+  comment: { history: false, outline: false, shortcuts: false },
+  description: { history: false, outline: false, shortcuts: false },
+  note: { history: true, outline: true, shortcuts: true },
 };

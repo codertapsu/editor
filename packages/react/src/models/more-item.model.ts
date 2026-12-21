@@ -11,5 +11,7 @@ export interface MoreItem {
   id: string;
   label: string;
   icon: IconName;
+  /** The chord that does the same from the text, shown at the entry's end (Mod-/ for the shortcuts). */
+  keys?: string;
   run: () => void;
 }

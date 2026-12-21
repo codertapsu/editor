@@ -7,8 +7,8 @@
 // can load later too (the emoji picker and its data). So has `./prettier`, Beautify's formatter,
 // which is measured with Prettier: a few hundred bytes up front, and Prettier on the first press.
 // So has the read view's `./interactive`, whose picture viewer loads on the first picture opened.
-// The editor's tools that load as they first open (version history, the outline) have a budget
-// each too: what the chunk adds when it first opens, the first load already in.
+// The editor's tools that load as they first open (version history, the outline, the shortcuts)
+// have a budget each too: what the chunk adds when it first opens, the first load already in.
 
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -108,6 +108,12 @@ export default [
     '@codertapsu/editor-react, the outline when it first opens',
     'packages/react/dist/outline-chunk.js',
     '2 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, the shortcuts when they first open',
+    'packages/react/dist/shortcuts-chunk.js',
+    '2.75 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),

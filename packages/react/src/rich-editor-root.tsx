@@ -59,6 +59,7 @@ import {
 import { insertBlock } from './editor/insert-block.js';
 import { IntoBlockKeys } from './editor/into-block.js';
 import { placeholders } from './editor/placeholders.js';
+import { SHORTCUTS_KEY, ShortcutsKey } from './editor/shortcut-keys.js';
 import { TabKeys, TabsView } from './editor/tabs.js';
 import { createSlashSuggestion, type SlashLater } from './editor/slash-suggestion.js';
 import { createSuggestionMenu, SUGGESTION_CLOSED } from './editor/suggestion-menu.js';
@@ -108,6 +109,7 @@ import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { useDraft } from './use-draft.js';
 import { useOutline } from './use-outline.js';
+import { useShortcuts } from './use-shortcuts.js';
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
 function focusFree(dom: HTMLElement): boolean {
@@ -268,6 +270,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const [linkSheet, setLinkSheet] = useState<LinkSheetRequest | null>(null);
   // Mod-K is bound once, with the editor: it calls whatever opens the sheet now.
   const openLinkSheet = useRef<() => boolean>(() => false);
+  // Mod-/ likewise, for the list of shortcuts.
+  const openShortcuts = useRef<() => boolean>(() => false);
   // Links open the way the host opens them (in a Mini App, through its shell).
   const [openUrl] = useState(() => host.openUrl ?? null);
   const [notice, setNoticeState] = useState<EditorNotice | null>(null);
@@ -434,6 +438,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       }),
       TaskToggleWithoutFocus,
       LinkShortcut.configure({ open: () => openLinkSheet.current() }),
+      ShortcutsKey.configure({ open: () => openShortcuts.current() }),
       SchemaCeiling.configure({ allowed: () => latest.current.allowedSchema() }),
       NativeFormatInput,
       TableRepairFirst,
@@ -633,6 +638,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     enabled: PROFILE_TOOLS[props.profile].outline && editable,
     coarse: metrics.coarsePointer,
   });
+  // The shortcuts (More, Mod-/): the keys with a mouse, the typing tips by touch.
+  const shortcuts = useShortcuts(editor, {
+    enabled: PROFILE_TOOLS[props.profile].shortcuts && editable,
+    coarse: metrics.coarsePointer,
+  });
+  openShortcuts.current = shortcuts.fromKey;
 
   // autoFocus once the editor can be typed in: a note waits for its first
   // sync, so at creation it is not yet.
@@ -732,6 +743,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !moreSheet &&
     !history.open &&
     !outline.sheet &&
+    !shortcuts.sheet &&
     altSheet === undefined &&
     contentsTitle === undefined &&
     !linkSheet &&
@@ -960,6 +972,24 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   }
   if (history.item) {
     moreItems.push(history.item);
+  }
+  if (shortcuts.offered) {
+    moreItems.push(
+      touch
+        ? {
+            id: 'typing-tips',
+            label: t('rich-editor.typing-tips', 'Typing tips'),
+            icon: 'keyboard',
+            run: shortcuts.show,
+          }
+        : {
+            id: 'shortcuts',
+            label: t('rich-editor.shortcuts', 'Keyboard shortcuts'),
+            icon: 'keyboard',
+            keys: SHORTCUTS_KEY,
+            run: shortcuts.show,
+          },
+    );
   }
   // As the "+" sheet: on a phone it takes the keyboard's place.
   const openMore = () => {
@@ -1929,6 +1959,23 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           onClose={outline.sheetClose}
           translate={t}
         />
+      )}
+      {/* Loaded as the shortcuts first open (useShortcuts). */}
+      {shortcuts.views && (
+        <>
+          <shortcuts.views.ShortcutsSheet
+            open={shortcuts.sheet === 'keys'}
+            container={dialog ?? document.body}
+            onClose={shortcuts.close}
+            translate={t}
+          />
+          <shortcuts.views.TypingTipsSheet
+            open={shortcuts.sheet === 'tips'}
+            container={dialog ?? document.body}
+            onClose={shortcuts.close}
+            translate={t}
+          />
+        </>
       )}
       <CodeLanguageSheet
         open={languageSheet}
