@@ -9,6 +9,7 @@ const members = [
 describe('mention options', () => {
   it('folds Vietnamese for matching: tone marks off, đ → d', () => {
     expect(fold('Phạm Minh Đức')).toBe('pham minh duc');
+    expect(fold('Đà Nẵng')).toBe('da nang');
   });
 
   it('matches names typed without diacritics, spaces included', () => {

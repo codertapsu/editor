@@ -1,18 +1,18 @@
+import { foldText } from '@codertapsu/editor-core';
+
 import type { MentionCandidate, MentionSource } from '../rich-editor.models.js';
 
 /** At most this many names in the list: it must fit above the keyboard. */
 export const MENTION_LIST_LIMIT = 8;
 
 /**
- * Diacritics off, đ → d, lower case, so "duc" finds "Phạm Minh Đức": on a
- * phone, people type names without tone marks to keep the IME out of it.
+ * Text as a search compares it, with editor-core's foldText: lower case,
+ * diacritics off and đ written d, so "da nang" finds "Đà Nẵng". On a phone,
+ * people type without tone marks to keep the IME out of it. The "/" menu
+ * matches its items the same way.
  */
 export function fold(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase();
+  return foldText(text).folded;
 }
 
 /**
