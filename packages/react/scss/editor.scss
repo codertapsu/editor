@@ -96,7 +96,8 @@ $host: ".zre-host" !default;
   }
 }
 
-// A notice and, after a delete from the controls, its Undo beside it.
+// A notice and its button beside it: Undo after a delete from the controls,
+// or the action another notice offers.
 .zre__notices {
   display: flex;
   flex-wrap: wrap;

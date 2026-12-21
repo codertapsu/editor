@@ -85,6 +85,7 @@ import { DOCK_HEIGHT, type DockPlacement, KeyboardDock } from './mobile/keyboard
 import { LinkSheet, type LinkSheetRequest } from './mobile/link-sheet.js';
 import type { TableSize } from './mobile/table-size-picker.js';
 import type { CodeFormatResult } from './models/code-format-result.model.js';
+import type { NoticeAction } from './models/notice-action.model.js';
 import type { SlashItem } from './models/slash-item.model.js';
 import type { SliderViewOptions } from './models/slider-view-options.model.js';
 import type { TableAction } from './models/table-action.model.js';
@@ -178,13 +179,17 @@ interface InsertTarget {
 }
 
 const NOTICE_MS = 6000;
-// A notice with Undo stays longer: long enough to reach for it. Undo stays in the toolbar after.
+// A notice with a button stays longer: long enough to reach for it. Undo stays in the toolbar after.
 const UNDO_NOTICE_MS = 10000;
 
-/** A line under the editor ("Đang tải lên…"); `undo`: it says a block was deleted, and offers Undo. */
+/**
+ * A line under the editor ("Đang tải lên…"). `undo`: it says a block was
+ * deleted, and offers Undo; `action`: it offers another button (NoticeAction).
+ */
 interface EditorNotice {
   text: string;
   undo: boolean;
+  action?: NoticeAction;
 }
 
 /**
@@ -257,9 +262,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     (text: string | null) => setNoticeState(text === null ? null : { text, undo: false }),
     [],
   );
-  // The notice's Undo, in the page under the editor: the one a keyboard and a
-  // screen reader reach. On a phone the bar at the bottom of the screen shows
-  // its twin, tap only, until focus comes into the notice's row (Tab).
+  // The notice's button (Undo, or a NoticeAction), in the page under the
+  // editor: the one a keyboard and a screen reader reach. On a phone the bar
+  // at the bottom of the screen shows its twin, tap only, until focus comes
+  // into the notice's row (Tab).
   const undoButton = useRef<HTMLButtonElement | null>(null);
   const [undoRowFocused, setUndoRowFocused] = useState(false);
   // A block just inserted from "+" whose row comes up once: a new table's.
@@ -597,14 +603,14 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     }
     let timer = 0;
     const expire = () => {
-      // Never from under Undo while it has focus (Tab, with a keyboard).
+      // Never from under its button while that has focus (Tab, with a keyboard).
       if (undoButton.current && undoButton.current === document.activeElement) {
         timer = window.setTimeout(expire, NOTICE_MS);
       } else {
         setNoticeState(null);
       }
     };
-    timer = window.setTimeout(expire, notice.undo ? UNDO_NOTICE_MS : NOTICE_MS);
+    timer = window.setTimeout(expire, notice.undo || notice.action ? UNDO_NOTICE_MS : NOTICE_MS);
 
     return () => window.clearTimeout(timer);
   }, [notice]);
@@ -1594,17 +1600,25 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // none (keepFocus), so with the editor's focus elsewhere (the keyboard
   // closed, or a sheet in its place) the keyboard stays down. Offered only
   // while the editor takes edits.
-  const undoOffered = Boolean(notice?.undo) && editable;
-  const undoDelete = () => {
-    const refocus = editor.view.hasFocus() || document.activeElement === undoButton.current;
+  const undoDelete: NoticeAction['run'] = ({ refocus }) => {
     if (editor.isEditable && (refocus ? editor.chain().focus() : editor.chain()).undo().run()) {
       setNoticeState({ text: t('rich-editor.undone', 'Action undone.'), undo: false });
     }
   };
-  // On a phone, the notice of a delete rides at the bottom of the screen, by
+  // The notice's button: Undo after a delete, or the action the notice came
+  // with. Each says what the notice says next.
+  const noticeAction: NoticeAction | null =
+    notice && editable
+      ? notice.undo
+        ? { label: t('rich-editor.undo', 'Undo'), run: undoDelete }
+        : (notice.action ?? null)
+      : null;
+  const runNoticeAction = () =>
+    noticeAction?.run({ refocus: editor.view.hasFocus() || document.activeElement === undoButton.current });
+  // On a phone, a notice with a button rides at the bottom of the screen, by
   // the thumb: above the dock, or with no dock (the keyboard down, a sheet in
   // its place) above what the page keeps there.
-  const undoBar = undoOffered && placement === 'keyboard';
+  const noticeBar = Boolean(noticeAction) && placement === 'keyboard';
 
   const dock = dockShown ? (
     <KeyboardDock
@@ -1659,29 +1673,30 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         />
       )}
       {placement === 'keyboard' && dock}
-      <div className={undoBar ? 'zre__notices zre__notices--twinned' : 'zre__notices'}>
+      <div className={noticeBar ? 'zre__notices zre__notices--twinned' : 'zre__notices'}>
         {/* Always in the page, so a screen reader hears each notice as it
-            changes, and Tab reaches Undo right after the editor. With the bar
-            at the bottom of the screen, the row is seen only once focus is in
-            it, and the bar goes meanwhile: one Undo shows at a time. */}
+            changes, and Tab reaches its button right after the editor. With
+            the bar at the bottom of the screen, the row is seen only once
+            focus is in it, and the bar goes meanwhile: one button shows at a
+            time. */}
         <p className="zre__notice" role="status">
           {notice?.text}
         </p>
-        {undoOffered && (
+        {noticeAction && (
           <UndoButton
-            label={t('rich-editor.undo', 'Undo')}
-            onUndo={undoDelete}
+            label={noticeAction.label}
+            onUndo={runNoticeAction}
             buttonRef={undoButton}
             onFocusChange={setUndoRowFocused}
           />
         )}
       </div>
-      {notice && undoBar && !undoRowFocused && (
+      {notice && noticeAction && noticeBar && !undoRowFocused && (
         <UndoBar
           text={notice.text}
           dockCover={dockShown ? DOCK_HEIGHT : 0}
-          label={t('rich-editor.undo', 'Undo')}
-          onUndo={undoDelete}
+          label={noticeAction.label}
+          onUndo={runNoticeAction}
         />
       )}
       {focused && !keyboardDismissed && (

@@ -55,9 +55,10 @@ interface UndoButtonProps {
 }
 
 /**
- * "Hoàn tác", beside the notice of a delete and never part of it: a screen
- * reader hears "Đã xóa bảng." alone. Showing, it takes no focus, and a press
- * moves none (keepFocus): the keyboard stays as it was. A 44 px target.
+ * "Hoàn tác" beside the notice of a delete, or another notice's button
+ * (NoticeAction), and never part of the notice: a screen reader hears
+ * "Đã xóa bảng." alone. Showing, it takes no focus, and a press moves none
+ * (keepFocus): the keyboard stays as it was. A 44 px target.
  */
 export function UndoButton({ label, onUndo, buttonRef, onFocusChange }: UndoButtonProps) {
   // Gone with the offer while it had focus: no blur says so.
@@ -78,16 +79,17 @@ export function UndoButton({ label, onUndo, buttonRef, onFocusChange }: UndoButt
 }
 
 /**
- * On a phone, the notice of a delete and its Undo at the bottom of the
- * screen, where the thumb is, while the notice under the editor may be a
- * long note away: just above the dock (`dockCover`, its height) and lifted
- * with the keyboard as the dock is; with no dock (0), above what the page
- * keeps at the bottom of the screen (the host's --ze-page-inset-bottom).
+ * On a phone, a notice with a button (a delete's Undo, or another action) at
+ * the bottom of the screen, where the thumb is, while the notice under the
+ * editor may be a long note away: just above the dock (`dockCover`, its
+ * height) and lifted with the keyboard as the dock is; with no dock (0),
+ * above what the page keeps at the bottom of the screen (the host's
+ * --ze-page-inset-bottom).
  *
  * The twin of the notice's row under the editor, for the eye and the thumb:
  * hidden from a screen reader, which hears the row, and out of the tab
- * order, which reaches the row's Undo right after the editor. A tap moves
- * no focus, as the row's Undo's does not.
+ * order, which reaches the row's button right after the editor. A tap moves
+ * no focus, as one on the row's button does not.
  */
 export function UndoBar({
   text,
