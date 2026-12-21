@@ -27,6 +27,26 @@ const lineWith = (page: Page, kind: string): Locator =>
 const rowButton = (page: Page, name: string): Locator =>
   page.locator('.zre-dock__row').getByRole('button', { name, exact: true });
 
+/** What the editor's notice says. */
+const notice = (page: Page): Locator => page.locator('.zre', { has: documentEditor(page) }).locator('.zre__notice');
+
+/**
+ * The notice's button where this device shows it: on a phone the bar at the bottom of the screen, by
+ * the thumb; elsewhere the row under the editor.
+ */
+const noticeButton = (page: Page, phone: boolean, name: string): Locator =>
+  phone
+    ? page.locator('.zre-undo-bar').getByText(name, { exact: true })
+    : page.locator('.zre__notices').getByRole('button', { name, exact: true });
+
+/** Pastes `text` at the caret as the system's paste does: plain text, in a paste event. */
+const paste = (page: Page, text: string): Promise<void> =>
+  documentEditor(page).evaluate((editor, value) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+
 test('"#" lists tasks once a letter follows it; "# " still makes a heading', async ({ page, press }) => {
   const editor = documentEditor(page);
   const tasks = page.getByRole('listbox', { name: 'Link a task' });
@@ -198,4 +218,31 @@ test('in a read-only editor a click on a chip opens it', async ({ page, press })
     'An app would open the task “Book a room for the workshop” here.',
   );
   await expect(page.locator('.zre-dock__row').getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
+});
+
+test("a task's link pasted alone becomes its chip, and the notice's Undo puts the link back", async ({
+  page,
+  press,
+  phone,
+}) => {
+  const editor = documentEditor(page);
+  const url = 'https://example.com/tasks/101';
+  const link = editor.locator(`a[href="${url}"]`);
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('Pasted: ');
+  await paste(page, url);
+  // In as a link at once, then the task's chip once resolve answers.
+  await expect(link).toHaveText(url);
+  const task = chips(page, 'task');
+  await expect(task).toHaveText('Plan the spring launch');
+  await expect(link).toHaveCount(0);
+  await expect(notice(page)).toHaveText('Pasted as a task');
+  await expect(page.getByTestId('stored-value')).toContainText('data-mention-id="101"');
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveText('Plan the spring launch');
+
+  await press(noticeButton(page, phone, 'Undo'));
+  await expect(task).toHaveCount(0);
+  await expect(link).toHaveText(url);
+  await expect(notice(page)).toHaveText('Action undone.');
+  await expect(page.getByTestId('read-view').locator(`a[href="${url}"]`)).toHaveText(url);
 });
