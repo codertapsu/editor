@@ -340,7 +340,10 @@ describe('uploads in the editor', () => {
   });
 
   it('keeps a card where it was through edits before it, and goes where the selection is once its place is deleted', async () => {
-    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    const handle = await mount({
+      host: { upload },
+      defaultValue: { type: 'doc', content: [p('Một'), p('Hai'), p('Ba')] },
+    });
     tiptap().commands.setTextSelection(endOf('Hai'));
     await pickFromSheet('image');
     choose('image', [file('ảnh.png', 'image/png')]);
@@ -349,17 +352,18 @@ describe('uploads in the editor', () => {
     // Typed before it, the selection elsewhere: the card stays after "Hai".
     tiptap().commands.insertContentAt(1, 'Đầu ');
     tiptap().commands.setTextSelection(1);
-    expect(shown()).toEqual(['p:Đầu Một', 'p:Hai', 'card:ảnh.png']);
+    expect(shown()).toEqual(['p:Đầu Một', 'p:Hai', 'card:ảnh.png', 'p:Ba']);
 
-    // "Hai" deleted with the selection in "Đầu Một": the card goes there.
-    tiptap().commands.setTextSelection(endOf('Đầu Một'));
+    // "Hai" deleted with the selection at the end of "Ba": the card goes
+    // there, not where "Hai" was.
+    tiptap().commands.setTextSelection(endOf('Ba'));
     const hai = endOf('Đầu Một') + 1;
     tiptap().commands.deleteRange({ from: hai, to: hai + 5 });
-    expect(shown()).toEqual(['p:Đầu Một', 'card:ảnh.png']);
+    expect(shown()).toEqual(['p:Đầu Một', 'p:Ba', 'card:ảnh.png']);
 
     asked[0]!.resolve('https://example.com/a.png');
     await until(() => cards().length === 0);
-    expect(blocks(handle.getJSON())).toEqual(['p:Đầu Một', 'image:https://example.com/a.png', 'p:']);
+    expect(blocks(handle.getJSON())).toEqual(['p:Đầu Một', 'p:Ba', 'image:https://example.com/a.png', 'p:']);
   });
 
   it("keeps a card where it was through a collaborator's edit before it", async () => {
