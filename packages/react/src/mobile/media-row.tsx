@@ -20,6 +20,8 @@ interface MediaRowProps {
   /** Null when there is no way to open it: no opener in the app, or an address it may not open. */
   onOpen: (() => void) | null;
   onDownload: (() => void) | null;
+  /** Shows a picture full screen; null for a video, a file, or a picture with no address it may load. */
+  onView: (() => void) | null;
   onDelete: () => void;
   onBack: () => void;
   translate: EditorTranslate;
@@ -33,8 +35,9 @@ interface MediaRowProps {
  * (Square, 8, 16, 24 px: a stored value off these presses none, and stays
  * until another is chosen), again not for a slide; a video's playback, as
  * the read view plays it. A picture: its description (alt text). Each:
- * replace it and delete it first, in words, then the rest; open or
- * download it last.
+ * replace it and delete it first, in words, then a picture's View, which
+ * shows it full screen among the document's pictures, then the rest; open
+ * or download it last.
  */
 export function MediaRow({
   media,
@@ -45,6 +48,7 @@ export function MediaRow({
   onReplace,
   onOpen,
   onDownload,
+  onView,
   onDelete,
   onBack,
   translate: t,
@@ -90,6 +94,11 @@ export function MediaRow({
         onPress={onDelete}>
         <Icon name="delete" />
       </DockButton>
+      {onView && (
+        <DockButton label={t('rich-editor.media-view-image', 'View picture')} onPress={onView}>
+          <Icon name="open_in_full" />
+        </DockButton>
+      )}
       <span className="zre-dock__divider" aria-hidden="true" />
       {kind !== 'file' && !media.inCarousel && (
         <>

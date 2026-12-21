@@ -11,6 +11,7 @@
       "@codertapsu/editor-core/collab": ["../core/src/collab/index.ts"],
       "@codertapsu/editor-render": ["../render/src/index.ts"],
       "@codertapsu/editor-render/code-highlighter": ["../render/src/code-highlighter.ts"],
+      "@codertapsu/editor-render/image-viewer": ["../render/src/image-viewer.ts"],
       "@codertapsu/editor-render/interactive": ["../render/src/interactive-blocks.ts"],
       "@testing/*": ["../../testing/*"]
     }

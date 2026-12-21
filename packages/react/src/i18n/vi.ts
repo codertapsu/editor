@@ -194,6 +194,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.media-replace-image': 'Thay ảnh',
   'rich-editor.media-replace-video': 'Thay video',
   'rich-editor.media-replace-file': 'Thay tệp',
+  'rich-editor.media-view-image': 'Xem ảnh',
   'rich-editor.media-open-image': 'Mở ảnh',
   'rich-editor.media-open-video': 'Mở video',
   'rich-editor.media-download-image': 'Tải ảnh xuống',

@@ -197,6 +197,7 @@ export const EN = {
   'rich-editor.media-replace-image': 'Replace image',
   'rich-editor.media-replace-video': 'Replace video',
   'rich-editor.media-replace-file': 'Replace file',
+  'rich-editor.media-view-image': 'View picture',
   'rich-editor.media-open-image': 'Open image',
   'rich-editor.media-open-video': 'Open video',
   'rich-editor.media-download-image': 'Download image',

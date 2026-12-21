@@ -6,6 +6,7 @@ import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from '@tiptap/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
+import { richContentTexts } from '@codertapsu/editor-render';
 import { AddButtons } from './editor/add-buttons.js';
 import { CodeHighlight } from './editor/code-highlight.js';
 import { deleting, selectedDeleted, slideDeleted, undoOffer } from './editor/deleted.js';
@@ -39,6 +40,7 @@ import { KeepSelectedMedia } from './editor/media-keep.js';
 import { SelectMediaOnTap } from './editor/media-select.js';
 import { withMediaView } from './editor/media-view.js';
 import { createMentionSuggestion } from './editor/mention-suggestion.js';
+import { PictureViewer, viewPicture } from './editor/picture-viewer.js';
 import { NativeFormatInput } from './editor/native-format-input.js';
 import { insertableContent, SAFE_INSERT } from './editor/safe-insert.js';
 import { SCHEMA_LOAD, SchemaCeiling } from './editor/schema-ceiling.js';
@@ -431,6 +433,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       CodeHighlight,
       SelectMediaOnTap,
       KeepSelectedMedia,
+      // A picture full screen in the read view's picture viewer, which speaks
+      // the read view's words, in the editor's language when it opens.
+      PictureViewer.configure({
+        texts: () => richContentTexts((key, english) => translate.current(key, english)),
+      }),
       BlockMoves,
     ],
     // Stored content opens at the schema ceiling, so what is shown is what is saved.
@@ -1617,6 +1624,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       .run();
     setNotice(null);
   };
+  // The selected picture full screen, with every picture of the document.
+  const viewSelectedPicture = () => {
+    const selected = selectedMedia(editor.state);
+    if (selected) {
+      viewPicture(editor.view, selected.pos);
+    }
+  };
   // Only through the app's opener (host-aware links, the downloader), and
   // only an address editor-core allows: never a stored URL as it is.
   const openMedia = (download: boolean) => {
@@ -1706,6 +1720,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       onDividerColor={openDividerColors}
       onDividerDelete={deleteMedia}
       onMediaOpen={openUrl ? openMedia : null}
+      onMediaView={viewSelectedPicture}
       translate={t}
     />
   ) : null;

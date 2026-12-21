@@ -12,6 +12,7 @@ export default defineConfig({
       { find: /^@codertapsu\/editor-core\/collab$/, replacement: at('../core/src/collab/index.ts') },
       { find: /^@codertapsu\/editor-render$/, replacement: at('../render/src/index.ts') },
       { find: /^@codertapsu\/editor-render\/code-highlighter$/, replacement: at('../render/src/code-highlighter.ts') },
+      { find: /^@codertapsu\/editor-render\/image-viewer$/, replacement: at('../render/src/image-viewer.ts') },
       { find: /^@codertapsu\/editor-render\/interactive$/, replacement: at('../render/src/interactive-blocks.ts') },
       { find: /^@testing\/(.*)$/, replacement: at('../../testing/$1') },
     ],

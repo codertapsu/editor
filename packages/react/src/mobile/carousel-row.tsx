@@ -24,6 +24,8 @@ interface CarouselRowProps {
   onAddImage: () => void;
   /** Opens the picker for another picture in this slide's place (the picture's own Replace). */
   onChangeImage: () => void;
+  /** Shows the slide's picture full screen; null for a slide of text, or a picture with no address it may load. */
+  onView: (() => void) | null;
   /** Runs one of the carousel's commands, only while the editor takes edits. */
   run: (command: Command) => void;
   onBack: () => void;
@@ -33,10 +35,11 @@ interface CarouselRowProps {
 /**
  * An image slider's (a carousel's) own row, in place of the text row, its
  * main actions first and in words: ＋ a picture after this slide (from the
- * picker), another picture in its place (a picture slide), deleting this
- * slide (the slider with its last one), ＋ a slide of text; then moving the
- * slide left or right, the slider's shape, and deleting the whole slider.
- * Each is one transaction; a picture lands once uploaded.
+ * picker), another picture in its place and the picture full screen (a
+ * picture slide), deleting this slide (the slider with its last one), ＋ a
+ * slide of text; then moving the slide left or right, the slider's shape,
+ * and deleting the whole slider. Each change is one transaction; a picture
+ * lands once uploaded.
  */
 export function CarouselRow({
   aspect,
@@ -45,6 +48,7 @@ export function CarouselRow({
   canMoveRight,
   onAddImage,
   onChangeImage,
+  onView,
   run,
   onBack,
   translate: t,
@@ -74,6 +78,11 @@ export function CarouselRow({
           text={t('rich-editor.carousel-change-image', 'Change picture')}
           onPress={onChangeImage}
         />
+      )}
+      {onView && (
+        <DockButton label={t('rich-editor.media-view-image', 'View picture')} onPress={onView}>
+          <Icon name="open_in_full" />
+        </DockButton>
       )}
       <DockButton
         label={
