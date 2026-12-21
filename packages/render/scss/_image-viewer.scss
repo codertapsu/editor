@@ -116,6 +116,16 @@ $surface: var(--ze-viewer-surface, rgba(0, 0, 0, 0.55));
     font-variant-numeric: tabular-nums;
   }
 
+  // Heard, not seen (image-viewer.ts).
+  .zdoc-viewer__live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .zdoc-viewer__caption {
     max-width: min(100%, 40em);
     max-height: 30vh;

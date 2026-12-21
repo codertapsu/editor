@@ -112,7 +112,8 @@ describe('openImageViewer', () => {
     expect(root.parentElement).toBe(document.body);
     expect([root.className, root.getAttribute('aria-modal')]).toEqual(['zdoc-viewer zdoc-viewer--animate', 'true']);
     expect(document.getElementById(root.getAttribute('aria-labelledby') ?? '')).toBe(part('.zdoc-viewer__count'));
-    expect(part('.zdoc-viewer__count').getAttribute('aria-live')).toBe('polite');
+    // The count shows; what a screen reader hears as the picture turns is a line of its own.
+    expect(part('.zdoc-viewer__count').hasAttribute('aria-live')).toBe(false);
     expect(shown()).toEqual({ count: 'Ảnh 1 trên 3', src: 'https://cdn.example.com/a.png', alt: 'Bình minh trên núi' });
     expect(document.activeElement).toBe(button('close'));
     // Each button named, of type button, its icon hidden from a screen reader.
@@ -132,7 +133,7 @@ describe('openImageViewer', () => {
     ]);
   });
 
-  it('shows a description as its caption, which a screen reader leaves to the picture', () => {
+  it("shows a description as its caption, which a screen reader hears as the dialog's description", () => {
     open(0);
     const caption = part('.zdoc-viewer__caption');
 
@@ -141,8 +142,22 @@ describe('openImageViewer', () => {
       false,
       'true',
     ]);
+    expect(document.getElementById(dialog()?.getAttribute('aria-describedby') ?? '')).toBe(caption);
     button('next').click();
     expect([shown().alt, caption.hidden]).toEqual(['', true]);
+  });
+
+  it("says each picture's count and description as it turns, the count alone without one", () => {
+    open(0);
+    const live = part('.zdoc-viewer__live');
+
+    expect([live.getAttribute('aria-live'), live.textContent]).toEqual(['polite', 'Ảnh 1 trên 3: Bình minh trên núi']);
+    button('next').click();
+    expect(live.textContent).toBe('Ảnh 2 trên 3');
+    button('next').click();
+    expect(live.textContent).toBe('Ảnh 3 trên 3: Hồ nước');
+    // The count the page shows stays the count alone.
+    expect(shown().count).toBe('Ảnh 3 trên 3');
   });
 
   it('goes through the pictures in order with its buttons and the arrow keys, each end saying it does nothing', () => {

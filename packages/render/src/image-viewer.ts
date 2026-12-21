@@ -179,20 +179,27 @@ export function openImageViewer(
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-labelledby', `${id}-count`);
+  root.setAttribute('aria-describedby', `${id}-caption`);
   // A press on the picture or around it keeps focus in the dialog, where its keys are heard.
   root.tabIndex = -1;
   root.classList.toggle('zdoc-viewer--animate', !prefersReducedMotion(view));
   const stage = element('div', 'zdoc-viewer__stage');
   const count = element('p', 'zdoc-viewer__count');
   count.id = `${id}-count`;
-  count.setAttribute('aria-live', 'polite');
+  // What a screen reader hears as the picture turns: its count and its
+  // description, since the picture itself never takes focus. Unseen: the
+  // count shows, and the caption.
+  const live = element('p', 'zdoc-viewer__live');
+  live.setAttribute('aria-live', 'polite');
   const closeButton = button(texts.viewerClose, 'close', 'close');
   const bar = element('div', 'zdoc-viewer__bar');
-  bar.append(count, closeButton);
+  bar.append(count, live, closeButton);
   const previous = button(texts.viewerPrevious, 'chevron-left', 'previous');
   const next = button(texts.viewerNext, 'chevron-right', 'next');
-  // The picture's own alt says it to a screen reader; the caption shows it.
+  // The description, shown; a screen reader hears it as the dialog's own as
+  // it opens, and on each turn with the count (live), never twice.
   const caption = element('p', 'zdoc-viewer__caption');
+  caption.id = `${id}-caption`;
   caption.setAttribute('aria-hidden', 'true');
   const zoomOut = button(texts.viewerZoomOut, 'remove', 'zoom-out');
   const fit = button(texts.viewerZoomReset, 'fit-screen', 'fit');
@@ -262,6 +269,8 @@ export function openImageViewer(
     image.src = picture.src;
     stage.replaceChildren(image);
     count.textContent = fill(texts.viewerCount, { current: at + 1, total });
+    const described = picture.alt.trim();
+    live.textContent = described ? `${count.textContent}: ${described}` : count.textContent;
     caption.textContent = picture.alt;
     caption.hidden = picture.alt === '';
     previous.setAttribute('aria-disabled', String(at === 0));

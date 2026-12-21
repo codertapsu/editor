@@ -84,6 +84,17 @@ describe("content.css's picture viewer", () => {
     expect(rule('.zdoc-viewer__button[aria-disabled=true]')).toMatchObject({ opacity: '0.4' });
   });
 
+  it('keeps what a screen reader hears unseen', () => {
+    expect(rule('.zdoc-viewer__live')).toEqual({
+      position: 'absolute',
+      width: '1px',
+      height: '1px',
+      overflow: 'hidden',
+      'clip-path': 'inset(50%)',
+      'white-space': 'nowrap',
+    });
+  });
+
   it('moves only under the class the script leaves off for prefers-reduced-motion', () => {
     const moving = Array.from(screen).filter(
       ([, declarations]) => 'animation' in declarations || 'transition' in declarations,
