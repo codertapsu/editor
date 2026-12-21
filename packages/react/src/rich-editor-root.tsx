@@ -123,6 +123,7 @@ import { useOutline } from './use-outline.js';
 import { prepareChipFlows, useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
 import { useCounts } from './use-counts.js';
+import { useUploads } from './use-uploads.js';
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
 function focusFree(dom: HTMLElement): boolean {
@@ -257,7 +258,6 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // Read by what is built once with the editor (chips): the host as it is now.
   const hostNow = useRef(host);
   hostNow.current = host;
-  const upload = host.upload ?? null;
   // Read when a file is picked: the host fills its limit in from the server.
   const maxFileSize = () => host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
   // Where the recent emoji are kept, device-local by design (emoji-recents.ts).
@@ -601,6 +601,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNoticeState,
     translate: t,
   });
+  // Files on their way to the host's upload service, and how far they have got.
+  const uploads = useUploads({ host, notify: setNoticeState, translate });
 
   // Takes edits, or stops, in the same commit as what is drawn for it (the
   // draft's offer, data-readonly), as the offer's description does: a key
@@ -1523,17 +1525,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     at: InsertTarget,
     into?: 'carousel',
   ) => {
-    setNotice(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
-    let src: string;
-    try {
-      // Without the host's upload service, a local preview only: it dies with the page.
-      src = upload ? await upload(file) : URL.createObjectURL(file);
-    } catch {
-      setNotice(t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name }));
-
+    const sent = await uploads.send(file, media);
+    if (sent === null || editor.isDestroyed) {
       return;
     }
-    if (editor.isDestroyed) {
+    if ('error' in sent) {
+      setNotice(sent.error);
+
       return;
     }
     if (!editor.isEditable) {
@@ -1542,6 +1540,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       return;
     }
     setNotice(null);
+    const { src } = sent;
     const node =
       media === 'image'
         ? { type: 'image', attrs: { src, alt: file.name } }
@@ -1582,16 +1581,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // carousel too), only while the editor takes edits, in one transaction.
   // If its carousel went meanwhile, the picture goes in on its own.
   const insertSlide = async (file: File, target: Extract<PickTarget, { kind: 'slide' }>) => {
-    setNotice(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
-    let src: string;
-    try {
-      src = upload ? await upload(file) : URL.createObjectURL(file);
-    } catch {
-      setNotice(t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name }));
-
+    const sent = await uploads.send(file, 'image');
+    if (sent === null || editor.isDestroyed) {
       return;
     }
-    if (editor.isDestroyed) {
+    if ('error' in sent) {
+      setNotice(sent.error);
+
       return;
     }
     if (!editor.isEditable) {
@@ -1600,7 +1596,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       return;
     }
     setNotice(null);
-    const image = editor.schema.nodes['image']?.create({ src, alt: file.name });
+    const image = editor.schema.nodes['image']?.create({ src: sent.src, alt: file.name });
     if (!image) {
       return;
     }
@@ -1853,21 +1849,16 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // meanwhile leaves the document as it is.
   const replaceMedia = async (media: Media, file: File, target: Extract<PickTarget, { kind: 'replace' }>) => {
     const changes = trackChanges(editor);
-    setNotice(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
-    let src: string;
-    try {
-      // Without the host's upload service, a local preview only: it dies with the page.
-      src = upload ? await upload(file) : URL.createObjectURL(file);
-    } catch {
-      setNotice(t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name }));
+    const sent = await uploads.send(file, media).finally(() => changes.stop());
+    if (sent === null || editor.isDestroyed) {
+      return;
+    }
+    if ('error' in sent) {
+      setNotice(sent.error);
 
       return;
-    } finally {
-      changes.stop();
     }
-    if (editor.isDestroyed) {
-      return;
-    }
+    const { src } = sent;
     if (!editor.isEditable) {
       setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
 

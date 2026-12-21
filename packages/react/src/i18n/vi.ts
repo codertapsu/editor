@@ -381,6 +381,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.insert-mention-hint': 'Mở danh sách thành viên',
   'rich-editor.upload-too-large': '{{ name }} lớn hơn {{ limit }}.',
   'rich-editor.uploading': 'Đang tải lên {{ name }}…',
+  'rich-editor.upload-progress': 'Đang tải lên {{ name }}… {{ percent }}%',
   'rich-editor.upload-failed': 'Không tải lên được {{ name }}. Hãy thử lại.',
   'rich-editor.deleted-image': 'Đã xóa ảnh.',
   'rich-editor.deleted-video': 'Đã xóa video.',

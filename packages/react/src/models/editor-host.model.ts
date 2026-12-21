@@ -6,6 +6,7 @@ import type { EditorTextFile } from './editor-text-file.model.js';
 import type { HistoryProvider } from './history-provider.model.js';
 import type { ReferenceKind } from './reference-kind.model.js';
 import type { ReferenceProvider } from './reference-provider.model.js';
+import type { UploadOptions } from './upload-options.model.js';
 
 /**
  * What the page around the editor lends it (EditorHostProvider). All of it
@@ -15,10 +16,13 @@ import type { ReferenceProvider } from './reference-provider.model.js';
 export interface EditorHost {
   i18n?: EditorI18n;
   /**
-   * Uploads a picked file and resolves to the address the document stores.
-   * Without it a file goes in as a local preview, which dies with the page.
+   * Uploads a file and resolves to the address the document stores for it.
+   * With the file come what it goes in as, a signal that aborts it, and a
+   * way to report how far it has got (UploadOptions); a host that takes the
+   * file alone still works. Without it a file goes in as a local preview,
+   * which dies with the page.
    */
-  upload?: (file: File) => Promise<string>;
+  upload?: (file: File, options: UploadOptions) => Promise<string>;
   /** The largest file an upload takes, in bytes: read when a file is picked. */
   maxFileSize?: () => number;
   /**

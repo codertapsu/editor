@@ -22,6 +22,7 @@ export type { RichEditorHandle } from './models/rich-editor-handle.model.js';
 export type { RichEditorInsertResult } from './models/rich-editor-insert-result.model.js';
 export type { RichEditorProfile } from './models/rich-editor-profile.model.js';
 export type { RichEditorProps } from './models/rich-editor-props.model.js';
+export type { UploadOptions } from './models/upload-options.model.js';
 export { mountEditor } from './mount-editor.js';
 export { RichEditorErrorFallback } from './rich-editor-error-fallback.js';
 export { type EditorTranslate, editorWord, interpolate, useEditorI18n } from './rich-editor-i18n.js';
