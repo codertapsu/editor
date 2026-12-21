@@ -66,9 +66,10 @@ export interface RichEditorProps {
    * - one that holds other words offers it above the text, Restore or
    *   Discard, until the offer is answered.
    *
-   * Call the handle's clearDraft() once what was typed is sent or saved.
-   * Read once, when the editor is built. Ignored with `collaboration`, and
-   * without a host storage.
+   * Call the handle's clearDraft() once what was typed is sent or saved, or
+   * discardDraft() when the editor may be gone by then. Read once, when the
+   * editor is built. Ignored with `collaboration`, and without a host
+   * storage.
    */
   draft?: EditorDraft;
   placeholder?: string;

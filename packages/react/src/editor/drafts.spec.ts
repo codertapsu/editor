@@ -3,6 +3,8 @@ import type { JSONContent } from '@tiptap/core';
 import type { EditorStorage } from '../models/editor-storage.model.js';
 
 import {
+  discardDraft,
+  discardDrafts,
   draftDays,
   DRAFT_TTL_DAYS,
   MAX_DRAFT_LENGTH,
@@ -148,6 +150,59 @@ describe('drafts', () => {
     pruneDrafts(storage, 1);
 
     expect(readDraft(storage, '__proto__', 1)?.doc).toEqual(doc('x'));
+  });
+
+  it('drops a draft with no editor, from the index too', () => {
+    const { storage, items } = memory();
+    writeDraft(storage, 'reply', doc('Đã gửi'), { now: 0, ttlDays: 7 });
+    writeDraft(storage, 'other', doc('Giữ lại'), { now: 0, ttlDays: 7 });
+
+    discardDraft(storage, 'reply');
+
+    expect(readDraft(storage, 'reply', 1)).toBeNull();
+    expect(items.has('zre.draft.reply')).toBe(false);
+    expect(Object.keys(indexOf(items))).toEqual(['other']);
+    expect(readDraft(storage, 'other', 1)?.doc).toEqual(doc('Giữ lại'));
+  });
+
+  it('drops the drafts whose keys start with a prefix, and only those', () => {
+    const { storage, items } = memory();
+    for (const key of ['user-1:reply', 'user-1:task-9', 'user-12:reply', 'user-2:reply']) {
+      writeDraft(storage, key, doc(key), { now: 0, ttlDays: 7 });
+    }
+
+    discardDrafts(storage, { keyPrefix: 'user-1:' });
+
+    expect(Object.keys(indexOf(items)).sort()).toEqual(['user-12:reply', 'user-2:reply']);
+    expect(items.has('zre.draft.user-1:reply')).toBe(false);
+    expect(items.has('zre.draft.user-1:task-9')).toBe(false);
+    expect(readDraft(storage, 'user-12:reply', 1)).not.toBeNull();
+
+    discardDrafts(storage, { keyPrefix: '' });
+
+    expect(indexOf(items)).toEqual({});
+    expect(readDraft(storage, 'user-2:reply', 1)).toBeNull();
+  });
+
+  it('drops drafts by prefix without removeItem, and with a storage that refuses', () => {
+    const { storage, items } = memory(false);
+    writeDraft(storage, 'a:1', doc('x'), { now: 0, ttlDays: 7 });
+
+    discardDrafts(storage, { keyPrefix: 'a:' });
+
+    expect(items.get('zre.draft.a:1')).toBe('');
+    expect(indexOf(items)).toEqual({});
+
+    const refusing: EditorStorage = {
+      getItem: () => {
+        throw new Error('off');
+      },
+      setItem: () => {
+        throw new Error('off');
+      },
+    };
+    expect(() => discardDrafts(refusing, { keyPrefix: '' })).not.toThrow();
+    expect(() => discardDraft(refusing, 'a:1')).not.toThrow();
   });
 
   it('reads a lifetime the host gave, or the default', () => {

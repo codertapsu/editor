@@ -100,6 +100,39 @@ export function removeDraft(storage: EditorStorage, key: string): void {
   }
 }
 
+/**
+ * Drops the draft kept under `key`, with no editor needed: for a host whose
+ * editor is gone by the time what was typed is accepted (a composer that
+ * closes on Send, a page left while the request was out). An editor still
+ * open with that key would save a change it holds again: call its handle's
+ * clearDraft() instead.
+ */
+export function discardDraft(storage: EditorStorage, key: string): void {
+  removeDraft(storage, key);
+}
+
+/**
+ * Drops every draft whose key starts with `keyPrefix` ('' for all of them):
+ * for signing out on a shared device, with keys that start with the
+ * person's id. They are found through the drafts' index, as the editor never
+ * lists a storage's keys, so a draft whose index entry could not be written
+ * (a full storage) is not found, and expires unseen.
+ */
+export function discardDrafts(storage: EditorStorage, { keyPrefix }: { keyPrefix: string }): void {
+  const index = readIndex(storage);
+  let found = false;
+  for (const key of [...index.keys()]) {
+    if (key.startsWith(keyPrefix)) {
+      drop(storage, key);
+      index.delete(key);
+      found = true;
+    }
+  }
+  if (found) {
+    writeIndex(storage, index);
+  }
+}
+
 /** Drops the drafts that expired by `now`, and the ones past MAX_DRAFTS closest to expiring. */
 export function pruneDrafts(storage: EditorStorage, now: number): void {
   const index = readIndex(storage);

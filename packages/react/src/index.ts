@@ -1,3 +1,4 @@
+export { discardDraft, discardDrafts } from './editor/drafts.js';
 export { DEFAULT_MAX_FILE_SIZE, EditorHostProvider, useEditorHost } from './editor-host.js';
 export type { CodeFormatResult } from './models/code-format-result.model.js';
 export type { CodeFormatter } from './models/code-formatter.model.js';

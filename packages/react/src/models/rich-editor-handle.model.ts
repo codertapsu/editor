@@ -15,7 +15,7 @@ export interface RichEditorHandle {
    * Drops the draft kept for this editor (RichEditorProps.draft), and any
    * change still waiting to be saved, and ends a notice or offer of it: call
    * it once what was typed is sent or saved, before the editor is emptied or
-   * taken out.
+   * taken out. With the editor gone by then, discardDraft() does the same.
    */
   clearDraft(): void;
   /**
