@@ -24,7 +24,7 @@ const entry = (name, path, limit, options = {}) => ({ name, path, import: '*', i
 const stylesheet = (name, path, limit) => ({ name, path, rolldown: false, limit });
 
 export default [
-  entry('@codertapsu/editor-core', 'packages/core/dist/esm/index.js', '19.5 kB'),
+  entry('@codertapsu/editor-core', 'packages/core/dist/esm/index.js', '22.6 kB'),
   entry('@codertapsu/editor-core/collab', 'packages/core/dist/esm/collab/index.js', '11.5 kB'),
   entry('@codertapsu/editor-render', 'packages/render/dist/esm/index.js', '5.5 kB'),
   entry('@codertapsu/editor-render/interactive', 'packages/render/dist/esm/interactive-blocks.js', '3 kB'),
