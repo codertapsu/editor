@@ -108,6 +108,7 @@ const host: EditorHost = {
   openUrl: (url, kind, fileName) => window.open(url, '_blank', 'noopener'),
   i18n: { locale: () => 'vi', subscribe: (onChange) => () => undefined },
   codeFormatter: prettierFormatter, // without it, code blocks have no Beautify
+  history: versions, // a note's versions: without it, no Version history
 };
 ```
 
@@ -164,6 +165,37 @@ through a carousel opens nothing. The viewer speaks the editor's language, and t
 closes it. Focus then goes back to the picture, or, while the editor takes edits, to the editor with
 the picture still selected. The viewer's code, editor-render's `./image-viewer`, loads on the first
 picture opened, as a chunk of its own.
+
+## Version history
+
+With the host's `history`, a note's More options offer Version history: the versions the host keeps,
+by day, each with its time, its author and why it was kept. A version picked shows read-only, drawn as
+the read view draws it, so a page that offers it loads editor-render's `content.css` too. While the
+editor takes edits, "Save this version" keeps the document under an optional name, and "Restore this
+version" puts a version back as one undo step, with Undo in the notice that says so. On a shared
+document the restore reaches everyone as one change of this person's.
+
+```ts
+const versions: HistoryProvider = {
+  // Newest first: { id, at, author?, reason?, name? }
+  list: ({ signal }) => api.listVersions(noteId, { signal }),
+  // Any stored value: a document's JSON, its envelope, HTML or text
+  load: (id, { signal }) => api.loadVersion(noteId, id, { signal }),
+  // Optional: keeps the document as it is now
+  checkpoint: ({ name, reason }) => api.keepVersion(noteId, { name, reason }),
+};
+```
+
+The editor stores no versions itself: the host keeps them, and saves one on its own as it sees fit.
+`at` is ISO 8601 or epoch milliseconds, and `author` a display name, as the host maps its user ids.
+`reason` is `'created'`, `'automatic'`, `'manual'`, `'pre-restore'` or `'other'`, which says nothing;
+a `name` of up to 80 characters shows in its place. Every string the host gives shows as text. A
+request the editor no longer needs is aborted through `signal`, and one that fails offers Try again.
+
+Before a restore the editor asks the host to keep the document as it is
+(`checkpoint({ reason: 'pre-restore' })`), and restores nothing if that fails, or if the editor took
+no edits by the time it answered. Without `checkpoint` there is no "Save this version", and a restore
+keeps nothing first. Comments and descriptions never offer Version history.
 
 ## Values
 
