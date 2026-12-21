@@ -128,7 +128,8 @@ then:
   draft", with Restore and Discard. The offer stands until it is answered: no time or edit ends it, and
   Restore is an edit Undo takes back, so answering late loses nothing typed meanwhile. What is typed
   meanwhile is saved as ever; Discard then lets go of the draft offered, and what was typed stays the
-  draft.
+  draft. Discard says so with Undo, which offers the draft again, until the next change to the
+  document.
 
 Call `handle.clearDraft()` once what was typed is sent or saved: it drops the draft and ends either
 notice. When the editor may be gone by then (a composer that closes on Send, a page left while the
