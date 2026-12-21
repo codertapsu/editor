@@ -39,6 +39,16 @@
         "default": "./dist/cjs/collab/index.js"
       }
     },
+    "./markdown": {
+      "import": {
+        "types": "./dist/esm/markdown/index.d.ts",
+        "default": "./dist/esm/markdown/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/markdown/index.d.ts",
+        "default": "./dist/cjs/markdown/index.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -14,6 +14,7 @@ import {
   type ZdocEnvelope,
 } from '@codertapsu/editor-core';
 import { readYDoc, seedYDoc } from '@codertapsu/editor-core/collab';
+import { docToMarkdown, markdownToDoc } from '@codertapsu/editor-core/markdown';
 import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codertapsu/editor-render';
 import { highlightRanges, type TokenRange } from '@codertapsu/editor-render/code-highlighter';
 import { openImageViewer, type ImageViewer } from '@codertapsu/editor-render/image-viewer';
@@ -22,6 +23,7 @@ import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
 const texts: RichContentTexts = ENGLISH_TEXTS;
 const { doc } = contentToDoc('Hello');
 const html: string = docToHtml(doc);
+const markdown: string = docToMarkdown(markdownToDoc(docToMarkdown(doc), { chips: () => true }));
 const display: string = renderRichContent(doc, texts);
 const ranges: TokenRange[] = highlightRanges('typescript', 'const x = 1;');
 const envelope: ZdocEnvelope | null = null;
@@ -37,6 +39,7 @@ export = {
   enhanceRichContent,
   envelope,
   html,
+  markdown,
   matches,
   offered,
   ranges,

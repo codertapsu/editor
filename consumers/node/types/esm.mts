@@ -24,6 +24,7 @@ import {
   type ZdocEnvelope,
 } from '@codertapsu/editor-core';
 import { readYDoc, type ReadYDoc } from '@codertapsu/editor-core/collab';
+import { docToMarkdown, markdownToDoc, type MarkdownImportOptions } from '@codertapsu/editor-core/markdown';
 import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codertapsu/editor-render';
 import { highlightCodeBlocks, type TokenRange } from '@codertapsu/editor-render/code-highlighter';
 import { openImageViewer, type ImageViewer, type ViewerImage } from '@codertapsu/editor-render/image-viewer';
@@ -61,6 +62,11 @@ const day: string | null = isIsoDate(stored) ? stored : null;
 const chips: DocMention[] = docMentions(conversion.doc);
 const todos: DocTodo[] = docTodos(conversion.doc);
 const kit = { chips, counted, day, folded, label, late, matches, offered, stats, todos };
+
+// Markdown in and out.
+const options: MarkdownImportOptions = { ceiling: SCHEMA_VERSION, chips: (chip: DocMention) => chip.kind === 'user' };
+const markdown: string = docToMarkdown(markdownToDoc('# Hello', options));
+
 const props: RichEditorProps = {
   defaultValue: html,
   onChange: (doc) => writeEditorValue(doc, SCHEMA_VERSION).length,
@@ -81,4 +87,4 @@ const viewer: ImageViewer = openImageViewer(pictures, 0, { texts, history: false
 const highlighted: Promise<void> = highlightCodeBlocks(document.body);
 
 export type { TokenRange, ZdocEnvelope };
-export { RichEditor, conversion, highlighted, host, kit, mount, read, shared, shouting, unwire, viewer };
+export { RichEditor, conversion, highlighted, host, kit, markdown, mount, read, shared, shouting, unwire, viewer };

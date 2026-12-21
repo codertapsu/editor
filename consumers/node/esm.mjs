@@ -21,6 +21,7 @@ import {
   textStats,
 } from '@codertapsu/editor-core';
 import { readYDoc, seedYDoc } from '@codertapsu/editor-core/collab';
+import { docToMarkdown, markdownToDoc } from '@codertapsu/editor-core/markdown';
 import { ENGLISH_TEXTS, renderRichContent, richContentTextsIn } from '@codertapsu/editor-render';
 import { highlightRanges } from '@codertapsu/editor-render/code-highlighter';
 import { openImageViewer } from '@codertapsu/editor-render/image-viewer';
@@ -97,6 +98,14 @@ assert.deepEqual(docTodos(task), [
   { text: 'Gọi @An @Thứ 6, 25/12', checked: true, dates: ['2026-12-25'], mentions: [docMentions(task)[0]] },
 ]);
 
+const markdown = docToMarkdown(doc);
+assert.match(markdown, /^## Ghi chú\n\nXin chào \*\*thế giới\*\*/);
+assert.equal(docToText(markdownToDoc(markdown)), TEXT);
+assert.equal(docToMarkdown(markdownToDoc(markdown)), markdown);
+// Chips come back only where the host lets them in.
+assert.deepEqual(docMentions(markdownToDoc(docToMarkdown(task))), []);
+assert.deepEqual(docMentions(markdownToDoc(docToMarkdown(task), { chips: () => true })), docMentions(task));
+
 assert.equal(writeEditorValue(doc, SCHEMA_VERSION), docToHtml(doc));
 for (const entry of [enhanceRichContent, RichEditor, mountEditor, collaborationExtensions]) {
   assert.equal(typeof entry, 'function');
@@ -112,5 +121,5 @@ assert.equal(prettierFormatter.canFormat(''), false);
 assert.deepEqual(await prettierFormatter.format('const x=1', 'typescript'), { failed: 'unavailable' });
 
 console.log(
-  'esm: every entry imported; documents converted, drawn, counted, searched and shared without a DOM; no Prettier needed',
+  'esm: every entry imported; documents converted, drawn, counted, searched, shared and written as Markdown without a DOM; no Prettier needed',
 );

@@ -1,6 +1,6 @@
 // What each entry adds to an app, brotli-compressed, against a budget: `pnpm run size` after
 // `pnpm run build`, and CI fails past one. The peers are left out (Tiptap, ProseMirror, React, Yjs,
-// and each other), since an app has them anyway.
+// marked, and each other), since an app has them anyway.
 //
 // A dynamic import is a chunk of its own, which an app loads only when it is needed. So the editor
 // has two budgets: its first load (the entry and what it imports statically), and everything it
@@ -20,6 +20,7 @@ const PEERS = [
   'react-dom',
   'yjs',
   'y-protocols',
+  'marked',
   '@codertapsu/editor-core',
   '@codertapsu/editor-render',
 ];
@@ -82,6 +83,7 @@ const chunk = (name, path, limit, entryPath) =>
 export default [
   entry('@codertapsu/editor-core', 'packages/core/dist/esm/index.js', '22.6 kB'),
   entry('@codertapsu/editor-core/collab', 'packages/core/dist/esm/collab/index.js', '11.5 kB'),
+  entry('@codertapsu/editor-core/markdown', 'packages/core/dist/esm/markdown/index.js', '22 kB'),
   entry('@codertapsu/editor-render', 'packages/render/dist/esm/index.js', '5.5 kB'),
   entry('@codertapsu/editor-render/interactive, first load', 'packages/render/dist/esm/interactive-blocks.js', '3 kB', {
     entry: ['index'],

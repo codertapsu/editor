@@ -1,7 +1,7 @@
 {
   "name": "consumer-node",
   "private": true,
-  "description": "The packages on Node: every entry as an ES module and through require, documents drawn and counted without a DOM, text searched, dates read, a Y.Doc round trip, Beautify's formatter without Prettier, and the types under nodenext and bundler resolution.",
+  "description": "The packages on Node: every entry as an ES module and through require, documents drawn and counted without a DOM, text searched, dates read, a Y.Doc round trip, a Markdown round trip, Beautify's formatter without Prettier, and the types under nodenext and bundler resolution.",
   "type": "module",
   "scripts": {
     "check": "node esm.mjs && node cjs.cjs && tsc -p tsconfig.nodenext.json && tsc -p tsconfig.bundler.json"
@@ -26,6 +26,7 @@
     "@tiptap/static-renderer": "^3.35.1",
     "@tiptap/suggestion": "^3.35.1",
     "@tiptap/y-tiptap": "^3.3.1",
+    "marked": "^17.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "y-protocols": "^1.0.6",
