@@ -14,6 +14,8 @@ The editor of [codertapsu/editor](https://github.com/codertapsu/editor): Tiptap 
   a phone the typing tips.
 - Typed shortcuts work on phone keyboards too: `# `, `- `, `1. `, `[ ] `, `> `, ` ``` `, `---`,
   `**bold**`, `~~strike~~`, `` `code` ``, `==highlight==`.
+- With the host's [Markdown](#markdown), pasted Markdown takes its structure, as a step Undo takes
+  back, and a note's More options copy it as Markdown, or download or share it as a `.md` file.
 - `@` mentions (people, and days), `#` tasks, `[[` notes and `:` emoji are matched from the document,
   not from keys, so input methods that compose words (Vietnamese Telex and VNI among them) keep
   working. Tasks and notes come from the host: see [References](#references).
@@ -32,7 +34,8 @@ npm install @codertapsu/editor-react @codertapsu/editor-render @codertapsu/edito
 React 18 or 19. Tiptap from 3.35.1: keep every `@tiptap/*` package on one version, as Tiptap's
 packages require each other's exact version. For shared documents, also `yjs`, `y-protocols`,
 `@tiptap/y-tiptap`, `@tiptap/extension-collaboration` and `@tiptap/extension-collaboration-caret`.
-For [Beautify](#beautify) with `prettierFormatter`, also `prettier`.
+For [Beautify](#beautify) with `prettierFormatter`, also `prettier`. For [Markdown](#markdown), also
+`marked`.
 
 ## RichEditor
 
@@ -113,6 +116,8 @@ const host: EditorHost = {
   i18n: { locale: () => 'vi', subscribe: (onChange) => () => undefined },
   codeFormatter: prettierFormatter, // without it, code blocks have no Beautify
   history: versions, // a note's versions: without it, no Version history
+  markdown: () => import('@codertapsu/editor-core/markdown'), // without it, no Markdown
+  saveFile: (file) => appShell.save(file), // a file the editor made: without it, the browser saves it
   references: { task: tasks, note: notes }, // what "#" and "[[" link: see References
   openReference: ({ kind, id }) => openItem(kind, id), // a chip's Open; without it, a chip has none
 };
@@ -385,6 +390,63 @@ Both lists come from one table that describes the editor's own keymaps and input
 it against an editor built with every extension, so the two cannot drift apart. The lists and the
 table, with the shortcuts' names, load the first time either list opens, as a chunk of their own; the
 chords the toolbar's buttons show, and Mod-/, are there from the start.
+
+## Markdown
+
+Markdown is the host's to lend: `markdown: () => import('@codertapsu/editor-core/markdown')`, with
+`marked` installed, an optional peer of editor-core. The editor never imports that entry itself, so an
+app without Markdown builds without `marked`. The entry loads the first time a paste or More options
+needs it, with the editor's own Markdown code, a chunk of its own. Without `markdown`, nothing of this
+shows, and a paste goes in as it always has.
+
+On every surface, pasted text that reads as Markdown takes its structure: headings, lists and to-dos,
+quotes, code, tables, and bold, links and code in a line. A line end inside a paragraph stays a line
+break, as in the text pasted. Only plain text converts, never text pasted as plain text (Mod-Shift-V)
+nor into a code block, and only text that Markdown reads as it looks. A paste from an email, a chat or
+a terminal often has a line that looks like Markdown among lines that are not, which Markdown would
+change, so such text stays as pasted: a line of text right under a heading, a list item, a quote or a
+table row (Markdown would run it into that block), a heading right under a line of text, or `---` or
+`===` under one (Markdown would make a heading of that line), a line indented as code under no list,
+what Markdown would take out of a line (a backslash before punctuation, an entity such as `&amp;`, the
+angle brackets around an address, a link's definition), or a fence left open. Prose with an asterisk,
+`a**2` or a `#tag` in it stays as it is too, and so does any paste longer than 100,000 characters.
+
+Headings, lists, quotes, code and tables go in only where the paste starts a paragraph whose place can
+hold them. Pasted in the middle of a line, at its end, or into a heading or a title (a section's, a
+tab's, a step's), only Markdown within a line takes its structure, and text with more stays as pasted;
+a table pasted into a table's cell stays as pasted too. A code editor's text copied from a Markdown file
+converts whatever it looks like, wherever it goes in, as the code editor says it is Markdown, and Undo
+leaves it the block of code it first went in as; from a file in any other language, it stays that block
+of code. Numbered lines pasted on their own go in the editor's own way, as a numbered list, with any
+Markdown in them as typed. Text that goes in without a paste event, as some phone keyboards put in what
+they copied, stays as it goes in. "Paste as plain text" chosen from a menu (a phone's, or a right
+click's) can't be told from a paste of plain text, and converts as one would; Undo leaves it as pasted.
+
+The text goes in as pasted at once, whether Markdown has loaded or not, and takes its structure once it
+has, as an undo step of its own however soon or late that is: the notice says "Pasted as Markdown." with
+Undo, which leaves the text as pasted, as Mod-Z does, and a second Undo takes the paste back. The
+structure goes where the text is by then, whatever went in or out around it meanwhile, by this person or
+a collaborator; while an input method is composing a word, it waits for the word to end. Text changed
+inside before then, even replaced by the same text, stays as pasted, as the structure would wipe out the
+change, and so does a paste whose Markdown fails to load (the next paste asks again) or has not loaded
+within 15 seconds, and one in an editor that stopped taking edits or was torn down meanwhile. Pasted
+Markdown is read as untrusted: a link to `kind:id` stays its text, never a chip, an unsafe link or
+picture is left out, and what the editor may not write yet (`schemaCeiling`) is lowered, as in any
+paste.
+
+A note's More options offer "Copy as Markdown", and "Download as Markdown" with a mouse or "Share as
+Markdown" by touch. Each chip is written as a reader sees it (`@Name`, a date), as Markdown that leaves
+the app has no use for a link to `kind:id`; pasted into an app that reads `@Name` as a mention, it may
+mention someone there. The file is named after the note's first heading, else its first line, with
+`.md`. Markdown starts loading as More options opens, so that an entry runs inside its tap, as the
+clipboard and the share sheet ask in some browsers. Chosen before Markdown is in, Copy still writes the
+clipboard in the tap, the note's text to follow, where the clipboard takes that (`ClipboardItem`);
+elsewhere, and for Download and Share, the notice asks to try again in a moment. A host whose shell
+cannot save a file a page makes lends `saveFile(file)`, which gets `{ name, type, text }`, `type` being
+`text/markdown`: Download and Share then go to it, a rejection says it failed, and an `AbortError` (the
+person cancelled) says nothing. Without it, a download goes through the browser, and a share through
+the system's share sheet, with the file where it takes one, else the text; where there is no share
+sheet, the note is copied instead.
 
 ## Styles
 
