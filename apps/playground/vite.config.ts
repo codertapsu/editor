@@ -13,7 +13,7 @@ export default defineConfig({
     // The editor's lazy pieces (Beautify's formatter, the emoji data) are large on their own.
     chunkSizeWarningLimit: 2000,
     rolldownOptions: {
-      input: { index: page('index'), shared: page('shared'), mount: page('mount') },
+      input: { index: page('index'), shared: page('shared'), mount: page('mount'), comment: page('comment') },
     },
   },
 });

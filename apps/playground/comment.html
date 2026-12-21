@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="A comment box that keeps what is typed as a draft until it is sent." />
+    <title>Comment box · Editor playground</title>
+    <link rel="icon" href="data:," />
+    <script>
+      // Before the first paint: the theme the address names, else the system's.
+      (() => {
+        const named = new URLSearchParams(location.search).get('theme');
+        const dark = named === 'dark' || (named !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body data-page="comment">
+    <header class="pg-header">
+      <a class="pg-title" href="./">Editor playground</a>
+      <nav class="pg-nav" aria-label="Pages">
+        <a href="./" data-page="editor">Editor</a>
+        <a href="./shared.html" data-page="shared">Shared document</a>
+        <a href="./mount.html" data-page="mount">Without React</a>
+        <a href="./comment.html" data-page="comment">Comment box</a>
+      </nav>
+      <div class="pg-settings">
+        <label>
+          Editor language
+          <select id="pg-language">
+            <option value="en">English</option>
+            <option value="vi" lang="vi">Tiếng Việt</option>
+          </select>
+        </label>
+        <label>
+          Theme
+          <select id="pg-theme">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <a class="pg-source" href="https://github.com/codertapsu/editor">Source</a>
+      </div>
+    </header>
+    <main id="app" class="pg-main"></main>
+    <script type="module" src="/src/comment-page.tsx"></script>
+  </body>
+</html>

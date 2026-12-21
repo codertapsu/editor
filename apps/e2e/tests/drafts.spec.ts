@@ -1,0 +1,60 @@
+import type { Locator, Page } from '@playwright/test';
+
+import { expect, test } from './support';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./comment.html');
+});
+
+/**
+ * The notice's button where this device shows it. On a phone that is the bar at the bottom of the
+ * screen, by the thumb; a screen reader hears the row under the editor instead, which is out of sight
+ * there.
+ */
+const noticeButton = (page: Page, phone: boolean, name: string): Locator =>
+  phone
+    ? page.locator('.zre-undo-bar').getByText(name, { exact: true })
+    : page.getByTestId('composer').getByRole('button', { name, exact: true });
+
+test('a comment box keeps what is typed until it is sent, across reloads', async ({ page, press }) => {
+  const composer = page.getByTestId('composer');
+  const box = composer.getByRole('textbox', { name: 'Comment' });
+  const notice = composer.getByRole('status');
+
+  await press(box);
+  await page.keyboard.type('Chưa gửi');
+  // Leaving the page saves it at once, without waiting for the typing to pause.
+  await page.reload();
+
+  await expect(box).toHaveText('Chưa gửi');
+  await expect(notice).toHaveText('Draft restored.');
+
+  await press(composer.getByRole('button', { name: 'Send' }));
+  await expect(composer.getByRole('list', { name: 'Sent comments' })).toHaveText('Chưa gửi');
+  await expect(box).toHaveText('');
+  // Sent, the draft is let go of, and what its notice said with it.
+  await expect(notice).toHaveText('');
+
+  await page.reload();
+  await expect(box).toHaveText('');
+  await expect(notice).toHaveText('');
+});
+
+test('a draft that came back can be discarded', async ({ page, press, phone }) => {
+  const composer = page.getByTestId('composer');
+  const box = composer.getByRole('textbox', { name: 'Comment' });
+  const notice = composer.getByRole('status');
+
+  await press(box);
+  await page.keyboard.type('Bản nháp');
+  await page.reload();
+  await expect(notice).toHaveText('Draft restored.');
+
+  await press(noticeButton(page, phone, 'Discard'));
+  await expect(box).toHaveText('');
+  await expect(notice).toHaveText('Draft discarded.');
+
+  await page.reload();
+  await expect(box).toHaveText('');
+  await expect(notice).toHaveText('');
+});

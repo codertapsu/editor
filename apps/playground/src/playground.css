@@ -219,6 +219,13 @@ body {
   color: var(--ze-text-muted, #57606a);
 }
 
+/* The comment box's sent comments, as typed. */
+.pg-sent {
+  margin: 0;
+  padding-inline-start: 20px;
+  white-space: pre-wrap;
+}
+
 .pg-stored {
   margin-top: 20px;
 }
