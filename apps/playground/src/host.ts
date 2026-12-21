@@ -151,8 +151,10 @@ function openReference({ kind, id }: { kind: string; id: string }): void {
 
 /**
  * What the playground lends its editors, as an app would: the reader's language, uploads (kept in this
- * browser, see uploads.ts), their size limit, where the recent emoji are kept, Beautify's formatter, and
- * made-up tasks and notes to link, with what a chip's Open would do.
+ * browser, see uploads.ts), their size limit, where the recent emoji are kept, Beautify's formatter,
+ * made-up tasks and notes to link, with what a chip's Open would do, and editor-core's Markdown, which
+ * reads pasted Markdown as structure and lets a note go out as Markdown. The editor loads Markdown the
+ * first time it is needed, with marked, which the playground installs for it.
  */
 export const host: EditorHost = {
   i18n: { locale: editorLanguage, subscribe: onSettingsChange },
@@ -162,6 +164,7 @@ export const host: EditorHost = {
   codeFormatter: prettierFormatter,
   references: { task: madeUpProvider(TASKS, 'tasks'), note: madeUpProvider(NOTES, 'notes') },
   openReference,
+  markdown: () => import('@codertapsu/editor-core/markdown'),
 };
 
 /** Whom "@" lists: made-up people. */
