@@ -1,5 +1,6 @@
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 
+import { ariaKeys, formatKeys } from '../editor/key-names.js';
 import { ICON_PATHS, ICON_VIEW_BOX } from '../icons/icon-paths.js';
 import type { IconName } from '../models/icon-name.model.js';
 
@@ -23,11 +24,17 @@ export const keepFocus = {
  * opens something about where the caret is (a link's row): it is not a
  * toggle, so screen readers hear it from its label instead. `opens` marks
  * one that swaps in a row of more actions (a table's Row ▸), after its text.
+ *
+ * `keys` are the chords that do the same (chordsFor): the tooltip adds the
+ * first ("Bold (Ctrl+B)", "Bold (⌘B)" on Apple's devices), and
+ * aria-keyshortcuts names them all. The label, the button's name, stays as
+ * it is.
  */
 export function DockButton(props: {
   label: string;
   children?: ReactNode;
   text?: string;
+  keys?: readonly string[] | undefined;
   opens?: boolean;
   pressed?: boolean;
   active?: boolean;
@@ -36,14 +43,16 @@ export function DockButton(props: {
   onPress: () => void;
 }) {
   const reason = props.disabled ? props.disabledReason : undefined;
+  const chord = props.keys?.[0];
 
   return (
     <button
       type="button"
       className={props.text ? 'zre-dock__button zre-dock__button--text' : 'zre-dock__button'}
       aria-label={props.label}
-      title={reason ?? props.label}
+      title={reason ?? (chord ? `${props.label} (${formatKeys(chord)})` : props.label)}
       aria-description={reason}
+      aria-keyshortcuts={props.keys?.length ? ariaKeys(props.keys) : undefined}
       aria-pressed={props.pressed}
       data-active={props.active || undefined}
       aria-disabled={props.disabled || undefined}

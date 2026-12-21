@@ -16,6 +16,7 @@ import { detailsAt } from '../editor/details.js';
 import { dividerState } from '../editor/divider.js';
 import { changeIndent, indentState } from '../editor/indent.js';
 import { canLink } from '../editor/link.js';
+import { chordsFor } from '../editor/shortcut-keys.js';
 import { runOnTable } from '../editor/table-repair.js';
 import { embedState, mediaState } from '../editor/media.js';
 import { insertMentionTrigger } from '../editor/mention-suggestion.js';
@@ -394,18 +395,21 @@ export function KeyboardDock({
     <>
       <DockButton
         label={t('rich-editor.bullet-list', 'Bulleted list')}
+        keys={chordsFor('bullet-list')}
         pressed={state.bullet}
         onPress={() => run((c) => c.toggleBulletList())}>
         <Icon name="format_list_bulleted" />
       </DockButton>
       <DockButton
         label={t('rich-editor.numbered-list', 'Numbered list')}
+        keys={chordsFor('numbered-list')}
         pressed={state.ordered}
         onPress={() => run((c) => c.toggleOrderedList())}>
         <Icon name="format_list_numbered" />
       </DockButton>
       <DockButton
         label={t('rich-editor.todo-list', 'To-do list')}
+        keys={chordsFor('todo-list')}
         pressed={state.task}
         onPress={() => run((c) => c.toggleTaskList())}>
         <Icon name="checklist" />
@@ -555,24 +559,31 @@ export function KeyboardDock({
         </DockButton>
       )}
       {lists}
-      <DockButton label={t('rich-editor.bold', 'Bold')} pressed={state.bold} onPress={() => run((c) => c.toggleBold())}>
+      <DockButton
+        label={t('rich-editor.bold', 'Bold')}
+        keys={chordsFor('bold')}
+        pressed={state.bold}
+        onPress={() => run((c) => c.toggleBold())}>
         <Icon name="format_bold" />
       </DockButton>
       <DockButton
         label={t('rich-editor.italic', 'Italic')}
+        keys={chordsFor('italic')}
         pressed={state.italic}
         onPress={() => run((c) => c.toggleItalic())}>
         <Icon name="format_italic" />
       </DockButton>
       <DockButton
         label={t('rich-editor.underline', 'Underline')}
+        keys={chordsFor('underline')}
         pressed={state.underline}
         onPress={() => run((c) => c.toggleUnderline())}>
         <Icon name="format_underlined" />
       </DockButton>
-      {/* Not a toggle: in a link it opens the link's row, so it says so. */}
+      {/* Not a toggle: in a link it opens the link's row, so it says so (Mod-K opens the link's sheet instead). */}
       <DockButton
         label={state.linkHref ? t('rich-editor.link-options', 'Link options') : t('rich-editor.link', 'Link')}
+        keys={state.linkHref ? undefined : chordsFor('link')}
         active={Boolean(state.linkHref)}
         disabled={!state.canLink}
         disabledReason={t('rich-editor.link-unavailable', 'Links can only go in text, not code.')}
@@ -581,6 +592,7 @@ export function KeyboardDock({
       </DockButton>
       <DockButton
         label={t('rich-editor.strike', 'Strikethrough')}
+        keys={chordsFor('strike')}
         pressed={state.strike}
         onPress={() => run((c) => c.toggleStrike())}>
         <Icon name="strikethrough_s" />
@@ -588,6 +600,7 @@ export function KeyboardDock({
       {capabilities.code && (
         <DockButton
           label={t('rich-editor.inline-code', 'Inline code')}
+          keys={chordsFor('code')}
           pressed={state.code}
           onPress={() => run((c) => c.toggleCode())}>
           <Icon name="code" />
@@ -606,14 +619,17 @@ export function KeyboardDock({
       {(capabilities.lists || capabilities.headings) && (
         <>
           <span className="zre-dock__divider" aria-hidden="true" />
+          {/* Tab and Shift-Tab do the same in a list; out of one, they move focus on. */}
           <DockButton
             label={t('rich-editor.indent', 'Indent')}
+            keys={state.itemType ? chordsFor('indent') : undefined}
             disabled={!state.canIndent}
             onPress={() => run((c) => (state.itemType ? c.sinkListItem(state.itemType) : changeIndent(c, 1)))}>
             <Icon name="format_indent_increase" />
           </DockButton>
           <DockButton
             label={t('rich-editor.outdent', 'Outdent')}
+            keys={state.itemType ? chordsFor('outdent') : undefined}
             disabled={!state.canOutdent}
             onPress={() => run((c) => (state.itemType ? c.liftListItem(state.itemType) : changeIndent(c, -1)))}>
             <Icon name="format_indent_decrease" />
@@ -631,10 +647,18 @@ export function KeyboardDock({
       <DockButton label={t('rich-editor.insert-emoji', 'Insert emoji')} onPress={onEmoji}>
         <Icon name="add_reaction" />
       </DockButton>
-      <DockButton label={t('rich-editor.undo', 'Undo')} disabled={!state.canUndo} onPress={() => run((c) => c.undo())}>
+      <DockButton
+        label={t('rich-editor.undo', 'Undo')}
+        keys={chordsFor('undo')}
+        disabled={!state.canUndo}
+        onPress={() => run((c) => c.undo())}>
         <Icon name="undo" />
       </DockButton>
-      <DockButton label={t('rich-editor.redo', 'Redo')} disabled={!state.canRedo} onPress={() => run((c) => c.redo())}>
+      <DockButton
+        label={t('rich-editor.redo', 'Redo')}
+        keys={chordsFor('redo')}
+        disabled={!state.canRedo}
+        onPress={() => run((c) => c.redo())}>
         <Icon name="redo" />
       </DockButton>
       {onMore && (
@@ -657,6 +681,7 @@ export function KeyboardDock({
       </DockButton>
       <DockButton
         label={t('rich-editor.paragraph', 'Text')}
+        keys={chordsFor('paragraph')}
         pressed={state.paragraph}
         onPress={() => run((c) => c.setParagraph())}>
         <Icon name="format_paragraph" />
@@ -666,6 +691,7 @@ export function KeyboardDock({
           <DockButton
             key={level}
             label={t(`rich-editor.heading-${level}`, `Heading ${level}`)}
+            keys={chordsFor(`heading-${level}`)}
             pressed={state[`h${level}`]}
             onPress={() => run((c) => c.toggleHeading({ level }))}>
             <Icon name={`format_h${level}`} />
@@ -675,6 +701,7 @@ export function KeyboardDock({
       {capabilities.quotes && (
         <DockButton
           label={t('rich-editor.quote', 'Quote')}
+          keys={chordsFor('quote')}
           pressed={state.quote}
           onPress={() => run((c) => c.toggleBlockquote())}>
           <Icon name="format_quote" />
@@ -683,6 +710,7 @@ export function KeyboardDock({
       {capabilities.code && (
         <DockButton
           label={t('rich-editor.code-block', 'Code block')}
+          keys={chordsFor('code-block')}
           pressed={state.codeBlock}
           onPress={() => run((c) => c.toggleCodeBlock())}>
           <Icon name="code_blocks" />
@@ -701,6 +729,7 @@ export function KeyboardDock({
         <DockButton
           key={value}
           label={t(`rich-editor.align-${value}`, label)}
+          keys={chordsFor(`align-${value}`)}
           pressed={state.align === value}
           disabled={!state.canAlign}
           disabledReason={t('rich-editor.align-unavailable', 'Only text can be aligned.')}
@@ -718,12 +747,14 @@ export function KeyboardDock({
           </DockButton>
           <DockButton
             label={t('rich-editor.block-move-up', 'Move block up')}
+            keys={chordsFor('move-up')}
             disabled={!state.canMoveUp}
             onPress={() => runOnBlock(moveBlock(-1))}>
             <Icon name="arrow_upward" />
           </DockButton>
           <DockButton
             label={t('rich-editor.block-move-down', 'Move block down')}
+            keys={chordsFor('move-down')}
             disabled={!state.canMoveDown}
             onPress={() => runOnBlock(moveBlock(1))}>
             <Icon name="arrow_downward" />

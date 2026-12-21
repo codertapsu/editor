@@ -7,6 +7,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useState } from 'r
 
 import { blockTypes } from '../editor/block-types.js';
 import { canLink } from '../editor/link.js';
+import { chordsFor } from '../editor/shortcut-keys.js';
 import { DockButton, Icon } from '../mobile/dock-button.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
@@ -142,23 +143,30 @@ export function BubbleToolbar({ editor, capabilities, allowed, onLink, onColors,
           <span className="zre-dock__divider" aria-hidden="true" />
         </>
       )}
-      <DockButton label={t('rich-editor.bold', 'Bold')} pressed={state.bold} onPress={() => run((c) => c.toggleBold())}>
+      <DockButton
+        label={t('rich-editor.bold', 'Bold')}
+        keys={chordsFor('bold')}
+        pressed={state.bold}
+        onPress={() => run((c) => c.toggleBold())}>
         <Icon name="format_bold" />
       </DockButton>
       <DockButton
         label={t('rich-editor.italic', 'Italic')}
+        keys={chordsFor('italic')}
         pressed={state.italic}
         onPress={() => run((c) => c.toggleItalic())}>
         <Icon name="format_italic" />
       </DockButton>
       <DockButton
         label={t('rich-editor.underline', 'Underline')}
+        keys={chordsFor('underline')}
         pressed={state.underline}
         onPress={() => run((c) => c.toggleUnderline())}>
         <Icon name="format_underlined" />
       </DockButton>
       <DockButton
         label={t('rich-editor.strike', 'Strikethrough')}
+        keys={chordsFor('strike')}
         pressed={state.strike}
         onPress={() => run((c) => c.toggleStrike())}>
         <Icon name="strikethrough_s" />
@@ -166,6 +174,7 @@ export function BubbleToolbar({ editor, capabilities, allowed, onLink, onColors,
       {capabilities.code && (
         <DockButton
           label={t('rich-editor.inline-code', 'Inline code')}
+          keys={chordsFor('code')}
           pressed={state.code}
           onPress={() => run((c) => c.toggleCode())}>
           <Icon name="code" />
@@ -174,6 +183,7 @@ export function BubbleToolbar({ editor, capabilities, allowed, onLink, onColors,
       <span className="zre-dock__divider" aria-hidden="true" />
       <DockButton
         label={t('rich-editor.link', 'Link')}
+        keys={chordsFor('link')}
         pressed={state.link}
         disabled={!state.canLink}
         disabledReason={t('rich-editor.link-unavailable', 'Links can only go in text, not code.')}
@@ -202,6 +212,7 @@ export function BubbleToolbar({ editor, capabilities, allowed, onLink, onColors,
         <DockButton
           key={type.id}
           label={type.label}
+          keys={chordsFor(type.id)}
           pressed={type.active}
           onPress={() => {
             const blockType = byId.get(type.id);
