@@ -9,6 +9,8 @@ The editor of [codertapsu/editor](https://github.com/codertapsu/editor): Tiptap 
   never raises the keyboard.
 - With a mouse, the same toolbar sits above the editor. Notes also get a "/" menu and a bubble
   toolbar. Keys cover marks, block types, alignment, links (Mod-K) and moving blocks (Alt+Shift+↑/↓).
+- Notes have an outline of their headings, in More options: a panel beside an editor wide enough,
+  with a mouse, and a sheet on a phone.
 - Typed shortcuts work on phone keyboards too: `# `, `- `, `1. `, `[ ] `, `> `, ` ``` `, `---`,
   `**bold**`, `~~strike~~`, `` `code` ``, `==highlight==`.
 - `@` mentions and `:` emoji are matched from the document, not from keys, so input methods that
@@ -247,6 +249,26 @@ const collaboration = collaborationExtensions({
 
 The document then comes from the Y.Doc, and Yjs owns undo. editor-core's `./collab` entry seeds and
 reads Y.Docs and watches their schema.
+
+## Outline
+
+While a note has a heading, its More options offer an outline: headings 1 to 3, nested as the table of
+contents nests them, and a heading with no text as "Untitled heading". With a mouse, on an editor
+1024px wide or more (its own width, not the window's), the outline is a panel at the text's end,
+sticky as the page scrolls, which More shows and hides. It marks the heading the caret is in, else the
+last one scrolled past. Anywhere else, it is a sheet.
+
+Choosing a heading opens a closed section around it and shows its tab, then scrolls it to the top. From
+the panel, the caret goes to the heading's start. From the sheet, it goes there only if the person was
+typing: on a phone with the keyboard down, the keyboard stays down. A section opened so is written, as
+its own toggle writes it: stored, shared, and one undo step.
+
+A page with a sticky header sets its height in `--ze-page-inset-top`: the panel sticks under it, and a
+heading scrolled to stops under it.
+
+Until the outline first opens, the editor only reads the headings: the panel, the sheet and going to a
+heading are a chunk of their own, which loads then. A press while it loads opens the outline once it
+has come, and a press whose load fails opens nothing, so the next one asks again.
 
 ## Styles
 
