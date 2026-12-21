@@ -64,6 +64,7 @@ export function RichEditor(props: RichEditorProps) {
         collaboration={props.collaboration}
         ready={props.ready}
         draft={props.draft}
+        characterLimit={props.characterLimit}
         onContentError={onContentError}
         allowedSchema={allowedSchema}
       />

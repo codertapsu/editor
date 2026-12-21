@@ -14,7 +14,8 @@ export interface ProfileTools {
   shortcuts: boolean;
   /**
    * Words, characters and reading time: a status line under the text with a
-   * mouse, and "Info" in More options on touch.
+   * mouse, and "Info" in More options on touch. A character limit is counted
+   * on every profile, apart from this.
    */
   counts: boolean;
 }

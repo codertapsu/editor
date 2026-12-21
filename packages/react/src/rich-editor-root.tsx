@@ -176,6 +176,13 @@ export interface RichEditorRootProps {
    * editor is built; ignored with `collaboration`.
    */
   draft?: EditorDraft;
+  /**
+   * A soft limit on the characters (RichEditorProps.characterLimit), counted
+   * as editor-core's docStats counts them: a counter at the foot of the
+   * frame from 80% of it, which never cuts or blocks the text. Ignored
+   * unless it is a positive number.
+   */
+  characterLimit?: number;
   /** The document did not fit the schema (a newer app wrote it): the editor must stop writing. */
   onContentError?: (disableCollaboration: () => void) => void;
   /**
@@ -565,7 +572,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNotice,
     translate: t,
   });
-  // Words, characters and reading time, counted while something shows them.
+  // Words, characters and reading time, counted while something shows them or the host asks.
   const counts = useCounts(editor);
 
   // Takes edits, or stops, in the same commit as what is drawn for it (the
@@ -626,10 +633,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       },
       clearDraft: () => drafts.clear(),
       openHistory: () => openVersionHistory.current(),
+      characterCount: () => counts?.now().characters ?? 0,
     });
 
     return () => latest.current.onReady(null);
-  }, [editor, drafts]);
+  }, [editor, drafts, counts]);
 
   // While a draft is offered above the text, the textbox's description is
   // the offer, so a screen reader says it on coming into the text. Set on
@@ -1971,7 +1979,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         />
       )}
       <EditorContent editor={editor} className="zre__content" />
-      {counts && countsLine && <CountsFooter counts={counts} translate={t} />}
+      {counts && <CountsFooter counts={counts} line={countsLine} limit={props.characterLimit} translate={t} />}
       {/* Notes with a mouse: over a selection, as "/" is at the caret. */}
       {!touch && props.profile === 'note' && editable && (
         <BubbleToolbar

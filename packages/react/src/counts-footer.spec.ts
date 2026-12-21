@@ -54,6 +54,9 @@ describe('counts under the text', () => {
   // At the end of the last paragraph, as typing there would.
   const type = (text: string) => tiptap().commands.insertContentAt(tiptap().state.doc.content.size - 1, text);
   const line = () => element.querySelector('.zre-counts__line')?.textContent ?? null;
+  const counter = () => element.querySelector('.zre-counts__limit');
+  // A polite live region: it waits for a pause, never interrupts.
+  const spoken = () => element.querySelector('.zre-counts [aria-live="polite"]')?.textContent ?? null;
 
   it("shows a note's words, characters and reading time inside its frame, quietly", async () => {
     await mount({ defaultValue: '<p>Một hai ba</p><p>bốn</p>' });
@@ -63,6 +66,7 @@ describe('counts under the text', () => {
     const footer = element.querySelector('.zre-counts')!;
     // Right after the frame, which makes room for it at its foot.
     expect(footer.previousElementSibling?.classList.contains('zre__content')).toBe(true);
+    expect(footer.classList.contains('zre-counts--shown')).toBe(true);
     // Read on demand, never announced.
     expect(footer.querySelector('[aria-live], [role="status"]')).toBeNull();
     expect(footer.closest('[aria-live]')).toBeNull();
@@ -116,14 +120,107 @@ describe('counts under the text', () => {
 
   it('counts nothing on a comment or a description', async () => {
     for (const profile of ['comment', 'description'] as const) {
-      await mount({ defaultValue: '<p>Một hai</p>', profile });
+      const handle = await mount({ defaultValue: '<p>Một hai</p>', profile });
       type(' ba');
       await pause(COUNTS_DELAY_MS * 2);
 
       expect(element.querySelector('.zre-counts')).toBeNull();
       expect(counted()).toBe(0);
+      // Asked for, the count is there all the same.
+      expect(handle.characterCount()).toBe(10);
       mounted?.destroy();
       vi.mocked(docStats).mockClear();
     }
+  });
+
+  it('shows a soft limit from 80% of it, and how far over it the text went', async () => {
+    const handle = await mount({ profile: 'comment', characterLimit: 10 });
+    type('abcdefg');
+    await pause(COUNTS_DELAY_MS * 2);
+    // Under 80%: nothing shows, and the frame keeps its size.
+    expect(counter()).toBeNull();
+    expect(element.querySelector('.zre-counts--shown')).toBeNull();
+
+    type('h');
+    await until(() => counter()?.textContent === '8/10');
+    expect(counter()?.classList.contains('zre-counts__limit--over')).toBe(false);
+    expect(element.querySelector('.zre-counts--shown')).not.toBeNull();
+    expect(element.querySelector('.zre-counts__line')).toBeNull();
+
+    // At the limit is not over it.
+    type('ij');
+    await until(() => counter()?.textContent === '10/10');
+    expect(counter()?.classList.contains('zre-counts__limit--over')).toBe(false);
+
+    type('k');
+    await until(() => counter()?.classList.contains('zre-counts__limit--over') === true);
+    expect(counter()?.querySelector('[aria-hidden="true"]')?.textContent).toBe('−1');
+    expect(counter()?.querySelector('.zre-visually-hidden')?.textContent).toBe('1 character over the limit');
+
+    // Soft: what goes over is kept, and the host reads the count.
+    type('lm');
+    await until(() => counter()?.querySelector('[aria-hidden="true"]')?.textContent === '−3');
+    expect(counter()?.querySelector('.zre-visually-hidden')?.textContent).toBe('3 characters over the limit');
+    expect(tiptap().getText()).toBe('abcdefghijklm');
+    expect(handle.characterCount()).toBe(13);
+  });
+
+  it('speaks only when the text crosses a threshold, not on every character', async () => {
+    await mount({ profile: 'comment', characterLimit: 10, defaultValue: '<p>abcdef</p>' });
+    await until(() => element.querySelector('.zre-counts') !== null);
+    // There from the start, so that what it says is heard; silent for what the text held then.
+    expect(spoken()).toBe('');
+
+    type('gh');
+    await until(() => spoken() === '8/10');
+    type('i');
+    await until(() => counter()?.textContent === '9/10');
+    await pause(50);
+    expect(spoken()).toBe('8/10');
+
+    type('jk');
+    await until(() => spoken() === '1 character over the limit');
+    type('l');
+    await until(() => counter()?.querySelector('[aria-hidden="true"]')?.textContent === '−2');
+    await pause(50);
+    expect(spoken()).toBe('1 character over the limit');
+
+    // Back under the limit, then under 80% of it.
+    tiptap().commands.deleteRange({ from: 10, to: 13 });
+    await until(() => spoken() === '9/10');
+    tiptap().commands.deleteRange({ from: 3, to: 10 });
+    await until(() => spoken() === '2/10');
+    expect(counter()).toBeNull();
+  });
+
+  it('says how far over in Vietnamese, the numbers written as Vietnamese writes them', async () => {
+    await mount({ profile: 'description', characterLimit: 2000, host: VIETNAMESE });
+    type('a'.repeat(2035));
+    await until(() => spoken() === 'Vượt quá 35 ký tự');
+    expect(counter()?.querySelector('[aria-hidden="true"]')?.textContent).toBe('−35');
+
+    tiptap().commands.deleteRange({ from: 1, to: 86 });
+    await until(() => counter()?.textContent === '1.950/2.000');
+  });
+
+  it('ignores a limit that is not a positive number', async () => {
+    for (const characterLimit of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await mount({ profile: 'comment', characterLimit, defaultValue: '<p>abc</p>' });
+      await pause(20);
+      expect(element.querySelector('.zre-counts')).toBeNull();
+      mounted?.destroy();
+    }
+  });
+
+  it('gives the host the count as it is now, before the counts shown catch up', async () => {
+    const handle = await mount({ defaultValue: '<p>Một <strong>hai</strong></p>' });
+    await until(() => line() !== null);
+    expect(handle.characterCount()).toBe(7);
+
+    type(' 👍🏽');
+    // Asked at once: no wait, and an emoji with its modifier is one character.
+    expect(handle.characterCount()).toBe(9);
+    expect(line()).toBe('2 words · 7 characters · 1 min read');
+    await until(() => line() === '2 words · 9 characters · 1 min read');
   });
 });

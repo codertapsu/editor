@@ -434,4 +434,6 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.counts-words-label': 'Số từ',
   'rich-editor.counts-characters-label': 'Số ký tự',
   'rich-editor.counts-reading-label': 'Thời gian đọc',
+  'rich-editor.limit-over': 'Vượt quá {{ count }} ký tự',
+  'rich-editor.limit-over-one': 'Vượt quá {{ count }} ký tự',
 };

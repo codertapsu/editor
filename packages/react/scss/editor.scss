@@ -84,11 +84,12 @@ $host: ".zre-host" !default;
   background: transparent;
 }
 
-// The foot of a note's frame (CountsFooter): its status line. The frame
-// makes room at its foot and the line is drawn there, inside the frame's
-// border and its focus ring. A browser without :has() draws it under the
-// frame.
-.zre__content:has(+ .zre-counts) {
+// The foot of the frame (CountsFooter): a note's status line, and a
+// character limit's counter at its end. While it shows something, the frame
+// makes room at its foot and it is drawn there, inside the frame's border
+// and its focus ring; with nothing to show it takes no room (its live region
+// is visually hidden). A browser without :has() draws it under the frame.
+.zre__content:has(+ .zre-counts--shown) {
   padding-bottom: 28px;
 
   + .zre-counts {
@@ -100,11 +101,14 @@ $host: ".zre-host" !default;
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 26px;
   padding: 0 13px;
   color: var(--ze-text-muted, #4b5565);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.zre-counts--shown {
+  height: 26px;
 }
 
 #{$host}[data-read-only] .zre-counts {
@@ -119,6 +123,16 @@ $host: ".zre-host" !default;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.zre-counts__limit {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
+.zre-counts__limit--over {
+  color: var(--ze-danger, #d1242f);
+  font-weight: 600;
 }
 
 // Always in the page (a live region must exist before its text changes);

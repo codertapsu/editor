@@ -436,4 +436,6 @@ export const EN = {
   'rich-editor.counts-words-label': 'Words',
   'rich-editor.counts-characters-label': 'Characters',
   'rich-editor.counts-reading-label': 'Reading time',
+  'rich-editor.limit-over': '{{ count }} characters over the limit',
+  'rich-editor.limit-over-one': '{{ count }} character over the limit',
 };

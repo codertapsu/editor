@@ -72,6 +72,27 @@ export interface RichEditorProps {
    * `collaboration`, and without a host storage.
    */
   draft?: EditorDraft;
+  /**
+   * A soft limit on the text's characters, on any profile, counted as
+   * editor-core's docStats counts them:
+   * - as a reader counts them, spaces included: a letter with its accents,
+   *   or an emoji with its modifiers, is one;
+   * - each text block is one line, trimmed at both ends, so spaces at the
+   *   end of a line and empty blocks count nothing;
+   * - each break between two lines is one ("a", Enter, "b" is 3), as is a
+   *   hard break inside a line;
+   * - a chip counts as editor-core's chipAsText says it: a person as "@" and
+   *   the name, a task or a note as its title, a day as its label;
+   * - code blocks, table cells, hidden tabs, closed sections and every slide
+   *   count; images, videos, files and embeds do not.
+   *
+   * From 80% of it a counter shows at the foot of the editor's frame,
+   * "1,950/2,000"; over it, how far over, "−35", in the error colour. It
+   * never cuts or blocks typing: the host decides what follows (it may hold
+   * its Send button back), and reads the count with the handle's
+   * characterCount(). Ignored unless a positive number.
+   */
+  characterLimit?: number;
   placeholder?: string;
   /** The textbox's accessible name; without one, the placeholder, then "Content". */
   ariaLabel?: string;

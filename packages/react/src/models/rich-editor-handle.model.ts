@@ -28,6 +28,12 @@ export interface RichEditorHandle {
    */
   openHistory(): boolean;
   /**
+   * The document's characters as the characterLimit counts them, editor-core's
+   * docStats: so a host can check before sending, with no count of its own.
+   * Counted only when the document changed since it was last counted.
+   */
+  characterCount(): number;
+  /**
    * A live note's editor only: whether every change made in it has reached
    * the server. True at once when nothing waits; else the server is asked,
    * and its answer awaited for up to `timeout` ms. False while changes wait
