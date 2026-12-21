@@ -43,6 +43,7 @@ import { withMediaView } from './editor/media-view.js';
 import { createMentionSuggestion } from './editor/mention-suggestion.js';
 import { PictureViewer, viewPicture } from './editor/picture-viewer.js';
 import { NativeFormatInput } from './editor/native-format-input.js';
+import { chipKit } from './editor/references.js';
 import { insertableContent, SAFE_INSERT } from './editor/safe-insert.js';
 import { SCHEMA_LOAD, SchemaCeiling } from './editor/schema-ceiling.js';
 import { slashItems } from './editor/slash-items.js';
@@ -227,6 +228,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const metrics = useViewportMetrics();
   // What the page lends the editor (EditorHostProvider).
   const host = useEditorHost();
+  // Read by what is built once with the editor (chips): the host as it is now.
+  const hostNow = useRef(host);
+  hostNow.current = host;
   const upload = host.upload ?? null;
   // Read when a file is picked: the host fills its limit in from the server.
   const maxFileSize = () => host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
@@ -323,6 +327,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     addColumn: () => undefined,
     options: () => undefined,
   });
+  // A chip tapped or clicked: what it brings up now.
+  const chipPressed = useRef<() => void>(() => undefined);
+  const [chips] = useState(() =>
+    chipKit({ host: () => hostNow.current, translate: () => translate.current, pressed: () => chipPressed.current() }),
+  );
 
   // Built once: useEditor compares its options on every render and calls
   // setOptions when one changed, which here would be every frame of the
@@ -386,6 +395,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
               title: translate.current('rich-content.contents', 'Contents'),
               empty: translate.current('rich-editor.contents-empty', 'Headings you add appear here.'),
             })),
+          mention: chips.mention,
         },
       }),
       // Right after the schema: the suggestion lists below keep their Enter,

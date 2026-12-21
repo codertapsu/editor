@@ -2,6 +2,8 @@ import type { CodeFormatter } from './code-formatter.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
 import type { HistoryProvider } from './history-provider.model.js';
+import type { ReferenceKind } from './reference-kind.model.js';
+import type { ReferenceProvider } from './reference-provider.model.js';
 
 /**
  * What the page around the editor lends it (EditorHostProvider). All of it
@@ -45,4 +47,20 @@ export interface EditorHost {
    * and save one by hand. Without it, nothing shows.
    */
   history?: HistoryProvider;
+  /**
+   * Where chips of each kind come from: "#" lists tasks and "[[" notes, each
+   * through its provider's search, and a chip shows what its provider's
+   * resolve says now. A kind without a provider has no trigger and no entry
+   * in the "+" sheet or the "/" menu; its stored chips still show.
+   */
+  references?: Partial<Record<ReferenceKind, ReferenceProvider>>;
+  /**
+   * Opens what a chip points at, the way the page does (a task's page, a
+   * note, a person's profile): its stored kind ('task', 'note' or 'user')
+   * and id, at most 128 characters. A chip of another kind, or with a longer
+   * id, has no Open. Both come from the document, which whoever may write it
+   * wrote: check them, and encode the id, before they go into an address.
+   * Without it, a chip has no Open.
+   */
+  openReference?: (reference: { kind: string; id: string }) => void;
 }

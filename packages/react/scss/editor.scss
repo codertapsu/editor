@@ -345,6 +345,63 @@ $host: ".zre-host" !default;
     -webkit-touch-callout: none;
   }
 
+  // A task's, a note's or a date's chip (ChipView): its icon, at the size
+  // every icon has, and its label, on one line of the text's height. A label
+  // longer than the line is cut short with an ellipsis; the whole of it is
+  // still read out, and the chip's row in the dock acts on it. A person's
+  // chip stays "@Name", as above.
+  .zre-chip--task,
+  .zre-chip--note,
+  .zre-chip--date {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 0 8px 0 2px;
+    vertical-align: top;
+  }
+
+  .zre-chip__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // A task done is crossed out; a closed one, and one the reader may not
+  // see, are muted. A date on an unticked to-do that has passed is overdue.
+  // Each is said too, not only coloured (ChipView's hidden words).
+  .zre-chip--done .zre-chip__label {
+    text-decoration: line-through;
+  }
+
+  .zre-chip--closed,
+  .zre-chip--denied {
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.12));
+    color: var(--ze-text-muted, #4b5565);
+  }
+
+  .zre-chip--overdue {
+    background: var(--ze-danger-soft, rgba(207, 34, 46, 0.12));
+    color: var(--ze-danger, #b42318);
+  }
+
+  // A chip is tapped or clicked for its row, where the text takes edits.
+  &[contenteditable="true"] .zre-chip {
+    cursor: pointer;
+  }
+
+  // Where it takes none, a chip that opens what it points at is a link
+  // (ChipView), which Tab reaches and whose focus shows.
+  &:not([contenteditable="true"]) .zre-chip[role="link"] {
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+
   a {
     color: var(--ze-link, #2563eb);
   }

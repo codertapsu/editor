@@ -1,0 +1,407 @@
+import { createSchemaExtensions } from '@codertapsu/editor-core';
+import { Editor, type JSONContent } from '@tiptap/core';
+import type { Mock } from 'vitest';
+
+import type { ReferenceProvider } from '../models/reference-provider.model.js';
+import type { ReferenceState } from '../models/reference-state.model.js';
+
+import { type ChipViewOptions, withChipView } from './chip-view.js';
+import { languageChanged } from './language.js';
+import { awaitReference } from './reference-states.js';
+
+// Monday 21 December 2026, mid-morning, in the runtime's own zone.
+const MONDAY = new Date(2026, 11, 21, 10, 30);
+const TUESDAY = new Date(2026, 11, 22, 9, 0);
+
+const chip = (kind: string, id: string, label: string): JSONContent => ({
+  type: 'mention',
+  attrs: { kind, id, label },
+});
+const text = (value: string): JSONContent => ({ type: 'text', text: value });
+const p = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+const todo = (checked: boolean, ...content: JSONContent[]): JSONContent => ({
+  type: 'taskList',
+  content: [{ type: 'taskItem', attrs: { checked }, content }],
+});
+
+/** Lets a resolve call go out, and its answer come back. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const WORDS = { noAccess: 'No access', done: 'done', closed: 'closed', overdue: 'Overdue' };
+const VIETNAMESE = { noAccess: 'Không có quyền truy cập', done: 'hoàn thành', closed: 'đã đóng', overdue: 'Quá hạn' };
+
+interface Asked {
+  ids: readonly string[];
+  answer: (states: Record<string, ReferenceState>) => void;
+  fail: () => void;
+}
+
+/** A provider whose resolve answers when a test says so. */
+function fakeProvider() {
+  const asked: Asked[] = [];
+  const resolve = vi.fn(
+    (ids: readonly string[]) =>
+      new Promise<Record<string, ReferenceState>>((answer, reject) => {
+        asked.push({ ids: [...ids], answer, fail: () => reject(new Error('Offline')) });
+      }),
+  );
+  const provider: ReferenceProvider = { search: () => Promise.resolve([]), resolve };
+
+  return { provider, asked, resolve };
+}
+
+describe('chips in the editor', () => {
+  let editor: Editor;
+  let clock: Date;
+  let locale: string;
+  let words: typeof WORDS;
+  let providers: Partial<Record<'task' | 'note', ReferenceProvider>>;
+  let pressed: Mock<() => void>;
+  let opened: Mock<(reference: { kind: string; id: string }) => void>;
+  let canOpen: boolean;
+
+  beforeEach(() => {
+    clock = MONDAY;
+    locale = 'vi';
+    words = VIETNAMESE;
+    providers = {};
+    pressed = vi.fn();
+    opened = vi.fn();
+    canOpen = true;
+  });
+
+  afterEach(() => {
+    editor?.destroy();
+    document.body.replaceChildren();
+    document.body.removeAttribute('data-keyboard');
+  });
+
+  const create = (content: JSONContent[], editable = true) => {
+    const options: ChipViewOptions = {
+      provider: (kind) => providers[kind],
+      locale: () => locale,
+      words: () => words,
+      now: () => clock,
+      pressed,
+      open: opened,
+      canOpen: () => canOpen,
+    };
+    editor = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: createSchemaExtensions({ extend: { mention: (mention) => withChipView(mention, options) } }),
+      content: { type: 'doc', content },
+      editable,
+    });
+  };
+  const chips = () => Array.from(editor.view.dom.querySelectorAll<HTMLElement>('[data-type="mention"]'));
+  const shown = () => chips().map((element) => element.textContent);
+  const classes = (element: HTMLElement | undefined) =>
+    Array.from(element?.classList ?? []).filter((name) => name.startsWith('zre-chip--'));
+
+  it('draws a person as "@Name", with the attributes editor-core writes', () => {
+    create([p(text('Hỏi '), chip('user', 'u-1', 'Mai Võ'))]);
+    const [person] = chips();
+
+    expect(person?.textContent).toBe('@Mai Võ');
+    expect(person?.querySelector('svg')).toBeNull();
+    expect(person?.getAttribute('data-mention-id')).toBe('u-1');
+    expect(person?.getAttribute('data-mention-name')).toBe('Mai Võ');
+    expect(person?.getAttribute('data-mention-type')).toBe('user');
+    expect(person?.getAttribute('contenteditable')).toBe('false');
+    expect(editor.view.dom.querySelector('p')?.textContent).toBe('Hỏi @Mai Võ');
+  });
+
+  it('draws a task and a note by their icon and label, without "@"', () => {
+    create([p(chip('task', 't-1', 'Plan the launch'), text(' '), chip('note', 'n-1', 'Meeting notes'))]);
+    const [task, note] = chips();
+
+    expect(shown()).toEqual(['Plan the launch', 'Meeting notes']);
+    expect(task?.querySelector('svg')?.getAttribute('data-icon')).toBe('task_alt');
+    expect(note?.querySelector('svg')?.getAttribute('data-icon')).toBe('description');
+    expect(classes(task)).toEqual(['zre-chip--task']);
+    expect(classes(note)).toEqual(['zre-chip--note']);
+  });
+
+  it('shows the stored label until resolve answers, then what it says now, and never writes it back', async () => {
+    const tasks = fakeProvider();
+    providers = { task: tasks.provider };
+    create([
+      p(chip('task', 't-1', 'Old title'), text(' '), chip('task', 't-2', 'Ship it'), text(' ')),
+      p(chip('task', 't-3', 'Secret plan'), text(' '), chip('task', 't-4', 'Retired')),
+    ]);
+    const stored = editor.getJSON();
+    const html = editor.getHTML();
+    expect(shown()).toEqual(['Old title', 'Ship it', 'Secret plan', 'Retired']);
+    await settle();
+
+    expect(tasks.asked.map((call) => call.ids)).toEqual([['t-1', 't-2', 't-3', 't-4']]);
+    tasks.asked[0]?.answer({
+      't-1': { access: true, label: 'New title', status: 'open' },
+      't-2': { access: true, label: 'Ship it', status: 'done' },
+      't-3': { access: false },
+      't-4': { access: true, label: 'Retired', status: 'closed' },
+    });
+    await settle();
+
+    expect(shown()).toEqual(['New title', 'Ship it, hoàn thành', 'Không có quyền truy cập', 'Retired, đã đóng']);
+    const [renamed, done, denied, closed] = chips();
+    expect(classes(renamed)).toEqual(['zre-chip--task']);
+    expect(classes(done)).toEqual(['zre-chip--task', 'zre-chip--done']);
+    expect(classes(denied)).toEqual(['zre-chip--task', 'zre-chip--denied']);
+    expect(classes(closed)).toEqual(['zre-chip--task', 'zre-chip--closed']);
+    // The status is said, not shown.
+    expect(done?.querySelector('.zre-visually-hidden')?.textContent).toBe(', hoàn thành');
+    expect(done?.querySelector('.zre-chip__label')?.textContent).toBe('Ship it');
+    // Drawn only: the document, its HTML and its text keep what was stored.
+    expect(editor.getJSON()).toEqual(stored);
+    expect(editor.getHTML()).toBe(html);
+    expect(editor.getText()).toContain('@Old title');
+  });
+
+  it('asks again after a failed resolve on the next need only: the editor taking focus', async () => {
+    const tasks = fakeProvider();
+    providers = { task: tasks.provider };
+    create([p(chip('task', 't-1', 'Plan the launch'))]);
+    await settle();
+    tasks.asked[0]?.fail();
+    await settle();
+    await settle();
+
+    expect(shown()).toEqual(['Plan the launch']);
+    expect(tasks.resolve).toHaveBeenCalledTimes(1);
+
+    editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+    await settle();
+    expect(tasks.resolve).toHaveBeenCalledTimes(2);
+    tasks.asked[1]?.answer({ 't-1': { access: true, label: 'Plan the launch again' } });
+    await settle();
+    expect(shown()).toEqual(['Plan the launch again']);
+
+    // Known now: another focus asks nothing.
+    editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+    await settle();
+    expect(tasks.resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it('draws what became known meanwhile on the next need, asking nothing', async () => {
+    const tasks = fakeProvider();
+    providers = { task: tasks.provider };
+    create([p(chip('task', 't-1', 'Plan the launch'))]);
+    await vi.waitFor(() => expect(tasks.asked).toHaveLength(1));
+    tasks.asked[0]?.fail();
+    await settle();
+
+    // Another chip of it, in another editor, say, asks and is told.
+    awaitReference(tasks.provider, 'task', 't-1', () => undefined);
+    await settle();
+    tasks.asked[1]?.answer({ 't-1': { access: true, label: 'Plan the launch', status: 'done' } });
+    await settle();
+    expect(classes(chips()[0])).toEqual([`zre-chip--task`]);
+
+    editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+    expect(classes(chips()[0])).toEqual(['zre-chip--task', 'zre-chip--done']);
+    expect(tasks.resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a task with no provider, or no resolve, by its stored label', async () => {
+    providers = { note: { search: () => Promise.resolve([]) } };
+    create([p(chip('task', 't-1', 'Plan the launch'), text(' '), chip('note', 'n-1', 'Meeting notes'))]);
+    await settle();
+
+    expect(shown()).toEqual(['Plan the launch', 'Meeting notes']);
+  });
+
+  it('draws a date as formatDateLabel does now, and keeps its stored label', () => {
+    create([
+      p(
+        chip('date', '2026-12-22', 'Thứ 3, 22/12/2026'),
+        text(' '),
+        chip('date', '2026-12-25', 'Thứ 6, 25/12/2026'),
+        text(' '),
+        chip('date', 'someday', 'Some day'),
+      ),
+    ]);
+
+    expect(shown()).toEqual(['Ngày mai', 'Thứ 6, 25/12', 'Some day']);
+    expect(chips()[0]?.querySelector('svg')?.getAttribute('data-icon')).toBe('event');
+    expect(editor.getText()).toContain('@Thứ 3, 22/12/2026');
+  });
+
+  it('draws the date again in a new language', () => {
+    create([p(chip('date', '2026-12-22', 'Thứ 3, 22/12/2026'))]);
+    expect(shown()).toEqual(['Ngày mai']);
+
+    locale = 'en';
+    words = WORDS;
+    languageChanged(editor.view);
+
+    expect(shown()).toEqual(['Tomorrow']);
+  });
+
+  it('shows a date as overdue only on an unticked to-do’s own line, once the day has passed', () => {
+    const past = chip('date', '2026-12-18', 'Thứ 6, 18/12/2026');
+    create([
+      todo(false, p(text('Gửi báo cáo '), past)),
+      todo(true, p(text('Gửi hoá đơn '), past)),
+      p(text('Hạn cũ '), past),
+      todo(false, p(text('Lên lịch '), chip('date', '2026-12-24', 'Thứ 5, 24/12/2026'))),
+      todo(false, p(text('Dòng đầu')), p(text('Dòng sau '), past)),
+    ]);
+    const overdue = chips().map((element) => element.classList.contains('zre-chip--overdue'));
+
+    expect(overdue).toEqual([true, false, false, false, false]);
+    expect(chips()[0]?.querySelector('.zre-visually-hidden')?.textContent).toBe(', Quá hạn');
+  });
+
+  it('draws a to-do’s date as overdue, or not, as the to-do is ticked and unticked', () => {
+    create([todo(true, p(text('Gửi báo cáo '), chip('date', '2026-12-18', 'Thứ 6, 18/12/2026')))]);
+    expect(chips()[0]?.classList.contains('zre-chip--overdue')).toBe(false);
+
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'checked', false));
+    expect(chips()[0]?.classList.contains('zre-chip--overdue')).toBe(true);
+
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'checked', true));
+    expect(chips()[0]?.classList.contains('zre-chip--overdue')).toBe(false);
+  });
+
+  it('catches up with a new day when the editor gains focus, or the page is shown again', () => {
+    create([todo(false, p(text('Họp '), chip('date', '2026-12-21', 'Thứ 2, 21/12/2026'))), p(text('Ghi chú'))]);
+    expect(shown()).toEqual(['Hôm nay']);
+    const before = editor.state.doc;
+
+    clock = TUESDAY;
+    // Nothing runs on a timer: the chip says today until someone comes back.
+    expect(shown()).toEqual(['Hôm nay']);
+    editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+
+    expect(shown()).toEqual(['Hôm qua, Quá hạn']);
+    expect(editor.state.doc).toBe(before);
+    expect(editor.can().undo()).toBe(false);
+
+    clock = new Date(2026, 11, 23, 8, 0);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(shown()).toEqual(['Thứ 2, 21/12, Quá hạn']);
+  });
+
+  it('puts the caret after a chip a click lands on, and brings up its row', () => {
+    create([p(text('Xem '), chip('task', 't-1', 'Plan the launch'), text(' sau'))]);
+    const [task] = chips();
+    // The paragraph's start, its text, then the chip.
+    const after = 1 + 'Xem '.length + 1;
+
+    task?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    expect(editor.state.selection.empty).toBe(true);
+    expect(editor.state.selection.from).toBe(after);
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('keeps a phone keyboard down that was down: the touch asks for none before the browser decides', () => {
+    create([p(text('Xem '), chip('task', 't-1', 'Plan the launch'))]);
+    const [task] = chips();
+
+    task?.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    expect(editor.view.dom.getAttribute('inputmode')).toBe('none');
+    task?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    expect(editor.view.dom.getAttribute('inputmode')).toBe('none');
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes its ask for no keyboard back when the touch turns into a scroll', () => {
+    create([p(text('Xem '), chip('task', 't-1', 'Plan the launch'))]);
+    const [task] = chips();
+
+    task?.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    task?.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+
+    expect(editor.view.dom.hasAttribute('inputmode')).toBe(false);
+    expect(pressed).not.toHaveBeenCalled();
+  });
+
+  it('keeps its press from moving focus or the caret itself', () => {
+    create([p(text('Xem '), chip('task', 't-1', 'Plan the launch'))]);
+    const [task] = chips();
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+
+    task?.dispatchEvent(press);
+
+    expect(press.defaultPrevented).toBe(true);
+    expect(pressed).not.toHaveBeenCalled();
+  });
+
+  it('opens what a chip points at from a read-only editor, and changes nothing there', () => {
+    create(
+      [p(chip('task', 't-1', 'Plan the launch'), text(' '), chip('date', '2026-12-22', 'Thứ 3, 22/12/2026'))],
+      false,
+    );
+    const [task, date] = chips();
+    const selection = editor.state.selection;
+
+    task?.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    task?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    date?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledWith({ kind: 'task', id: 't-1' });
+    expect(pressed).not.toHaveBeenCalled();
+    expect(editor.state.selection).toBe(selection);
+    expect(editor.view.dom.hasAttribute('inputmode')).toBe(false);
+  });
+
+  it('makes a chip that opens a link in a read-only editor, which Tab reaches and Enter or Space opens', () => {
+    const long = 'x'.repeat(129);
+    create(
+      [
+        p(
+          chip('task', 't-1', 'Plan the launch'),
+          text(' '),
+          chip('user', 'mai', 'Mai Võ'),
+          text(' '),
+          chip('date', '2026-12-22', 'Thứ 3, 22/12/2026'),
+          text(' '),
+          chip('settings', 'danger', 'Odd one'),
+          text(' '),
+          chip('note', long, 'Long one'),
+        ),
+      ],
+      false,
+    );
+    const links = () => chips().map((element) => element.getAttribute('role') === 'link' && element.tabIndex === 0);
+    const key = (element: HTMLElement | undefined, name: string) => {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+      element?.dispatchEvent(event);
+
+      return event.defaultPrevented;
+    };
+
+    // A day opens nothing, nor a kind or an id the host may not be asked about.
+    expect(links()).toEqual([true, true, false, false, false]);
+    const [task, person, , odd, longOne] = chips();
+    expect(key(task, 'Enter')).toBe(true);
+    expect(key(person, ' ')).toBe(true);
+    expect(key(task, 'a')).toBe(false);
+    odd?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    longOne?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(opened.mock.calls).toEqual([[{ kind: 'task', id: 't-1' }], [{ kind: 'user', id: 'mai' }]]);
+
+    // None while it takes edits, and again as it stops.
+    editor.setEditable(true);
+    expect(links()).toEqual([false, false, false, false, false]);
+    key(task, 'Enter');
+    expect(opened).toHaveBeenCalledTimes(2);
+    editor.setEditable(false);
+    expect(links()).toEqual([true, true, false, false, false]);
+  });
+
+  it('makes no chip a link where the host opens nothing', () => {
+    canOpen = false;
+    create([p(chip('task', 't-1', 'Plan the launch'))], false);
+    chips()[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    expect(chips()[0]?.hasAttribute('role')).toBe(false);
+    expect(chips()[0]?.hasAttribute('tabindex')).toBe(false);
+    expect(opened).not.toHaveBeenCalled();
+  });
+});

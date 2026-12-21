@@ -1,0 +1,51 @@
+import { textLanguage } from '@codertapsu/editor-render';
+import type { AnyExtension } from '@tiptap/core';
+
+import type { EditorHost } from '../models/editor-host.model.js';
+import type { EditorTranslate } from '../rich-editor-i18n.js';
+
+import { withChipView } from './chip-view.js';
+
+interface ChipKitOptions {
+  /** What the page lends the editor now: its providers, its language, how it opens a chip's target. */
+  host: () => EditorHost;
+  /** The editor's words now. */
+  translate: () => EditorTranslate;
+  /** A chip tapped or clicked in an editable editor, the caret now after it: its row comes up. */
+  pressed: () => void;
+}
+
+/** What the editor is built with for chips, once: each piece reads the host and the words as they are when used. */
+interface ChipKit {
+  /** editor-core's mention node, drawn by its kind (createSchemaExtensions' `extend`). */
+  mention: (mention: AnyExtension) => AnyExtension;
+}
+
+/**
+ * The editor's chips: a person, a task, a note or a day, each a mention
+ * node of its kind. Built once with the editor, so each piece reads what it
+ * needs (the host's providers, the language, the words) when it is used: a
+ * host that lends a provider later, or a new language, needs no new editor.
+ */
+export function chipKit({ host, translate, pressed }: ChipKitOptions): ChipKit {
+  return {
+    mention: (mention) =>
+      withChipView(mention, {
+        provider: (kind) => host().references?.[kind],
+        locale: () => textLanguage(host().i18n?.locale()),
+        words: () => {
+          const t = translate();
+
+          return {
+            noAccess: t('rich-editor.chip-no-access', 'No access'),
+            done: t('rich-editor.chip-done', 'done'),
+            closed: t('rich-editor.chip-closed', 'closed'),
+            overdue: t('rich-editor.chip-overdue', 'Overdue'),
+          };
+        },
+        pressed,
+        open: (reference) => host().openReference?.(reference),
+        canOpen: () => typeof host().openReference === 'function',
+      }),
+  };
+}

@@ -1,0 +1,235 @@
+import type { ReferenceProvider } from '../models/reference-provider.model.js';
+import type { ReferenceState } from '../models/reference-state.model.js';
+
+import { awaitReference, knownReference, RESOLVE_CHUNK } from './reference-states.js';
+
+interface Asked {
+  ids: readonly string[];
+  signal: AbortSignal;
+  answer: (states: Record<string, unknown>) => void;
+  fail: () => void;
+}
+
+/** A provider whose resolve answers only when a test says so: each call, with its ids and signal. */
+function fakeProvider() {
+  const asked: Asked[] = [];
+  const resolve = vi.fn(
+    (ids: readonly string[], { signal }: { signal: AbortSignal }) =>
+      new Promise<Record<string, ReferenceState>>((answer, reject) => {
+        asked.push({
+          ids: [...ids],
+          signal,
+          answer: (states) => answer(states as Record<string, ReferenceState>),
+          fail: () => reject(new Error('Offline')),
+        });
+      }),
+  );
+  const provider: ReferenceProvider = { search: () => Promise.resolve([]), resolve };
+
+  return { provider, asked, resolve };
+}
+
+/** Lets the queued ids go out, and an answer come back. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const ids = (count: number, prefix = 't') => Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`);
+
+describe('resolving chips', () => {
+  it('asks once per kind for every chip drawn at the same moment', async () => {
+    const { provider, asked } = fakeProvider();
+    for (const id of ids(3)) {
+      awaitReference(provider, 'task', id, () => undefined);
+    }
+    for (const id of ids(2, 'n')) {
+      awaitReference(provider, 'note', id, () => undefined);
+    }
+    await settle();
+
+    // One provider may serve both kinds: still one call each.
+    expect(asked.map((call) => call.ids)).toEqual([
+      ['t1', 't2', 't3'],
+      ['n1', 'n2'],
+    ]);
+  });
+
+  it('asks in chunks of 100 at most, and tells each chip its own answer', async () => {
+    const { provider, asked } = fakeProvider();
+    const told = new Map<string, ReferenceState | null>();
+    for (const id of ids(250)) {
+      awaitReference(provider, 'task', id, (state) => told.set(id, state));
+    }
+    await settle();
+
+    expect(RESOLVE_CHUNK).toBe(100);
+    expect(asked.map((call) => call.ids.length)).toEqual([100, 100, 50]);
+    expect(new Set(asked.flatMap((call) => call.ids)).size).toBe(250);
+
+    for (const call of asked) {
+      call.answer(Object.fromEntries(call.ids.map((id) => [id, { access: true, label: `Task ${id}` }])));
+    }
+    await settle();
+    expect(told.size).toBe(250);
+    expect(told.get('t250')).toEqual({ access: true, label: 'Task t250' });
+  });
+
+  it('asks only about ids it does not know yet, and keeps what it was told', async () => {
+    const { provider, asked } = fakeProvider();
+    awaitReference(provider, 'task', 't1', () => undefined);
+    await settle();
+    asked[0]?.answer({ t1: { access: true, label: 'Write the brief', status: 'done' } });
+    await settle();
+
+    expect(knownReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Write the brief', status: 'done' });
+    // Another document with the same chip: answered from memory.
+    const told = vi.fn();
+    awaitReference(provider, 'task', 't1', told);
+    awaitReference(provider, 'task', 't2', () => undefined);
+    await settle();
+
+    expect(asked.map((call) => call.ids)).toEqual([['t1'], ['t2']]);
+    expect(told).not.toHaveBeenCalled();
+    // A note with the same id is another chip.
+    expect(knownReference(provider, 'note', 't1')).toBeUndefined();
+  });
+
+  it('keeps answers per provider object', async () => {
+    const first = fakeProvider();
+    const second = fakeProvider();
+    awaitReference(first.provider, 'task', 't1', () => undefined);
+    await settle();
+    first.asked[0]?.answer({ t1: { access: true } });
+    await settle();
+
+    awaitReference(second.provider, 'task', 't1', () => undefined);
+    await settle();
+
+    expect(second.asked.map((call) => call.ids)).toEqual([['t1']]);
+  });
+
+  it('shares a call on its way with every chip that waits for the same id', async () => {
+    const { provider, asked } = fakeProvider();
+    const first = vi.fn();
+    const second = vi.fn();
+    awaitReference(provider, 'task', 't1', first);
+    await settle();
+    awaitReference(provider, 'task', 't1', second);
+    await settle();
+
+    expect(asked).toHaveLength(1);
+    asked[0]?.answer({ t1: { access: false } });
+    await settle();
+    expect(first).toHaveBeenCalledWith({ access: false });
+    expect(second).toHaveBeenCalledWith({ access: false });
+  });
+
+  it('aborts a call once nothing waits for it, and drops what it might still say', async () => {
+    const { provider, asked } = fakeProvider();
+    const told = vi.fn();
+    const stopFirst = awaitReference(provider, 'task', 't1', told);
+    const stopSecond = awaitReference(provider, 'task', 't2', told);
+    await settle();
+    const [call] = asked;
+
+    stopFirst();
+    expect(call?.signal.aborted).toBe(false);
+    stopSecond();
+    expect(call?.signal.aborted).toBe(true);
+
+    call?.answer({ t1: { access: true, label: 'Late' } });
+    await settle();
+    expect(told).not.toHaveBeenCalled();
+    expect(knownReference(provider, 'task', 't1')).toBeUndefined();
+  });
+
+  it('never asks about a chip that went before its call went out', async () => {
+    const { provider, asked } = fakeProvider();
+    const stop = awaitReference(provider, 'task', 't1', () => undefined);
+    awaitReference(provider, 'task', 't2', () => undefined);
+    stop();
+    await settle();
+
+    expect(asked.map((call) => call.ids)).toEqual([['t2']]);
+  });
+
+  it('asks again after a failure on the next need only, never in a loop', async () => {
+    vi.useFakeTimers();
+    try {
+      const { provider, asked, resolve } = fakeProvider();
+      const told = vi.fn();
+      awaitReference(provider, 'task', 't1', told);
+      await vi.advanceTimersByTimeAsync(0);
+      asked[0]?.fail();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(told).toHaveBeenCalledWith(null);
+      expect(knownReference(provider, 'task', 't1')).toBeUndefined();
+      // An hour later, nothing has asked again by itself.
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(resolve).toHaveBeenCalledTimes(1);
+
+      // The next need (the chip asking again) does.
+      awaitReference(provider, 'task', 't1', told);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resolve).toHaveBeenCalledTimes(2);
+      expect(asked[1]?.ids).toEqual(['t1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never asks again about an id an answer left out, while the page is open', async () => {
+    const { provider, asked, resolve } = fakeProvider();
+    const told = vi.fn();
+    awaitReference(provider, 'task', 't1', told);
+    awaitReference(provider, 'task', 't2', told);
+    await settle();
+    asked[0]?.answer({ t1: { access: true, label: 'Ship the release' } });
+    await settle();
+
+    expect(told).toHaveBeenCalledWith(null);
+    // Its stored label stays: known to have no state, and nothing asked again.
+    expect(knownReference(provider, 'task', 't2')).toBeNull();
+    const again = vi.fn();
+    awaitReference(provider, 'task', 't2', again);
+    await settle();
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it("reads the host's answer defensively: a label and a status only with access", async () => {
+    const { provider, asked } = fakeProvider();
+    const told = new Map<string, ReferenceState | null>();
+    for (const id of ['t1', 't2', 't3', 't4', 't5', 'toString']) {
+      awaitReference(provider, 'task', id, (state) => told.set(id, state));
+    }
+    await settle();
+    asked[0]?.answer({
+      t1: { access: true, label: '  Ship the release  ', status: 'done' },
+      t2: { access: false, label: 'Someone else’s plan', status: 'open' },
+      t3: { label: 'No access field' },
+      t4: { access: true, label: '   ', status: 'archived' },
+    });
+    await settle();
+
+    expect(Object.fromEntries(told)).toEqual({
+      t1: { access: true, label: 'Ship the release', status: 'done' },
+      t2: { access: false },
+      t3: null,
+      t4: { access: true },
+      // Left out of the answer, or only on its prototype: no state, the stored label stays.
+      t5: null,
+      toString: null,
+    });
+  });
+
+  it('asks nothing of a provider without resolve', async () => {
+    const told = vi.fn();
+    const provider: ReferenceProvider = { search: () => Promise.resolve([]) };
+    const stop = awaitReference(provider, 'task', 't1', told);
+    await settle();
+    stop();
+
+    expect(told).not.toHaveBeenCalled();
+    expect(knownReference(provider, 'task', 't1')).toBeUndefined();
+  });
+});

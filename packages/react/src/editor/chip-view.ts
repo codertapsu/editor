@@ -1,0 +1,443 @@
+import { formatDateLabel, isIsoDate } from '@codertapsu/editor-core';
+import type { AnyExtension, Node as TiptapNode } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Plugin, TextSelection } from '@tiptap/pm/state';
+import type { Decoration, EditorView, NodeView } from '@tiptap/pm/view';
+
+import { keyboardState } from '../mobile/keyboard.js';
+import type { IconName } from '../models/icon-name.model.js';
+import type { ReferenceKind } from '../models/reference-kind.model.js';
+import type { ReferenceProvider } from '../models/reference-provider.model.js';
+import type { ReferenceState } from '../models/reference-state.model.js';
+
+import { type ChipDay, chipDayIn, chipDaysPlugin, chipNow } from './chip-days.js';
+import { icon } from './islands.js';
+import { onLanguageChange } from './language.js';
+import { awaitReference, knownReference } from './reference-states.js';
+
+/** The kinds of chip a provider stands behind: the rest show what they stored. */
+export const REFERENCE_KINDS: readonly ReferenceKind[] = ['task', 'note'];
+
+/** Whether a chip's stored kind is one a provider stands behind. */
+export const isReferenceKind = (kind: unknown): kind is ReferenceKind => kind === 'task' || kind === 'note';
+
+/**
+ * Whether the host may be asked to open a chip (EditorHost.openReference):
+ * a person, a task or a note, with an id editor-core keeps whole (at most
+ * 128 characters). A document is anyone's who may write it: what it holds
+ * beyond that never reaches the host.
+ */
+export const opensChip = ({ kind, id }: { kind: string; id: string }): boolean =>
+  (kind === 'user' || isReferenceKind(kind)) && id !== '' && id.length <= 128;
+
+/** The icon each kind of chip is drawn with; a person's has none, and shows "@". */
+export const CHIP_ICONS: Readonly<Record<string, IconName>> = { task: 'task_alt', note: 'description', date: 'event' };
+
+/** A chip's words that change with the language: said for a task's status, or a date that has passed. */
+export interface ChipWords {
+  noAccess: string;
+  done: string;
+  closed: string;
+  overdue: string;
+}
+
+export interface ChipViewOptions {
+  /** The host's provider for a kind, read as each chip is drawn: none, and the chip shows what it stored. */
+  provider: (kind: ReferenceKind) => ReferenceProvider | undefined;
+  /** The editor's language, "vi" or "en", for a date's label. */
+  locale: () => string;
+  words: () => ChipWords;
+  /** Now, for a date's label until the day is read (chipDaysPlugin); a spec gives its own. */
+  now?: () => Date;
+  /**
+   * A tap or a click on a chip in an editable editor, once the caret is just
+   * after it and the editor has focus: the dock brings up the chip's row.
+   */
+  pressed: () => void;
+  /**
+   * A click on a chip in a read-only editor, or Enter on it: what it points
+   * at opens, where the host opens it. Only for a chip opensChip allows.
+   */
+  open: (reference: { kind: string; id: string }) => void;
+  /** Whether the host opens chips (EditorHost.openReference), read as each chip is drawn. */
+  canOpen: () => boolean;
+}
+
+/** A stored string as editor-core's HTML writes it: trimmed, at most 512 characters, else ''. */
+const stored = (value: unknown): string => (typeof value === 'string' ? value.trim().slice(0, 512) : '');
+
+/** What a chip shows, compared before it is drawn again: a live region hears every change. */
+interface Look {
+  kind: string;
+  icon: IconName | null;
+  text: string;
+  spoken: string;
+  modifiers: string;
+}
+
+const sameLook = (a: Look | null, b: Look) =>
+  a !== null &&
+  a.kind === b.kind &&
+  a.icon === b.icon &&
+  a.text === b.text &&
+  a.spoken === b.spoken &&
+  a.modifiers === b.modifiers;
+
+// The events a chip takes for itself: ProseMirror never places a caret
+// inside it, nor starts a selection from it, and its tap is its own.
+const OWN_EVENTS: ReadonlySet<string> = new Set(['pointerdown', 'mousedown', 'mouseup', 'touchstart', 'click']);
+
+// Each editor's chip views, told when the editor starts or stops taking
+// edits (chipLinksPlugin): ProseMirror draws no node view again for that.
+const chipViews = new WeakMap<EditorView, Set<ChipView>>();
+
+/**
+ * A chip in the editor, drawn by its kind with a node view, no React per chip:
+ *
+ * - a person: "@Name", as editor-core's HTML writes it;
+ * - a task or a note: its icon and its label. With the host's resolve, the
+ *   label and status it gives now, once it gives them (reference-states.ts),
+ *   and the stored label until then: a task done is struck through, a
+ *   closed one muted, both said to a screen reader too, and one the reader
+ *   has no access to reads "No access". What resolve says is drawn only,
+ *   never written into the document: every reader would rewrite it, and in
+ *   a shared note one without access would erase the title;
+ * - a date: its icon and its day as formatDateLabel draws it now ("Ngày
+ *   mai"), not the absolute label it stored; overdue in the error colour,
+ *   and said so, on an unticked to-do's own line once the day has passed
+ *   (chipDaysPlugin, which gives each date chip its day);
+ * - a kind it does not know: "@" and its stored label, as before.
+ *
+ * A tap or a click puts the caret just after the chip, focuses the editor
+ * and brings up the chip's row in the dock (`pressed`): Open, Change,
+ * Remove. On a phone with the keyboard down, the tap keeps it down, as
+ * selecting a picture does (KeepSelectedMedia): the editor asks for no
+ * keyboard (inputmode none) from the touch on, before the browser decides,
+ * until a touch on text clears it. In a read-only editor a click opens what
+ * the chip points at (`open`), as nothing can be changed there; there a chip
+ * that opens is a link, which Tab reaches and Enter (or Space) opens.
+ *
+ * A view, not schema: wrapped around editor-core's node through
+ * createSchemaExtensions' `extend`, with the same attributes on its element
+ * as editor-core's HTML. Stored HTML and text keep "@label" for every kind.
+ */
+class ChipView implements NodeView {
+  public readonly dom: HTMLElement;
+  private look: Look | null = null;
+  private state: ReferenceState | undefined;
+  private day: ChipDay | null;
+  private stopAsking: () => void = () => undefined;
+  private stopWaiting: () => void = () => undefined;
+  private readonly stopLanguage: () => void;
+  // Set by a touch on the chip while the keyboard is down: the tap keeps it
+  // down. `asked`: the touch is what asked for no keyboard, and a scroll
+  // instead of a tap takes that back.
+  private keyboardless = false;
+  private asked = false;
+
+  public constructor(
+    private node: ProseMirrorNode,
+    private readonly view: EditorView,
+    private readonly getPos: () => number | undefined,
+    decorations: readonly Decoration[],
+    private readonly options: ChipViewOptions,
+  ) {
+    this.dom = document.createElement('span');
+    // ProseMirror's own default for a leaf's view, written out: an island in the text.
+    this.dom.setAttribute('contenteditable', 'false');
+    this.day = chipDayIn(decorations);
+    this.dom.addEventListener('pointerdown', this.keepFocus);
+    this.dom.addEventListener('mousedown', this.keepFocus);
+    this.dom.addEventListener('touchstart', this.onTouchStart, { passive: true });
+    this.dom.addEventListener('pointercancel', this.onPointerCancel);
+    this.dom.addEventListener('click', this.onClick);
+    this.dom.addEventListener('keydown', this.onKeyDown);
+    this.stopLanguage = onLanguageChange(view, this.render);
+    let views = chipViews.get(view);
+    if (!views) {
+      views = new Set();
+      chipViews.set(view, views);
+    }
+    views.add(this);
+    this.ask();
+    this.render();
+  }
+
+  private get kind(): string {
+    return stored(this.node.attrs['kind']) || 'user';
+  }
+
+  private get id(): string {
+    return stored(this.node.attrs['id']);
+  }
+
+  /**
+   * Asks the kind's provider what the chip points at now, unless it is
+   * known. A failed ask waits for the next need, the editor's focus or the
+   * page shown again, and asks once more then: never in a loop.
+   */
+  private ask(): void {
+    const kind = this.kind;
+    const id = this.id;
+    const provider = isReferenceKind(kind) && id ? this.options.provider(kind) : undefined;
+    if (!provider || !isReferenceKind(kind)) {
+      return;
+    }
+    const known = knownReference(provider, kind, id);
+    if (known) {
+      this.state = known;
+
+      return;
+    }
+    this.stopAsking = awaitReference(provider, kind, id, (state) => {
+      this.stopAsking = () => undefined;
+      if (state) {
+        this.state = state;
+        this.render();
+      } else {
+        this.waitForNextNeed();
+      }
+    });
+  }
+
+  private waitForNextNeed(): void {
+    const again = () => {
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
+      this.stopWaiting();
+      this.ask();
+      // Known meanwhile (another chip of it, another editor): drawn at once.
+      this.render();
+    };
+    this.view.dom.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    this.stopWaiting = () => {
+      this.view.dom.removeEventListener('focus', again);
+      document.removeEventListener('visibilitychange', again);
+      this.stopWaiting = () => undefined;
+    };
+  }
+
+  /** What the chip shows now, by its kind. */
+  private looks(): Look {
+    const kind = this.kind;
+    const label = stored(this.node.attrs['label']);
+    const words = this.options.words();
+    if (isReferenceKind(kind)) {
+      const state = this.state;
+      const denied = state?.access === false;
+      const status = denied ? undefined : state?.status;
+      const modifiers = denied
+        ? 'zre-chip--denied'
+        : status === 'done'
+          ? 'zre-chip--done'
+          : status === 'closed'
+            ? 'zre-chip--closed'
+            : '';
+
+      return {
+        kind,
+        icon: CHIP_ICONS[kind] ?? null,
+        text: denied ? words.noAccess : (state?.label ?? label) || this.id,
+        spoken: status === 'done' ? words.done : status === 'closed' ? words.closed : '',
+        modifiers,
+      };
+    }
+    if (kind === 'date') {
+      const now = chipNow(this.view.state) ?? this.options.now?.() ?? new Date();
+      const overdue = this.day?.zreChipOverdue === true;
+
+      return {
+        kind,
+        icon: CHIP_ICONS['date'] ?? null,
+        text: isIsoDate(this.id) ? formatDateLabel(this.id, { locale: this.options.locale(), now }) : label || this.id,
+        spoken: overdue ? words.overdue : '',
+        modifiers: overdue ? 'zre-chip--overdue' : '',
+      };
+    }
+
+    return { kind: kind === 'user' ? 'user' : 'other', icon: null, text: `@${label}`, spoken: '', modifiers: '' };
+  }
+
+  /** Whether the chip opens from here: a read-only editor, a host that opens chips, and a chip it may be asked to. */
+  private get opens(): boolean {
+    return !this.view.editable && this.options.canOpen() && opensChip({ kind: this.kind, id: this.id });
+  }
+
+  public readonly render = (): void => {
+    const look = this.looks();
+    const { attrs } = this.node;
+    // The attributes editor-core's HTML writes, so what finds a chip there finds it here.
+    this.dom.setAttribute('data-type', 'mention');
+    this.dom.setAttribute('data-mention', 'true');
+    this.dom.setAttribute('data-mention-id', stored(attrs['id']).slice(0, 128));
+    this.dom.setAttribute('data-mention-name', stored(attrs['label']));
+    this.dom.setAttribute('data-mention-type', stored(attrs['kind']).slice(0, 32) || 'user');
+    if (this.opens) {
+      this.dom.setAttribute('role', 'link');
+      this.dom.setAttribute('tabindex', '0');
+    } else {
+      this.dom.removeAttribute('role');
+      this.dom.removeAttribute('tabindex');
+    }
+    if (sameLook(this.look, look)) {
+      return;
+    }
+    this.look = look;
+    this.dom.className = `mention zre-chip zre-chip--${look.kind}${look.modifiers ? ` ${look.modifiers}` : ''}`;
+    if (!look.icon && !look.spoken) {
+      this.dom.textContent = look.text;
+
+      return;
+    }
+    const label = document.createElement('span');
+    label.className = 'zre-chip__label';
+    label.textContent = look.text;
+    const parts: Node[] = look.icon ? [icon(look.icon, 'zre-chip__icon'), label] : [label];
+    if (look.spoken) {
+      const spoken = document.createElement('span');
+      spoken.className = 'zre-visually-hidden';
+      spoken.textContent = `, ${look.spoken}`;
+      parts.push(spoken);
+    }
+    this.dom.replaceChildren(...parts);
+  };
+
+  private readonly keepFocus = (event: Event): void => {
+    event.preventDefault();
+  };
+
+  // Before the browser decides on a keyboard: a tap with it down keeps it down.
+  private readonly onTouchStart = (): void => {
+    this.keyboardless = false;
+    this.asked = false;
+    if (!this.view.editable) {
+      return;
+    }
+    if (!this.view.hasFocus() || !keyboardState().open) {
+      this.keyboardless = true;
+      this.asked = this.view.dom.getAttribute('inputmode') !== 'none';
+      this.view.dom.setAttribute('inputmode', 'none');
+    }
+  };
+
+  // The touch became a scroll: there is no tap to keep the keyboard down for.
+  private readonly onPointerCancel = (): void => {
+    if (this.asked) {
+      this.view.dom.removeAttribute('inputmode');
+    }
+    this.keyboardless = false;
+    this.asked = false;
+  };
+
+  private readonly onClick = (event: MouseEvent): void => {
+    event.preventDefault();
+    const pos = this.getPos();
+    if (pos === undefined) {
+      return;
+    }
+    if (!this.view.editable) {
+      if (this.opens) {
+        this.options.open({ kind: this.kind, id: this.id });
+      }
+
+      return;
+    }
+    const { state } = this.view;
+    this.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, pos + this.node.nodeSize)));
+    // A picture selected before asked for no keyboard through the view's
+    // attributes, which the new selection just took away: asked again.
+    if (this.keyboardless) {
+      this.view.dom.setAttribute('inputmode', 'none');
+    }
+    this.keyboardless = false;
+    this.asked = false;
+    this.view.focus();
+    this.options.pressed();
+  };
+
+  // Enter opens a chip Tab reached in a read-only editor; Space too, as it
+  // would a button, without scrolling the page. Nothing to type over there.
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if ((event.key === 'Enter' || event.key === ' ') && !event.repeat && this.opens) {
+      event.preventDefault();
+      this.options.open({ kind: this.kind, id: this.id });
+    }
+  };
+
+  public update(node: ProseMirrorNode, decorations: readonly Decoration[]): boolean {
+    if (node.type !== this.node.type) {
+      return false;
+    }
+    const other = node.attrs['kind'] !== this.node.attrs['kind'] || node.attrs['id'] !== this.node.attrs['id'];
+    this.node = node;
+    this.day = chipDayIn(decorations);
+    if (other) {
+      this.stopAsking();
+      this.stopWaiting();
+      this.state = undefined;
+      this.ask();
+    }
+    this.render();
+
+    return true;
+  }
+
+  public stopEvent(event: Event): boolean {
+    return OWN_EVENTS.has(event.type) || (event.type === 'keydown' && !this.view.editable);
+  }
+
+  /** The element is this view's own: ProseMirror leaves its content and attributes alone. */
+  public ignoreMutation(): boolean {
+    return true;
+  }
+
+  public destroy(): void {
+    this.stopAsking();
+    this.stopWaiting();
+    this.stopLanguage();
+    chipViews.get(this.view)?.delete(this);
+  }
+}
+
+/**
+ * Tells an editor's chips when it starts or stops taking edits, which
+ * ProseMirror draws no node view again for: a chip that opens is a link
+ * only while the editor takes none (ChipView). Its chips may be drawn
+ * before the editor's plugins say it takes none: told then too.
+ */
+function chipLinksPlugin(): Plugin {
+  return new Plugin({
+    view: (view) => {
+      let editable = view.editable;
+      const tell = () => chipViews.get(view)?.forEach((chip) => chip.render());
+      tell();
+
+      return {
+        update: () => {
+          if (view.editable !== editable) {
+            editable = view.editable;
+            tell();
+          }
+        },
+      };
+    },
+  });
+}
+
+/**
+ * editor-core's mention node drawn by ChipView, today read for its date
+ * chips (chipDaysPlugin), and its chips told when the editor starts or
+ * stops taking edits (chipLinksPlugin).
+ */
+export function withChipView(mention: AnyExtension, options: ChipViewOptions): AnyExtension {
+  return (mention as TiptapNode).extend({
+    addNodeView() {
+      return ({ node, view, getPos, decorations }) => new ChipView(node, view, getPos, decorations, options);
+    },
+    addProseMirrorPlugins() {
+      return [...(this.parent?.() ?? []), chipDaysPlugin(options.now ?? (() => new Date())), chipLinksPlugin()];
+    },
+  });
+}
