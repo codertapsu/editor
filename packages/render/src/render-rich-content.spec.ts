@@ -117,6 +117,7 @@ const EVERY_ATTRIBUTE = {
       attrs: { src: 'https://cdn.example.com/v.mp4', poster: 'https://cdn.example.com/p.png', width: 320, height: 180 },
     },
     { type: 'file', attrs: { src: 'https://cdn.example.com/f.pdf', name: 'Báo cáo.pdf' } },
+    { type: 'file', attrs: { src: 'https://cdn.example.com/g.mp3', name: 'Ghi âm.mp3', format: 'mp3' } },
     { type: 'embed', attrs: { provider: 'youtube', providerId: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } },
     { type: 'callout', attrs: { variant: 'warning' }, content: [p(t('Lưu ý'))] },
   ],
@@ -128,6 +129,7 @@ const EVERY_ATTRIBUTE = {
  */
 const IMAGE = 'https://cdn.example.com/i.png';
 const VIDEO = 'https://cdn.example.com/v.mp4';
+const AUDIO = 'https://cdn.example.com/a.mp3';
 const SCHEMA_2_ATTRIBUTES: JSONContent = {
   type: 'doc',
   content: [
@@ -350,6 +352,7 @@ describe('renderRichContent', () => {
     const html = renderRichContent(EVERY_ATTRIBUTE);
     for (const fragment of [
       '<a class="zdoc-file" href="https://cdn.example.com/f.pdf" download="Báo cáo.pdf">',
+      '<audio class="zdoc-audio" src="https://cdn.example.com/g.mp3" controls preload="none" aria-label="Ghi âm.mp3"></audio>',
       '<video class="zdoc-video" src="https://cdn.example.com/v.mp4" poster="https://cdn.example.com/p.png" width="320" height="180" controls preload="metadata">',
       '<details class="zdoc-details" open>',
       '<ol class="zdoc-list" start="3">',
@@ -371,6 +374,85 @@ describe('renderRichContent', () => {
     ]) {
       expect(html).toContain(fragment);
     }
+  });
+
+  it('plays an audio file where it is: its card, then a player named by the file that loads nothing until played', () => {
+    const file = (attrs: Record<string, unknown>) =>
+      docToDisplayHtml({ type: 'doc', content: [{ type: 'file', attrs: { src: AUDIO, ...attrs } }] }, 2);
+    const card = (name: string) =>
+      `<p class="zdoc-file-row"><a class="zdoc-file" href="${AUDIO}" download="${name}">${name}</a></p>`;
+    const player = (name: string) =>
+      `<audio class="zdoc-audio" src="${AUDIO}" controls preload="none" aria-label="${name}"></audio>`;
+
+    expect(file({ name: 'Bài hát.mp3' })).toBe(card('Bài hát.mp3') + player('Bài hát.mp3'));
+    // By its format, a MIME type or an extension, whatever its name.
+    for (const format of [
+      'audio/mpeg',
+      'audio/ogg; codecs=opus',
+      'audio/webm',
+      'AUDIO/X-WAV',
+      'M4A',
+      '.flac',
+      'opus',
+    ]) {
+      expect(file({ name: 'ghi âm', format }), format).toBe(card('ghi âm') + player('ghi âm'));
+    }
+    // By its name's extension, any case; without a name, by its address's, its query aside.
+    for (const name of ['a.MP3', 'b.m4a', 'c.aac', 'd.wav', 'e.ogg', 'f.oga', 'g.opus', 'h.flac', 'i.weba']) {
+      expect(file({ name }), name).toContain(player(name));
+    }
+    const bare = 'https://cdn.example.com/voice.ogg?token=1';
+    expect(docToDisplayHtml({ type: 'doc', content: [{ type: 'file', attrs: { src: bare } }] }, 2)).toContain(
+      `<audio class="zdoc-audio" src="${bare}" controls preload="none" aria-label="${bare}"></audio>`,
+    );
+  });
+
+  it('draws any other file as its card alone: a WebM file is audio only where its format says so', () => {
+    const file = (attrs: Record<string, unknown>) =>
+      docToDisplayHtml({ type: 'doc', content: [{ type: 'file', attrs: { src: AUDIO, ...attrs } }] }, 2);
+
+    for (const attrs of [
+      { name: 'report.pdf' },
+      { name: 'clip.webm' },
+      { name: 'clip.webm', format: 'webm' },
+      { name: 'clip', format: 'video/webm' },
+      // The MIME type decides.
+      { name: 'song.mp3', format: 'video/mp4' },
+      { name: 'notes.md', format: 'md' },
+      { name: 'mp3' },
+    ]) {
+      expect(file(attrs), JSON.stringify(attrs)).not.toContain('<audio');
+    }
+  });
+
+  it("keeps an audio file's player through an allow-list sanitizer that knows audio, src, controls, preload and class", () => {
+    // What such a sanitizer keeps of each element; anything else is dropped, the element or the attribute.
+    const ALLOWED: Readonly<Record<string, readonly string[]>> = {
+      P: ['class'],
+      A: ['class', 'href', 'download'],
+      AUDIO: ['class', 'src', 'controls', 'preload'],
+    };
+    const host = document.createElement('div');
+    host.innerHTML = docToDisplayHtml(
+      { type: 'doc', content: [{ type: 'file', attrs: { src: AUDIO, name: 'Ghi âm.mp3' } }] },
+      2,
+    );
+    for (const node of Array.from(host.querySelectorAll('*'))) {
+      const kept = ALLOWED[node.tagName];
+      if (!kept) {
+        node.remove();
+        continue;
+      }
+      for (const name of node.getAttributeNames().filter((attribute) => !kept.includes(attribute))) {
+        node.removeAttribute(name);
+      }
+    }
+
+    // Only its name goes, which Angular's sanitizer, for one, keeps (aria-*).
+    expect(host.innerHTML).toBe(
+      `<p class="zdoc-file-row"><a class="zdoc-file" href="${AUDIO}" download="Ghi âm.mp3">Ghi âm.mp3</a></p>` +
+        `<audio class="zdoc-audio" src="${AUDIO}" controls="" preload="none"></audio>`,
+    );
   });
 
   it('mutes a video that plays by itself, whatever is stored, and only then', () => {
@@ -773,6 +855,22 @@ describe('renderRichContent — untrusted content', () => {
       ]),
     ],
     [
+      'an audio file with a script source',
+      { type: 'doc', content: [{ type: 'file', attrs: { src: 'javascript:alert(1)', name: 'a.mp3', format: 'mp3' } }] },
+    ],
+    [
+      'an audio file named to break the attribute',
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'file',
+            attrs: { src: 'https://cdn.example.com/a.mp3', name: '" onerror="alert(1)" x=".mp3', format: 'audio/mpeg' },
+          },
+        ],
+      },
+    ],
+    [
       'an image description written to break out',
       {
         type: 'doc',
@@ -819,6 +917,23 @@ describe('renderRichContent — untrusted content', () => {
           expect(node.getAttribute(name)).toMatch(/^(https?:|mailto:|tel:|\/[^/])/);
         }
       }
+    }
+  });
+
+  it('draws nothing for an audio file whose source is not a safe address', () => {
+    for (const src of [
+      'javascript:alert(1)',
+      'data:audio/mpeg;base64,AAAA',
+      'blob:https://example.com/x',
+      '//evil.example/a.mp3',
+    ]) {
+      expect(
+        renderRichContent({
+          type: 'doc',
+          content: [{ type: 'file', attrs: { src, name: 'a.mp3', format: 'audio/mpeg' } }],
+        }),
+        src,
+      ).toBe('');
     }
   });
 

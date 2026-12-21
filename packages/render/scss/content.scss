@@ -871,6 +871,15 @@ $scope: ".zdoc-view" !default;
     }
   }
 
+  // An audio file's player, under its card: the column's width, up to a
+  // phone's.
+  .zdoc-audio {
+    display: block;
+    width: 100%;
+    max-width: 480px;
+    margin: 0.25em 0 0.5em;
+  }
+
   // A text color on a background it falls under 4.5:1 against, a
   // highlight's or a table cell's (schema 2): drawn in the theme's text
   // color instead (_palette.scss). The span wraps the mark here; a highlight

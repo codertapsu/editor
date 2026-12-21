@@ -23,7 +23,9 @@ until the server sets `globalThis.DOMParser` (from jsdom, linkedom or happy-dom,
 The markup is class-based, so a strict sanitizer keeps it unchanged. It has no inline style, no event
 handler, no `data-*`, no `<input>` and no `<iframe>`. Text and attributes are escaped, and every URL
 is checked again. A to-do's state is a class and an ARIA checkbox. A text color is its palette token
-as a class (`zdoc-color-red`), which each theme colors. An embed is a card that links to it.
+as a class (`zdoc-color-red`), which each theme colors. An embed is a card that links to it. An audio
+file (MP3, M4A, AAC, WAV, Ogg, Opus, FLAC, or WebM where its format says audio) is its card with a
+player under it, `<audio controls preload="none">`, which loads nothing until it is played.
 
 ## The interactive parts
 

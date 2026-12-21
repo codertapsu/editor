@@ -36,11 +36,13 @@ import { tocEntries } from './toc-entries.js';
  * color or a highlight is its palette token as a class (`zdoc-color-red`,
  * `zdoc-highlight-blue`), which each theme colors. An embed is a card, a link
  * to it: a sanitizer keeps no iframe, so the interactive part builds the
- * player in code when the card is tapped (buildEmbedPlayer). A code block's
- * language is a class too (`zdoc-lang-<slug>`), which the highlighter reads. Text and
- * attributes are escaped here, and URLs validated again, before the
- * sanitizer sees anything. `texts` are the view's own words (a table of
- * contents' default title) in the reader's language.
+ * player in code when the card is tapped (buildEmbedPlayer). An audio file
+ * is its card and a player under it, which loads nothing until it is
+ * played. A code block's language is a class too (`zdoc-lang-<slug>`),
+ * which the highlighter reads. Text and attributes are escaped here, and
+ * URLs validated again, before the sanitizer sees anything. `texts` are the
+ * view's own words (a table of contents' default title) in the reader's
+ * language.
  */
 export function renderRichContent(value: unknown, texts: RichContentTexts = ENGLISH_TEXTS): string {
   return docToDisplayHtml(contentToDoc(value).doc, DRAWN_SCHEMA, texts);
@@ -64,6 +66,41 @@ const escapeText = (value: string) => value.replace(/&/g, '&amp;').replace(/</g,
 const escapeAttr = (value: string) => escapeText(value).replace(/"/g, '&quot;');
 
 type AttrValue = string | number | boolean | null | undefined;
+
+/**
+ * Audio a browser plays, by a file's extension. Not .webm, which is most
+ * often a video: a WebM file is audio only where its format says so.
+ */
+const AUDIO_EXTENSIONS = new Set(['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'opus', 'flac', 'weba']);
+/** The same, as the subtypes of the MIME types an app may store as a file's format. */
+const AUDIO_SUBTYPES = new Set([
+  ...AUDIO_EXTENSIONS,
+  'mpeg',
+  'mp4',
+  'x-m4a',
+  'x-aac',
+  'x-wav',
+  'wave',
+  'vnd.wave',
+  'x-flac',
+  'webm',
+]);
+
+/**
+ * Whether a file is audio: by its format, where that is a MIME type (which
+ * decides, so audio/webm is audio and video/ogg is not), or an extension;
+ * else by its name's extension (its address's, without a name).
+ */
+function isAudio(format: unknown, name: string): boolean {
+  const stated = typeof format === 'string' ? format.trim().toLowerCase() : '';
+  if (stated.includes('/')) {
+    // Its parameters (;codecs=opus) aside.
+    const [type, subtype] = stated.split(';')[0].trim().split('/');
+    return type === 'audio' && AUDIO_SUBTYPES.has(subtype);
+  }
+  const extension = /\.([a-z0-9]+)$/i.exec(name.split(/[?#]/)[0])?.[1]?.toLowerCase() ?? '';
+  return AUDIO_EXTENSIONS.has(stated.replace(/^\./, '')) || AUDIO_EXTENSIONS.has(extension);
+}
 
 /** ` name="value"` for every set attribute; `true` writes the bare name. */
 function attrs(map: Record<string, AttrValue>): string {
@@ -439,7 +476,12 @@ function block(node: JSONContent, draw: Draw): string {
         return '';
       }
       const name = typeof attr(node, 'name') === 'string' ? (attr(node, 'name') as string) : href;
-      return `<p class="zdoc-file-row"><a${attrs({ class: 'zdoc-file', href, download: name })}>${escapeText(name)}</a></p>`;
+      const card = `<p class="zdoc-file-row"><a${attrs({ class: 'zdoc-file', href, download: name })}>${escapeText(name)}</a></p>`;
+      // An audio file plays where it is too: a player under its card, named
+      // by the file, that loads nothing before it is played (preload none).
+      return isAudio(attr(node, 'format'), name)
+        ? `${card}<audio${attrs({ class: 'zdoc-audio', src: href, controls: true, preload: 'none', 'aria-label': name })}></audio>`
+        : card;
     }
     case 'embed': {
       const href = safeHref(attr(node, 'url'));
