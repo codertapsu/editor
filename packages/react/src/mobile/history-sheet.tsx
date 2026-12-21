@@ -15,7 +15,7 @@ import { useEditorHost } from '../editor-host.js';
 import type { HistoryEntry } from '../models/history-entry.model.js';
 import type { HistoryProvider } from '../models/history-provider.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
-import { atSchema, editorPlainText, readEditorValue } from '../rich-editor-value.js';
+import { atSchema, editorPlainText, isRestorable, readEditorContent } from '../rich-editor-value.js';
 
 import { composing } from './link-sheet.js';
 import { SheetShell } from './sheet-shell.js';
@@ -23,12 +23,13 @@ import { SheetShell } from './sheet-shell.js';
 /**
  * What became of a restore (HistorySheet's onRestore). After 'restored' the
  * sheet has closed; otherwise nothing was restored, and the sheet says why:
- * the document as it was could not be kept first ('not-kept'), the editor
- * took no edits by then ('not-editable'), or the version would not go in
- * ('failed'). 'cancelled': the sheet closed while the document was being
- * kept, and says nothing.
+ * the version was saved for a newer schema than the editor may write
+ * ('newer'), the document as it was could not be kept first ('not-kept'),
+ * the editor took no edits by then ('not-editable'), or the version would
+ * not go in ('failed'). 'cancelled': the sheet closed while the document was
+ * being kept, and says nothing.
  */
-export type HistoryRestoreResult = 'restored' | 'not-kept' | 'not-editable' | 'failed' | 'cancelled';
+export type HistoryRestoreResult = 'restored' | 'newer' | 'not-kept' | 'not-editable' | 'failed' | 'cancelled';
 
 /** What the sheet shows: the list, the form that saves a version, or the version picked, read-only. */
 type View = { kind: 'list' } | { kind: 'save' } | { kind: 'version'; entry: HistoryEntry; when: string; about: string };
@@ -37,9 +38,15 @@ type View = { kind: 'list' } | { kind: 'save' } | { kind: 'version'; entry: Hist
 type Versions =
   { state: 'loading' } | { state: 'failed' } | { state: 'loaded'; entries: readonly HistoryEntry[]; now: Date };
 
-/** The picked version's request, by the version's id: under way, failed, or the stored value and its document. */
+/**
+ * The picked version's request, by the version's id: under way, failed, or
+ * the stored value, its document as this build reads it, and the schema the
+ * value says it was saved for, with whether that is newer than this build's
+ * (readEditorContent).
+ */
 type Version =
-  { id: string; state: 'loading' | 'failed' } | { id: string; state: 'loaded'; value: unknown; doc: JSONContent };
+  | { id: string; state: 'loading' | 'failed' }
+  | { id: string; state: 'loaded'; value: unknown; doc: JSONContent; schema: number | null; newer: boolean };
 
 /** A call to the host, its throw a rejection: a host's mistake reads as a failed request, and never breaks the sheet. */
 function ask<T>(call: () => Promise<T>): Promise<T> {
@@ -74,8 +81,10 @@ interface HistorySheetProps {
  * day, newest first, each a button with its time, its author and why it was
  * kept. A version picked shows read-only, drawn as the read view draws it,
  * with Copy text, and Restore while the editor takes edits; Back returns to
- * the list. "Save this version", in the header while the editor takes edits
- * and the host can keep one, asks for an optional name first.
+ * the list. A version saved for a newer schema than the editor may write
+ * has no Restore, and a line above it says why. "Save this version", in the
+ * header while the editor takes edits and the host can keep one, asks for
+ * an optional name first.
  *
  * Each request is made when it is needed, and aborted once it is not: the
  * list's when the sheet closes, a version's when Back or Close leaves it. An
@@ -98,6 +107,7 @@ export function HistorySheet({
   const ids = useId();
   const body = useRef<HTMLDivElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  const copyButton = useRef<HTMLButtonElement>(null);
   // Each opening and closing starts anew: what a request or a save answers
   // after that is about a sheet that is gone, and is dropped.
   const session = useRef(0);
@@ -167,7 +177,8 @@ export function HistorySheet({
     ask(() => provider.load(picked, { signal: request.signal })).then(
       (value) => {
         if (!request.signal.aborted) {
-          setVersion({ id: picked, state: 'loaded', value, doc: readEditorValue(value) });
+          const { doc, schema, newer } = readEditorContent(value);
+          setVersion({ id: picked, state: 'loaded', value, doc, schema, newer });
         }
       },
       () => {
@@ -210,18 +221,34 @@ export function HistorySheet({
     () => (versions.state === 'loaded' ? historyDays(versions.entries, versions.now, locale, t) : []),
     [versions, locale, t],
   );
-  // The version as the read view draws it, at the schema a restore would write it in.
   const shown = version && version.id === picked ? version : null;
   const ceiling = allowed();
+  // A version saved for a newer schema than this build's, or than the editor
+  // may write now, is shown and copied, never restored: the editor would lose
+  // what this build does not know of it, or write what the others on the note
+  // cannot read. A host may stamp each version no lower than the note's own
+  // schema, so a reader on an older one takes the version read-only, as it
+  // takes the note.
+  const restorable = shown?.state === 'loaded' && isRestorable(shown, ceiling);
   const texts = useMemo(() => richContentTexts(t), [t]);
+  // The version as the read view draws it: at the schema a restore would write
+  // it in, or, with no restore, as this build reads it.
   const html = useMemo(
-    () => (shown?.state === 'loaded' ? docToDisplayHtml(atSchema(shown.doc, ceiling), undefined, texts) : ''),
-    [shown, ceiling, texts],
+    () =>
+      shown?.state === 'loaded'
+        ? docToDisplayHtml(restorable ? atSchema(shown.doc, ceiling) : shown.doc, undefined, texts)
+        : '',
+    [shown, restorable, ceiling, texts],
   );
 
   if (!open) {
     return null;
   }
+
+  const newerLine = t(
+    'rich-editor.history-newer',
+    'This version was saved by a newer version of the editor. You can look at it and copy its text here, but not restore it.',
+  );
 
   const pick = (row: HistoryRow, day: string) => {
     setStatus('');
@@ -240,7 +267,7 @@ export function HistorySheet({
 
   // The editor checks again, after the host has kept the document as it is.
   const restore = () => {
-    if (busy || !editable || shown?.state !== 'loaded') {
+    if (busy || !editable || !restorable || shown?.state !== 'loaded') {
       return;
     }
     const mine = session.current;
@@ -251,7 +278,12 @@ export function HistorySheet({
         return;
       }
       setBusy(null);
-      if (result === 'not-kept') {
+      if (result === 'newer') {
+        // The editor may write less than it did when the sheet drew: Restore
+        // goes as the sheet draws again, so focus moves to Copy first.
+        setStatus(newerLine);
+        copyButton.current?.focus();
+      } else if (result === 'not-kept') {
         setStatus(
           t(
             'rich-editor.history-not-kept',
@@ -413,6 +445,7 @@ export function HistorySheet({
     return (
       <>
         {about && <p className="zre-history__about">{about}</p>}
+        {!restorable && <p className="zre-history__newer">{newerLine}</p>}
         {/* The renderer's markup alone goes in as HTML: docToDisplayHtml escapes every
             text and attribute it writes, and checks every address again, which is the
             only reason it may. Nothing of the host's (a version's value, its name, its
@@ -462,10 +495,10 @@ export function HistorySheet({
       </p>
       {view.kind === 'version' && shown?.state === 'loaded' && (
         <div className="zre-history__actions">
-          <button type="button" className="zre-history__copy" onClick={copy}>
+          <button ref={copyButton} type="button" className="zre-history__copy" onClick={copy}>
             {t('rich-editor.history-copy', 'Copy text')}
           </button>
-          {editable && (
+          {editable && restorable && (
             <button
               type="button"
               className="zre-history__restore"

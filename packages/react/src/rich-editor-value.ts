@@ -1,4 +1,12 @@
-import { contentToDoc, docMentionIds, docToHtml, docToText, lowerDoc, requiredSchema } from '@codertapsu/editor-core';
+import {
+  type ContentConversion,
+  contentToDoc,
+  docMentionIds,
+  docToHtml,
+  docToText,
+  lowerDoc,
+  requiredSchema,
+} from '@codertapsu/editor-core';
 import type { JSONContent } from '@tiptap/core';
 
 /**
@@ -13,9 +21,30 @@ import type { JSONContent } from '@tiptap/core';
 
 const parseHtml = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
 
+/**
+ * What a stored value holds (editor-core's contentToDoc): the document, and
+ * the schema the value says it was written for, with whether that is newer
+ * than this build's.
+ */
+export function readEditorContent(value: unknown): ContentConversion {
+  return contentToDoc(value, { parseHtml: typeof DOMParser === 'undefined' ? undefined : parseHtml });
+}
+
 /** The document a stored value holds; an empty paragraph for an empty value. */
 export function readEditorValue(value: unknown): JSONContent {
-  return contentToDoc(value, { parseHtml: typeof DOMParser === 'undefined' ? undefined : parseHtml }).doc;
+  return readEditorContent(value).doc;
+}
+
+/**
+ * Whether a version stored as `stored` may replace the document: not when
+ * it was written for a newer schema than this build's, which read it with
+ * what it does not know left out, nor for one above `allowed`, the newest
+ * the editor may write now, to which a restore would lower it. Such a
+ * version is shown and copied, as a reader on an older schema takes the
+ * note itself read-only.
+ */
+export function isRestorable(stored: Pick<ContentConversion, 'schema' | 'newer'>, allowed: number): boolean {
+  return !stored.newer && (stored.schema === null || stored.schema <= allowed);
 }
 
 /**

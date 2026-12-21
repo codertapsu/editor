@@ -1,4 +1,4 @@
-import { docToText } from '@codertapsu/editor-core';
+import { createEnvelope, docToText, SCHEMA_VERSION } from '@codertapsu/editor-core';
 import { SCHEMA_2_SAMPLES } from '@testing/schema-2-samples';
 import type { JSONContent } from '@tiptap/core';
 
@@ -6,6 +6,8 @@ import {
   editorMentionIds,
   editorPlainText,
   isBlankDoc,
+  isRestorable,
+  readEditorContent,
   readEditorValue,
   writeEditorValue,
 } from './rich-editor-value.js';
@@ -83,6 +85,27 @@ describe('rich editor value', () => {
     expect(isBlankDoc(doc(paragraph(mention('u1', 'An'))))).toBe(false);
     expect(isBlankDoc(doc({ type: 'image', attrs: { src: 'https://cdn.example.com/a.png' } }))).toBe(false);
     expect(isBlankDoc(doc(paragraph(text(' ')), { type: 'horizontalRule' }))).toBe(true);
+  });
+
+  it('reads the schema a stored value says it was saved for, and whether this build knows it', () => {
+    const words = doc(paragraph(text('Ghi chú')));
+
+    expect(readEditorContent(createEnvelope(words, 2))).toMatchObject({ doc: words, schema: 2, newer: false });
+    expect(readEditorContent(createEnvelope(words, SCHEMA_VERSION + 1))).toMatchObject({
+      doc: words,
+      schema: SCHEMA_VERSION + 1,
+      newer: true,
+    });
+    expect(readEditorContent(writeEditorValue(words, 1))).toMatchObject({ schema: 1, newer: false });
+    expect(readEditorContent('<p>Ghi chú</p>')).toMatchObject({ schema: null, newer: false });
+  });
+
+  it("restores a version only at or under the schema the editor may write, and never one newer than this build's", () => {
+    expect(isRestorable({ schema: null, newer: false }, 1)).toBe(true);
+    expect(isRestorable({ schema: 1, newer: false }, 1)).toBe(true);
+    expect(isRestorable({ schema: 2, newer: false }, 2)).toBe(true);
+    expect(isRestorable({ schema: 2, newer: false }, 1)).toBe(false);
+    expect(isRestorable({ schema: SCHEMA_VERSION + 1, newer: true }, SCHEMA_VERSION + 1)).toBe(false);
   });
 
   it('lists mention ids in order, once each', () => {

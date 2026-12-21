@@ -113,6 +113,8 @@ export const EN = {
   'rich-editor.history-save-failed': "Couldn't save this version. Try again.",
   'rich-editor.history-version-loading': 'Loading this version…',
   'rich-editor.history-version-failed': "Couldn't load this version.",
+  'rich-editor.history-newer':
+    'This version was saved by a newer version of the editor. You can look at it and copy its text here, but not restore it.',
   'rich-editor.history-copy': 'Copy text',
   'rich-editor.history-copied': 'Text copied.',
   'rich-editor.history-copy-failed': "Couldn't copy the text. Select it and copy it yourself.",

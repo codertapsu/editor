@@ -2647,6 +2647,18 @@ $host: ".zre-host" !default;
   }
 }
 
+// Why a version saved by a newer editor has no Restore: above the version,
+// lined up with it, in a frame as the draft offer's.
+.zre-history__newer {
+  margin: 8px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--ze-surface-subtle, #f3f4f6);
+  color: var(--ze-text, #1f2328);
+  font-size: 14px;
+}
+
 // The version, as the read view draws it (content.css), in a frame of its own.
 .zre-history__preview {
   margin: 8px 12px 12px;

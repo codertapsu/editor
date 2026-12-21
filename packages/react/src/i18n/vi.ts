@@ -110,6 +110,8 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.history-save-failed': 'Không lưu được phiên bản này. Hãy thử lại.',
   'rich-editor.history-version-loading': 'Đang tải phiên bản này…',
   'rich-editor.history-version-failed': 'Không tải được phiên bản này.',
+  'rich-editor.history-newer':
+    'Phiên bản này được lưu bằng trình soạn thảo mới hơn. Bạn có thể xem và sao chép văn bản ở đây, nhưng không khôi phục được.',
   'rich-editor.history-copy': 'Sao chép văn bản',
   'rich-editor.history-copied': 'Đã sao chép văn bản.',
   'rich-editor.history-copy-failed': 'Không sao chép được văn bản. Hãy chọn và tự sao chép.',

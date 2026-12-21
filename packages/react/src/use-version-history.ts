@@ -12,7 +12,7 @@ import type { HistoryProvider } from './models/history-provider.model.js';
 import type { MoreItem } from './models/more-item.model.js';
 import type { NoticeAction } from './models/notice-action.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
-import { atSchema, readEditorValue } from './rich-editor-value.js';
+import { atSchema, isRestorable, readEditorContent } from './rich-editor-value.js';
 
 interface VersionHistoryOptions {
   /** The host's versions, where this surface offers them (PROFILE_TOOLS); else null, and nothing shows. */
@@ -48,6 +48,10 @@ function closeUndoStep(editor: Editor) {
  * Version history (EditorHost.history), behind More options on the
  * surfaces that offer it (PROFILE_TOOLS): whether its sheet is open, and the
  * restore.
+ *
+ * A version saved for a newer schema than the editor may write is never
+ * restored: the sheet offers no Restore for it, and the restore refuses it
+ * too, before anything is kept and again right before it would go in.
  *
  * A restore keeps what it replaces first: it waits for the host's
  * checkpoint, and restores nothing if that fails, or if the sheet was closed
@@ -117,6 +121,14 @@ export function useVersionHistory(editor: Editor | null, options: VersionHistory
     if (!editor.isEditable) {
       return 'not-editable';
     }
+    // The sheet's guard, again: a version saved for a newer schema than this
+    // build's would go in without what this build does not know, and one
+    // newer than the editor may write now, with what the others on the note
+    // cannot read. Before the checkpoint, so nothing is kept for it.
+    const stored = readEditorContent(value);
+    if (!isRestorable(stored, latest.current.allowedSchema())) {
+      return 'newer';
+    }
     const mine = attempt.current;
     // What the restore replaces stays in the history: nothing is restored without it.
     if (provider.checkpoint) {
@@ -130,17 +142,18 @@ export function useVersionHistory(editor: Editor | null, options: VersionHistory
       return 'cancelled';
     }
     // Checked again, right before: an editor that stopped taking edits while
-    // the request was out keeps its document.
+    // the request was out keeps its document, and so does one that may write
+    // less meanwhile (someone on an older editor came to the note).
     if (editor.isDestroyed || !editor.isEditable) {
       return 'not-editable';
     }
+    const allowed = latest.current.allowedSchema();
+    if (!isRestorable(stored, allowed)) {
+      return 'newer';
+    }
     try {
       closeUndoStep(editor);
-      editor
-        .chain()
-        .setMeta(SCHEMA_LOAD, true)
-        .setContent(atSchema(readEditorValue(value), latest.current.allowedSchema()), { emitUpdate: true })
-        .run();
+      editor.chain().setMeta(SCHEMA_LOAD, true).setContent(atSchema(stored.doc, allowed), { emitUpdate: true }).run();
       closeUndoStep(editor);
     } catch {
       return 'failed';

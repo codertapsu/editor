@@ -1,3 +1,4 @@
+import { createEnvelope, SCHEMA_VERSION } from '@codertapsu/editor-core';
 import type { JSONContent } from '@tiptap/core';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -34,6 +35,20 @@ const VERSION: JSONContent = {
   content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Plan' }] }, p('Old words')],
 };
 const TODAY = new Date(2026, 11, 21, 15, 0);
+/** Steps, a block of schema 2: drawn as steps, or at schema 1 as a numbered list. */
+const STEPS: JSONContent = {
+  type: 'doc',
+  content: [
+    {
+      type: 'steps',
+      content: [
+        { type: 'step', content: [{ type: 'stepTitle', content: [{ type: 'text', text: 'Draft' }] }, p('Write')] },
+      ],
+    },
+  ],
+};
+const NEWER_LINE =
+  'This version was saved by a newer version of the editor. You can look at it and copy its text here, but not restore it.';
 
 describe('HistorySheet', () => {
   let host: HTMLElement;
@@ -335,6 +350,76 @@ describe('HistorySheet', () => {
     }
     expect(onRestore).toHaveBeenCalledTimes(3);
     expect(onRestore.mock.calls.every(([value]) => value === stored)).toBe(true);
+  });
+
+  describe('a version saved for a newer schema', () => {
+    it('is shown as this build reads it, with Copy, and no Restore: a line says why', async () => {
+      // A host whose ceiling is above this build's schema: only the version's own stamp says no.
+      render({ allowed: () => SCHEMA_VERSION + 1 });
+      await pick('v1', createEnvelope(VERSION, SCHEMA_VERSION + 1));
+
+      expect(find('.zre-history__preview h2')?.textContent).toBe('Plan');
+      expect(find('.zre-history__newer')?.textContent).toBe(NEWER_LINE);
+      expect(find('.zre-history__copy')).not.toBeNull();
+      expect(find('.zre-history__restore')).toBeNull();
+    });
+
+    it('is not restored when it needs more than the editor may write now, and is drawn as it was saved', async () => {
+      render({ allowed: () => 1 });
+      await pick('v1', createEnvelope(STEPS, 2));
+
+      expect(find('.zre-history__newer')?.textContent).toBe(NEWER_LINE);
+      expect(find('.zre-history__restore')).toBeNull();
+      expect(find('.zre-history__preview .zdoc-steps')).not.toBeNull();
+    });
+
+    it('says why in Vietnamese too', async () => {
+      render({ translate: vietnamese }, inLocale('vi'));
+      await pick('v1', createEnvelope(VERSION, SCHEMA_VERSION + 1));
+
+      expect(find('.zre-history__newer')?.textContent).toBe(
+        'Phiên bản này được lưu bằng trình soạn thảo mới hơn. Bạn có thể xem và sao chép văn bản ở đây, nhưng không khôi phục được.',
+      );
+    });
+
+    it('says why when the editor refuses it, once the editor may write less, and gives Copy focus', async () => {
+      let ceiling = 2;
+      let refuse: (result: HistoryRestoreResult) => void = () => undefined;
+      const onRestore = vi.fn<Props['onRestore']>(() => new Promise((resolve) => (refuse = resolve)));
+      render({ allowed: () => ceiling, onRestore });
+      await pick('v1', createEnvelope(STEPS, 2));
+      expect(find('.zre-history__newer')).toBeNull();
+
+      // Someone on an older editor came to the note: the sheet has not drawn since.
+      ceiling = 1;
+      act(() => find('.zre-history__restore')?.focus());
+      await press('.zre-history__restore');
+      await act(async () => refuse('newer'));
+
+      expect(onRestore).toHaveBeenCalledOnce();
+      expect(status()).toBe(NEWER_LINE);
+      expect(find('.zre-history__restore')).toBeNull();
+      expect(find('.zre-history__newer')?.textContent).toBe(NEWER_LINE);
+      expect(document.activeElement).toBe(find('.zre-history__copy'));
+    });
+  });
+
+  it('offers Restore for a version the editor may write, drawn as a restore would put it in', async () => {
+    render({ allowed: () => 2 });
+    await pick('v1', createEnvelope(STEPS, 2));
+    expect(find('.zre-history__restore')).not.toBeNull();
+    expect(find('.zre-history__newer')).toBeNull();
+    expect(find('.zre-history__preview .zdoc-steps')).not.toBeNull();
+
+    // A value that says no schema is lowered to the one the editor may write.
+    await press('.zre-sheet__back');
+    render({ allowed: () => 1 });
+    await press('[data-version="v1"]');
+    await answer(loads.at(-1), STEPS);
+    expect(find('.zre-history__restore')).not.toBeNull();
+    expect(find('.zre-history__newer')).toBeNull();
+    expect(find('.zre-history__preview .zdoc-steps')).toBeNull();
+    expect(find('.zre-history__preview ol strong')?.textContent).toBe('Draft');
   });
 
   it('reads a restore that rejects as one that failed', async () => {

@@ -1,15 +1,34 @@
+import { createEnvelope, SCHEMA_VERSION } from '@codertapsu/editor-core';
 import { seedYDoc } from '@codertapsu/editor-core/collab';
 import type { JSONContent } from '@tiptap/core';
+import { createElement } from 'react';
 import { Awareness } from 'y-protocols/awareness';
 import { Doc } from 'yjs';
 
 import { collaborationExtensions } from './editor/collaboration.js';
 import { PROFILE_TOOLS } from './editor/profile-tools.js';
+import type { HistorySheet } from './mobile/history-sheet.js';
 import type { HistoryProvider } from './models/history-provider.model.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorProfile } from './models/rich-editor-profile.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import { mountEditor } from './mount-editor.js';
+
+/** What the editor last handed the sheet: its restore is called straight from here too. */
+const drawn = vi.hoisted(() => ({ props: null as Parameters<typeof HistorySheet>[0] | null }));
+
+vi.mock('./mobile/history-sheet.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./mobile/history-sheet.js')>();
+
+  return {
+    ...actual,
+    HistorySheet: (props: Parameters<typeof HistorySheet>[0]) => {
+      drawn.props = props;
+
+      return createElement(actual.HistorySheet, props);
+    },
+  };
+});
 
 /** Waits on real timers: React schedules its commits. */
 async function until(check: () => boolean, timeoutMs = 2000): Promise<void> {
@@ -26,6 +45,8 @@ const p = (text: string): JSONContent => ({ type: 'paragraph', content: [{ type:
 const doc = (...texts: string[]): JSONContent => ({ type: 'doc', content: texts.map(p) });
 const VERSION = doc('Kept words');
 const NOT_KEPT = "Couldn't save the current version first, so nothing was restored. Try again.";
+const NEWER_LINE =
+  'This version was saved by a newer version of the editor. You can look at it and copy its text here, but not restore it.';
 
 /** A promise the spec settles when it says. */
 function deferred(): { promise: Promise<void>; resolve: () => void } {
@@ -95,6 +116,7 @@ describe('version history, behind More options', () => {
   beforeEach(() => {
     element = document.body.appendChild(document.createElement('div'));
     mounted = null;
+    drawn.props = null;
     kept = [];
     checkpoint = vi.fn<NonNullable<HistoryProvider['checkpoint']>>(() => {
       kept.push(text());
@@ -270,6 +292,52 @@ describe('version history, behind More options', () => {
     sheet('.zre-sheet__back')?.click();
     await until(() => sheet('[data-version="v1"]') !== null);
     expect(sheet('.zre-history__save')).toBeNull();
+  });
+
+  describe('a version saved for a newer schema', () => {
+    it("is refused by the restore itself, when it was saved for a newer schema than this build's", async () => {
+      // A ceiling above this build's schema: only the version's own stamp says no.
+      await mount({ schemaCeiling: () => SCHEMA_VERSION + 1 });
+      await openHistory();
+
+      const result = await drawn.props?.onRestore(createEnvelope(VERSION, SCHEMA_VERSION + 1));
+      expect(result).toBe('newer');
+      expect(checkpoint).not.toHaveBeenCalled();
+      expect(text()).toBe('Current words');
+      expect(notice()).toBe('');
+    });
+
+    it('is refused, with nothing kept for it, once the editor may write less than when the sheet drew', async () => {
+      let ceiling = 2;
+      history.load = () => Promise.resolve(createEnvelope(VERSION, 2));
+      await mount({ schemaCeiling: () => ceiling });
+      await openVersion();
+
+      // Someone on an older editor came to the note: the sheet still offers Restore.
+      ceiling = 1;
+      sheet('.zre-history__restore')?.click();
+      await until(() => status() === NEWER_LINE);
+      expect(checkpoint).not.toHaveBeenCalled();
+      expect(text()).toBe('Current words');
+      expect(sheet('.zre-history__restore')).toBeNull();
+    });
+
+    it('is refused once the editor may write less by the time the document is kept', async () => {
+      let ceiling = 2;
+      const keeping = deferred();
+      checkpoint.mockImplementation(() => keeping.promise);
+      history.load = () => Promise.resolve(createEnvelope(VERSION, 2));
+      await mount({ schemaCeiling: () => ceiling });
+      await openVersion();
+
+      sheet('.zre-history__restore')?.click();
+      ceiling = 1;
+      keeping.resolve();
+      await until(() => status() === NEWER_LINE);
+      expect(checkpoint).toHaveBeenCalledOnce();
+      expect(text()).toBe('Current words');
+      expect(notice()).toBe('');
+    });
   });
 
   describe('on a live note', () => {
