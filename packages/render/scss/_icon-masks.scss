@@ -10,6 +10,10 @@
 
 // The read view's icons by their Material Symbols name, as masks: each one's outline in an SVG
 // of the box 0 -960 960 960 (content.scss draws them).
+$add: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m440-440h-240v-80h240v-240h80v240h240v80h-240v240h-80z'/%3E%3C/svg%3E");
 $chevron-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m560-240l-240-240 240-240 56 56-184 184 184 184z'/%3E%3C/svg%3E");
 $chevron-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m504-480l-184-184 56-56 240 240-240 240-56-56z'/%3E%3C/svg%3E");
+$close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m256-200l-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224z'/%3E%3C/svg%3E");
+$fit-screen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m800-600v-120h-120v-80h120q33 0 56.5 23.5 23.5 23.5 23.5 56.5v120zm-720 0v-120q0-33 23.5-56.5 23.5-23.5 56.5-23.5h120v80h-120v120zm600 440v-80h120v-120h80v120q0 33-23.5 56.5-23.5 23.5-56.5 23.5zm-520 0q-33 0-56.5-23.5-23.5-23.5-23.5-56.5v-120h80v120h120v80zm80-160v-320h480v320zm80-80h320v-160h-320zm0 0v-160 160z'/%3E%3C/svg%3E");
 $play-circle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m380-300l280-180-280-180zm100 220q-83 0-156-31.5-73-31.5-127-85.5-54-54-85.5-127-31.5-73-31.5-156 0-83 31.5-156 31.5-73 85.5-127 54-54 127-85.5 73-31.5 156-31.5 83 0 156 31.5 73 31.5 127 85.5 54 54 85.5 127 31.5 73 31.5 156 0 83-31.5 156-31.5 73-85.5 127-54 54-127 85.5-73 31.5-156 31.5zm0-80q134 0 227-93 93-93 93-227 0-134-93-227-93-93-227-93-134 0-227 93-93 93-93 227 0 134 93 227 93 93 227 93zm0-320z'/%3E%3C/svg%3E");
+$remove: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'%3E%3Cpath d='m200-440v-80h560v80z'/%3E%3C/svg%3E");

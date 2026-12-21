@@ -31,7 +31,7 @@ as a class (`zdoc-color-red`), which each theme colors. An embed is a card that 
 import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
 import { highlightCodeBlocks } from '@codertapsu/editor-render/code-highlighter';
 
-const unwire = enhanceRichContent(element, texts); // tabs, carousels, tables of contents, videos
+const unwire = enhanceRichContent(element, texts); // tabs, carousels, tables of contents, videos, pictures
 void highlightCodeBlocks(element); // code in a known language, a block per task
 // later, before the content is replaced: unwire();
 ```
@@ -39,6 +39,21 @@ void highlightCodeBlocks(element); // code in a known language, a block per task
 Both are their own entries, to load when a document needs them. `INTERACTIVE_BLOCKS` is the selector
 that tells whether it does. To play an embed in place when its card is tapped, `buildEmbedPlayer`
 builds the player in code.
+
+A picture, a carousel's slides among them, becomes a button that opens the picture viewer: full
+screen, every picture of the content in order, with zoom (a pinch, a double tap, Ctrl or ⌘ and the
+wheel, its buttons and the + − 0 keys), swipes and arrow keys between pictures, and Escape, its Close
+button, a swipe down or the browser's Back to close it. Its code loads on the first picture opened.
+Opening it adds a history entry that Back takes away; a host that manages its history itself turns
+that off with `enhanceRichContent(element, texts, { viewerHistory: false })`. The viewer is an entry of
+its own too:
+
+```ts
+import { openImageViewer } from '@codertapsu/editor-render/image-viewer';
+
+const viewer = openImageViewer([{ src, alt }], 0, { texts, opener: pressed });
+// viewer.close();
+```
 
 ## Styles
 
@@ -55,7 +70,11 @@ with `$scope` naming the element:
 ```
 
 Colors come from the same `--ze-*` custom properties as the editor's, each with a default where it is
-used. A dark theme sets `data-theme="dark"` on `<html>`, for the palette and code colors.
+used. A dark theme sets `data-theme="dark"` on `<html>`, for the palette and code colors. The picture
+viewer, built on `<body>` and dark in every theme, has its own: `--ze-viewer-backdrop`,
+`--ze-viewer-surface` (under its buttons, count and caption) and `--ze-viewer-text`, its layer
+`--ze-z-viewer` (1065, over the editor's dialogs), and the screen's safe areas,
+`--ze-safe-area-top`, `-right`, `-bottom` and `-left`.
 
 ## License
 

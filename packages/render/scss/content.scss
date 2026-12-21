@@ -10,6 +10,7 @@
 @use "palette";
 @use "./blocks";
 @use "./icon-masks";
+@use "./image-viewer";
 
 /// The element the rendered markup is put in.
 $scope: ".zdoc-view" !default;
@@ -826,6 +827,22 @@ $scope: ".zdoc-view" !default;
     }
   }
 
+  // A picture: a button that opens it in the picture viewer
+  // (interactive-blocks), ringed inside a carousel's slide, whose strip
+  // would cut a ring outside it.
+  .zdoc-image[role="button"] {
+    cursor: zoom-in;
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 2px;
+    }
+  }
+
+  .zdoc-carousel__slide > .zdoc-image[role="button"]:focus-visible {
+    outline-offset: -3px;
+  }
+
   // How a video fills its box (schema 2).
   .zdoc-video--contain {
     object-fit: contain;
@@ -879,6 +896,10 @@ $scope: ".zdoc-view" !default;
     "mark:not([class])"
   );
 }
+
+// The picture viewer (_image-viewer.scss), outside the scope: it is built
+// on <body>.
+@include image-viewer.viewer;
 
 // A table wider than its space fades at the edge it can scroll towards, so a
 // table that happens to end on a column border still shows there is more.

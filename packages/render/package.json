@@ -1,7 +1,7 @@
 {
   "name": "@codertapsu/editor-render",
   "version": "0.5.1",
-  "description": "Read-only HTML for @codertapsu/editor documents, its stylesheet, and what makes a read view interactive: carousels, tabs, embeds and highlighted code. Framework-free; the HTML renders on Node too.",
+  "description": "Read-only HTML for @codertapsu/editor documents, its stylesheet, and what makes a read view interactive: carousels, tabs, embeds, highlighted code and a picture viewer. Framework-free; the HTML renders on Node too.",
   "keywords": [
     "tiptap",
     "prosemirror",
@@ -36,6 +36,16 @@
       "require": {
         "types": "./dist/cjs/interactive-blocks.d.ts",
         "default": "./dist/cjs/interactive-blocks.js"
+      }
+    },
+    "./image-viewer": {
+      "import": {
+        "types": "./dist/esm/image-viewer.d.ts",
+        "default": "./dist/esm/image-viewer.js"
+      },
+      "require": {
+        "types": "./dist/cjs/image-viewer.d.ts",
+        "default": "./dist/cjs/image-viewer.js"
       }
     },
     "./code-highlighter": {

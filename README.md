@@ -66,7 +66,7 @@ import '@codertapsu/editor-render/content.css';
 
 element.classList.add('zdoc-view');
 element.innerHTML = renderRichContent(stored, ENGLISH_TEXTS);
-const unwire = enhanceRichContent(element, ENGLISH_TEXTS); // carousels, tabs, videos
+const unwire = enhanceRichContent(element, ENGLISH_TEXTS); // carousels, tabs, videos, a picture viewer
 ```
 
 ## Theme

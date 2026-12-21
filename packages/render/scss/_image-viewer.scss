@@ -1,0 +1,239 @@
+// The picture viewer (image-viewer.ts): a modal dialog over the page, built
+// in code on <body>, so outside the content's scope, and drawn here for
+// itself: the page's reset may or may not have reached its buttons. Dark in
+// every theme, as a photograph's surround is, with --ze-viewer-* tokens for
+// an app to change that, and --ze-z-viewer for its layer.
+
+@use "sass:map";
+@use "sass:meta";
+@use "./icon-masks";
+
+$masks: meta.module-variables("icon-masks");
+
+// Clear of a phone's notch and home bar, as the editor's sheets are.
+$safe-top: var(--ze-safe-area-top, env(safe-area-inset-top, 0px));
+$safe-right: var(--ze-safe-area-right, env(safe-area-inset-right, 0px));
+$safe-bottom: var(--ze-safe-area-bottom, env(safe-area-inset-bottom, 0px));
+$safe-left: var(--ze-safe-area-left, env(safe-area-inset-left, 0px));
+$surface: var(--ze-viewer-surface, rgba(0, 0, 0, 0.55));
+
+@mixin viewer {
+  // Every gesture is the viewer's own: the page under it neither scrolls nor zooms.
+  .zdoc-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--ze-z-viewer, 1065);
+    box-sizing: border-box;
+    overflow: hidden;
+    background: var(--ze-viewer-backdrop, rgba(0, 0, 0, 0.92));
+    color: var(--ze-viewer-text, #ffffff);
+    font-size: 15px;
+    line-height: 1.4;
+    overscroll-behavior: contain;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+
+    // It takes focus only from a press on the picture, to hear its keys: no ring for that.
+    &:focus {
+      outline: none;
+    }
+
+    *,
+    ::before,
+    ::after {
+      box-sizing: border-box;
+    }
+  }
+
+  .zdoc-viewer__stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .zdoc-viewer__image {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 0;
+    max-height: 100%;
+    margin: 0;
+    object-fit: contain;
+    -webkit-user-drag: none;
+  }
+
+  .zdoc-viewer--zoomed .zdoc-viewer__stage {
+    cursor: grab;
+  }
+
+  .zdoc-viewer--zoomed.zdoc-viewer--moving .zdoc-viewer__stage {
+    cursor: grabbing;
+  }
+
+  // The count and Close at the top, the caption and the zoom at the
+  // bottom; their gaps let a gesture through to the picture.
+  .zdoc-viewer__bar,
+  .zdoc-viewer__foot {
+    position: absolute;
+    right: 0;
+    left: 0;
+    display: flex;
+    gap: 8px;
+    padding-right: calc(#{$safe-right} + 8px);
+    padding-left: calc(#{$safe-left} + 8px);
+    pointer-events: none;
+  }
+
+  .zdoc-viewer__bar {
+    top: 0;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: calc(#{$safe-top} + 8px);
+  }
+
+  .zdoc-viewer__foot {
+    bottom: 0;
+    flex-direction: column;
+    align-items: center;
+    padding-bottom: calc(#{$safe-bottom} + 12px);
+  }
+
+  .zdoc-viewer__count,
+  .zdoc-viewer__caption {
+    margin: 0;
+    border-radius: 12px;
+    background: $surface;
+    pointer-events: auto;
+  }
+
+  .zdoc-viewer__count {
+    padding: 4px 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .zdoc-viewer__caption {
+    max-width: min(100%, 40em);
+    max-height: 30vh;
+    padding: 6px 12px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    text-align: center;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .zdoc-viewer__zoom {
+    display: flex;
+    gap: 8px;
+  }
+
+  // 44 px, round, on a dark disc that keeps them readable over any picture.
+  .zdoc-viewer__button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: $surface;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    pointer-events: auto;
+    -webkit-appearance: none;
+    appearance: none;
+
+    &[aria-disabled="true"] {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+  }
+
+  .zdoc-viewer__button--previous,
+  .zdoc-viewer__button--next {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .zdoc-viewer__button--previous {
+    left: calc(#{$safe-left} + 8px);
+  }
+
+  .zdoc-viewer__button--next {
+    right: calc(#{$safe-right} + 8px);
+  }
+
+  // Its icons, drawn as the read view's are (content.scss).
+  .zdoc-viewer .zdoc-icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    font-size: 24px;
+    background-color: currentColor;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+  }
+
+  @each $name in (close, chevron-left, chevron-right, remove, fit-screen, add) {
+    .zdoc-viewer .zdoc-icon--#{$name} {
+      -webkit-mask-image: map.get($masks, $name);
+      mask-image: map.get($masks, $name);
+    }
+  }
+
+  // Forced colors would paint an icon in the page's color, as for the read view's (content.scss).
+  @media (forced-colors: active) {
+    .zdoc-viewer .zdoc-icon {
+      forced-color-adjust: none;
+      background-color: ButtonText;
+    }
+  }
+
+  // Unless the reader asks for less motion (the script leaves the class
+  // off): it fades in, a picture fades in as it is shown, and the zoom and
+  // a picture let go glide, but never while a finger or the wheel moves it.
+  .zdoc-viewer--animate {
+    animation: zdoc-viewer-in 0.2s ease-out;
+
+    .zdoc-viewer__image {
+      animation: zdoc-viewer-in 0.2s ease-out;
+      transition: transform 0.2s ease-out;
+    }
+  }
+
+  .zdoc-viewer--animate.zdoc-viewer--moving .zdoc-viewer__image {
+    transition: none;
+  }
+
+  @keyframes zdoc-viewer-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  // Never on paper.
+  @media print {
+    .zdoc-viewer {
+      display: none;
+    }
+  }
+}

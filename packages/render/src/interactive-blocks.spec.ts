@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Mock } from 'vitest';
 
+import type { EnhanceRichContentOptions } from './models/enhance-options.model.js';
 import type { RichContentTexts } from './models/rich-content-texts.model.js';
 import { CAROUSEL_SETTLE_MS, enhanceRichContent, readerAllowsAutoplay } from './interactive-blocks.js';
 import { docToDisplayHtml } from './render-rich-content.js';
@@ -711,5 +712,207 @@ describe('enhanceRichContent: tabs and carousels', () => {
       controls(root).next.click();
       expect(scrollTo).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('enhanceRichContent: pictures', () => {
+  const unwire: (() => void)[] = [];
+  const IMAGE = (name: string) => `https://cdn.example.com/${name}.png`;
+  const image = (name: string, alt: string): JSONContent => ({ type: 'image', attrs: { src: IMAGE(name), alt } });
+  /** The read view's markup for `content`, drawn as schema 2, on the page. */
+  const mount = (...content: JSONContent[]) => {
+    const root = document.body.appendChild(document.createElement('div'));
+    root.innerHTML = docToDisplayHtml({ type: 'doc', content }, 2, TEXTS);
+    return root;
+  };
+  /** Wired as a test wants it: without the viewer's history entry unless it asks for one. */
+  const enhance = (root: HTMLElement, options: EnhanceRichContentOptions = { viewerHistory: false }) => {
+    const undo = enhanceRichContent(root, TEXTS, options);
+    unwire.push(undo);
+    return undo;
+  };
+  const pictures = (root: Element) => Array.from(root.querySelectorAll<HTMLImageElement>('img.zdoc-image'));
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const shown = () => ({
+    count: document.querySelector('.zdoc-viewer__count')?.textContent,
+    alt: document.querySelector<HTMLImageElement>('.zdoc-viewer__image')?.alt,
+  });
+  /** The viewer, once its module has loaded (a dynamic import, a few ticks away). */
+  const opened = () =>
+    vi.waitFor(() => {
+      const found = dialog();
+      if (!found) {
+        throw new Error('no viewer yet');
+      }
+      return found;
+    });
+  /** Long enough for the viewer's module, once loaded, to have opened it. */
+  const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+  const key = (target: Element, type: 'keydown' | 'keyup', name: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const close = () => key(dialog() as HTMLElement, 'keydown', 'Escape');
+
+  afterEach(() => {
+    unwire.splice(0).forEach((undo) => undo());
+    document.body.replaceChildren();
+  });
+
+  it('loads the picture viewer only when a picture is first opened', async () => {
+    // A fresh module, whose memo of the viewer is empty, and a count of the viewer's loads.
+    vi.resetModules();
+    const loads = { count: 0 };
+    vi.doMock('./image-viewer.js', (importOriginal) => {
+      loads.count += 1;
+      return importOriginal();
+    });
+    try {
+      const fresh = await import('./interactive-blocks.js');
+      const root = mount(image('a', 'Núi'));
+      unwire.push(fresh.enhanceRichContent(root, TEXTS, { viewerHistory: false }));
+      await settled();
+      expect(loads.count).toBe(0);
+
+      pictures(root)[0].click();
+      await opened();
+      expect(loads.count).toBe(1);
+      close();
+      pictures(root)[0].click();
+      await opened();
+      expect(loads.count).toBe(1);
+    } finally {
+      vi.doUnmock('./image-viewer.js');
+    }
+  });
+
+  it('makes each picture a button that opens a dialog, named by its description, or by its place without one', () => {
+    const root = mount(image('a', 'Núi'), image('b', ''));
+    enhance(root);
+    const [first, second] = pictures(root);
+
+    expect(
+      [first, second].map((picture) => [
+        picture.tabIndex,
+        picture.getAttribute('role'),
+        picture.getAttribute('aria-haspopup'),
+        picture.getAttribute('aria-label'),
+      ]),
+    ).toEqual([
+      [0, 'button', 'dialog', null],
+      [0, 'button', 'dialog', 'Ảnh 2 trên 2'],
+    ]);
+  });
+
+  it('opens on a click, on Enter, and on Space as it comes up, giving focus back to the picture', async () => {
+    const root = mount(image('a', 'Núi'), image('b', 'Hồ'));
+    enhance(root);
+    const [first, second] = pictures(root);
+
+    second.click();
+    await opened();
+    expect(shown()).toEqual({ count: 'Ảnh 2 trên 2', alt: 'Hồ' });
+    close();
+    expect([dialog(), document.activeElement]).toEqual([null, second]);
+
+    expect(key(first, 'keydown', 'Enter').defaultPrevented).toBe(true);
+    await opened();
+    expect(shown().count).toBe('Ảnh 1 trên 2');
+    close();
+
+    // Held down, Enter repeats: no second viewer.
+    key(first, 'keydown', 'Enter', { repeat: true });
+    // Space scrolls nothing, and opens as it comes up.
+    expect(key(first, 'keydown', ' ').defaultPrevented).toBe(true);
+    await settled();
+    expect(dialog()).toBeNull();
+    key(first, 'keyup', ' ');
+    await opened();
+    expect(shown().count).toBe('Ảnh 1 trên 2');
+    close();
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("shows every picture of the content in order, a carousel's slides among them", async () => {
+    const root = mount(
+      image('a', 'Một'),
+      { type: 'carousel', content: [image('b', 'Hai'), image('c', 'Ba')] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Chữ' }] },
+      image('d', 'Bốn'),
+    );
+    enhance(root);
+
+    pictures(root)[2].click();
+    await opened();
+    expect(shown()).toEqual({ count: 'Ảnh 3 trên 4', alt: 'Ba' });
+    const next = document.querySelector<HTMLElement>('.zdoc-viewer__button--next') as HTMLElement;
+    const previous = document.querySelector<HTMLElement>('.zdoc-viewer__button--previous') as HTMLElement;
+    next.click();
+    expect(shown()).toEqual({ count: 'Ảnh 4 trên 4', alt: 'Bốn' });
+    previous.click();
+    previous.click();
+    previous.click();
+    expect(shown()).toEqual({ count: 'Ảnh 1 trên 4', alt: 'Một' });
+  });
+
+  it('opens nothing at the end of a swipe: its pointer moved, or its carousel scrolled', async () => {
+    const root = mount({ type: 'carousel', content: [image('a', 'Một'), image('b', 'Hai')] });
+    enhance(root);
+    const track = root.querySelector('.zdoc-carousel__track') as HTMLElement;
+    let left = 0;
+    Object.defineProperty(track, 'scrollLeft', { get: () => left, configurable: true });
+    const [slide] = pictures(root);
+    const press = (from: number, to: number, scroll = 0) => {
+      slide.dispatchEvent(new PointerEvent('pointerdown', { clientX: from, clientY: 50, bubbles: true }));
+      left += scroll;
+      slide.dispatchEvent(new MouseEvent('click', { clientX: to, clientY: 50, bubbles: true }));
+    };
+
+    press(100, 100, 300);
+    press(100, 160);
+    await settled();
+    expect(dialog()).toBeNull();
+
+    press(100, 104);
+    await opened();
+    expect(shown().count).toBe('Ảnh 1 trên 2');
+  });
+
+  it("adds the viewer's history entry, unless asked not to", async () => {
+    const length = history.length;
+    const quiet = mount(image('a', 'Một'));
+    enhance(quiet);
+    pictures(quiet)[0].click();
+    await opened();
+    expect(history.length).toBe(length);
+    close();
+
+    const root = mount(image('b', 'Hai'));
+    enhance(root, {});
+    pictures(root)[0].click();
+    await opened();
+    expect(history.length).toBe(length + 1);
+    const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
+    close();
+    await back;
+  });
+
+  it('leaves its pictures plain once unwired, closing the viewer open', async () => {
+    const root = mount(image('a', 'Một'), image('b', ''));
+    const undo = enhance(root);
+    pictures(root)[1].click();
+    await opened();
+
+    undo();
+
+    expect(dialog()).toBeNull();
+    expect(pictures(root).map((picture) => picture.outerHTML)).toEqual([
+      `<img class="zdoc-image" src="${IMAGE('a')}" alt="Một">`,
+      `<img class="zdoc-image" src="${IMAGE('b')}" alt="">`,
+    ]);
+    pictures(root)[0].click();
+    await settled();
+    expect(dialog()).toBeNull();
   });
 });

@@ -15,6 +15,13 @@ export const RICH_CONTENT_TEXT_KEYS: Readonly<Record<keyof RichContentTexts, rea
     slidePrevious: ['rich-content.slide-previous', 'Previous slide'],
     slideNext: ['rich-content.slide-next', 'Next slide'],
     todoEmpty: ['rich-content.todo-empty', 'Empty to-do'],
+    viewerClose: ['rich-content.viewer-close', 'Close'],
+    viewerPrevious: ['rich-content.viewer-previous', 'Previous picture'],
+    viewerNext: ['rich-content.viewer-next', 'Next picture'],
+    viewerZoomIn: ['rich-content.viewer-zoom-in', 'Zoom in'],
+    viewerZoomOut: ['rich-content.viewer-zoom-out', 'Zoom out'],
+    viewerZoomReset: ['rich-content.viewer-zoom-reset', 'Reset zoom'],
+    viewerCount: ['rich-content.viewer-count', 'Picture {{ current }} of {{ total }}'],
   };
 
 /** The read view's own words, each through `word`: from its key and its English. */
@@ -46,6 +53,13 @@ export const VIETNAMESE_TEXTS: RichContentTexts = {
   slidePrevious: 'Trang chiếu trước',
   slideNext: 'Trang chiếu sau',
   todoEmpty: 'Việc cần làm chưa có nội dung',
+  viewerClose: 'Đóng',
+  viewerPrevious: 'Ảnh trước',
+  viewerNext: 'Ảnh sau',
+  viewerZoomIn: 'Phóng to',
+  viewerZoomOut: 'Thu nhỏ',
+  viewerZoomReset: 'Đặt lại thu phóng',
+  viewerCount: 'Ảnh {{ current }} trên {{ total }}',
 };
 
 /** The read view's own words in the reader's language (textLanguage): Vietnamese, or English. */

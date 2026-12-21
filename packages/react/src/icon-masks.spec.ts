@@ -9,7 +9,9 @@ import { ICON_PATHS, ICON_VIEW_BOX } from './icons/icon-paths.js';
 
 // The read view draws its icons as masks (its markup is made to pass a strict
 // sanitizer, which takes <svg> out): the outlines of _icon-masks.scss, the
-// editor's own (icons/icon-paths.ts), each written beside its -webkit- twin.
+// editor's own (icons/icon-paths.ts) where the editor has the icon, each
+// written beside its -webkit- twin. So does the picture viewer, which is
+// built on <body>, outside the read view's scope, under .zdoc-viewer.
 
 const LOAD_PATHS = [join(__dirname, '../node_modules')];
 const css = compile(join(__dirname, '../node_modules/@codertapsu/editor-render/scss/content.scss'), {
@@ -25,6 +27,17 @@ const MASKS = Array.from(
 
 const FORCED_COLORS = '@media (forced-colors: active)';
 
+/** Where each icon is drawn: in the read view (.zdoc-view), in the picture viewer (.zdoc-viewer), or in both. */
+const DRAWN_IN: Readonly<Record<string, readonly string[]>> = {
+  add: ['.zdoc-viewer'],
+  'chevron-left': ['.zdoc-view', '.zdoc-viewer'],
+  'chevron-right': ['.zdoc-view', '.zdoc-viewer'],
+  close: ['.zdoc-viewer'],
+  'fit-screen': ['.zdoc-viewer'],
+  'play-circle': ['.zdoc-view'],
+  remove: ['.zdoc-viewer'],
+};
+
 /** The stylesheet's text inside the first block `prelude` opens, and its text without that block. */
 function cut(text: string, prelude: string): { inside: string; outside: string } {
   const start = text.indexOf(`${prelude} {`);
@@ -39,13 +52,22 @@ function cut(text: string, prelude: string): { inside: string; outside: string }
   return { inside: '', outside: text };
 }
 
-const { inside, outside } = cut(css, FORCED_COLORS);
+// The read view's forced colors first, then the viewer's.
+const { inside, outside: rest } = cut(css, FORCED_COLORS);
+const { inside: viewerInside, outside } = cut(rest, FORCED_COLORS);
 
 /** The declarations of a block's body, by property. */
 const declarations = (body: string): Record<string, string> =>
   Object.fromEntries(
     Array.from(body.matchAll(/([-a-z]+):\s*([^;]+);/g), ([, property, value]) => [property, value.trim()]),
   );
+
+/** Each rule of a block's body: its selector and its declarations. */
+const rules = (body: string): { selector: string; declarations: Record<string, string> }[] =>
+  Array.from(body.matchAll(/([^{}]+)\{([^{}]*)\}/g), ([, selector, inner]) => ({
+    selector: (selector ?? '').trim(),
+    declarations: declarations(inner ?? ''),
+  }));
 
 /** The declarations of the rule with exactly this selector, outside forced colors. */
 function rule(selector: string): Record<string, string> {
@@ -61,48 +83,55 @@ function drawn(url: string): { viewBox?: string; d?: string } {
 
 describe("the read view's icons", () => {
   it('are one em square in the text color, 24px, each mask property beside its -webkit- twin', () => {
-    expect(rule('.zdoc-view .zdoc-icon')).toEqual({
-      display: 'inline-block',
-      width: '1em',
-      height: '1em',
-      'font-size': '24px',
-      'background-color': 'currentColor',
-      '-webkit-mask-repeat': 'no-repeat',
-      'mask-repeat': 'no-repeat',
-      '-webkit-mask-size': '100% 100%',
-      'mask-size': '100% 100%',
-    });
+    for (const scope of ['.zdoc-view', '.zdoc-viewer']) {
+      expect(rule(`${scope} .zdoc-icon`)).toEqual({
+        display: 'inline-block',
+        width: '1em',
+        height: '1em',
+        'font-size': '24px',
+        'background-color': 'currentColor',
+        '-webkit-mask-repeat': 'no-repeat',
+        'mask-repeat': 'no-repeat',
+        '-webkit-mask-size': '100% 100%',
+        'mask-size': '100% 100%',
+      });
+    }
   });
 
-  it("draw the editor's outlines, the same in both properties", () => {
-    expect(MASKS).toEqual(['chevron-left', 'chevron-right', 'play-circle']);
+  // Two of the viewer's icons (close, and the fit's) are not the editor's: the font's outlines, as
+  // scripts/icons.mjs wrote them, in the same box.
+  it("draw the editor's outlines where it has the icon, the same in both properties", () => {
+    expect(MASKS).toEqual(Object.keys(DRAWN_IN));
     for (const name of MASKS) {
-      const masks = rule(`.zdoc-view .zdoc-icon--${name}`);
-      expect(Object.keys(masks)).toEqual(['-webkit-mask-image', 'mask-image']);
-      expect(masks['mask-image']).toBe(masks['-webkit-mask-image']);
-      expect(drawn(masks['mask-image'] ?? '')).toEqual({
-        viewBox: ICON_VIEW_BOX,
-        d: ICON_PATHS[name.replace(/-/g, '_') as keyof typeof ICON_PATHS],
-      });
+      for (const scope of DRAWN_IN[name] ?? []) {
+        const masks = rule(`${scope} .zdoc-icon--${name}`);
+        expect(Object.keys(masks), `${scope} ${name}`).toEqual(['-webkit-mask-image', 'mask-image']);
+        expect(masks['mask-image']).toBe(masks['-webkit-mask-image']);
+        const { viewBox, d } = drawn(masks['mask-image'] ?? '');
+        const editor: string | undefined = ICON_PATHS[name.replace(/-/g, '_') as keyof typeof ICON_PATHS];
+        expect({ viewBox, d }, name).toEqual({ viewBox: ICON_VIEW_BOX, d: editor ?? expect.stringMatching(/^m/) });
+      }
     }
   });
 
   // Forced colors would paint a mask's background in the page's color, where
   // they forced the font's glyphs to their text's: each icon takes that color.
   it("take, in forced colors, the color the font's glyph was forced to: the text's, a button's or a link's", () => {
-    expect(css.split(FORCED_COLORS).length - 1).toBe(1);
-    expect(
-      Array.from(inside.matchAll(/([^{}]+)\{([^{}]*)\}/g), ([, selector, body]) => ({
-        selector: (selector ?? '').trim(),
-        declarations: declarations(body ?? ''),
-      })),
-    ).toEqual([
+    expect(css.split(FORCED_COLORS).length - 1).toBe(2);
+    expect(rules(inside)).toEqual([
       {
         selector: '.zdoc-view .zdoc-icon',
         declarations: { 'forced-color-adjust': 'none', 'background-color': 'CanvasText' },
       },
       { selector: '.zdoc-view button .zdoc-icon', declarations: { 'background-color': 'ButtonText' } },
       { selector: '.zdoc-view a .zdoc-icon', declarations: { 'background-color': 'LinkText' } },
+    ]);
+    // The viewer's are all on its buttons.
+    expect(rules(viewerInside)).toEqual([
+      {
+        selector: '.zdoc-viewer .zdoc-icon',
+        declarations: { 'forced-color-adjust': 'none', 'background-color': 'ButtonText' },
+      },
     ]);
   });
 });

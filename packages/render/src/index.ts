@@ -2,6 +2,8 @@ export { codeLanguageClass, codeLanguageSlugOf, languageSlug, TAGGED_CODE } from
 export { CODE_LANGUAGES, type CodeLanguage, codeLanguage, codeLanguageBySlug } from './code-languages.js';
 export { buildEmbedPlayer } from './embed-player.js';
 export { INTERACTIVE_BLOCKS } from './interactive-block-selector.js';
+export type { EnhanceRichContentOptions } from './models/enhance-options.model.js';
+export type { ImageViewer, ImageViewerOptions, ViewerImage } from './models/image-viewer.model.js';
 export type { RichContentTexts } from './models/rich-content-texts.model.js';
 export type { TextLanguage } from './models/text-language.model.js';
 export type { TocEntry } from './models/toc-entry.model.js';

@@ -38,9 +38,9 @@ test('draws every block of the sample, in the editor and in the read view', asyn
   // The read view's interactive parts load on demand.
   await expect(read.locator('.zdoc-tabs--wired')).toBeAttached();
   await expect(read.locator('.zdoc-carousel--wired')).toBeAttached();
-  // The pictures come from under the page's own path.
+  // The pictures come from under the page's own path. In the read view each is a button, which opens it full screen.
   await expect(editor.getByRole('img', { name: 'Mountains at dawn' })).toHaveJSProperty('naturalWidth', 1200);
-  await expect(read.getByRole('img', { name: 'Mountains at dawn' })).toHaveJSProperty('naturalWidth', 1200);
+  await expect(read.getByRole('button', { name: 'Mountains at dawn' })).toHaveJSProperty('naturalWidth', 1200);
 });
 
 test('typing reaches the stored value and the read view', async ({ page, press }) => {

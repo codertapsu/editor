@@ -26,4 +26,22 @@ export interface RichContentTexts {
   slideNext: string;
   /** A to-do's checkbox, its own line empty. */
   todoEmpty: string;
+  /** The picture viewer's button that closes it. */
+  viewerClose: string;
+  /** Its button to the picture before. */
+  viewerPrevious: string;
+  /** Its button to the picture after. */
+  viewerNext: string;
+  /** Its button that zooms in. */
+  viewerZoomIn: string;
+  /** Its button that zooms out. */
+  viewerZoomOut: string;
+  /** Its button that shows the whole picture again. */
+  viewerZoomReset: string;
+  /**
+   * The picture shown, the viewer's name, said when it changes:
+   * `{{ current }}`, `{{ total }}`. Also a picture's name, where it has no
+   * description, on the button it becomes.
+   */
+  viewerCount: string;
 }
