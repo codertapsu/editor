@@ -3,7 +3,8 @@ import { useEffect, useRef } from 'react';
 
 /**
  * A stored value as a reader sees it: editor-render's markup, with tabs, slides and contents made to
- * work, and code highlighted. Each part loads only when the document has one.
+ * work, pictures opening in the picture viewer, and code highlighted. Each part loads only when the
+ * document has one.
  */
 export function ReadView({ value, language }: { value: string; language: string }) {
   const element = useRef<HTMLDivElement>(null);
