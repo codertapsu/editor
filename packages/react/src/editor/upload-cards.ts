@@ -50,11 +50,11 @@ function cardSpot(doc: ProseMirrorNode, card: UploadCardPlace): number {
  * selection is, and replaces nothing.
  */
 function mapCard(card: UploadCardPlace, tr: Transaction): UploadCardPlace {
-  const end = tr.mapping.mapResult(card.to, 1);
+  const end = tr.mapping.mapResult(card.to, card.assoc);
   if (end.deletedAcross) {
     const to = tr.selection.to;
 
-    return { ...card, from: to, to, text: '' };
+    return { ...card, from: to, to, assoc: 1, text: '' };
   }
   if (!card.text) {
     return { ...card, from: end.pos, to: end.pos };
@@ -70,8 +70,10 @@ function mapCard(card: UploadCardPlace, tr: Transaction): UploadCardPlace {
  * The cards once one has gone in. Those that showed where it did (the same
  * spot, before the change) keep their order around its block: the ones
  * before it go in just before it, the ones after it just after, however the
- * uploads finish. Pictures picked with one that started an image slider
- * join it, as its slides, in their order. The others follow the change.
+ * uploads finish, each staying with that block when something else is put
+ * in beside it (the line the editor keeps after a last block). Pictures
+ * picked with one that started an image slider join it, as its slides, in
+ * their order. The others follow the change.
  */
 function landed(
   cards: readonly UploadCardPlace[],
@@ -96,9 +98,10 @@ function landed(
     }
     const joins = block.slide && card.group === done.group && card.type === 'carousel';
     const around = joins && block.slide ? block.slide : block;
-    const pos = at < index ? around.from : around.to;
+    const ahead = at < index;
+    const pos = ahead ? around.from : around.to;
 
-    return [{ ...card, type: joins ? 'image' : card.type, from: pos, to: pos, text: '' }];
+    return [{ ...card, type: joins ? 'image' : card.type, from: pos, to: pos, assoc: ahead ? 1 : -1, text: '' }];
   });
 }
 

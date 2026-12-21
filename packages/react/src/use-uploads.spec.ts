@@ -63,6 +63,42 @@ const p = (text: string): JSONContent => ({ type: 'paragraph', content: [{ type:
 
 const TWO_LINES: JSONContent = { type: 'doc', content: [p('Một'), p('Hai')] };
 
+const CAROUSEL_DOC: JSONContent = {
+  type: 'doc',
+  content: [
+    p('Trước'),
+    { type: 'carousel', content: [{ type: 'image', attrs: { src: 'https://example.com/old.png', alt: 'Cũ' } }] },
+  ],
+};
+
+/**
+ * What a paste or a drop hands over: files, and text and HTML when given.
+ * jsdom has no DataTransfer, so this stands in for one.
+ */
+function transfer(files: File[], text?: string, html?: string): DataTransfer {
+  return {
+    files,
+    items: [],
+    types: [
+      ...(text === undefined ? [] : ['text/plain']),
+      ...(html === undefined ? [] : ['text/html']),
+      ...(files.length > 0 ? ['Files'] : []),
+    ],
+    getData: (type: string) => (type === 'text/plain' ? (text ?? '') : type === 'text/html' ? (html ?? '') : ''),
+  } as unknown as DataTransfer;
+}
+
+/** An event of `type` on `target`, carrying `extra` (a clipboard, a drag's data, a point). */
+function fire(target: Element, type: string, extra: Record<string, unknown>): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  for (const [name, value] of Object.entries(extra)) {
+    Object.defineProperty(event, name, { value });
+  }
+  target.dispatchEvent(event);
+
+  return event;
+}
+
 const IMAGE_DOC: JSONContent = {
   type: 'doc',
   content: [{ type: 'image', attrs: { src: 'https://example.com/old.png', alt: 'Cũ' } }],
@@ -142,14 +178,18 @@ describe('uploads in the editor', () => {
   };
   const button = (label: string): HTMLButtonElement | null =>
     element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  const picker = (media: (typeof MEDIA)[number]) =>
+    element.querySelectorAll<HTMLInputElement>('input[type="file"]')[MEDIA.indexOf(media)]!;
   /** The files a picker's dialog hands back. */
   const choose = (media: (typeof MEDIA)[number], files: File[]) => {
-    const input = element.querySelectorAll<HTMLInputElement>('input[type="file"]')[MEDIA.indexOf(media)]!;
+    const input = picker(media);
     Object.defineProperty(input, 'files', { value: files, configurable: true });
     input.dispatchEvent(new Event('change', { bubbles: true }));
   };
   /** The "+" sheet opened where the selection is, and its item (`image`, `carousel`…) pressed. */
   const pickFromSheet = async (item: string) => {
+    // Back once a sheet that was open has gone.
+    await until(() => button('Insert') !== null);
     button('Insert')!.click();
     const choice = () => document.querySelector<HTMLButtonElement>(`.zre-sheet [data-item="${item}"]`);
     await until(() => choice() !== null);
@@ -509,12 +549,220 @@ describe('uploads in the editor', () => {
     expect(revoked).toEqual(['blob:preview-0']);
   });
 
+  it('names each file it refuses, by type or by size, and puts the others in', async () => {
+    const host: EditorHost = { upload, acceptedFileTypes: () => ['application/pdf', '.txt'], maxFileSize: () => 2048 };
+    const handle = await mount({ host, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('file');
+    choose('file', [
+      file('a.pdf', 'application/pdf', 300),
+      file('b.exe', 'application/x-msdownload', 300),
+      file('c.txt', '', 300),
+      file('d.pdf', 'application/pdf', 5000),
+    ]);
+    await until(() => asked.length === 2);
+
+    await noticeSays("b.exe can't be added: this type of file isn't accepted. d.pdf is larger than 2 KB.");
+    expect(asked.map((one) => [one.file.name, one.options.kind])).toEqual([
+      ['a.pdf', 'file'],
+      ['c.txt', 'file'],
+    ]);
+    expect(shown()).toEqual(['p:Một', 'p:Hai', 'card:a.pdf', 'card:c.txt']);
+    asked.forEach((one, index) => one.resolve(`https://example.com/${index}`));
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai', 'file:a.pdf', 'file:c.txt', 'p:']);
+  });
+
+  it('refuses what is not a picture from the picture picker, though its filter was turned off', async () => {
+    await mount({ host: { upload }, defaultValue: TWO_LINES });
+    await pickFromSheet('image');
+    choose('image', [file('a.png', 'image/png'), file('b.pdf', 'application/pdf')]);
+    await until(() => asked.length === 1);
+
+    expect(asked[0]!.file.name).toBe('a.png');
+    await noticeSays("b.pdf can't be added: this type of file isn't accepted.");
+  });
+
+  it('lets several pictures or files be picked at once, but one video', async () => {
+    await mount({ host: { upload }, defaultValue: TWO_LINES });
+    for (const media of MEDIA) {
+      tiptap().commands.setTextSelection(1);
+      await pickFromSheet(media);
+      expect([media, picker(media).multiple]).toEqual([media, media !== 'video']);
+      // Closed with nothing picked.
+      picker(media).dispatchEvent(new Event('cancel'));
+    }
+  });
+
+  it('uploads files pasted with no text, where the selection ends', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Một'));
+
+    const event = fire(tiptap().view.dom, 'paste', {
+      clipboardData: transfer([file('chụp.png', 'image/png'), file('ghi.m4a', 'audio/mp4')]),
+    });
+    expect(event.defaultPrevented).toBe(true);
+    await until(() => asked.length === 2);
+    // A picture as a picture; a sound, as anything else, as a file.
+    expect(asked.map((one) => [one.file.name, one.options.kind])).toEqual([
+      ['chụp.png', 'image'],
+      ['ghi.m4a', 'file'],
+    ]);
+    expect(shown()).toEqual(['p:Một', 'card:chụp.png', 'card:ghi.m4a', 'p:Hai']);
+
+    asked[0]!.resolve('https://example.com/chup.png');
+    asked[1]!.resolve('https://example.com/ghi.m4a');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'image:https://example.com/chup.png', 'file:ghi.m4a', 'p:Hai']);
+  });
+
+  it('pastes the text of a clipboard that has text, and no file', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Một'));
+
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('bảng.png', 'image/png')], ' và chữ') });
+    await pause(20);
+
+    expect(asked).toEqual([]);
+    expect(cards()).toEqual([]);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một và chữ', 'p:Hai']);
+  });
+
+  it("uploads the files of a file manager's copy, whose text only names them, or gives their paths", async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Một'));
+
+    const named = fire(tiptap().view.dom, 'paste', {
+      clipboardData: transfer(
+        [file('ảnh.png', 'image/png'), file('bảng.pdf', 'application/pdf', 300)],
+        'ảnh.png\nbảng.pdf',
+      ),
+    });
+    await until(() => asked.length === 2);
+    const located = fire(tiptap().view.dom, 'paste', {
+      clipboardData: transfer([file('ghi.m4a', 'audio/mp4')], 'file:///home/user/T%C3%A0i%20li%E1%BB%87u/ghi.m4a'),
+    });
+    await until(() => asked.length === 3);
+
+    expect([named.defaultPrevented, located.defaultPrevented]).toEqual([true, true]);
+    expect(asked.map((one) => one.file.name)).toEqual(['ảnh.png', 'bảng.pdf', 'ghi.m4a']);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai']);
+  });
+
+  it("pastes a clipboard's HTML, though its text only names its files: a page's copy, not a file manager's", async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Một'));
+
+    fire(tiptap().view.dom, 'paste', {
+      clipboardData: transfer([file('ảnh.png', 'image/png')], 'ảnh.png', '<p>ảnh.png</p>'),
+    });
+    await pause(20);
+
+    expect([asked, cards()]).toEqual([[], []]);
+    expect(blocks(handle.getJSON())).toEqual(['p:Mộtảnh.png', 'p:Hai']);
+  });
+
+  it('puts files dropped on the editor where they were dropped, and shows where while they are dragged', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    const { view } = tiptap();
+    const root = element.querySelector('.zre')!;
+    // jsdom lays nothing out: the point dropped at is in "Một".
+    view.posAtCoords = () => ({ pos: 2, inside: -1, affinity: 0 });
+
+    // Text dragged over it says nothing; files do, until they leave.
+    fire(view.dom, 'dragenter', { dataTransfer: transfer([], 'chữ') });
+    await pause(20);
+    expect(root.classList.contains('zre--drop')).toBe(false);
+    fire(view.dom, 'dragenter', { dataTransfer: { types: ['Files'] } });
+    await until(() => root.classList.contains('zre--drop'));
+    fire(view.dom, 'dragleave', {});
+    await until(() => !root.classList.contains('zre--drop'));
+
+    fire(view.dom, 'dragenter', { dataTransfer: { types: ['Files'] } });
+    await until(() => root.classList.contains('zre--drop'));
+    const event = fire(view.dom, 'drop', {
+      dataTransfer: transfer([file('bảng.pdf', 'application/pdf', 300)]),
+      clientX: 10,
+      clientY: 10,
+    });
+    expect(event.defaultPrevented).toBe(true);
+    await until(() => !root.classList.contains('zre--drop'));
+    await until(() => asked.length === 1);
+    expect(asked[0]!.options.kind).toBe('file');
+    expect(shown()).toEqual(['p:Một', 'card:bảng.pdf', 'p:Hai']);
+
+    asked[0]!.resolve('https://example.com/bang.pdf');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'file:bảng.pdf', 'p:Hai']);
+  });
+
+  it('adds several pictures as slides after the one in view, in their order, the last selected', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: CAROUSEL_DOC });
+    tiptap().commands.setNodeSelection(endOf('Trước') + 2);
+    await until(() => button('Add picture slide') !== null);
+    button('Add picture slide')!.click();
+    expect(picker('image').multiple).toBe(true);
+    choose('image', [file('1.png', 'image/png'), file('2.png', 'image/png'), file('3.png', 'image/png')]);
+
+    // One at a time, behind the notice, each in as soon as it is up.
+    for (const name of ['1', '2', '3']) {
+      await until(() => asked.length === Number(name));
+      await noticeSays(`Uploading ${name}.png…`);
+      asked[Number(name) - 1]!.resolve(`https://example.com/${name}.png`);
+    }
+    await until(() => notice() === '');
+
+    expect(blocks(handle.getJSON())).toEqual([
+      'p:Trước',
+      'carousel',
+      'image:https://example.com/old.png',
+      'image:https://example.com/1.png',
+      'image:https://example.com/2.png',
+      'image:https://example.com/3.png',
+      'p:',
+    ]);
+    const { selection } = tiptap().state;
+    expect(selection instanceof NodeSelection && selection.node.attrs['src']).toBe('https://example.com/3.png');
+  });
+
+  it.each([
+    [['1'], 'The image slider went while the picture uploaded, so it went in on its own.'],
+    [['1', '2'], 'The image slider went while the pictures uploaded, so 2 pictures went in on their own.'],
+  ])('says how many of %j went in on their own once their image slider went', async (names, said) => {
+    const handle = await mount({ host: { upload }, defaultValue: CAROUSEL_DOC });
+    tiptap().commands.setNodeSelection(endOf('Trước') + 2);
+    await until(() => button('Add picture slide') !== null);
+    button('Add picture slide')!.click();
+    choose(
+      'image',
+      names.map((name) => file(`${name}.png`, 'image/png')),
+    );
+    await until(() => asked.length === 1);
+
+    // The slider deleted while the first uploads.
+    const at = endOf('Trước') + 1;
+    tiptap().commands.deleteRange({ from: at, to: at + tiptap().state.doc.nodeAt(at)!.nodeSize });
+    for (const [index, name] of names.entries()) {
+      await until(() => asked.length === index + 1);
+      asked[index]!.resolve(`https://example.com/${name}.png`);
+    }
+
+    await until(() => notice() === said);
+    expect(blocks(handle.getJSON())).toEqual([
+      'p:Trước',
+      ...names.map((name) => `image:https://example.com/${name}.png`),
+      'p:',
+    ]);
+  });
+
   it('says how far a replacement has got, in whole percent, at most every 250 ms', async () => {
     const handle = await mount({ host: { upload }, defaultValue: IMAGE_DOC });
     tiptap().commands.setNodeSelection(0);
     await until(() => button('Replace image') !== null);
 
     button('Replace image')!.click();
+    // One file replaces one.
+    expect(picker('image').multiple).toBe(false);
     choose('image', [file('mới.png', 'image/png')]);
     await until(() => asked.length === 1);
     expect(asked[0]!.options.kind).toBe('image');

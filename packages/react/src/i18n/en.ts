@@ -350,6 +350,8 @@ export const EN = {
   'rich-editor.carousel-shape-auto': "The pictures' own shape",
   'rich-editor.carousel-shape-auto-short': 'Auto',
   'rich-editor.carousel-gone': 'The image slider went while the picture uploaded, so it went in on its own.',
+  'rich-editor.carousel-gone-several':
+    'The image slider went while the pictures uploaded, so {{ count }} pictures went in on their own.',
   'rich-editor.tab-options': 'Tabs options',
   'rich-editor.code-group-options': 'Code group options',
   'rich-editor.tab-add': 'Add tab',
@@ -383,6 +385,7 @@ export const EN = {
   'rich-editor.insert-contents-hint': 'Lists the headings, to jump to them',
   'rich-editor.insert-mention-hint': 'Opens the list of members',
   'rich-editor.upload-too-large': '{{ name }} is larger than {{ limit }}.',
+  'rich-editor.upload-type-refused': "{{ name }} can't be added: this type of file isn't accepted.",
   'rich-editor.uploading': 'Uploading {{ name }}…',
   'rich-editor.upload-progress': 'Uploading {{ name }}… {{ percent }}%',
   'rich-editor.upload-failed': 'Could not upload {{ name }}. Try again.',

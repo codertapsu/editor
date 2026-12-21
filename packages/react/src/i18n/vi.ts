@@ -347,6 +347,8 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.carousel-shape-auto': 'Theo hình dạng của ảnh',
   'rich-editor.carousel-shape-auto-short': 'Tự động',
   'rich-editor.carousel-gone': 'Bộ trượt ảnh đã bị xóa trong lúc tải ảnh lên, nên ảnh được chèn riêng.',
+  'rich-editor.carousel-gone-several':
+    'Bộ trượt ảnh đã bị xóa trong lúc tải ảnh lên, nên {{ count }} ảnh được chèn riêng.',
   'rich-editor.tab-options': 'Tuỳ chọn thẻ',
   'rich-editor.code-group-options': 'Tuỳ chọn nhóm mã',
   'rich-editor.tab-add': 'Thêm thẻ',
@@ -380,6 +382,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.insert-contents-hint': 'Liệt kê các tiêu đề để chuyển nhanh tới',
   'rich-editor.insert-mention-hint': 'Mở danh sách thành viên',
   'rich-editor.upload-too-large': '{{ name }} lớn hơn {{ limit }}.',
+  'rich-editor.upload-type-refused': 'Không thêm được {{ name }}: loại tệp này không được chấp nhận.',
   'rich-editor.uploading': 'Đang tải lên {{ name }}…',
   'rich-editor.upload-progress': 'Đang tải lên {{ name }}… {{ percent }}%',
   'rich-editor.upload-failed': 'Không tải lên được {{ name }}. Hãy thử lại.',

@@ -73,6 +73,15 @@ $host: ".zre-host" !default;
   box-shadow: 0 0 0 1px var(--ze-focus-ring, var(--ze-accent, #0a7cff));
 }
 
+// Files dragged over the editor, which takes them now (MediaDrop): the box
+// says it will, in the accent's colours, until they are dropped or leave.
+.zre.zre--drop .zre__content {
+  border-color: var(--ze-accent, #2563eb);
+  background: var(--ze-accent-soft, #e0e7ff);
+  outline: 2px dashed var(--ze-accent, #2563eb);
+  outline-offset: 2px;
+}
+
 .zre--inline .zre__content {
   border-top-left-radius: 0;
   border-top-right-radius: 0;

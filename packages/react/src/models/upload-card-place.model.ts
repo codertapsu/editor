@@ -23,6 +23,13 @@ export interface UploadCardPlace {
   from: number;
   /** The insert's place: where the "+" sheet was opened, a paste's selection, a drop's point. */
   to: number;
+  /**
+   * Where the place goes when something is put in right at it: after it
+   * (1), as an insert's place does, and for a card just before a block that
+   * went in for a file picked with it; before it (-1) for a card just after
+   * such a block, which stays with that block.
+   */
+  assoc: -1 | 1;
   /** The "/query" the block takes the place of, if it is still there as typed; '' for none. */
   text: string;
 }

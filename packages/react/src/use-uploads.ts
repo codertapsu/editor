@@ -3,7 +3,12 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 
+import { DEFAULT_MAX_FILE_SIZE } from './editor-host.js';
+import { insertImageSlide } from './editor/carousel.js';
+import { formatFileSize } from './editor/file-size.js';
+import { accepts, kindOf } from './editor/file-types.js';
 import { insertBlock } from './editor/insert-block.js';
+import { trackChanges, type TrackedChanges } from './editor/track-changes.js';
 import { UploadCard } from './editor/upload-card.js';
 import { addCards, cardPlace, landCard, removeCard } from './editor/upload-cards.js';
 import type { EditorHost } from './models/editor-host.model.js';
@@ -37,15 +42,29 @@ export type SentFile = { src: string } | { error: string } | null;
 /**
  * Where files that came together go in, and as what: the place the "+"
  * sheet was opened at, or the "/query" typed for them, which the first
- * block replaces if it is still there as typed (`text`; '' for none).
+ * block replaces if it is still there as typed (`text`; '' for none); where
+ * the selection ended, for a paste; the point they were dropped at.
  */
 export interface UploadTarget {
-  media: MediaKind;
+  /** What they go in as: the picker's kind; null for each file's own, by its type (a paste, a drop). */
+  media: MediaKind | null;
   from: number;
   to: number;
   text: string;
   /** Pictures for a new image slider: the first to go in starts it, the others join it as slides. */
   into?: 'carousel';
+}
+
+/**
+ * Where a carousel's new slides go: after `anchor`, the slide the picker was
+ * opened on, at `index` of the carousel at `carouselPos`, each followed
+ * through `changes` from the moment the picker opened.
+ */
+export interface SlideTarget {
+  carouselPos: number;
+  index: number;
+  anchor: ProseMirrorNode;
+  changes: TrackedChanges;
 }
 
 /** What the editor's uploads offer the root. */
@@ -54,15 +73,24 @@ interface Uploads {
    * Uploads one file behind the notice under the editor ("Đang tải lên
    * ảnh.jpg… 45%"), as `kind`, and resolves once it is in, or not. Never
    * rejects. Without the host's `upload`, a local preview at once. For a
-   * carousel's new slide and a replacement, which keep their notice.
+   * replacement, which keeps its notice. A file of a type the editor does
+   * not take as `kind`, or larger than the host's limit, is not sent.
    */
   send: (file: File, kind: MediaKind) => Promise<SentFile>;
   /**
    * Puts files in as blocks, in their order, at `target`: each shown as a
    * card while it uploads (UploadCards), or, without the host's `upload`,
-   * each a local preview at once, as before.
+   * each a local preview at once, as before. A file of a type the editor
+   * does not take, or larger than the host's limit, stays out, and a notice
+   * names it; the others go in.
    */
   insert: (files: readonly File[], target: UploadTarget) => void;
+  /**
+   * Puts pictures in as a carousel's new slides, after the slide the picker
+   * was opened on and each after the one before: each uploaded in turn
+   * behind the notice, as `send` does.
+   */
+  slides: (files: readonly File[], target: SlideTarget) => Promise<void>;
 }
 
 /**
@@ -99,6 +127,20 @@ function blockOf(media: MediaKind, file: File, src: string): JSONContent {
   }
 
   return { type: 'file', attrs: { src, name: file.name, size: file.size, format: file.name.split('.').pop() ?? '' } };
+}
+
+/** Where `node` is in `doc`, by identity: a block just put in, which no step since rebuilt. */
+function positionOf(doc: ProseMirrorNode, node: ProseMirrorNode): number | null {
+  let found: number | null = null;
+  doc.descendants((child, pos) => {
+    if (found === null && child === node) {
+      found = pos;
+    }
+
+    return found === null;
+  });
+
+  return found;
 }
 
 /** What a block put in at `place` replaces: its "/query" if that is still there as typed, else nothing. */
@@ -190,6 +232,33 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
     let ids = 0;
     const t: EditorTranslate = (key, english, values) => latest.current.translate.current(key, english, values);
     const notify = (text: string) => latest.current.notify({ text, undo: false });
+    /**
+     * Why `file` may not go in as `media`, in a sentence for the notice;
+     * null when it may. Checked before it goes, file by file: a picker's
+     * filter is a hint the person can turn off, and a paste or a drop has
+     * none. A picture or a video goes in as the picker's would (any
+     * "image/*", any "video/*"); any other file must be one of the host's
+     * `acceptedFileTypes`, when it gives them. The server enforces the same
+     * size limit, but the person would wait for the whole file to travel
+     * first.
+     */
+    const refusal = (file: File, media: MediaKind): string | null => {
+      const { host } = latest.current;
+      if (!accepts(file, media === 'file' ? (host.acceptedFileTypes?.() ?? []) : [`${media}/*`])) {
+        return t('rich-editor.upload-type-refused', "{{ name }} can't be added: this type of file isn't accepted.", {
+          name: file.name,
+        });
+      }
+      const limit = host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
+      if (file.size > limit) {
+        return t('rich-editor.upload-too-large', '{{ name }} is larger than {{ limit }}.', {
+          name: file.name,
+          limit: formatFileSize(limit),
+        });
+      }
+
+      return null;
+    };
     // The editor, while there is one to put files in.
     const editorNow = () => {
       const now = editorRef.current;
@@ -343,13 +412,13 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
      * one selected; the editor focused again unless something else took
      * the focus.
      */
-    const insertLocal = (target: Editor, files: readonly File[], at: UploadTarget) => {
+    const insertLocal = (target: Editor, files: readonly { file: File; media: MediaKind }[], at: UploadTarget) => {
       if (!target.isEditable) {
         notify(t('rich-editor.not-editable-now', "This can't be edited right now."));
 
         return;
       }
-      const nodes = files.map((file) => blockOf(at.media, file, URL.createObjectURL(file)));
+      const nodes = files.map(({ file, media }) => blockOf(media, file, URL.createObjectURL(file)));
       const range = placeRange(target.state.doc, at);
       const free = focusFree(target.view.dom);
       const select = (tr: Transaction, pos: number) => {
@@ -382,63 +451,160 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
       }
     };
 
-    return {
-      send: async (file, kind) => {
-        const upload = latest.current.host.upload;
-        if (!upload) {
-          // Without the host's upload service, a local preview only: it dies with the page.
-          return { src: URL.createObjectURL(file) };
-        }
-        notify(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
-        const controller = new AbortController();
-        live.add(controller);
-        const progress = progressNotice(file.name, latest);
-        try {
-          const src = await upload(file, { kind, signal: controller.signal, onProgress: progress.report });
+    // Uploads one file behind the notice under the editor (Uploads.send).
+    const send = async (file: File, kind: MediaKind): Promise<SentFile> => {
+      const refused = refusal(file, kind);
+      if (refused) {
+        return { error: refused };
+      }
+      const upload = latest.current.host.upload;
+      if (!upload) {
+        // Without the host's upload service, a local preview only: it dies with the page.
+        return { src: URL.createObjectURL(file) };
+      }
+      notify(t('rich-editor.uploading', 'Uploading {{ name }}…', { name: file.name }));
+      const controller = new AbortController();
+      live.add(controller);
+      const progress = progressNotice(file.name, latest);
+      try {
+        const src = await upload(file, { kind, signal: controller.signal, onProgress: progress.report });
 
-          return controller.signal.aborted ? null : { src };
-        } catch {
-          // An upload called off may reject with anything: that is no failure.
-          if (controller.signal.aborted) {
-            return null;
+        return controller.signal.aborted ? null : { src };
+      } catch {
+        // An upload called off may reject with anything: that is no failure.
+        if (controller.signal.aborted) {
+          return null;
+        }
+
+        return {
+          error: t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name }),
+        };
+      } finally {
+        progress.stop();
+        live.delete(controller);
+      }
+    };
+
+    /**
+     * A carousel's new slides (Uploads.slides): each picture uploaded in
+     * turn, then put in after the one before it (the first after the slide
+     * the picker was opened on), selected, in one transaction, moved by
+     * every change since the picker opened (a collaborator's rewrite of the
+     * carousel too), and only while the editor takes edits. If the carousel
+     * went meanwhile, the pictures go in on their own where it was, still in
+     * their order. What did not go in, and how many went in on their own,
+     * is said once they are all done.
+     */
+    const slides = async (files: readonly File[], target: SlideTarget) => {
+      const said: string[] = [];
+      let next = { carouselPos: target.carouselPos, index: target.index, anchor: target.anchor };
+      // Once the carousel went: just after the last picture put in on its
+      // own, followed from then on, so the next one goes after it.
+      let alone: { pos: number; changes: TrackedChanges } | null = null;
+      // How many went in on their own.
+      let apart = 0;
+      try {
+        for (const file of files) {
+          const sent = await send(file, 'image');
+          const editor = editorNow();
+          if (sent === null || !editor) {
+            return;
           }
+          if ('error' in sent) {
+            said.push(sent.error);
+            continue;
+          }
+          if (!editor.isEditable) {
+            said.push(t('rich-editor.not-editable-now', "This can't be edited right now."));
+            break;
+          }
+          const image = editor.schema.nodes['image']?.create({ src: sent.src, alt: file.name });
+          if (!image) {
+            continue;
+          }
+          const after = alone;
+          let inCarousel = false;
+          editor
+            .chain()
+            .command(({ tr }) => {
+              if (after) {
+                tr.insert(Math.min(after.changes.moves.map(after.pos, -1), tr.doc.content.size), image);
+                tr.scrollIntoView();
+              } else {
+                inCarousel = insertImageSlide(tr, next, target.changes, image);
+              }
 
-          return {
-            error: t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name }),
-          };
-        } finally {
-          progress.stop();
-          live.delete(controller);
+              return true;
+            })
+            .run();
+          if (inCarousel) {
+            next = { ...next, index: next.index + 1, anchor: image };
+          } else {
+            apart += 1;
+            after?.changes.stop();
+            const pos = positionOf(editor.state.doc, image);
+            alone = pos === null ? null : { pos: pos + image.nodeSize, changes: trackChanges(editor) };
+          }
         }
-      },
+      } finally {
+        alone?.changes.stop();
+      }
+      if (apart === 1) {
+        said.push(
+          t('rich-editor.carousel-gone', 'The image slider went while the picture uploaded, so it went in on its own.'),
+        );
+      } else if (apart > 1) {
+        said.push(
+          t(
+            'rich-editor.carousel-gone-several',
+            'The image slider went while the pictures uploaded, so {{ count }} pictures went in on their own.',
+            { count: apart },
+          ),
+        );
+      }
+      latest.current.notify(said.length > 0 ? { text: said.join(' '), undo: false } : null);
+    };
 
+    return {
+      send,
+      slides,
       insert: (files, at) => {
         const target = editorNow();
-        if (!target || files.length === 0) {
+        if (!target) {
+          return;
+        }
+        const said: string[] = [];
+        const going = files.flatMap((file) => {
+          const media = at.media ?? kindOf(file);
+          const refused = refusal(file, media);
+          if (refused) {
+            said.push(refused);
+          }
+
+          return refused ? [] : [{ file, media }];
+        });
+        if (said.length > 0) {
+          notify(said.join(' '));
+        }
+        if (going.length === 0) {
           return;
         }
         if (!latest.current.host.upload) {
-          insertLocal(target, files, at);
+          insertLocal(target, going, at);
 
           return;
         }
         ids += 1;
         const group: Job[] = [];
         const places: UploadCardPlace[] = [];
-        const place = {
-          group: ids,
-          type: at.into === 'carousel' && at.media === 'image' ? 'carousel' : at.media,
-          from: at.from,
-          to: at.to,
-          text: at.text,
-        };
-        for (const file of files) {
+        const place = { group: ids, from: at.from, to: at.to, assoc: 1 as const, text: at.text };
+        for (const { file, media } of going) {
           ids += 1;
           const job: Job = {
             id: ids,
             group,
             file,
-            media: at.media,
+            media,
             controller: null,
             state: 'live',
             card: new UploadCard(
@@ -454,12 +620,17 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
                 },
                 remove: () => callOff(job),
               },
-              at.media === 'image' && file.type.startsWith('image/'),
+              media === 'image',
             ),
           };
           group.push(job);
           jobs.set(job.id, job);
-          places.push({ ...place, id: job.id, dom: job.card.dom });
+          places.push({
+            ...place,
+            id: job.id,
+            dom: job.card.dom,
+            type: at.into === 'carousel' && media === 'image' ? 'carousel' : media,
+          });
         }
         target.view.dispatch(addCards(target.state.tr, places));
         for (const job of group) {

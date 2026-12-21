@@ -23,6 +23,7 @@ import { withEmbedFacade } from './editor/embed-facade.js';
 import { formatFileSize } from './editor/file-size.js';
 import { Find, FIND_KEY } from './editor/find.js';
 import { languageChanged } from './editor/language.js';
+import { MediaDrop } from './editor/media-drop.js';
 import { withSliderView } from './editor/slider-view.js';
 import { rememberEmoji } from './editor/emoji-recents.js';
 import { createEmojiSuggestion } from './editor/emoji-suggestion.js';
@@ -50,15 +51,7 @@ import { insertableContent, SAFE_INSERT } from './editor/safe-insert.js';
 import { SCHEMA_LOAD, SchemaCeiling } from './editor/schema-ceiling.js';
 import { slashItems } from './editor/slash-items.js';
 import { StepKeys } from './editor/steps.js';
-import {
-  CarouselKeys,
-  CarouselView,
-  deleteSlide,
-  insertImageSlide,
-  selectSlide,
-  slideAt,
-  slideIn,
-} from './editor/carousel.js';
+import { CarouselKeys, CarouselView, deleteSlide, selectSlide, slideAt, slideIn } from './editor/carousel.js';
 import { insertBlock } from './editor/insert-block.js';
 import { IntoBlockKeys } from './editor/into-block.js';
 import { placeholders } from './editor/placeholders.js';
@@ -331,6 +324,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // about to select it.
   const [noKeyboard, setNoKeyboard] = useState(false);
   const pickers = useRef<Partial<Record<Media, HTMLInputElement | null>>>({});
+  // Files are dragged over the editor (MediaDrop): its root shows it.
+  const [dropping, setDropping] = useState(false);
+  // Files pasted or dropped (MediaDrop, built once with the editor): what takes them now.
+  const takeFiles = useRef<(files: File[], pos: number) => void>(() => undefined);
   const pickTarget = useRef<PickTarget>({ kind: 'insert' });
   const insertTarget = useRef<InsertTarget>({ from: 0, to: 0, text: '' });
   // The changes since the "+" sheet opened, typed or a collaborator's: they
@@ -510,6 +507,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       BlockMoves,
       // A file on its way shows as a card where its block will go.
       UploadCards,
+      // Files pasted or dropped go in as blocks, where the profile has media.
+      MediaDrop.configure({
+        offer: () => EDITOR_PROFILES[latest.current.profile].media,
+        take: (files, pos) => takeFiles.current(files, pos),
+        dragging: setDropping,
+      }),
     ],
     // Stored content opens at the schema ceiling, so what is shown is what is saved.
     content: props.collaboration ? undefined : atSchema(readEditorValue(props.initialValue), props.allowedSchema()),
@@ -600,6 +603,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // Files on their way to the host's upload service, and how far they have
   // got: an insert's as cards in the text (UploadCards), until each is in.
   const uploads = useUploads(editor, { host, notify: setNoticeState, translate });
+  // Each as its own type makes it: a picture, a video, else a file block.
+  takeFiles.current = (files, pos) => uploads.insert(files, { media: null, from: pos, to: pos, text: '' });
 
   // Takes edits, or stops, in the same commit as what is drawn for it (the
   // draft's offer, data-readonly), as the offer's description does: a key
@@ -1462,6 +1467,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     // uploaded in full first. Read now: the host's list lands after mount.
     const accepted = media === 'file' ? (host.acceptedFileTypes?.() ?? []).join(',') : `${media}/*`;
     input.accept = accepted;
+    // Several pictures or files at once to put in, or to add as slides; one
+    // to replace one, and one video at a time.
+    input.multiple = target.kind !== 'replace' && media !== 'video';
     input.click();
   };
 
@@ -1479,25 +1487,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       insertPending.current = false;
     }
     try {
-      // Checked before the upload starts: the server enforces the same limit,
-      // but the user would wait for the whole file to travel first.
-      const limit = maxFileSize();
-      const tooLarge = files.find((file) => file.size > limit);
-      if (tooLarge) {
-        setNotice(
-          t('rich-editor.upload-too-large', '{{ name }} is larger than {{ limit }}.', {
-            name: tooLarge.name,
-            limit: formatFileSize(limit),
-          }),
-        );
-      }
-      const fit = files.filter((file) => file.size <= limit);
-      const file = fit[0];
+      // Each file is checked as it goes (useUploads): its type, its size.
+      const [file] = files;
       if (!file) {
         return;
       }
       if (target.kind === 'slide') {
-        await insertSlide(file, target);
+        await uploads.slides(files, target);
 
         return;
       }
@@ -1510,7 +1506,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       // every change since; from here each file's card follows it
       // (UploadCards) until its block is in.
       const range = insertRange(changes, at);
-      uploads.insert(fit, {
+      uploads.insert(files, {
         media,
         ...range,
         text: range.from < range.to ? at.text : '',
@@ -1521,45 +1517,6 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       if (target.kind === 'slide') {
         target.changes.stop();
       }
-    }
-  };
-  // A carousel's new slide: uploaded, then put where it was asked for, moved
-  // by every change since the picker opened (a collaborator's rewrite of the
-  // carousel too), only while the editor takes edits, in one transaction.
-  // If its carousel went meanwhile, the picture goes in on its own.
-  const insertSlide = async (file: File, target: Extract<PickTarget, { kind: 'slide' }>) => {
-    const sent = await uploads.send(file, 'image');
-    if (sent === null || editor.isDestroyed) {
-      return;
-    }
-    if ('error' in sent) {
-      setNotice(sent.error);
-
-      return;
-    }
-    if (!editor.isEditable) {
-      setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
-
-      return;
-    }
-    setNotice(null);
-    const image = editor.schema.nodes['image']?.create({ src: sent.src, alt: file.name });
-    if (!image) {
-      return;
-    }
-    let inCarousel = true;
-    editor
-      .chain()
-      .command(({ tr }) => {
-        inCarousel = insertImageSlide(tr, target, target.changes, image);
-
-        return true;
-      })
-      .run();
-    if (!inCarousel) {
-      setNotice(
-        t('rich-editor.carousel-gone', 'The image slider went while the picture uploaded, so it went in on its own.'),
-      );
     }
   };
   // The dock's "Add picture slide": the picker, the picture to land after the slide the selection is on.
@@ -1951,7 +1908,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   return (
     <div
       ref={outline.rootRef}
-      className={`zre zre--${placement}${touch ? ' zre--touch' : ''}${outline.panel ? ' zre--outline' : ''}`}
+      className={`zre zre--${placement}${touch ? ' zre--touch' : ''}${outline.panel ? ' zre--outline' : ''}${dropping ? ' zre--drop' : ''}`}
       data-readonly={props.readOnly || undefined}>
       {placement === 'inline' && (dock ?? find.bar)}
       {draftOffer && editable && (
