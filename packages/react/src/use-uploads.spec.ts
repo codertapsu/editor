@@ -851,8 +851,10 @@ describe('uploads in the editor', () => {
     const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
     const { view } = tiptap();
     const root = element.querySelector('.zre')!;
-    // jsdom lays nothing out: the point dropped at is in "Một".
+    // jsdom lays nothing out: the point dropped at is in "Một", the selection
+    // at the end of "Hai".
     view.posAtCoords = () => ({ pos: 2, inside: -1, affinity: 0 });
+    tiptap().commands.setTextSelection(endOf('Hai'));
 
     // Text dragged over it says nothing; files do, until they leave.
     fire(view.dom, 'dragenter', { dataTransfer: transfer([], 'chữ') });
