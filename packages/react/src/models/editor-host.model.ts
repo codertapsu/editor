@@ -50,8 +50,10 @@ export interface EditorHost {
   /**
    * Where chips of each kind come from: "#" lists tasks and "[[" notes, each
    * through its provider's search, and a chip shows what its provider's
-   * resolve says now. A kind without a provider has no trigger and no entry
-   * in the "+" sheet or the "/" menu; its stored chips still show.
+   * resolve says now. A link to one of its items, pasted alone, becomes its
+   * chip where the provider's parseUrl knows the address. A kind without a
+   * provider has no trigger and no entry in the "+" sheet or the "/" menu;
+   * its stored chips still show.
    */
   references?: Partial<Record<ReferenceKind, ReferenceProvider>>;
   /**

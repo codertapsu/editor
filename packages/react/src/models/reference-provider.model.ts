@@ -27,4 +27,16 @@ export interface ReferenceProvider {
    * stored labels.
    */
   resolve?(ids: readonly string[], options: { signal: AbortSignal }): Promise<Record<string, ReferenceState>>;
+  /**
+   * The id of the item a web address points at, or null where it points at
+   * none of this kind: a link to the host's own page for a task, pasted
+   * alone, goes in as a link as any other, then becomes that task's chip
+   * once resolve says the reader may see it, and what it is called. Asked
+   * right after the paste goes in, and answered at once, from the address
+   * alone, with no request; the address is the one the link stores, always
+   * http or https ("example.com/tasks/12" pasted is asked as
+   * "https://example.com/tasks/12"). Without it, or without resolve, a
+   * pasted link stays a link.
+   */
+  parseUrl?(url: string): string | null;
 }

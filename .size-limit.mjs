@@ -97,9 +97,9 @@ export default [
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '68 kB', { entry: ['index'] }),
-  // References (chips for tasks, notes and days) add code that loads later, in the chunks below:
-  // raised with them, to what it measures with them plus about 1 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '163.85 kB'),
+  // References (chips for tasks, notes and days) and pasted links as chips add code that loads
+  // later, in the chunks below: raised with them, to what it measures with them plus about 1 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '165.45 kB'),
   chunk(
     '@codertapsu/editor-react, version history when it first opens',
     'packages/react/dist/mobile/history-sheet.js',
@@ -140,6 +140,12 @@ export default [
     '@codertapsu/editor-react, chip search and date picker when first wanted',
     'packages/react/dist/chip-flows.js',
     '2.8 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, a pasted link to a chip when first pasted',
+    'packages/react/dist/editor/link-chips.js',
+    '2.35 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),

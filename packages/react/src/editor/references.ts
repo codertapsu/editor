@@ -4,10 +4,12 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 
 import type { EditorHost } from '../models/editor-host.model.js';
+import type { EditorNotice } from '../models/editor-notice.model.js';
 import type { SuggestionMenu } from '../models/suggestion-menu.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { type StoredChip, storedChip, withChipView } from './chip-view.js';
+import { pastedLinks } from './pasted-links.js';
 import { createReferenceSuggestion } from './reference-suggestion.js';
 import type { Store } from './store.js';
 
@@ -20,6 +22,8 @@ interface ChipKitOptions {
   pressed: () => void;
   /** The editor's suggestion list, which "#" and "[[" share with "@", ":" and "/". */
   menu: Store<SuggestionMenu>;
+  /** The notice under the editor, with its button: a pasted link that became a chip offers Undo there. */
+  notify: (notice: EditorNotice | null) => void;
 }
 
 /** What the editor is built with for chips, once: each piece reads the host and the words as they are when used. */
@@ -28,17 +32,20 @@ interface ChipKit {
   mention: (mention: AnyExtension) => AnyExtension;
   /** "#" for tasks and "[[" for notes, each live while the host lends its provider. */
   suggestions: AnyExtension[];
+  /** A link pasted alone to a task or a note the host knows the address of: made its chip. */
+  paste: AnyExtension;
   /** The editor's language now, "vi" or "en": what a day is read and stored in. */
   locale: () => string;
 }
 
 /**
  * The editor's chips: a person, a task, a note or a day, each a mention
- * node of its kind. Built once with the editor, so each piece reads what it
+ * node of its kind, and a link to a task or a note pasted alone, which
+ * becomes its chip. Built once with the editor, so each piece reads what it
  * needs (the host's providers, the language, the words) when it is used: a
  * host that lends a provider later, or a new language, needs no new editor.
  */
-export function chipKit({ host, translate, pressed, menu }: ChipKitOptions): ChipKit {
+export function chipKit({ host, translate, pressed, menu, notify }: ChipKitOptions): ChipKit {
   const locale = () => textLanguage(host().i18n?.locale());
 
   return {
@@ -46,6 +53,7 @@ export function chipKit({ host, translate, pressed, menu }: ChipKitOptions): Chi
       createReferenceSuggestion({ kind: 'task', provider: () => host().references?.task, menu }),
       createReferenceSuggestion({ kind: 'note', provider: () => host().references?.note, menu }),
     ],
+    paste: pastedLinks({ host, translate, notify }),
     locale,
     mention: (mention) =>
       withChipView(mention, {

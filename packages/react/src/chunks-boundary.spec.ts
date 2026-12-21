@@ -1,7 +1,7 @@
 // What loads as it is first needed is a chunk of its own, which an app
 // downloads only then: the suggestion list (with Floating UI, which places
-// it), a chip's row, the chips' search sheet and date picker, and what reads
-// resolve's answers. A bundler splits a module out only while no module of
+// it), a chip's row, the chips' search sheet and date picker, what reads
+// resolve's answers, and what makes a pasted link its chip. A bundler splits a module out only while no module of
 // the first load imports it statically: one static import anywhere in it puts
 // the chunk back in the entry's, and the size budget with it. Type imports
 // are erased, and may stay.
@@ -82,6 +82,7 @@ function loaders(wanted: readonly string[]): string[] {
 
 const LATER = [
   'chip-flows.tsx',
+  'editor/link-chips.ts',
   'editor/reference-states.ts',
   'mobile/chip-row.tsx',
   'mobile/date-picker.ts',
@@ -107,6 +108,7 @@ describe('what loads as it is first needed', () => {
   it('is loaded with import() by one module each, in a chunk of its own name', () => {
     expect(loaders(LATER)).toEqual([
       'editor/chip-view.ts: editor-chip-states <- editor/reference-states.ts',
+      'editor/pasted-links.ts: editor-link-chips <- editor/link-chips.ts',
       'editor/suggestion-menu.ts: editor-suggestions <- mobile/suggestion-list.tsx',
       'use-references.tsx: editor-chip-flows <- chip-flows.tsx',
       'use-references.tsx: editor-chip-row <- mobile/chip-row.tsx',

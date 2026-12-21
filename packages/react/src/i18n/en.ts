@@ -400,6 +400,8 @@ export const EN = {
   'rich-editor.chip-open': 'Open',
   'rich-editor.chip-change': 'Change',
   'rich-editor.chip-remove': 'Remove',
+  'rich-editor.pasted-task': 'Pasted as a task',
+  'rich-editor.pasted-note': 'Pasted as a note',
   'rich-editor.render-error': 'The editor ran into a problem.',
   'rich-editor.collab-connecting': 'Connecting…',
   'rich-editor.collab-retrying': 'Cannot reach the server. Trying again…',

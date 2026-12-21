@@ -337,13 +337,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     addColumn: () => undefined,
     options: () => undefined,
   });
-  // A chip tapped or clicked brings its row up.
+  // A chip tapped or clicked brings its row up; a pasted link that becomes a
+  // chip says so in the notice, with Undo.
   const [chips] = useState(() =>
     chipKit({
       host: () => hostNow.current,
       translate: () => translate.current,
       pressed: () => setPendingRow('chip'),
       menu,
+      notify: setNoticeState,
     }),
   );
 
@@ -459,6 +461,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         menu,
       }),
       ...chips.suggestions,
+      chips.paste,
       createEmojiSuggestion({ menu, storage }),
       createSlashSuggestion({
         menu,
