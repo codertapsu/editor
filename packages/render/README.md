@@ -25,7 +25,8 @@ handler, no `data-*`, no `<input>` and no `<iframe>`. Text and attributes are es
 is checked again. A to-do's state is a class and an ARIA checkbox. A text color is its palette token
 as a class (`zdoc-color-red`), which each theme colors. An embed is a card that links to it. An audio
 file (MP3, M4A, AAC, WAV, Ogg, Opus, FLAC, or WebM where its format says audio) is its card with a
-player under it, `<audio controls preload="none">`, which loads nothing until it is played.
+player under it, `<audio controls preload="none">`, which loads nothing until it is played. A format
+the file states, a MIME type or an extension, decides; without one, its name's extension does.
 
 ## The interactive parts
 
@@ -45,7 +46,10 @@ builds the player in code.
 A picture, a carousel's slides among them, becomes a button that opens the picture viewer: full
 screen, every picture of the content in order, with zoom (a pinch, a double tap, Ctrl or ⌘ and the
 wheel, its buttons and the + − 0 keys), swipes and arrow keys between pictures, and Escape, its Close
-button, a swipe down or the browser's Back to close it. Its code loads on the first picture opened.
+button, a swipe down or the browser's Back to close it. A screen reader hears each picture's count
+and description as it turns, and a caption too long to show whole scrolls with the wheel. The click
+that opens it calls `preventDefault()`, so a page's own click handler can tell it was handled. Its
+code loads on the first picture opened.
 Opening it adds a history entry that Back takes away; a host that manages its history itself turns
 that off with `enhanceRichContent(element, texts, { viewerHistory: false })`. The viewer is an entry of
 its own too:
