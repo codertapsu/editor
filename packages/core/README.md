@@ -33,6 +33,16 @@ agree on, and nothing that needs a browser:
 
 `yjs` and `@tiptap/y-tiptap` are optional peers, needed only by `./collab`.
 
+`@codertapsu/editor-core/markdown`, a separate entry so that only an app that reads or writes
+Markdown loads a Markdown parser:
+
+| Export          | What it does                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `markdownToDoc` | Markdown as a valid document, with unsafe links and media left out; `{ chips }` says which links to `kind:id` read as chips, `{ ceiling }` lowers it for a client on an older schema |
+| `docToMarkdown` | Whatever `docToHtml` takes (a document, an envelope, a ProseMirror node), validated first, as Markdown                                                                               |
+
+`marked` 17.0 (`~17.0.1`) is an optional peer, needed only by `./markdown`. See [Markdown](#markdown).
+
 The editor is [`@codertapsu/editor-react`](../react), and the read view
 [`@codertapsu/editor-render`](../render).
 
@@ -121,6 +131,48 @@ allow-popups"` and the same referrer policy, nothing else. A page it opens stays
 | `soundcloud`  | `soundcloud.com/{artist}/{track}`, `/sets/{playlist}`, `/s-{secret}`         | `https://w.soundcloud.com/player/?url={soundcloud.com link}`        | `{artist}/[sets/]{slug}[/s-{secret}]` | The inner link is rebuilt from the id, so it is always `soundcloud.com`; a private link's secret is kept |
 
 Google Maps, which Yoopta also framed, is left out on purpose: a Maps link stays a link.
+
+## Markdown
+
+`./markdown` reads and writes one dialect: CommonMark with GitHub's tables, task lists,
+strikethrough, alerts and bare links, plus `==highlight==` and chips as links to `kind:id`
+(`[Ann](user:42)`). A document written out and read back with `chips: () => true` is the same
+document wherever Markdown can say it.
+
+- **Chips are opt-in.** A link to `kind:id` reads as a chip only where `markdownToDoc`'s `chips`
+  option lets it in: called with each one's `{ kind, id, label }`, a
+  [`DocMention`](#chips-and-to-dos), it returns `true` to make it a chip. Without the option none
+  does, and one it refuses, or throws on, keeps its label as text, as a refused link does. A
+  chip's label is whatever the Markdown says, so a host that notifies the people a document
+  mentions would otherwise notify them for pasted text. Markdown the app wrote itself (its own
+  templates, a document written out to be read back) can pass `chips: () => true`, and a round
+  trip needs it; a model's answer, only the chips that were in what it was sent.
+- **Blocks.** Headings 1 to 3 (4 to 6 read as 3), quotes, bulleted, numbered and to-do lists (a
+  list that mixes to-dos and other items is split into lists of one kind), code with its language,
+  dividers, tables (each cell on one line; the first row is the header when it holds header
+  cells), and callouts as GitHub's alerts: info `[!NOTE]`, success `[!TIP]`, the default
+  `[!IMPORTANT]`, warning `[!WARNING]`, error `[!CAUTION]`. A collapsible section is written as
+  GitHub draws one, `<details>` around a `<summary>` line, and that is the only HTML read as
+  markup: any other HTML is text.
+- **Media.** An image is `![alt](src "title")`. A video, a file and an embed are written as links
+  to their source, and read back as links.
+- **Left out on the way out**, the text kept: text colour, underline, a highlight's colour,
+  alignment, indent, a callout's emoji, a section summary's marks, cell colours. A spanned cell is
+  written as the cell and empty cells. The schema-2 blocks are written as `lowerDoc` lowers them
+  (tabs as each title in bold over its panel, steps as a numbered list, a carousel as its
+  slides), and a table of contents is left out. Spaces that Markdown would trim from the start or
+  end of a line are written as references (`&#32;`), and an empty paragraph as `&nbsp;`, so that
+  they read back.
+- **Untrusted input.** Links pass through `linkHref` and images through `safeMediaSrc`; a link or
+  image they refuse is kept as its text. `markdownToDoc` never throws, takes time in proportion to
+  the input's length, input built to make a parser backtrack included, and reads quotes and lists
+  nested more than 100 deep as plain text.
+- **The parser.** Blocks are lexed by marked, through a lexer and a tokenizer of the entry's own:
+  nothing is registered on marked's shared instance, so an app's own use of marked is left as it
+  was. Text is parsed by the entry itself. Two details of marked's lexer are relied on, its rule
+  for tabs (replaced) and its inline step (skipped), so the peer range keeps to 17.0: a later
+  marked comes in a release of this package once it has been tried. marked is an ES module only:
+  the CommonJS build loads it through `require`, which Node allows from 20.19 and 22.12.
 
 ## Profiles
 

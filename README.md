@@ -11,11 +11,11 @@ without the editor.
 document and `mountEditor`, built from `main`. Its people and texts are made up, and uploads stay in
 your browser.
 
-| Package                                        | What it is                                                                                                             |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| [`@codertapsu/editor-core`](packages/core)     | The schema, storage format and converters (Yoopta, HTML, text), with no DOM needed; collaboration helpers for Yjs      |
-| [`@codertapsu/editor-render`](packages/render) | The read view: a stored document as display HTML, its styles, and the interactive parts (carousels, tabs, code colors) |
-| [`@codertapsu/editor-react`](packages/react)   | The editor: a React component, and `mountEditor` for pages built with anything else                                    |
+| Package                                        | What it is                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [`@codertapsu/editor-core`](packages/core)     | The schema, storage format and converters (Yoopta, HTML, text, Markdown), with no DOM needed; collaboration helpers for Yjs |
+| [`@codertapsu/editor-render`](packages/render) | The read view: a stored document as display HTML, its styles, and the interactive parts (carousels, tabs, code colors)      |
+| [`@codertapsu/editor-react`](packages/react)   | The editor: a React component, and `mountEditor` for pages built with anything else                                         |
 
 **Status: 0.x.** The API may change between minor versions until 1.0. The three packages share one
 version.

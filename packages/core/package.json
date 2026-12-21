@@ -1,7 +1,7 @@
 {
   "name": "@codertapsu/editor-core",
   "version": "0.5.1",
-  "description": "The document model of @codertapsu/editor: a versioned Tiptap 3 schema, converters (Yoopta, HTML, text), static renderers and Yjs helpers. Framework-free and Node-safe.",
+  "description": "The document model of @codertapsu/editor: a versioned Tiptap 3 schema, converters (Yoopta, HTML, text, Markdown), static renderers and Yjs helpers. Framework-free and Node-safe.",
   "keywords": [
     "tiptap",
     "prosemirror",
@@ -9,7 +9,8 @@
     "editor",
     "schema",
     "yjs",
-    "yoopta"
+    "yoopta",
+    "markdown"
   ],
   "homepage": "https://github.com/codertapsu/editor/tree/main/packages/core#readme",
   "bugs": "https://github.com/codertapsu/editor/issues",
