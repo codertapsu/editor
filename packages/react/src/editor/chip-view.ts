@@ -13,7 +13,7 @@ import type { ReferenceState } from '../models/reference-state.model.js';
 import { type ChipDay, chipDayIn, chipDaysPlugin, chipNow } from './chip-days.js';
 import { icon } from './islands.js';
 import { onLanguageChange } from './language.js';
-import { awaitReference, knownReference } from './reference-states.js';
+import type { ReferenceListener } from './reference-states.js';
 
 /** The kinds of chip a provider stands behind: the rest show what they stored. */
 export const REFERENCE_KINDS: readonly ReferenceKind[] = ['task', 'note'];
@@ -32,6 +32,74 @@ export const opensChip = ({ kind, id }: { kind: string; id: string }): boolean =
 
 /** The icon each kind of chip is drawn with; a person's has none, and shows "@". */
 export const CHIP_ICONS: Readonly<Record<string, IconName>> = { task: 'task_alt', note: 'description', date: 'event' };
+
+type StatesCode = typeof import('./reference-states.js');
+
+/**
+ * What resolve says of a chip's target (reference-states), its own chunk:
+ * loaded by the first chip whose provider has a resolve, since a chip draws
+ * its stored label until resolve answers anyway. One that fails to load
+ * counts as a failed call: the chip asks again on its next need.
+ */
+let statesCode: StatesCode | null = null;
+let statesLoading: Promise<StatesCode> | null = null;
+
+function loadStates(): Promise<StatesCode> {
+  statesLoading ??= import(/* webpackChunkName: "editor-chip-states" */ './reference-states.js').then(
+    (code) => (statesCode = code),
+    (error: unknown) => {
+      statesLoading = null;
+      throw error;
+    },
+  );
+
+  return statesLoading;
+}
+
+/** What `provider`'s resolve said of a chip's target, once it said it: nothing for an id it left out. */
+export const knownState = (provider: ReferenceProvider, kind: ReferenceKind, id: string): ReferenceState | undefined =>
+  statesCode?.knownReference(provider, kind, id) ?? undefined;
+
+/**
+ * awaitReference, its chunk loaded first if need be: an answer known by
+ * then (a pasted link's, which loads the chunk itself) is told at once. The
+ * function returned stops waiting.
+ */
+function awaitState(
+  provider: ReferenceProvider,
+  kind: ReferenceKind,
+  id: string,
+  listener: ReferenceListener,
+): () => void {
+  if (statesCode) {
+    return statesCode.awaitReference(provider, kind, id, listener);
+  }
+  let stop: (() => void) | null = null;
+  let stopped = false;
+  loadStates().then(
+    (code) => {
+      if (stopped) {
+        return;
+      }
+      const known = code.knownReference(provider, kind, id);
+      if (known) {
+        listener(known);
+      } else {
+        stop = code.awaitReference(provider, kind, id, listener);
+      }
+    },
+    () => {
+      if (!stopped) {
+        listener(null);
+      }
+    },
+  );
+
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
 
 /** A chip's words that change with the language: said for a task's status, or a date that has passed. */
 export interface ChipWords {
@@ -180,16 +248,16 @@ class ChipView implements NodeView {
     const kind = this.kind;
     const id = this.id;
     const provider = isReferenceKind(kind) && id ? this.options.provider(kind) : undefined;
-    if (!provider || !isReferenceKind(kind)) {
+    if (typeof provider?.resolve !== 'function' || !isReferenceKind(kind)) {
       return;
     }
-    const known = knownReference(provider, kind, id);
+    const known = knownState(provider, kind, id);
     if (known) {
       this.state = known;
 
       return;
     }
-    this.stopAsking = awaitReference(provider, kind, id, (state) => {
+    this.stopAsking = awaitState(provider, kind, id, (state) => {
       this.stopAsking = () => undefined;
       if (state) {
         this.state = state;

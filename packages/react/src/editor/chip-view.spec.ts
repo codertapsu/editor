@@ -27,6 +27,9 @@ const todo = (checked: boolean, ...content: JSONContent[]): JSONContent => ({
 /** Lets a resolve call go out, and its answer come back. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** Waits for a provider's first resolve call: its code loads with the first chip that needs it. */
+const asking = (asked: readonly unknown[]) => vi.waitFor(() => expect(asked).not.toHaveLength(0));
+
 const WORDS = { noAccess: 'No access', done: 'done', closed: 'closed', overdue: 'Overdue' };
 const VIETNAMESE = { noAccess: 'Không có quyền truy cập', done: 'hoàn thành', closed: 'đã đóng', overdue: 'Quá hạn' };
 
@@ -132,7 +135,7 @@ describe('chips in the editor', () => {
     const stored = editor.getJSON();
     const html = editor.getHTML();
     expect(shown()).toEqual(['Old title', 'Ship it', 'Secret plan', 'Retired']);
-    await settle();
+    await asking(tasks.asked);
 
     expect(tasks.asked.map((call) => call.ids)).toEqual([['t-1', 't-2', 't-3', 't-4']]);
     tasks.asked[0]?.answer({
@@ -162,7 +165,7 @@ describe('chips in the editor', () => {
     const tasks = fakeProvider();
     providers = { task: tasks.provider };
     create([p(chip('task', 't-1', 'Plan the launch'))]);
-    await settle();
+    await asking(tasks.asked);
     tasks.asked[0]?.fail();
     await settle();
     await settle();
