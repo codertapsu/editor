@@ -77,14 +77,17 @@ alone, as with Next.js's `dynamic(..., { ssr: false })`. Importing the package o
 | `draft`                                              | Keep what is typed on this device until it is sent: `{ key, ttlDays? }`, see Drafts below                                                                                           |
 | `readOnly`, `ready`                                  | `ready={false}` holds editing back without the read-only look, until a shared document's first sync, say                                                                            |
 | `placeholder`, `ariaLabel`, `autoFocus`, `className` |                                                                                                                                                                                     |
+| `characterLimit`                                     | A soft limit on the characters, shown from 80% of it, which cuts nothing: see Counts below                                                                                          |
 | `onReady(handle)`                                    | The handle once the editor is built; null once it is gone                                                                                                                           |
+| `onCharacterCountChange(count)`                      | The characters as `characterLimit` counts them, as the editor opens and whenever the number changes: see Counts below                                                               |
 | `onFocusChange`, `onEditingChange`, `onLocalEdit`    | Focus; whether the page's bottom bar should make way for the dock; a change made by this person                                                                                     |
 | `onError(error, info)`, `onContentError(stop)`       | The editor broke while drawing; a shared document did not fit the schema                                                                                                            |
 
 The handle: `setContent(value)` replaces the document without reporting a change, `getJSON()`,
 `focus()`, `blur()`, `insertContent(content)` inserts at the caret, `clearDraft()` drops the draft once
-what was typed is sent, `openHistory()` opens Version history from the host's own menu (below), and
-`changesReached(timeout)` tells whether a shared document's changes reached the server.
+what was typed is sent, `openHistory()` opens Version history from the host's own menu (below),
+`characterCount()` counts the characters as `characterLimit` does, and `changesReached(timeout)` tells
+whether a shared document's changes reached the server.
 
 ## mountEditor
 
@@ -334,6 +337,47 @@ A host can offer Version history from its own menu too: `handle.openHistory()` o
 the editor takes no edits, when the sheet shows each version with Copy text, and no Restore or Save.
 It returns false, and opens nothing, without `history`, or on a comment or a description. Once the
 sheet closes, focus goes back to what had it as it opened: the More button, or the host's own button.
+
+## Counts
+
+A note counts its words, characters and reading time. With a mouse, a status line under the text,
+inside the editor's frame, says "1,234 words · 7,890 characters · 7 min read", in the editor's language
+and with its numbers written as that language writes them. On touch, Info in More options opens a
+sheet with the same three counts, kept current while it is open. They are editor-core's `docStats`:
+words as `Intl.Segmenter` finds them in the editor's language, and 200 words a minute. Characters are
+what a reader counts, spaces included (a letter with its accents, or an emoji with its modifiers, is
+one), and:
+
+- each text block is one line, trimmed at both ends: spaces at the end of a line, and empty blocks,
+  count nothing;
+- each break between two lines counts one ("a", Enter, "b" is 3), as does a hard break (Shift+Enter)
+  inside a line;
+- a chip counts as editor-core's `chipAsText` says it: a person as "@" and the name, a task or a note as
+  its title, a day as its label;
+- code blocks, table cells, hidden tabs, closed sections and every slide of a carousel count; images,
+  videos, files and embeds count nothing.
+
+While the note changes the counts are taken again at most every 250 ms, never for a selection that only
+moved, and only for the blocks a change touched, so a long note does not slow typing. The status line
+is not a live region: a screen reader reads it when asked. Comments and descriptions show no counts. The
+status line's code loads as the note opens, and its row is there from the start, so the frame keeps its
+size as the line comes; if the code cannot load, the row goes, and the next note to open tries again.
+The Info sheet's code loads the first time Info opens, and if it cannot load, the notice under the
+editor says so and the next Info tries again.
+
+`characterLimit` sets a soft limit, on any profile. From 80% of it a counter at the end of the frame
+says "1,950/2,000", and over it "−35", in the error colour (`--ze-danger`). Nothing is ever cut or
+blocked, not even during an IME composition: the host decides what follows, holding back its Send
+button say. `onCharacterCountChange(count)` tells it the count as the editor opens and whenever the
+number changes, at most every 250 ms while the text changes, on any profile and with or without a
+limit; `handle.characterCount()` gives the count at once, for the moment it sends. Both share the
+editor's own count, so the host never counts the text again. A screen reader hears "1,950 of 2,000
+characters", or how far over the text went, only when this person's edit takes the text across 80% of
+the limit, the limit, or back under it: not for a draft that comes back, a value the host loads, or
+another person's change. The counter's code loads once the text reaches 60% of the limit, as the editor
+opens if it opens past that (a draft that comes back too), so it is in by the time the counter shows;
+if it cannot load, no counter shows, and the next threshold the text crosses tries again. The host's
+count needs none of it.
 
 ## Values
 
