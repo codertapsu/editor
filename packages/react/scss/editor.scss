@@ -2125,7 +2125,11 @@ $host: ".zre-host" !default;
   flex: 1;
 }
 
-.zre-sheet__close {
+// A text button's look: Close, and a sheet's own controls beside it.
+.zre-sheet__close,
+.zre-history__save,
+.zre-history__copy,
+.zre-history__retry {
   min-height: 44px;
   padding: 0 12px;
   border: 0;
@@ -2299,7 +2303,8 @@ $host: ".zre-host" !default;
 
 // A primary button's look.
 .zre-table-size__insert,
-.zre-link-sheet__apply {
+.zre-link-sheet__apply,
+.zre-history__restore {
   min-height: 44px;
   padding: 0 16px;
   border: 0;
@@ -2547,6 +2552,128 @@ $host: ".zre-host" !default;
     flex: 0 0 auto;
     color: var(--ze-text-muted, #4b5565);
   }
+}
+
+// --- version history ------------------------------------------------------------
+
+// The list, the form or the version, under the header: it scrolls, while the
+// header above it and the buttons under it stay in place.
+.zre-history__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: -2px;
+  }
+}
+
+.zre-history__date,
+.zre-history__heading {
+  margin: 12px 12px 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.zre-history__date {
+  color: var(--ze-text-muted, #4b5565);
+}
+
+.zre-history__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// A version: its time, then who kept it and why, wrapping under it when narrow.
+.zre-history__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  text-align: start;
+  touch-action: manipulation;
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ze-surface-hover, #eef2ff);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: -2px;
+  }
+}
+
+.zre-history__time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.zre-history__about {
+  margin: 0 12px;
+  color: var(--ze-text-muted, #4b5565);
+  overflow-wrap: anywhere;
+
+  .zre-history__row & {
+    margin: 0;
+  }
+}
+
+// The name for a version saved by hand, lined up with the list.
+.zre-history__form {
+  margin: 0 12px;
+}
+
+// Under way, failed with Try again, or no versions at all.
+.zre-history__message {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--ze-text-muted, #4b5565);
+
+  p {
+    margin: 0 0 8px;
+  }
+}
+
+// The version, as the read view draws it (content.css), in a frame of its own.
+.zre-history__preview {
+  margin: 8px 12px 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--ze-border, #e5e7eb);
+  border-radius: 8px;
+}
+
+// Empty, it takes no room; it stays in the page as the sheet's live status.
+.zre-history__status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ze-text-muted, #4b5565);
+
+  &:not(:empty) {
+    padding: 8px 12px 0;
+  }
+}
+
+.zre-history__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ze-border, #e5e7eb);
 }
 
 // A table wider than its space fades at the edge it can scroll towards, so a

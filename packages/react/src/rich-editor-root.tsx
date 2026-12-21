@@ -16,6 +16,7 @@ import { withContentsView } from './editor/contents-view.js';
 import { setDividerAttrs } from './editor/divider.js';
 import { withoutGapCursor } from './editor/no-gap-cursor.js';
 import { isLocalEdit } from './editor/y-keys.js';
+import { PROFILE_TOOLS } from './editor/profile-tools.js';
 import type {} from './editor/commands.js';
 import { BubbleToolbar } from './desktop/bubble-toolbar.js';
 import { withEmbedFacade } from './editor/embed-facade.js';
@@ -79,6 +80,7 @@ import { AltTextSheet } from './mobile/alt-text-sheet.js';
 import { CodeLanguageSheet } from './mobile/code-language-sheet.js';
 import { ColorSheet } from './mobile/color-sheet.js';
 import { EmojiSheet } from './mobile/emoji-sheet.js';
+import { HistorySheet } from './mobile/history-sheet.js';
 import { InsertSheet, insertItems } from './mobile/insert-sheet.js';
 import { TableSheet } from './mobile/table-sheet.js';
 import { TextFieldSheet } from './mobile/text-field-sheet.js';
@@ -102,6 +104,7 @@ import { SuggestionList, suggestionOptionId } from './mobile/suggestion-list.js'
 import { useViewportMetrics } from './mobile/use-viewport.js';
 import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
+import { useVersionHistory } from './use-version-history.js';
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { useDraft } from './use-draft.js';
@@ -676,6 +679,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     };
   }, [editor]);
 
+  // Version history, behind More options where the surface offers it and the host keeps versions.
+  const history = useVersionHistory(editor, {
+    provider: PROFILE_TOOLS[props.profile].history ? (host.history ?? null) : null,
+    touch: metrics.coarsePointer,
+    allowedSchema: () => latest.current.allowedSchema(),
+    notify: setNoticeState,
+    translate,
+  });
+
   const touch = metrics.coarsePointer;
   const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
   // "/" is for notes, with a mouse: phones keep the dock and "+", and the
@@ -706,6 +718,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !languageSheet &&
     !emojiSheet &&
     !moreSheet &&
+    !history.open &&
     altSheet === undefined &&
     contentsTitle === undefined &&
     !linkSheet &&
@@ -928,7 +941,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     editor.commands.focus();
   };
   // The "⋯" sheet's entries: the tools for the whole text this surface offers.
-  const moreItems: MoreItem[] = [];
+  const moreItems: MoreItem[] = history.item ? [history.item] : [];
   // As the "+" sheet: on a phone it takes the keyboard's place.
   const openMore = () => {
     if (touch) {
@@ -1856,6 +1869,19 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         onClose={closeMore}
         translate={t}
       />
+      {history.provider && (
+        <HistorySheet
+          open={history.open}
+          provider={history.provider}
+          editable={editable}
+          allowed={() => latest.current.allowedSchema()}
+          fullScreen={placement === 'keyboard'}
+          container={dialog ?? document.body}
+          onRestore={history.restore}
+          onClose={history.close}
+          translate={t}
+        />
+      )}
       <CodeLanguageSheet
         open={languageSheet}
         current={codeAtCaret()?.node.attrs['language'] ?? ''}

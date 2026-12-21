@@ -4,6 +4,9 @@
 export type { EditorHost } from './models/editor-host.model.js';
 export type { EditorI18n } from './models/editor-i18n.model.js';
 export type { EditorStorage } from './models/editor-storage.model.js';
+export type { HistoryEntry } from './models/history-entry.model.js';
+export type { HistoryProvider } from './models/history-provider.model.js';
+export type { HistoryReason } from './models/history-reason.model.js';
 export type { MentionCandidate } from './models/mention-candidate.model.js';
 export type { MentionSource } from './models/mention-source.model.js';
 export type { RichEditorHandle } from './models/rich-editor-handle.model.js';

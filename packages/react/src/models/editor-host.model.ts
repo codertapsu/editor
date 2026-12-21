@@ -1,6 +1,7 @@
 import type { CodeFormatter } from './code-formatter.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
+import type { HistoryProvider } from './history-provider.model.js';
 
 /**
  * What the page around the editor lends it (EditorHostProvider). All of it
@@ -38,4 +39,10 @@ export interface EditorHost {
    * then installs.
    */
   codeFormatter?: CodeFormatter;
+  /**
+   * The versions the host keeps of the note being edited: with it, a note's
+   * More options offer Version history, to look through them, restore one,
+   * and save one by hand. Without it, nothing shows.
+   */
+  history?: HistoryProvider;
 }
