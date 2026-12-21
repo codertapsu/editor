@@ -8,11 +8,11 @@ export const FOLD_CORPUS: readonly string[] = [
   '',
   // Vietnamese in mixed case, composed (NFC)...
   'Tiếng Việt có dấu',
-  'ĐẶNG THỊ NGỌC HÀ đi chợ',
+  'ĐẶT LỊCH HỌP VÀ đi chợ',
   'Hôm nay trời đẹp, MAI trời mưa.',
   // ...and the same decomposed (NFD), as some keyboards type it, then both in one string.
   'Tie\u0302\u0301ng Vie\u0323\u0302t co\u0301 da\u0302\u0301u',
-  'ĐA\u0323\u0306NG THI\u0323 NGO\u0323C HA\u0300 đi cho\u031b\u0323',
+  'ĐA\u0323\u0306T LI\u0323CH HO\u0323P VA\u0300 đi cho\u031b\u0323',
   'Ho\u0302m nay tro\u031b\u0300i đe\u0323p, MAI tro\u031b\u0300i mu\u031ba.',
   'Việt và Vie\u0323\u0302t',
   // Đ and đ, which no decomposition turns into d.

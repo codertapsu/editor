@@ -48,7 +48,7 @@ describe('foldText', () => {
 
   it('drops accents and case, and writes đ as d', () => {
     expect(foldText('Tiếng Việt có dấu').folded).toBe('tieng viet co dau');
-    expect(foldText('ĐẶNG THỊ NGỌC HÀ đi chợ').folded).toBe('dang thi ngoc ha di cho');
+    expect(foldText('ĐẶT LỊCH HỌP VÀ đi chợ').folded).toBe('dat lich hop va di cho');
     expect(foldText('Đi đâu đó? ĐÂU CŨNG ĐƯỢC').folded).toBe('di dau do? dau cung duoc');
   });
 
