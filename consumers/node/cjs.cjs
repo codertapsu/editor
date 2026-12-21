@@ -22,6 +22,7 @@ const { readYDoc, seedYDoc } = require('@codertapsu/editor-core/collab');
 const { ENGLISH_TEXTS, renderRichContent } = require('@codertapsu/editor-render');
 const { highlightRanges } = require('@codertapsu/editor-render/code-highlighter');
 const { enhanceRichContent } = require('@codertapsu/editor-render/interactive');
+const { openImageViewer } = require('@codertapsu/editor-render/image-viewer');
 const Y = require('yjs');
 
 const sample = require('./sample.json');
@@ -34,6 +35,7 @@ assert.match(docToHtml(doc), /<strong>thế giới<\/strong>/);
 assert.match(renderRichContent(sample, ENGLISH_TEXTS), /<pre class="zdoc-code">/);
 assert.equal(highlightRanges('typescript', 'const x = 1;')[0].className, 'hljs-keyword');
 assert.equal(typeof enhanceRichContent, 'function');
+openImageViewer([{ src: 'https://example.com/a.png' }], 0, { texts: ENGLISH_TEXTS }).close();
 
 const ydoc = new Y.Doc();
 seedYDoc(ydoc, doc);

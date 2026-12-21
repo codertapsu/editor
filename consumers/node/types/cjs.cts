@@ -16,6 +16,7 @@ import {
 import { readYDoc, seedYDoc } from '@codertapsu/editor-core/collab';
 import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codertapsu/editor-render';
 import { highlightRanges, type TokenRange } from '@codertapsu/editor-render/code-highlighter';
+import { openImageViewer, type ImageViewer } from '@codertapsu/editor-render/image-viewer';
 import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
 
 const texts: RichContentTexts = ENGLISH_TEXTS;
@@ -28,6 +29,7 @@ const words: number = textStats('Xin chào').words;
 const matches: TextMatch[] = findAll('Việt', 'viet');
 const offered: DateCandidate[] = parseDateQuery('mai', { locale: 'vi', now: new Date() });
 const todos: DocTodo[] = docTodos(doc);
+const viewer: ImageViewer = openImageViewer([{ src: 'https://example.com/a.png' }], 0, { texts });
 
 export = {
   SCHEMA_VERSION,
@@ -41,5 +43,6 @@ export = {
   readYDoc,
   seedYDoc,
   todos,
+  viewer,
   words,
 };

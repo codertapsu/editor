@@ -26,7 +26,8 @@ import {
 import { readYDoc, type ReadYDoc } from '@codertapsu/editor-core/collab';
 import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codertapsu/editor-render';
 import { highlightCodeBlocks, type TokenRange } from '@codertapsu/editor-render/code-highlighter';
-import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
+import { openImageViewer, type ImageViewer, type ViewerImage } from '@codertapsu/editor-render/image-viewer';
+import { enhanceRichContent, type EnhanceRichContentOptions } from '@codertapsu/editor-render/interactive';
 import {
   RichEditor,
   mountEditor,
@@ -73,8 +74,11 @@ const shouting: CodeFormatter = {
 const mount = (element: HTMLElement): MountedEditor => mountEditor(element, props);
 const read = (doc: Doc): ReadYDoc => readYDoc(doc);
 const shared = (collaboration: EditorCollaboration) => collaborationExtensions(collaboration);
-const unwire: () => void = enhanceRichContent(document.body, texts);
+const wiring: EnhanceRichContentOptions = { viewerHistory: false };
+const unwire: () => void = enhanceRichContent(document.body, texts, wiring);
+const pictures: ViewerImage[] = [{ src: 'https://example.com/a.png', alt: null }];
+const viewer: ImageViewer = openImageViewer(pictures, 0, { texts, history: false, opener: document.body });
 const highlighted: Promise<void> = highlightCodeBlocks(document.body);
 
 export type { TokenRange, ZdocEnvelope };
-export { RichEditor, conversion, highlighted, host, kit, mount, read, shared, shouting, unwire };
+export { RichEditor, conversion, highlighted, host, kit, mount, read, shared, shouting, unwire, viewer };
