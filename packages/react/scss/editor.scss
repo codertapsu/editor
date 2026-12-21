@@ -2082,6 +2082,38 @@ $host: ".zre-host" !default;
   }
 }
 
+// A sheet with more room (SheetShell's `size`), for a whole document: its
+// header stays in place, and the sheet scrolls what is under it itself.
+.zre-sheet--large,
+.zre-sheet--full {
+  justify-content: center;
+  align-items: center;
+
+  .zre-sheet__panel {
+    display: flex;
+    flex-direction: column;
+    max-height: none;
+    overflow: hidden;
+  }
+}
+
+// A large dialog, wherever it opens: as wide as a page of text and most of
+// the screen's height, inside the dialog the editor may sit in.
+.zre-sheet--large .zre-sheet__panel {
+  width: min(960px, calc(100% - 32px));
+  height: min(80vh, calc(100% - 32px));
+  border-radius: 8px;
+}
+
+// The whole screen, as on a phone: clear of the status bar and the notch at
+// the top, as every sheet is of the home indicator at the bottom.
+.zre-sheet--full .zre-sheet__panel {
+  width: 100%;
+  height: 100%;
+  padding-top: calc(8px + var(--ze-safe-area-top, env(safe-area-inset-top, 0px)));
+  border-radius: 0;
+}
+
 .zre-sheet__header {
   display: flex;
   align-items: center;

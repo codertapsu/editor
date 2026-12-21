@@ -8,7 +8,9 @@ import { compile } from 'sass';
 // and the "+" sheet rises from the screen's bottom edge: both keep clear of
 // an iPhone's home indicator by the inset the host gives the editor,
 // --ze-safe-area-bottom (an app maps the inset its own bottom bar reads).
-// Read from env() only where the host gives none.
+// Read from env() only where the host gives none. A sheet that takes the
+// whole screen keeps clear of the status bar the same way, by
+// --ze-safe-area-top.
 
 // The read view's partials, which the editor's stylesheet uses, come from editor-render.
 const LOAD_PATHS = [join(__dirname, '../node_modules')];
@@ -32,6 +34,14 @@ describe("the editor's room for an iPhone's home indicator", () => {
 
   it("keeps the sheet's last item above it by the app's inset", () => {
     expect(body('.zre-sheet__panel')).toContain(`padding: 8px 12px calc(12px + ${INSET});`);
+  });
+
+  it("keeps a full-screen sheet's header below the status bar by the app's top inset", () => {
+    const panel = all.filter((rule) => rule.selectors.includes('.zre-sheet--full .zre-sheet__panel'));
+
+    expect(panel.map((rule) => rule.body).join('')).toContain(
+      'padding-top: calc(8px + var(--ze-safe-area-top, env(safe-area-inset-top, 0px)));',
+    );
   });
 
   it('reads the inset nowhere else from env() alone', () => {

@@ -110,6 +110,27 @@ describe('SheetShell', () => {
     expect(dialog()?.className).toBe('zre-sheet zre-sheet--keyboard');
   });
 
+  it('takes more room only when asked to: a large dialog, or the whole screen', () => {
+    render({ size: 'large' });
+    expect(dialog()?.className).toBe('zre-sheet zre-sheet--large');
+
+    render({ size: 'full' });
+    expect(dialog()?.className).toBe('zre-sheet zre-sheet--full');
+  });
+
+  it("puts the sheet's own controls in its header, between the title and Close, inside the Tab loop", () => {
+    render({ actions: createElement('button', { type: 'button', className: 'save' }, 'Save this version') });
+    const header = [...(dialog()?.querySelector('.zre-sheet__header')?.children ?? [])];
+
+    expect(header.map((child) => child.className)).toEqual(['zre-sheet__title', 'save', 'zre-sheet__close']);
+
+    const save = dialog()!.querySelector<HTMLElement>('.save')!;
+    const last = dialog()!.querySelector<HTMLElement>('.last')!;
+    last.focus();
+    press(last, 'Tab');
+    expect(document.activeElement).toBe(save);
+  });
+
   it('offers Back, before the title, from a view the sheet opened', () => {
     const onBack = vi.fn();
     render({ onBack });

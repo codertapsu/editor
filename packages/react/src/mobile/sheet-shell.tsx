@@ -17,8 +17,18 @@ interface SheetShellProps {
    * Any other sheet opens with the keyboard down, in its place.
    */
   keyboard?: boolean;
+  /**
+   * More room, for a sheet that shows a whole document (version history):
+   * 'large' is a large dialog wherever it opens, 'full' the whole screen, as
+   * on a phone. Either keeps its header in place while what is under it
+   * scrolls. Without it, a bottom sheet on a phone and a centred dialog from
+   * 640px wide.
+   */
+  size?: 'large' | 'full';
   /** A step back inside the sheet, from a view it opened: a Back button before the title. */
   onBack?: () => void;
+  /** Controls for the whole sheet, in its header between the title and Close ("Save this version"). */
+  actions?: ReactNode;
   /** Close, Escape or a tap outside. */
   onClose: () => void;
   /** The panel: where the sheet puts focus on opening, and what Tab stays inside. */
@@ -32,14 +42,17 @@ interface SheetShellProps {
  * backdrop a tap closes, with Close in its header (and Back, from a view the
  * sheet opened). Tab stays inside, and Escape closes the sheet without also
  * closing an overlay of the page the editor sits in (swallowEscapeKeyup). A
- * bottom sheet on a phone, a centred dialog from 640px wide (editor.scss).
- * What it holds, and where focus starts, are the sheet's own.
+ * bottom sheet on a phone, a centred dialog from 640px wide (editor.scss),
+ * or larger (`size`). What it holds, and where focus starts, are the sheet's
+ * own.
  */
 export function SheetShell({
   title,
   container,
   keyboard = false,
+  size,
   onBack,
+  actions,
   onClose,
   panelRef,
   children,
@@ -60,10 +73,12 @@ export function SheetShell({
     wrapTab(event, panel.current);
   };
 
+  const modifiers = [keyboard && 'zre-sheet--keyboard', size && `zre-sheet--${size}`].filter(Boolean);
+
   return createPortal(
     <div
       ref={keyboard ? followVisibleViewport : undefined}
-      className={keyboard ? 'zre-sheet zre-sheet--keyboard' : 'zre-sheet'}
+      className={['zre-sheet', ...modifiers].join(' ')}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -82,6 +97,7 @@ export function SheetShell({
             </button>
           )}
           <strong className="zre-sheet__title">{title}</strong>
+          {actions}
           <button type="button" className="zre-sheet__close" onClick={onClose}>
             {t('rich-editor.close', 'Close')}
           </button>
