@@ -94,3 +94,5 @@ export { docToYoopta, type DocToYooptaOptions, type YooptaBlock } from './conver
 export { docToHtml, type HtmlOptions, type RenderableDoc } from './render/html.js';
 export { docToText } from './render/text.js';
 export { docMentionIds } from './render/mentions.js';
+
+export { docStats, textStats, type TextStats } from './text/stats.js';
