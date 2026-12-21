@@ -23,6 +23,12 @@ export interface HistoryProvider {
    * A restore waits for it, and restores nothing if it fails. Without it, the
    * editor offers no "Save this version", and restores without keeping the
    * document first.
+   *
+   * On a shared document the server keeps the document as it has it, which
+   * may not yet have this person's latest changes: make sure first that they
+   * have reached it (the handle's changesReached, where it has one), so that
+   * the version kept has them, and fail when they have not, so that a restore
+   * puts nothing back yet.
    */
   checkpoint?(options: { name?: string; reason: 'manual' | 'pre-restore' }): Promise<void>;
 }

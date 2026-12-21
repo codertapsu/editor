@@ -199,6 +199,26 @@ Before a restore the editor asks the host to keep the document as it is
 no edits by the time it answered. Without `checkpoint` there is no "Save this version", and a restore
 keeps nothing first. Comments and descriptions never offer Version history.
 
+On a shared document the server keeps the document as it has it, which may not yet have this
+person's latest changes. So `checkpoint` should first make sure they have reached it, with the
+handle's `changesReached(timeout)` where it has one, so that the version it keeps has them. If they
+have not, it throws: a restore then puts nothing back, and says the current version could not be
+saved first.
+
+```ts
+checkpoint: async ({ name, reason }) => {
+  if (!(await (handle.changesReached?.(5000) ?? true))) {
+    throw new Error('Changes not on the server yet');
+  }
+  await api.keepVersion(noteId, { name, reason });
+},
+```
+
+A version saved for a newer schema than the editor may write, by `schemaCeiling` or by what this
+build knows, shows as this build reads it, with Copy text and no Restore, and a line says why; the
+restore refuses it too. A host can serve each version stamped with a schema no lower than the note's
+own: an editor too old for the note then takes the version read-only too, as it takes the note.
+
 A host can offer Version history from its own menu too: `handle.openHistory()` opens it, also while
 the editor takes no edits, when the sheet shows each version with Copy text, and no Restore or Save.
 It returns false, and opens nothing, without `history`, or on a comment or a description. Once the
