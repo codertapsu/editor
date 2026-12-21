@@ -619,6 +619,29 @@ describe('uploads in the editor', () => {
     expect(revoked).toEqual(['blob:preview-0']);
   });
 
+  it('takes no file pasted or dropped, and shows no place for one, while the editor is read-only', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES, readOnly: true });
+    const before = handle.getJSON();
+    const { view } = tiptap();
+    const root = element.querySelector('.zre')!;
+    view.posAtCoords = () => ({ pos: 2, inside: -1, affinity: 0 });
+
+    fire(view.dom, 'dragenter', { dataTransfer: { types: ['Files'] } });
+    await pause(20);
+    expect(root.classList.contains('zre--drop')).toBe(false);
+    fire(view.dom, 'drop', {
+      dataTransfer: transfer([file('bảng.pdf', 'application/pdf', 300)]),
+      clientX: 10,
+      clientY: 10,
+    });
+    fire(view.dom, 'paste', { clipboardData: transfer([file('chụp.png', 'image/png')]) });
+    await pause(20);
+
+    expect(asked).toEqual([]);
+    expect(cards()).toEqual([]);
+    expect(handle.getJSON()).toEqual(before);
+  });
+
   it('puts a picture in place of the "/image" typed for it, if that is still there', async () => {
     const handle = await mount({
       host: { upload },
