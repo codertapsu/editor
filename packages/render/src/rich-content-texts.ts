@@ -26,8 +26,12 @@ export function richContentTexts(word: (key: string, english: string) => string)
   return texts as RichContentTexts;
 }
 
-/** The read view's own words in English. */
-export const ENGLISH_TEXTS: RichContentTexts = richContentTexts((_key, english) => english);
+/**
+ * The read view's own words in English. Marked pure, so that a bundle
+ * that never reads it (one that takes only `fill`, as the interactive
+ * chunk does) leaves out the call and the table of keys with it.
+ */
+export const ENGLISH_TEXTS: RichContentTexts = /* @__PURE__ */ richContentTexts((_key, english) => english);
 
 /** The read view's own words in Vietnamese. */
 export const VIETNAMESE_TEXTS: RichContentTexts = {
