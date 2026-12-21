@@ -19,6 +19,15 @@ export interface RichEditorHandle {
    */
   clearDraft(): void;
   /**
+   * Opens Version history, for a host that offers it from its own menu as
+   * More options does: also while the editor takes no edits, when the sheet
+   * shows each version with Copy text, and no Restore or Save. False, with
+   * nothing opened, without the host's `history`, or on a surface that
+   * offers none (a comment, a description). Once the sheet closes, focus goes
+   * back to what had it as it opened: the host's own button, say.
+   */
+  openHistory(): boolean;
+  /**
    * A live note's editor only: whether every change made in it has reached
    * the server. True at once when nothing waits; else the server is asked,
    * and its answer awaited for up to `timeout` ms. False while changes wait

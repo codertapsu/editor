@@ -76,8 +76,8 @@ alone, as with Next.js's `dynamic(..., { ssr: false })`. Importing the package o
 
 The handle: `setContent(value)` replaces the document without reporting a change, `getJSON()`,
 `focus()`, `blur()`, `insertContent(content)` inserts at the caret, `clearDraft()` drops the draft once
-what was typed is sent, and `changesReached(timeout)` tells whether a shared document's changes
-reached the server.
+what was typed is sent, `openHistory()` opens Version history from the host's own menu (below), and
+`changesReached(timeout)` tells whether a shared document's changes reached the server.
 
 ## mountEditor
 
@@ -198,6 +198,11 @@ Before a restore the editor asks the host to keep the document as it is
 (`checkpoint({ reason: 'pre-restore' })`), and restores nothing if that fails, or if the editor took
 no edits by the time it answered. Without `checkpoint` there is no "Save this version", and a restore
 keeps nothing first. Comments and descriptions never offer Version history.
+
+A host can offer Version history from its own menu too: `handle.openHistory()` opens it, also while
+the editor takes no edits, when the sheet shows each version with Copy text, and no Restore or Save.
+It returns false, and opens nothing, without `history`, or on a comment or a description. Once the
+sheet closes, focus goes back to what had it as it opened: the More button, or the host's own button.
 
 ## Values
 

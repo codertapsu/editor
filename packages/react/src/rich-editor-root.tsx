@@ -103,7 +103,7 @@ import { SuggestionList, suggestionOptionId } from './mobile/suggestion-list.js'
 import { useViewportMetrics } from './mobile/use-viewport.js';
 import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
-import { useVersionHistory } from './use-version-history.js';
+import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { useDraft } from './use-draft.js';
@@ -254,8 +254,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const tableHandle = useRef<HTMLElement | null>(null);
   const [languageSheet, setLanguageSheet] = useState(false);
   const [emojiSheet, setEmojiSheet] = useState(false);
-  // The "⋯" sheet (More options).
+  // The "⋯" sheet (More options), and what had focus as it opened: the More
+  // button, reached with the keyboard, or the editor, which a press leaves it in.
   const [moreSheet, setMoreSheet] = useState(false);
+  const moreOpener = useRef<Opener | null>(null);
+  // The handle is built once with the editor: its openHistory calls whatever opens the sheet now.
+  const openVersionHistory = useRef<() => boolean>(() => false);
   // A picture's alt text while its sheet is open (null: it has none); undefined while closed.
   const [altSheet, setAltSheet] = useState<string | null | undefined>(undefined);
   // A table of contents' title while its sheet is open (null: it has none); undefined while closed.
@@ -551,6 +555,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         return editor.state.doc === before ? 'refused' : 'inserted';
       },
       clearDraft: () => drafts.clear(),
+      openHistory: () => openVersionHistory.current(),
     });
 
     return () => latest.current.onReady(null);
@@ -682,10 +687,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const history = useVersionHistory(editor, {
     provider: PROFILE_TOOLS[props.profile].history ? (host.history ?? null) : null,
     touch: metrics.coarsePointer,
+    moreOpener: () => moreOpener.current,
     allowedSchema: () => latest.current.allowedSchema(),
     notify: setNoticeState,
     translate,
   });
+  openVersionHistory.current = history.openHistory;
 
   const touch = metrics.coarsePointer;
   const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
@@ -943,6 +950,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const moreItems: MoreItem[] = history.item ? [history.item] : [];
   // As the "+" sheet: on a phone it takes the keyboard's place.
   const openMore = () => {
+    moreOpener.current = openerOf(document.activeElement, editor);
     if (touch) {
       editor.commands.blur();
     }

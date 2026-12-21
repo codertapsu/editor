@@ -296,6 +296,78 @@ describe('version history, behind More options', () => {
     expect(sheet('.zre-history__save')).toBeNull();
   });
 
+  it('gives the More button focus back when the keyboard opened the sheet through it', async () => {
+    await mount();
+    await until(() => button('More options') !== null);
+    button('More options')?.focus();
+    button('More options')?.click();
+    await until(() => sheet('[data-item="history"]') !== null);
+    sheet('[data-item="history"]')?.click();
+    await until(() => sheet('.zre-history__body') !== null);
+    // The dock makes way for the sheet, its More button with it.
+    expect(button('More options')).toBeNull();
+
+    sheet('.zre-sheet__close')?.click();
+    await until(() => button('More options') !== null && document.activeElement === button('More options'));
+  });
+
+  describe("opened from the host's own menu (handle.openHistory)", () => {
+    let own: HTMLButtonElement;
+
+    beforeEach(() => {
+      own = document.body.appendChild(document.createElement('button'));
+      own.textContent = 'Versions';
+    });
+
+    afterEach(() => {
+      own.remove();
+    });
+
+    it('opens, and gives the button that opened it focus back once closed', async () => {
+      await mount();
+      own.focus();
+
+      expect(mounted?.handle?.openHistory()).toBe(true);
+      await until(() => sheet('[data-version="v1"]') !== null);
+      // Asked again while open: it stays as it is, and still gives focus back to the button.
+      expect(mounted?.handle?.openHistory()).toBe(true);
+
+      sheet('.zre-sheet__close')?.click();
+      await until(() => sheet('.zre-history__body') === null);
+      expect(document.activeElement).toBe(own);
+    });
+
+    it('opens in an editor that takes no edits, to look through the versions and copy one', async () => {
+      await mount({ readOnly: true });
+      own.focus();
+
+      expect(mounted?.handle?.openHistory()).toBe(true);
+      await until(() => sheet('[data-version="v1"]') !== null);
+      expect(sheet('.zre-history__save')).toBeNull();
+      sheet('[data-version="v1"]')?.click();
+      await until(() => sheet('.zre-history__copy') !== null);
+      expect(sheet('.zre-history__preview')?.textContent).toBe('Kept words');
+      expect(sheet('.zre-history__restore')).toBeNull();
+
+      sheet('.zre-sheet__close')?.click();
+      await until(() => sheet('.zre-history__body') === null);
+      expect(document.activeElement).toBe(own);
+      expect(text()).toBe('Current words');
+    });
+
+    it.each<[string, RichEditorProps]>([
+      ["without the host's versions", { host: {} }],
+      ['on a comment', { profile: 'comment' }],
+      ['on a description', { profile: 'description' }],
+    ])('opens nothing %s, and says so', async (_, props) => {
+      await mount(props);
+
+      expect(mounted?.handle?.openHistory()).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(sheet('.zre-history__body')).toBeNull();
+    });
+  });
+
   describe('a version saved for a newer schema', () => {
     it("is refused by the restore itself, when it was saved for a newer schema than this build's", async () => {
       // A ceiling above this build's schema: only the version's own stamp says no.
