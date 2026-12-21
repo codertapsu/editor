@@ -109,10 +109,10 @@ export default [
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '68 kB', { entry: ['index'] }),
-  // References (chips for tasks, notes and days), pasted links as chips, and Markdown's paste and
-  // export add code that loads later, in the chunks below: raised with each, to what it measures with
-  // them plus about 1 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '169.45 kB'),
+  // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
+  // and the counts' parts add code that loads later, in the chunks below: raised with each, to what it
+  // measures with them plus about 1 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '172.3 kB'),
   chunk(
     '@codertapsu/editor-react, version history when it first opens',
     'packages/react/dist/mobile/history-sheet.js',
@@ -167,6 +167,24 @@ export default [
     '@codertapsu/editor-react, Markdown when first used',
     'packages/react/dist/editor/markdown-actions.js',
     '2.75 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, the Info sheet when it first opens',
+    'packages/react/dist/mobile/counts-sheet.js',
+    '0.85 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, the status line as a note opens',
+    'packages/react/dist/counts-line.js',
+    '0.7 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    "@codertapsu/editor-react, a limit's counter as the text nears it",
+    'packages/react/dist/counts-limit.js',
+    '0.75 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
