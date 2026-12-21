@@ -2,8 +2,8 @@ import type { TextStats } from '@codertapsu/editor-core';
 
 /**
  * An editor's words, characters and reading time (createCounts), for what
- * shows them: a store for useSyncExternalStore. Counted only while something
- * listens, or when asked.
+ * shows them: a store for useSyncExternalStore. Counted when first asked
+ * for, then only while something listens.
  */
 export interface EditorCounts {
   /**
@@ -12,8 +12,6 @@ export interface EditorCounts {
    * when first asked for, so what opens shows the document as it is then.
    */
   get(): TextStats;
-  /** The counts of the document as it is now, counted at once if it changed since it was last counted. */
-  now(): TextStats;
   /** Called when the counts shown change; returns what stops it. */
   subscribe(listener: () => void): () => void;
 }

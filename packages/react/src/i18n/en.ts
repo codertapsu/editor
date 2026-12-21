@@ -433,6 +433,7 @@ export const EN = {
   'rich-editor.counts-reading': '{{ minutes }} min read',
   'rich-editor.counts-reading-none': 'Under a minute',
   'rich-editor.counts-info': 'Info',
+  'rich-editor.counts-info-unavailable': "Couldn't load Info. Check your connection and try again.",
   'rich-editor.counts-words-label': 'Words',
   'rich-editor.counts-characters-label': 'Characters',
   'rich-editor.counts-reading-label': 'Reading time',

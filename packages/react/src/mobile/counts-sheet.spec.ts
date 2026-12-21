@@ -102,7 +102,7 @@ describe('counts on touch', () => {
       ['Reading time', '1 min read'],
     ]);
     // Nothing to do in it but close it; the dock stays away meanwhile.
-    expect(document.activeElement?.textContent).toBe('Close');
+    await until(() => document.activeElement?.textContent === 'Close');
     expect(button('More options')).toBeNull();
 
     // A change while it is open, a collaborator's say.

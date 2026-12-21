@@ -7,7 +7,6 @@ import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { richContentTexts } from '@codertapsu/editor-render';
-import { CountsFooter } from './counts-footer.js';
 import { AddButtons } from './editor/add-buttons.js';
 import { CodeHighlight } from './editor/code-highlight.js';
 import { deleting, selectedDeleted, slideDeleted, undoOffer } from './editor/deleted.js';
@@ -89,7 +88,6 @@ import { findAgain, trackChanges, type TrackedChanges } from './editor/track-cha
 import { AltTextSheet } from './mobile/alt-text-sheet.js';
 import { CodeLanguageSheet } from './mobile/code-language-sheet.js';
 import { ColorSheet } from './mobile/color-sheet.js';
-import { CountsSheet } from './mobile/counts-sheet.js';
 import { EmojiSheet } from './mobile/emoji-sheet.js';
 import { InsertSheet, insertItems, type ReferenceEntry } from './mobile/insert-sheet.js';
 import { TableSheet } from './mobile/table-sheet.js';
@@ -572,8 +570,24 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNotice,
     translate: t,
   });
-  // Words, characters and reading time, counted while something shows them or the host asks.
-  const counts = useCounts(editor);
+  // Words, characters and reading time: under a note's text with a mouse, in
+  // its Info sheet on touch, and a limit's counter on any surface.
+  const tools = PROFILE_TOOLS[props.profile];
+  const countsLine = tools.counts && !metrics.coarsePointer;
+  // As the "⋯" sheet it came from: closed, the editor takes focus back, inside the tap.
+  const closeInfo = () => {
+    setInfoSheet(false);
+    editor?.commands.focus();
+  };
+  const counts = useCounts(editor, {
+    line: countsLine,
+    limit: props.characterLimit,
+    info: infoSheet,
+    container: dialog ?? document.body,
+    onInfoClose: closeInfo,
+    notify: setNoticeState,
+    translate: t,
+  });
 
   // Takes edits, or stops, in the same commit as what is drawn for it (the
   // draft's offer, data-readonly), as the offer's description does: a key
@@ -633,11 +647,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       },
       clearDraft: () => drafts.clear(),
       openHistory: () => openVersionHistory.current(),
-      characterCount: () => counts?.now().characters ?? 0,
+      characterCount: counts.characterCount,
     });
 
     return () => latest.current.onReady(null);
-  }, [editor, drafts, counts]);
+  }, [editor, drafts, counts.characterCount]);
 
   // While a draft is offered above the text, the textbox's description is
   // the offer, so a screen reader says it on coming into the text. Set on
@@ -1110,9 +1124,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   if (outline.hasHeadings) {
     moreItems.push({ id: 'outline', label: t('rich-editor.outline', 'Outline'), icon: 'toc', run: outline.choose });
   }
-  const tools = PROFILE_TOOLS[props.profile];
   // With a mouse, the status line under the text says it all; on touch, a sheet does.
-  const countsLine = tools.counts && !touch;
   if (tools.counts && touch) {
     moreItems.push({
       id: 'info',
@@ -1163,11 +1175,6 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const chooseMore = (item: MoreItem) => {
     setMoreSheet(false);
     item.run();
-  };
-  // As the "⋯" sheet it came from: closed, the editor takes focus back, inside the tap.
-  const closeInfo = () => {
-    setInfoSheet(false);
-    editor.commands.focus();
   };
   // As the color sheet: on a phone it takes the keyboard's place; a pick brings it back.
   const openEmoji = () => {
@@ -1979,7 +1986,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         />
       )}
       <EditorContent editor={editor} className="zre__content" />
-      {counts && <CountsFooter counts={counts} line={countsLine} limit={props.characterLimit} translate={t} />}
+      {counts.footer}
       {/* Notes with a mouse: over a selection, as "/" is at the caret. */}
       {!touch && props.profile === 'note' && editable && (
         <BubbleToolbar
@@ -2155,15 +2162,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           />
         </>
       )}
-      {counts && (
-        <CountsSheet
-          open={infoSheet}
-          counts={counts}
-          container={dialog ?? document.body}
-          onClose={closeInfo}
-          translate={t}
-        />
-      )}
+      {counts.sheet}
       <CodeLanguageSheet
         open={languageSheet}
         current={codeAtCaret()?.node.attrs['language'] ?? ''}

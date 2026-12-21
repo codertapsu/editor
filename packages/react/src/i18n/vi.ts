@@ -431,6 +431,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.counts-reading': '{{ minutes }} phút đọc',
   'rich-editor.counts-reading-none': 'Dưới 1 phút đọc',
   'rich-editor.counts-info': 'Thông tin',
+  'rich-editor.counts-info-unavailable': 'Không tải được phần Thông tin. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.counts-words-label': 'Số từ',
   'rich-editor.counts-characters-label': 'Số ký tự',
   'rich-editor.counts-reading-label': 'Thời gian đọc',

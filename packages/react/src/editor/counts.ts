@@ -1,8 +1,10 @@
-import { docStats, type TextStats } from '@codertapsu/editor-core';
+import type { TextStats } from '@codertapsu/editor-core';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 
 import type { EditorCounts } from '../models/editor-counts.model.js';
+
+import { docCounts } from './doc-counts.js';
 
 /**
  * While the document changes, its counts are read again at most this often,
@@ -22,15 +24,15 @@ const sameStats = (a: TextStats, b: TextStats): boolean =>
   a.words === b.words && a.characters === b.characters && a.readingMinutes === b.readingMinutes;
 
 /**
- * Counts `editor`'s document as editor-core's docStats counts a stored one,
- * in the language `locale` gives when it counts: one line per text block, so
- * the words of two blocks never run together, and a mention as its chip
- * reads. It counts only after a change to the document, never for a
- * selection that moved or a step that changed nothing (the document is the
- * same object then), and only while something listens: the first change
- * starts a wait of COUNTS_DELAY_MS, and the count at its end takes in every
- * change made meanwhile. Changes come as transactions, typed, loaded with
- * setContent (which reports no update) or a collaborator's.
+ * Counts `editor`'s document as editor-core's docStats counts a stored one
+ * (docCounts), in the language `locale` gives when it counts: one line per
+ * text block, so the words of two blocks never run together, and a mention
+ * as its chip reads. It counts only after a change to the document, never
+ * for a selection that moved or a step that changed nothing (the document
+ * is the same object then), and only while something listens: the first
+ * change starts a wait of COUNTS_DELAY_MS, and the count at its end takes
+ * in every change made meanwhile. Changes come as transactions, typed,
+ * loaded with setContent (which reports no update) or a collaborator's.
  *
  * What the listeners are shown stays the same object while the numbers do,
  * so a change that leaves them as they were draws nothing again. Once the
@@ -49,7 +51,7 @@ export function createCounts(editor: Editor, locale: () => string): EditorCounts
     const doc = editor.state.doc;
     const language = locale();
     if (!counted || counted.doc !== doc || counted.locale !== language) {
-      const stats = docStats(doc, language);
+      const stats = docCounts(doc, language);
       counted = { doc, locale: language, stats: counted && sameStats(counted.stats, stats) ? counted.stats : stats };
     }
 
@@ -89,7 +91,6 @@ export function createCounts(editor: Editor, locale: () => string): EditorCounts
 
       return shown.stats;
     },
-    now: () => count().stats,
     subscribe: (listener) => {
       listeners.add(listener);
       if (listeners.size === 1) {

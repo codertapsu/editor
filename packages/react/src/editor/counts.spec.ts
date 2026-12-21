@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 
 import { COUNTS_DELAY_MS, createCounts } from './counts.js';
+import { docCounts } from './doc-counts.js';
 
 // The counts are editor-core's: this spy only tells when they are counted.
 vi.mock('@codertapsu/editor-core', async (importOriginal) => {
@@ -153,15 +154,15 @@ describe('createCounts', () => {
     expect(counts.get().words).toBe(4);
   });
 
-  it('gives the count of the document as it is now when asked, counting it only once', () => {
+  it("shares each count with the host's, which counts the document as it is now", () => {
     const counts = createCounts(editor, () => 'en');
     counts.subscribe(() => undefined);
     counts.get();
 
     type('!');
-    // Asked before the delay is over: the text as it is now.
-    expect(counts.now().characters).toBe(8);
-    expect(counts.now().characters).toBe(8);
+    // Asked before the delay is over, as the handle's characterCount asks: the text as it is now.
+    expect(docCounts(editor.state.doc, 'en').characters).toBe(8);
+    expect(docCounts(editor.state.doc, 'en').characters).toBe(8);
     expect(counted()).toBe(2);
 
     // The wait ends on the same document: nothing to count again.

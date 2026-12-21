@@ -9,7 +9,6 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 import { SheetShell } from './sheet-shell.js';
 
 interface CountsSheetProps {
-  open: boolean;
   counts: EditorCounts;
   /** Where the sheet goes: the dialog the editor sits in, so it stays inside it, else <body>. */
   container: HTMLElement;
@@ -21,17 +20,13 @@ interface CountsSheetProps {
 /**
  * "Info" from the "⋯" sheet, on touch, where no status line shows under the
  * text: a note's words, characters and reading time, each beside its name.
- * Counted as it opens, and kept as the note changes while it is open, by a
- * collaborator say. It opens with the keyboard down, in its place, as the
- * sheet it came from did, and focus starts on Close: there is nothing else
- * to do in it.
+ * Mounted while it is open (useCounts), and so counted as it opens, and
+ * kept as the note changes while it is open, by a collaborator say. It
+ * opens with the keyboard down, in its place, as the sheet it came from
+ * did, and focus starts on Close: there is nothing else to do in it. Its
+ * code is a chunk of its own, loaded the first time Info opens.
  */
-export function CountsSheet(props: CountsSheetProps) {
-  return props.open ? <OpenCountsSheet {...props} /> : null;
-}
-
-// Mounted only while open: the counts are followed only then.
-function OpenCountsSheet({ counts, container, onClose, translate: t }: CountsSheetProps) {
+export function CountsSheet({ counts, container, onClose, translate: t }: CountsSheetProps) {
   const panel = useRef<HTMLDivElement>(null);
   const stats = useSyncExternalStore(counts.subscribe, counts.get);
   const language = textLanguage(useEditorHost().i18n?.locale());

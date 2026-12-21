@@ -57,17 +57,18 @@ interface CountsFooterProps {
   counts: EditorCounts;
   /** The status line, words, characters and reading time: a note's, with a mouse. */
   line: boolean;
-  /** The soft limit on characters (RichEditorProps.characterLimit): none unless a positive number. */
-  limit: number | undefined;
+  /** The soft limit on characters (RichEditorProps.characterLimit), a positive number; null for none. */
+  limit: number | null;
   translate: EditorTranslate;
 }
 
 /**
  * The foot of the editor's frame, inside it (editor.scss makes room there
  * while it shows something): the status line, and the limit's counter at
- * its end. Without either, nothing, and nothing is counted. Both follow the
- * counts as they are shown, at most COUNTS_DELAY_MS behind the text, numbers
- * written as the editor's language writes them.
+ * its end. Mounted only with one of them to show (useCounts), and the
+ * counts are followed only while it is. Both follow the counts as they are
+ * shown, at most COUNTS_DELAY_MS behind the text, numbers written as the
+ * editor's language writes them.
  *
  * The status line is quiet for a screen reader, which reads it on demand;
  * it is not a live region. The counter shows once the text reaches
@@ -79,19 +80,7 @@ interface CountsFooterProps {
  * counter as it then reads, or how far over the limit the text went. Never
  * on each character, and not for what the text held when the editor came.
  */
-export function CountsFooter({ limit, ...props }: CountsFooterProps) {
-  const soft = limit !== undefined && Number.isFinite(limit) && limit > 0 ? limit : null;
-
-  return props.line || soft !== null ? <ShownCounts {...props} limit={soft} /> : null;
-}
-
-interface ShownCountsProps extends Omit<CountsFooterProps, 'limit'> {
-  /** A positive number, or null for no limit. */
-  limit: number | null;
-}
-
-// Mounted only with something to show: the counts are followed only then.
-function ShownCounts({ counts, line, limit, translate: t }: ShownCountsProps) {
+export function CountsFooter({ counts, line, limit, translate: t }: CountsFooterProps) {
   const stats = useSyncExternalStore(counts.subscribe, counts.get);
   const language = textLanguage(useEditorHost().i18n?.locale());
   const level = limit === null ? null : levelOf(stats.characters, limit);
