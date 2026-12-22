@@ -583,6 +583,59 @@ describe("the host's to-do actions", () => {
       expect(editor().state.doc.nodeAt(itemOf('Call'))?.attrs['checked']).toBe(true);
     });
 
+    it('follows the to-do down when Enter at the start of its line leaves an empty one above it', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Water', 'start');
+      dockButton()?.click();
+      editor().commands.splitListItem('taskItem');
+      // The empty to-do left above, its line just inside it.
+      const empty = itemOf('Water') - 4;
+      expect(editor().state.doc.nodeAt(empty)?.type.name).toBe('taskItem');
+      expect(editor().state.doc.nodeAt(empty)?.textContent).toBe('');
+
+      // The caret went down with the line, and its buttons still show the action working.
+      await until(() => busy(dockButton()));
+      dockButton()?.click();
+      expect(run).toHaveBeenCalledTimes(1);
+      // The empty one's are free.
+      editor().commands.setTextSelection(empty + 2);
+      await until(() => dockButton() !== null && !busy(dockButton()));
+      expect(dockButton()?.hasAttribute('aria-disabled')).toBe(false);
+
+      ending.resolve(MADE);
+      await until(() => has('901'));
+      expect(lineOf('Water')).toEqual([t('Water the plants '), MADE_CHIP]);
+      expect(editor().state.doc.nodeAt(empty)?.textContent).toBe('');
+    });
+
+    it.each<[string, (editor: Editor) => void]>([
+      [
+        'into the line above (a selection from its end deleted)',
+        (e) => e.commands.deleteRange({ from: endOf('Ask'), to: at('Buy') }),
+      ],
+      ['as a line of its own (Backspace at the start of its line)', (e) => e.commands.joinBackward()],
+    ])('adds nothing where the to-do was joined to the one above by then, %s, and says so', async (_, join) => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      mounted = mountEditor(element, {
+        defaultValue: doc(todos(item(false, [t('Ask the landlord')]), item(false, [t('Buy the paint')]))),
+        profile: 'note',
+        host: { todoActions: [action] },
+      });
+      await until(() => Boolean(mounted?.handle) && surface() !== null);
+      await caretIn('Buy', 'start');
+      dockButton()?.click();
+      join(editor());
+      expect(editor().state.doc.firstChild?.childCount).toBe(1);
+      const before = editor().getJSON();
+      ending.resolve(MADE);
+
+      await until(() => notice() === NOT_ADDED);
+      expect(editor().getJSON()).toEqual(before);
+    });
+
     it('adds nothing where the to-do is gone by then, and says so', async () => {
       const ending = deferred<TodoChip | void>();
       run.mockReturnValue(ending.promise);
