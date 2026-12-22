@@ -298,6 +298,8 @@ export interface FindSession {
   finish(): void;
   /** The bar grew over the text: the current match, if it was gone to or can be seen, scrolled clear of it again. */
   show(): void;
+  /** Goes to the current match unless it was gone to or can be seen: whether it had to, which was all a press did then. */
+  reveal(): boolean;
   /** Every match now, found again first if the document changed. */
   matches(): readonly FindMatch[];
   /** The current match now, found again first if the document changed; null without one. */
@@ -592,6 +594,15 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
       if (shown()) {
         scrollIntoBand(editor.view, at.from, band());
       }
+    },
+    reveal: () => {
+      flush();
+      if (current === -1 || shown()) {
+        return false;
+      }
+      go(current);
+
+      return true;
     },
     matches: () => {
       flush();

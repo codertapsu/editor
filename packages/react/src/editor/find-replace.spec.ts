@@ -146,6 +146,23 @@ describe('replace', () => {
     expect(editor.getText()).toBe('x2 ba 2 bốn 2');
   });
 
+  it('shows a match it never showed before replacing it, and replaces it on the next press', () => {
+    create('hai', p(text('Mở đầu')), section(false, 'Mục', p(text('một hai'))), p(text('hai')));
+    // From the caret, the first match is in the closed section: found, but never shown.
+    expect(session.get()).toMatchObject({ count: 2, current: 0 });
+
+    expect(replaceCurrent(editor, session, '2')).toBe(false);
+    expect(editor.state.doc.child(1).attrs['open']).toBe(true);
+    const { from, to } = editor.state.selection;
+    expect(editor.state.doc.textBetween(from, to)).toBe('hai');
+    const inSection = () => editor.state.doc.child(1).lastChild?.textContent;
+    expect(inSection()).toBe('một hai');
+
+    expect(replaceCurrent(editor, session, '2')).toBe(true);
+    expect(inSection()).toBe('một 2');
+    expect(editor.state.doc.lastChild?.textContent).toBe('hai');
+  });
+
   it('opens a section to show the next match as no step of Undo, which takes back the replacement first', () => {
     create('hai', p(text('một hai')), section(false, 'Mục', p(text('hai ba'))));
 

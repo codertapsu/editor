@@ -29,12 +29,14 @@ function dispatchApart(editor: Editor, tr: Transaction): void {
 /**
  * The current match replaced with `text`, then the next match gone to, from
  * the end of the replacement on, so a replacement that holds what is looked
- * for is never found again. False when there was nothing to replace, or the
- * editor takes no edits.
+ * for is never found again. A current match never shown (in a closed
+ * section, a tab not shown, on a slide swiped away from) is gone to first,
+ * and replaced on the next press: nothing changes that the person has not
+ * seen. False when nothing was replaced, or the editor takes no edits.
  */
 export function replaceCurrent(editor: Editor, session: FindSession, text: string): boolean {
   const match = session.current();
-  if (!match || !editor.isEditable) {
+  if (!match || !editor.isEditable || session.reveal()) {
     return false;
   }
   const tr = editor.state.tr;
