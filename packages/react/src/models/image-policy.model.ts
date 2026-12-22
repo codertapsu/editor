@@ -1,25 +1,41 @@
 /**
- * How the editor makes a picture smaller before it uploads
- * (EditorHost.imagePolicy). A photo straight from a phone's camera is often
- * 4000 pixels across and several megabytes: far more than a page ever shows,
- * and slow to send over a phone's connection. Each field may be left out for
+ * How the editor makes a picture smaller before it uploads, and takes out
+ * of it where it was taken (EditorHost.imagePolicy). A photo straight from a
+ * phone's camera is often 4000 pixels across and several megabytes: far
+ * more than a page ever shows, and slow to send over a phone's connection.
+ * It also says, often, where it was taken. Each field may be left out for
  * its default; the policy as a whole, too, for all of them.
  *
  * A photo (a JPEG, or a HEIC or HEIF photo where the browser can read one,
- * told by its name when it came with no type) is encoded again, to `type`,
- * scaled down if it is larger than `maxEdge`: which also leaves its
- * metadata behind, where it was taken included. When that makes a photo
- * that needed no scaling larger, its original goes instead, unless it is a
- * JPEG that carries Exif, which may say where it was taken: that one goes
- * encoded again all the same, and is measured against the host's limit as
- * it goes. A PNG or a WebP picture keeps its type, for its transparency and
- * its crisp text, and is only scaled down when it is larger than
- * `maxEdge`. A GIF, a PNG or WebP picture that moves, an SVG, a picture
- * under 100 KB and one the browser cannot read go as they are.
+ * told by its name when it came with no type) of 100 KB or more is encoded
+ * again, to `type`, or to JPEG where the browser cannot write that type,
+ * scaled down if it is larger than `maxEdge`. A PNG or a WebP picture keeps
+ * its type, for its transparency and its crisp text, and is only scaled
+ * down, and encoded again, when it is larger than `maxEdge`. A picture
+ * encoded again leaves all its metadata behind.
+ *
+ * With the policy on, a picture put in as one (from the picture picker, a
+ * paste or a drop, a slider's new slides, Replace) reaches the host's
+ * `upload` with none of its metadata when it was encoded again, and when it
+ * goes as it is (under 100 KB; a photo that came out larger, encoded again,
+ * and needed no scaling; a PNG or WebP picture that needs no scaling, or
+ * that moves; a picture of another type, or one the browser cannot decode
+ * or encode, a HEIC photo outside Safari say), a JPEG, PNG, WebP, HEIC,
+ * HEIF, AVIF or TIFF picture with its pixels untouched, without its Exif
+ * GPS directory and every value of it, its XMP, a JPEG's Photoshop
+ * resources (IPTC: a city, a region, a country) and the pictures after its
+ * first (an HDR gain map, a depth map, a motion photo's video), and a PNG's
+ * raw profiles; except that its maker notes, which some cameras write a
+ * place's name in, and the rest of its Exif (its Orientation, so it still
+ * shows the right way up, its time zone, a caption) stay, and that a GIF
+ * or an SVG, never touched, a picture put in as a file (from the file
+ * picker), a video, any other file, and every picture with the policy off
+ * (`false`) go as they were picked, where they were taken included. One
+ * the editor cannot read that way: see `unreadable`.
  *
  * What makes pictures smaller loads with what sends files, with the first
  * file that goes rather than with the editor; a picture's card says
- * "Preparing…" while it is made smaller.
+ * "Preparing…" while it is made ready.
  */
 export interface ImagePolicy {
   /**
@@ -41,4 +57,21 @@ export interface ImagePolicy {
    * or a WebP picture keeps its own type.
    */
   type?: 'image/jpeg' | 'image/webp';
+  /**
+   * What becomes of a picture the editor cannot read to take out where it
+   * was taken, whatever its bytes show, since its metadata may be
+   * compressed or laid out where no look finds it: one in a container the
+   * editor does not read (a JPEG XL, a BigTIFF, a JPEG 2000, a HEIF file
+   * with a track), one not as its format has it, one that still holds
+   * something that may say where it was taken where the reads do not look
+   * (a comment, a thumbnail's own Exif), and one that would take more work
+   * to read than any picture needs. 'refuse', when left out, fails closed:
+   * it is encoded again where the browser can decode it, which leaves all
+   * its metadata behind, and where it cannot, it is refused, with a notice
+   * that names it, and never reaches the host's `upload`. 'send' sends it as
+   * it was picked instead, where it was taken included. A BMP or an ICO
+   * picture, whose formats hold no metadata, goes as it is, unless its
+   * bytes show some.
+   */
+  unreadable?: 'refuse' | 'send';
 }

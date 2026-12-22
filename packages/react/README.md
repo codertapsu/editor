@@ -149,11 +149,11 @@ takes back, and only while the editor takes edits. If the upload fails, the card
 Retry, which sends the same file again, and Remove. Files that came together go in in their order,
 however their uploads finish, and only the last is selected. A carousel's new slides and a
 replacement say how far they have got in the notice under the editor instead. The code that sends
-files (the checks below, the cards, and what makes pictures smaller) is a chunk of its own, loaded
-with the first file that goes, not with the editor. A paste or a drop is taken at once, and the
-place the files go to is held from then on, through every edit; the first time, their cards, and any
-refusal, show a moment later. If that chunk cannot be loaded, the notice under the editor says the
-files did not upload, and the next file loads it again.
+files (the checks below, the cards, and what makes pictures smaller and takes their location out) is
+a chunk of its own, loaded with the first file that goes, not with the editor. A paste or a drop is
+taken at once, and the place the files go to is held from then on, through every edit; the first
+time, their cards, and any refusal, show a moment later. If that chunk cannot be loaded, the notice
+under the editor says the files did not upload, and the next file loads it again.
 
 Files come from the pickers, several at a time for pictures and files (one video at a time), from a
 paste and from a drop, where they go in where they were dropped. A paste takes the files on the
@@ -168,19 +168,39 @@ types, wildcards or extensions, read as a file input's `accept` reads them), and
 than `maxFileSize` (20 MB when the host names none). A notice names each file refused, and the
 others go in.
 
-Pictures are made smaller before they upload. A photo (a JPEG, or a HEIC or HEIF photo where the
-browser can read one) is scaled so that its long edge is at most 2048 pixels and encoded as a JPEG at
-0.82, which also leaves its metadata behind, where it was taken included. A PNG or WebP picture keeps
-its type, for its transparency and its crisp text, and is only scaled when it is larger than that. A
-GIF, a PNG or WebP picture that moves, an SVG, a picture under 100 KB and anything the browser cannot
-read go as they are, and so does the original whenever making it smaller fails, or would make a photo
-that needed no scaling larger. Not a JPEG that carries Exif, though: where it was taken never leaves
-the device, so it goes encoded again even when that is larger. The size limit is checked against the
-picture as it goes, so a 12 MB photo that becomes 1.5 MB goes in under a 2 MB limit, and a photo with
-Exif that comes out over the limit is refused rather than sent as it was. `imagePolicy` changes the
-numbers (`{ maxEdge, quality, type }`, `type` being `'image/jpeg'` or `'image/webp'`: a browser that
-cannot write WebP gets a JPEG at the same quality), and `imagePolicy: false` sends every picture as it
-was picked.
+Pictures are made smaller before they upload. A photo of 100 KB or more (a JPEG, or a HEIC or HEIF
+photo where the browser can read one) is scaled so that its long edge is at most 2048 pixels and
+encoded as a JPEG at 0.82, which also leaves all its metadata behind. A PNG or WebP picture keeps
+its type, for its transparency and its crisp text, and is only scaled, and encoded again, when it is
+larger than that. The others go as they are: a picture under 100 KB, a PNG or WebP picture that
+moves, a picture of any other type, one the browser cannot read, and the original whenever making it
+smaller fails, or would make a JPEG that needed no scaling larger. The size limit is checked against
+the picture as it goes, so a 12 MB photo that becomes 1.5 MB goes in under a 2 MB limit.
+`imagePolicy` changes the numbers (`{ maxEdge, quality, type }`, `type` being `'image/jpeg'` or
+`'image/webp'`: a browser that cannot write WebP gets a JPEG at the same quality).
+
+With the policy on, as it is by default, a picture put in as one (from the picture picker, a paste or
+a drop, a slider's new slides, Replace) reaches the host's `upload` with none of its metadata when it
+was encoded again, and when it goes as it is, a JPEG, PNG, WebP, HEIC, HEIF, AVIF or TIFF picture with
+its pixels untouched, without its Exif GPS directory and every value in it (the latitude and the
+longitude, the height, the place's name), its XMP, a JPEG's Photoshop resources (IPTC: a city, a
+country) and the pictures after its first (an HDR gain map, a depth map, a motion photo's video), and
+a PNG's raw profiles; except that its maker notes, which some cameras write a place's name in, and the
+rest of its Exif (its Orientation, so it still shows the right way up, its time and time zone, a
+caption) stay, and that a GIF or an SVG picture, a picture put in as a file from the file picker, a
+video, which may say where it was filmed, any other file, and every picture with `imagePolicy: false`
+go as they were picked, where they were taken included.
+
+A picture the editor cannot read that way fails closed, whatever its bytes show, since its metadata may
+be compressed or laid out where no look finds it: one in a container the editor does not read (a JPEG
+XL, a BigTIFF, a JPEG 2000, a HEIF file with a track, or of no picture's brand), one not as its format
+has it, one that still holds something that may say where it was taken where the reads do not look (a
+comment, a thumbnail's own Exif), and one that would take more work to read than any picture needs. It
+is encoded again where the browser can decode it, even when it moves or comes out larger, and where the
+browser cannot, it is refused, and the notice names it. `imagePolicy: { unreadable: 'send' }` sends
+such a picture as it was picked instead. Only a BMP or an ICO picture goes as it is in a container the
+editor does not read, since their formats hold no metadata; should its bytes show some all the same, it
+fails closed too.
 
 Without `upload`, the editor takes no files, since it keeps none it cannot send: it offers no picker
 (no picture, video, file or image slider in the "+" sheet or the "/" menu, no Replace, and no picture

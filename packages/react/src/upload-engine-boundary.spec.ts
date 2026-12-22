@@ -66,10 +66,15 @@ describe('where what sends files is imported', () => {
     expect(importers(/(?:^|\/)upload-card(?:\.js)?$/)).toEqual(['upload-engine.ts (static)']);
   });
 
-  it("what tells a file's type: only by the engine, and what makes pictures smaller", () => {
+  it("what tells a file's type: only by the engine, and what makes pictures smaller and cleans them", () => {
     expect(importers(/(?:^|\/)file-types(?:\.js)?$/)).toEqual([
       'editor/prepare-image.ts (static)',
+      'editor/without-location.ts (static)',
       'upload-engine.ts (static)',
     ]);
+  });
+
+  it('what takes out of a picture where it was taken: only by what makes pictures smaller', () => {
+    expect(importers(/(?:^|\/)without-location(?:\.js)?$/)).toEqual(['editor/prepare-image.ts (static)']);
   });
 });

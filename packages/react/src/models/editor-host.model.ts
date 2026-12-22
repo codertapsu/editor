@@ -31,10 +31,10 @@ export interface EditorHost {
    */
   upload?: (file: File, options: UploadOptions) => Promise<string>;
   /**
-   * How a picture is made smaller before it uploads (ImagePolicy): on by
-   * default, with ImagePolicy's defaults, for every picture the host's
-   * `upload` takes; `false` sends each one as it was picked. Read as each
-   * picture goes.
+   * How a picture is made smaller before it uploads, and the location saved
+   * in it taken out (ImagePolicy): on by default, with ImagePolicy's
+   * defaults, for every picture put in as one; `false` sends each one as it
+   * was picked, its location included. Read as each picture goes.
    */
   imagePolicy?: ImagePolicy | false;
   /**

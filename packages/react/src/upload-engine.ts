@@ -8,7 +8,7 @@ import { insertImageSlide } from './editor/carousel.js';
 import { formatFileSize } from './editor/file-size.js';
 import { accepts, kindOf, withFileType } from './editor/file-types.js';
 import { insertBlock } from './editor/insert-block.js';
-import { canPrepare, prepareImage } from './editor/prepare-image.js';
+import { canPrepare, canShrink, prepareImage } from './editor/prepare-image.js';
 import { trackChanges, type TrackedChanges } from './editor/track-changes.js';
 import { UploadCard } from './editor/upload-card.js';
 import { addCards, cardPlace, landCard, removeCard } from './editor/upload-cards.js';
@@ -74,8 +74,9 @@ interface Job {
    */
   file: File;
   /**
-   * The file that goes: `file` itself, or the picture made smaller from
-   * it; null until it was (prepareImage). Retry sends it again as it is.
+   * The file that goes: `file` itself, or the picture made ready from it,
+   * smaller and without where it was taken; null until it was
+   * (prepareImage). Retry sends it again as it is.
    */
   ready: File | null;
   /** What it goes in as. */
@@ -198,13 +199,14 @@ function progressNotice(name: string, latest: RefObject<UploadsOptions>) {
  * What sends files, made once for each editor with what it shares with its
  * hook (useUploads), in a chunk of its own, loaded with the first file that
  * goes (loadUploadEngine): the checks that refuse a file, the cards
- * (UploadCard), what makes a picture smaller (prepareImage), the uploads,
- * and the blocks put in.
+ * (UploadCard), what makes a picture smaller and takes out of it where it
+ * was taken (prepareImage), the uploads, and the blocks put in.
  *
  * Each file is checked as it comes, a picker's filter being a hint the
  * person can turn off, and a paste or a drop having none: its type, and its
- * size as it would go, a picture once it was made smaller. A card's file is
- * made ready, then uploaded through the host's `upload`, given what it goes
+ * size as it would go, a picture once it was made ready, and a picture
+ * whose location could not be taken out of it. A card's file is made
+ * ready, then uploaded through the host's `upload`, given what it goes
  * in as, a signal, and a way to say how far it has got; its block takes the
  * card's place once it is in, in one transaction, and only while the editor
  * takes edits. Files that came together go in in their order, however their
@@ -250,10 +252,26 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
         })
       : null;
   };
-  // Whether a file uploaded as `media` is made smaller first (a picture
-  // prepareImage may make something of): measured only once it was.
+  /**
+   * Why a picture may not go: where it was taken could not be taken out of
+   * it, nor could it be encoded again (prepareImage, ImagePolicy.unreadable).
+   */
+  const refusedLocation = (name: string): string =>
+    t(
+      'rich-editor.upload-location-refused',
+      "{{ name }} can't be added: the location saved in it couldn't be removed.",
+      {
+        name,
+      },
+    );
+  // Whether a file uploaded as `media` is made ready first (a picture
+  // prepareImage does something with), and whether it may come out smaller
+  // (canShrink): measured only once it was made ready, then, rather than at
+  // once too.
   const prepares = (file: File, media: MediaKind) =>
     media === 'image' && canPrepare(file, latest.current.host.imagePolicy);
+  const shrinks = (file: File, media: MediaKind) =>
+    media === 'image' && canShrink(file, latest.current.host.imagePolicy);
 
   // What a card says, in the editor's language now: read again on each language change.
   const cardWords = (name: string): UploadCardWords => ({
@@ -369,16 +387,21 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
   };
 
   /**
-   * The picture made smaller (prepareImage), the card saying "Preparing…"
-   * meanwhile, and measured then, as it will go: a 12 MB photo that
-   * becomes 1.5 MB goes in under a 2 MB limit. Null if it may not go after
-   * all (its card goes, and the notice names it with the others refused),
-   * or if it was called off meanwhile.
+   * The picture made ready (prepareImage): made smaller, and without where
+   * it was taken, the card saying "Preparing…" meanwhile; and measured then,
+   * as it will go: a 12 MB photo that becomes 1.5 MB goes in under a 2 MB
+   * limit. Null if it may not go after all (its card goes, and the notice
+   * names it with the others refused), or if it was called off meanwhile.
    */
   const prepare = async (job: Job): Promise<File | null> => {
     job.card.setPhase('preparing');
     const ready = await prepareImage(job.file, latest.current.host.imagePolicy);
     if (job.state !== 'live') {
+      return null;
+    }
+    if (ready === null) {
+      refuse(job, refusedLocation(job.file.name));
+
       return null;
     }
     const tooLarge = refusedSize(ready, job.file.name);
@@ -443,7 +466,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       return null;
     }
     const prepared = prepares(file, kind);
-    const refused = refusedType(file, kind) ?? (prepared ? null : refusedSize(file));
+    const refused = refusedType(file, kind) ?? (shrinks(file, kind) ? null : refusedSize(file));
     if (refused) {
       return { error: refused };
     }
@@ -454,10 +477,13 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     live.add(controller);
     const progress = progressNotice(file.name, latest);
     try {
-      // A picture made smaller first, and measured then, as it will go.
+      // A picture made ready first, and measured then, as it will go.
       const ready = prepared ? await prepareImage(file, latest.current.host.imagePolicy) : file;
       if (controller.signal.aborted) {
         return null;
+      }
+      if (ready === null) {
+        return { error: refusedLocation(file.name) };
       }
       const tooLarge = prepared ? refusedSize(ready, file.name) : null;
       if (tooLarge) {
@@ -576,9 +602,10 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     const said: string[] = [];
     const going = picked.map(withFileType).flatMap((file) => {
       const media = at.media ?? kindOf(file);
-      // A picture made smaller first is measured once it was (prepare).
+      // A picture made ready first is measured once it was (prepare); at
+      // once too, unless it may come out smaller.
       const prepared = prepares(file, media);
-      const refused = refusedType(file, media) ?? (prepared ? null : refusedSize(file));
+      const refused = refusedType(file, media) ?? (shrinks(file, media) ? null : refusedSize(file));
       if (refused) {
         said.push(refused);
       }

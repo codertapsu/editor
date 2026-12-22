@@ -1,14 +1,52 @@
+import {
+  bytesOf,
+  chunk,
+  exifAt,
+  exifSegment,
+  gpsExif,
+  heic,
+  indexOf,
+  jpeg,
+  locationIn,
+  MPF_SEGMENT,
+  nextDirectory,
+  PHOTOSHOP,
+  PLACE,
+  plainPicture,
+  png as pngWith,
+  pngChecksumsHold,
+  rawProfile,
+  riffChunk,
+  segment,
+  shortField,
+  textChunk,
+  tiff,
+  webp as webpWith,
+  webpChunks,
+  XMP_CHUNK,
+  XMP_PACKET,
+  xmpSegment,
+} from '@testing/picture-metadata';
+
+import type { ImagePolicy } from '../models/image-policy.model.js';
 import { canPrepare, prepareImage, SMALL_IMAGE_SIZE } from './prepare-image.js';
 
 const KB = 1024;
 
-/** A file of `size` bytes, which start with `head` when given (the rest are zero). */
-const file = (name: string, type: string, size: number, head: readonly number[] = []): File => {
-  const bytes = new Uint8Array(size);
-  bytes.set(head);
+/**
+ * A picture of `size` bytes with nothing in it to take out (plainPicture),
+ * of its type, or of the one its name says when it came with none (a HEIC
+ * or HEIF photo).
+ */
+const file = (name: string, type: string, size: number): File =>
+  new File([plainPicture(type || (/\.(heic|heif|hif)$/i.test(name) ? 'image/heic' : ''), size)], name, {
+    type,
+    lastModified: 1_700_000_000_000,
+  });
 
-  return new File([bytes], name, { type, lastModified: 1_700_000_000_000 });
-};
+/** A picture of `bytes`, as a phone or a file manager hands one over. */
+const picture = (name: string, type: string, bytes: ArrayLike<number>): File =>
+  new File([Uint8Array.from(bytes)], name, { type, lastModified: 1_700_000_000_000 });
 
 /** The bytes of `value`, a character each: a chunk's name, a signature. */
 const ascii = (value: string): number[] => Array.from(value, (character) => character.charCodeAt(0));
@@ -16,46 +54,59 @@ const ascii = (value: string): number[] => Array.from(value, (character) => char
 const highFirst = (value: number): number[] => [24, 16, 8, 0].map((shift) => (value >>> shift) & 0xff);
 const lowFirst = (value: number): number[] => highFirst(value).reverse();
 
-/** The start of a PNG: its signature, then each chunk by its name, with `size` bytes of data and a checksum. */
-const png = (...chunks: [name: string, size: number][]): number[] => [
-  0x89,
-  0x50,
-  0x4e,
-  0x47,
-  0x0d,
-  0x0a,
-  0x1a,
-  0x0a,
-  ...chunks.flatMap(([name, size]) => [...highFirst(size), ...ascii(name), ...new Array<number>(size + 4).fill(0)]),
-];
+/**
+ * A PNG of `size` bytes: its signature, then each chunk by its name, with
+ * as many bytes of data as given, its image data (IDAT) as many as make up
+ * the size, then its end (IEND). Its checksums are zeros: nothing here
+ * checks one.
+ */
+const png = (size: number, ...chunks: [name: string, size?: number][]): Uint8Array => {
+  const listed = chunks.reduce((sum, [, length = 0]) => sum + 12 + length, 0);
+  const bytes = new Uint8Array(size);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  let at = 8;
+  for (const [name, length = 0] of chunks) {
+    const data = name === 'IDAT' ? size - 8 - listed - 12 : length;
+    bytes.set([...highFirst(data), ...ascii(name)], at);
+    at += 12 + data;
+  }
+  bytes.set([...highFirst(0), ...ascii('IEND')], at);
 
-/** The start of a WebP: its RIFF header, then each chunk by its name, with its data, padded to an even length. */
-const webp = (...chunks: [name: string, data: number[]][]): number[] => [
-  ...ascii('RIFF'),
-  ...lowFirst(0),
-  ...ascii('WEBP'),
-  ...chunks.flatMap(([name, data]) => [
-    ...ascii(name),
-    ...lowFirst(data.length),
-    ...data,
-    ...(data.length % 2 === 1 ? [0] : []),
-  ]),
-];
+  return bytes;
+};
 
-/** A JPEG segment: its marker, its length (which counts itself), and its data. */
-const segment = (marker: number, data: number[]): number[] => [
-  0xff,
-  marker,
-  ((data.length + 2) >>> 8) & 0xff,
-  (data.length + 2) & 0xff,
-  ...data,
-];
-/** The start of a JPEG: its first marker (SOI), then `parts`, segments or bytes. */
-const jpeg = (...parts: number[][]): number[] => [0xff, 0xd8, ...parts.flat()];
-const JFIF = segment(0xe0, [...ascii('JFIF'), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
-const EXIF = segment(0xe1, [...ascii('Exif'), 0, 0, ...ascii('MM'), 0, 42, 0, 0, 0, 8]);
-const XMP = segment(0xe1, [...ascii('http://ns.adobe.com/xap/1.0/'), 0, ...ascii('<x:xmpmeta/>')]);
-const SOS = segment(0xda, [1, 1, 0, 0, 63, 0]);
+/**
+ * A WebP of `size` bytes, an even number, as every WebP is: its RIFF
+ * header, then each chunk by its name, with its data, padded to an even
+ * length, the last as long as makes up the size.
+ */
+const webp = (size: number, ...chunks: [name: string, data: number[]][]): Uint8Array => {
+  const bytes = new Uint8Array(size);
+  bytes.set([...ascii('RIFF'), ...lowFirst(size - 8), ...ascii('WEBP')]);
+  let at = 12;
+  chunks.forEach(([name, data], index) => {
+    const length = index === chunks.length - 1 ? size - at - 8 : data.length;
+    bytes.set([...ascii(name), ...lowFirst(length), ...data], at);
+    at += 8 + length + (length % 2);
+  });
+
+  return bytes;
+};
+
+/** `bytes` starting with `start` instead: a signature no PNG or WebP has. */
+const startingWith = (bytes: Uint8Array, start: readonly number[]): Uint8Array => {
+  bytes.set(start);
+
+  return bytes;
+};
+
+/** What `prepareImage` made of `file` under `policy`: a picture to send, as it must be. */
+async function prepared(file: File, policy?: ImagePolicy | false): Promise<File> {
+  const ready = await prepareImage(file, policy);
+  expect(ready, file.name).not.toBeNull();
+
+  return ready!;
+}
 
 /** What a canvas was asked to do: its size, whether it was painted white, what was drawn, how it was encoded. */
 interface Painted {
@@ -147,17 +198,20 @@ describe('prepareImage', () => {
     sizes[photo.name] = { width: 4032, height: 3024 };
     expect(canPrepare(photo, undefined)).toBe(true);
 
-    const ready = await prepareImage(photo, undefined);
+    const ready = await prepared(photo);
 
     expect([ready.name, ready.type, ready.size]).toEqual(['IMG_0001.jpg', 'image/jpeg', 300 * KB]);
     expect(painted.at(-1)).toMatchObject({ width: 2048, height: 1536, filled: true });
   });
 
-  it('leaves a GIF, an SVG, a small picture, and any picture with the policy off as they are, unread', async () => {
+  it('leaves a GIF, an SVG, what is no picture, and any picture with the policy off as they are, unread', async () => {
+    const read = [vi.spyOn(Blob.prototype, 'arrayBuffer'), vi.spyOn(Blob.prototype, 'slice')];
+    // Whatever they hold: a GIF and an SVG are never touched, nor is a
+    // picture with the policy off, where it was taken included.
+    const located = jpeg([exifSegment(gpsExif('II'))], { entropy: 300 * KB });
     const untouched = [
-      file('quay.gif', 'image/gif', 3000 * KB),
-      file('logo.svg', 'image/svg+xml', 400 * KB),
-      file('nhỏ.jpg', 'image/jpeg', SMALL_IMAGE_SIZE - 1),
+      picture('quay.gif', 'image/gif', [...ascii('GIF89a'), ...exifSegment(gpsExif('II'))]),
+      picture('logo.svg', 'image/svg+xml', [...ascii('<svg>'), ...XMP_PACKET, ...ascii('</svg>')]),
       file('tài-liệu.pdf', 'application/pdf', 3000 * KB),
     ];
     for (const one of untouched) {
@@ -165,20 +219,31 @@ describe('prepareImage', () => {
       expect([one.name, canPrepare(one, undefined)]).toEqual([one.name, false]);
       expect(await prepareImage(one, undefined)).toBe(one);
     }
-    const photo = file('ảnh.jpg', 'image/jpeg', 3000 * KB);
+    const photo = picture('ảnh.jpg', 'image/jpeg', located);
     sizes[photo.name] = { width: 4000, height: 3000 };
     expect(canPrepare(photo, false)).toBe(false);
     expect(await prepareImage(photo, false)).toBe(photo);
 
+    expect(read.map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
     expect(decoded).toEqual([]);
     expect(painted).toEqual([]);
+  });
+
+  it('sends a picture under 100 KB as it is, never decoded, when it has nothing to take out', async () => {
+    const small = picture('nhỏ.jpg', 'image/jpeg', jpeg([exifSegment(gpsExif('MM', { gps: false }))]));
+    sizes[small.name] = { width: 4000, height: 3000 };
+    expect(small.size).toBeLessThan(SMALL_IMAGE_SIZE);
+    expect(canPrepare(small, undefined)).toBe(true);
+
+    expect(await prepareImage(small, undefined)).toBe(small);
+    expect([decoded, painted]).toEqual([[], []]);
   });
 
   it('scales a large photo down to 2048 on its long edge, the right way up, as a JPEG at 0.82 on white', async () => {
     const photo = file('IMG_0001.JPG', 'image/jpeg', 3000 * KB);
     sizes[photo.name] = { width: 3024, height: 4032 };
 
-    const ready = await prepareImage(photo, undefined);
+    const ready = await prepared(photo);
 
     expect(decoded).toEqual([{ name: 'IMG_0001.JPG', options: { imageOrientation: 'from-image' } }]);
     expect(painted).toEqual([
@@ -206,17 +271,17 @@ describe('prepareImage', () => {
     sizes['ảnh.jpeg'] = { width: 4032, height: 3024 };
     encoder.writes = 'image/jpeg; quality=82';
 
-    const heic = await prepareImage(file('ảnh.heic', 'image/heic', 2000 * KB), undefined);
+    const heic = await prepared(file('ảnh.heic', 'image/heic', 2000 * KB));
     expect([heic.name, heic.type]).toEqual(['ảnh.jpg', 'image/jpeg']);
-    const bare = await prepareImage(file('không-đuôi', 'image/heif', 2000 * KB), undefined);
+    const bare = await prepared(file('không-đuôi', 'image/heif', 2000 * KB));
     expect([bare.name, bare.type]).toEqual(['không-đuôi.jpg', 'image/jpeg']);
     // A type given with parameters is the same type: the name stays.
-    const jpeg = await prepareImage(file('ảnh.jpeg', 'image/jpeg;charset=binary', 2000 * KB), undefined);
-    expect([jpeg.name, jpeg.type]).toEqual(['ảnh.jpeg', 'image/jpeg']);
+    const jpegPhoto = await prepared(file('ảnh.jpeg', 'image/jpeg;charset=binary', 2000 * KB));
+    expect([jpegPhoto.name, jpegPhoto.type]).toEqual(['ảnh.jpeg', 'image/jpeg']);
 
     encoder.writes = undefined;
-    const webp = await prepareImage(file('ảnh.heic', 'image/heic', 2000 * KB), { type: 'image/webp' });
-    expect([webp.name, webp.type]).toEqual(['ảnh.webp', 'image/webp']);
+    const webpPhoto = await prepared(file('ảnh.heic', 'image/heic', 2000 * KB), { type: 'image/webp' });
+    expect([webpPhoto.name, webpPhoto.type]).toEqual(['ảnh.webp', 'image/webp']);
     // WebP keeps transparency: nothing painted under it.
     expect(painted.at(-1)?.filled).toBe(false);
   });
@@ -230,72 +295,44 @@ describe('prepareImage', () => {
     // Scaled, it goes as it was made, however large.
     const large = file('lớn.jpg', 'image/jpeg', 500 * KB);
     sizes[large.name] = { width: 4000, height: 3000 };
-    expect((await prepareImage(large, undefined)).size).toBe(600 * KB);
+    expect((await prepared(large)).size).toBe(600 * KB);
 
     // Smaller, it goes as made, its metadata left behind.
     encoder.size = 400 * KB;
-    expect((await prepareImage(small, undefined)).size).toBe(400 * KB);
+    expect((await prepared(small)).size).toBe(400 * KB);
 
     // A HEIC photo few browsers would show goes as a JPEG all the same.
     const heic = file('ảnh.heic', 'image/heic', 500 * KB);
     sizes[heic.name] = { width: 1600, height: 1200 };
     encoder.size = 600 * KB;
-    expect((await prepareImage(heic, undefined)).name).toBe('ảnh.jpg');
+    expect((await prepared(heic)).name).toBe('ảnh.jpg');
     expect(closed).toEqual(['nhỏ.jpg', 'lớn.jpg', 'nhỏ.jpg', 'ảnh.heic']);
-  });
-
-  it('sends a JPEG that carries Exif encoded again though that made it larger, so where it was taken stays here', async () => {
-    encoder.size = 600 * KB;
-    const exif = file('ảnh.jpg', 'image/jpeg', 500 * KB, jpeg(JFIF, EXIF, SOS));
-    // Its Exif after a byte that fills the space before its marker, as a JPEG may have.
-    const filled = file('đầy.jpg', 'image/jpeg', 500 * KB, jpeg(JFIF, [0xff], EXIF, SOS));
-    // Its Exif after a marker that stands alone (a restart marker), with no length.
-    const restarted = file('lại.jpg', 'image/jpeg', 500 * KB, jpeg([0xff, 0xd0], EXIF, SOS));
-    for (const photo of [exif, filled, restarted]) {
-      sizes[photo.name] = { width: 1600, height: 1200 };
-
-      const ready = await prepareImage(photo, undefined);
-
-      expect([ready.name, ready.type, ready.size]).toEqual([photo.name, 'image/jpeg', 600 * KB]);
-    }
-  });
-
-  it('keeps the original of a JPEG with no Exif before its picture: none at all, other metadata, or Exif-like bytes after', async () => {
-    encoder.size = 600 * KB;
-    const photos = [
-      file('trống.jpg', 'image/jpeg', 500 * KB),
-      file('xmp.jpg', 'image/jpeg', 500 * KB, jpeg(JFIF, XMP, SOS)),
-      // Bytes that read as Exif, but in the picture's data: after SOS.
-      file('sau.jpg', 'image/jpeg', 500 * KB, jpeg(JFIF, SOS, EXIF)),
-      // Bytes that read as Exif, in a file that does not start as a JPEG does.
-      file('lạ.jpg', 'image/jpeg', 500 * KB, [0, 0, ...EXIF, ...SOS]),
-    ];
-    for (const photo of photos) {
-      sizes[photo.name] = { width: 1600, height: 1200 };
-      expect(await prepareImage(photo, undefined), photo.name).toBe(photo);
-    }
   });
 
   it('leaves a PNG or a WebP picture that moves as it is, however large, and never decodes it', async () => {
     const moving = [
-      file('động.png', 'image/png', 900 * KB, png(['IHDR', 13], ['tEXt', 3], ['acTL', 8], ['fcTL', 26], ['IDAT', 64])),
-      file(
+      picture('động.png', 'image/png', png(900 * KB, ['IHDR', 13], ['tEXt', 3], ['acTL', 8], ['fcTL', 26], ['IDAT'])),
+      picture(
         'cờ.webp',
         'image/webp',
-        900 * KB,
-        webp(['VP8X', [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0]], ['ANIM', [0, 0, 0, 0, 0, 0]]),
+        webp(900 * KB, ['VP8X', [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0]], ['ANIM', [0, 0, 0, 0, 0, 0]], ['ANMF', []]),
       ),
       // An animation chunk with no flag; after a profile of odd length, padded.
-      file(
+      picture(
         'chạy.webp',
         'image/webp',
-        900 * KB,
-        webp(['VP8X', new Array<number>(10).fill(0)], ['ICCP', [1, 2, 3]], ['ANIM', [0, 0, 0, 0, 0, 0]]),
+        webp(
+          900 * KB,
+          ['VP8X', new Array<number>(10).fill(0)],
+          ['ICCP', [1, 2, 3]],
+          ['ANIM', [0, 0, 0, 0, 0, 0]],
+          ['ANMF', []],
+        ),
       ),
     ];
-    for (const picture of moving) {
-      sizes[picture.name] = { width: 4096, height: 1024 };
-      expect(await prepareImage(picture, undefined), picture.name).toBe(picture);
+    for (const one of moving) {
+      sizes[one.name] = { width: 4096, height: 1024 };
+      expect(await prepareImage(one, undefined), one.name).toBe(one);
     }
     expect(decoded).toEqual([]);
   });
@@ -303,17 +340,21 @@ describe('prepareImage', () => {
   it('scales a PNG or a WebP picture that does not move: one with no animation before its picture', async () => {
     const still = [
       // An animation control chunk after the image data does not make it move.
-      file('tĩnh.png', 'image/png', 900 * KB, png(['IHDR', 13], ['IDAT', 64], ['acTL', 8])),
-      file('ảnh.webp', 'image/webp', 900 * KB, webp(['VP8X', [0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0]], ['VP8 ', [0, 0]])),
-      file('nét.webp', 'image/webp', 900 * KB, webp(['VP8L', [0, 0]], ['ANIM', [0, 0, 0, 0, 0, 0]])),
+      picture('tĩnh.png', 'image/png', png(900 * KB, ['IHDR', 13], ['IDAT'], ['acTL', 8])),
+      picture('ảnh.webp', 'image/webp', webp(900 * KB, ['VP8X', [0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0]], ['VP8 ', [0, 0]])),
+      picture('nét.webp', 'image/webp', webp(900 * KB, ['VP8L', [0, 0]], ['ANIM', [0, 0, 0, 0, 0, 0]], ['ANMF', []])),
       // Animation chunks in files that do not start as a PNG or a WebP does: never read.
-      file('giả.png', 'image/png', 900 * KB, [...new Array<number>(8).fill(0), ...png(['acTL', 8]).slice(8)]),
-      file('giả.webp', 'image/webp', 900 * KB, [...ascii('RIFX'), ...webp(['ANIM', [0, 0, 0, 0, 0, 0]]).slice(4)]),
+      picture('giả.png', 'image/png', startingWith(png(900 * KB, ['acTL', 8], ['IDAT']), new Array<number>(8).fill(0))),
+      picture(
+        'giả.webp',
+        'image/webp',
+        startingWith(webp(900 * KB, ['ANIM', [0, 0, 0, 0, 0, 0]], ['ANMF', []]), ascii('RIFX')),
+      ),
     ];
-    for (const picture of still) {
-      sizes[picture.name] = { width: 4096, height: 1024 };
-      const ready = await prepareImage(picture, undefined);
-      expect([ready.name, ready.size]).toEqual([picture.name, 300 * KB]);
+    for (const one of still) {
+      sizes[one.name] = { width: 4096, height: 1024 };
+      const ready = await prepared(one);
+      expect([ready.name, ready.size]).toEqual([one.name, 300 * KB]);
     }
     expect(decoded.map((one) => one.name)).toEqual(['tĩnh.png', 'ảnh.webp', 'nét.webp', 'giả.png', 'giả.webp']);
   });
@@ -327,14 +368,14 @@ describe('prepareImage', () => {
 
     const wide = file('rộng.png', 'image/png', 900 * KB);
     sizes[wide.name] = { width: 4096, height: 1024 };
-    const png = await prepareImage(wide, undefined);
-    expect([png.name, png.type]).toEqual(['rộng.png', 'image/png']);
+    const pngPicture = await prepared(wide);
+    expect([pngPicture.name, pngPicture.type]).toEqual(['rộng.png', 'image/png']);
     expect(painted.at(-1)).toMatchObject({ width: 2048, height: 512, filled: false });
 
     const tall = file('cao.webp', 'image/webp', 900 * KB);
     sizes[tall.name] = { width: 1500, height: 3000 };
-    const webp = await prepareImage(tall, { type: 'image/jpeg' });
-    expect([webp.name, webp.type]).toEqual(['cao.webp', 'image/webp']);
+    const webpPicture = await prepared(tall, { type: 'image/jpeg' });
+    expect([webpPicture.name, webpPicture.type]).toEqual(['cao.webp', 'image/webp']);
     expect(painted.at(-1)).toMatchObject({ width: 1024, height: 2048, filled: false });
   });
 
@@ -366,7 +407,7 @@ describe('prepareImage', () => {
     const photo = file('ảnh.heic', 'image/heic', 2000 * KB);
     sizes[photo.name] = { width: 4032, height: 3024 };
 
-    const ready = await prepareImage(photo, { type: 'image/webp', quality: 0.7 });
+    const ready = await prepared(photo, { type: 'image/webp', quality: 0.7 });
 
     expect([ready.name, ready.type, ready.size]).toEqual(['ảnh.jpg', 'image/jpeg', 300 * KB]);
     expect(painted.map(({ encoded, filled }) => [encoded, filled])).toEqual([
@@ -408,7 +449,7 @@ describe('prepareImage', () => {
     const photo = file('ảnh.heic', 'image/heic', 2000 * KB);
     sizes[photo.name] = { width: 4032, height: 3024 };
 
-    const ready = await prepareImage(photo, undefined);
+    const ready = await prepared(photo);
 
     expect([ready.name, ready.type, ready.size]).toEqual(['ảnh.jpg', 'image/jpeg', 300 * KB]);
     expect(canvases).toEqual([
@@ -421,5 +462,213 @@ describe('prepareImage', () => {
       },
     ]);
     expect(document.querySelector('canvas')).toBeNull();
+  });
+
+  // With the policy on, no picture goes with where it was taken. Each of
+  // these is built here with a GPS directory, its latitude and longitude
+  // held apart from it, and the rest the fixtures say (testing/picture-
+  // metadata.ts), and each of them, whichever way it goes, must hold none of
+  // it anywhere: no GPS tag (0x8825) in either byte order, none of the exact
+  // bytes of its latitude and longitude, no XMP `exif:GPS` (locationIn).
+  describe('where a picture was taken', () => {
+    /**
+     * What `prepareImage` sends of `one`, and its bytes, which must hold
+     * nothing of where it was taken: `one` is said first to hold `holds`.
+     */
+    async function sent(one: File, holds: readonly string[]): Promise<{ ready: File; bytes: Uint8Array }> {
+      expect(locationIn(await bytesOf(one)), one.name).toEqual(expect.arrayContaining([...holds]));
+      const ready = await prepared(one);
+      const bytes = await bytesOf(ready);
+      expect(locationIn(bytes), one.name).toEqual([]);
+
+      return { ready, bytes };
+    }
+
+    it('takes it out of a JPEG under 100 KB in place, its Orientation kept, never decoding it', async () => {
+      const small = picture(
+        'nhỏ.jpg',
+        'image/jpeg',
+        jpeg([exifSegment(gpsExif('II', { thumbnail: true })), xmpSegment(), segment(0xed, PHOTOSHOP)], {
+          entropy: 8 * KB,
+        }),
+      );
+      sizes[small.name] = { width: 1600, height: 1200 };
+      expect(small.size).toBeLessThan(SMALL_IMAGE_SIZE);
+
+      const { bytes } = await sent(small, [
+        'the GPS tag, low byte first',
+        'the latitude (II)',
+        'the longitude (II)',
+        'exif:GPS',
+        'Photoshop 3.0',
+        "the place's name",
+      ]);
+
+      expect(shortField(bytes, exifAt(bytes), 0x0112)).toBe(6);
+      expect([decoded, painted]).toEqual([[], []]);
+    });
+
+    it('takes it out of a JPEG over 100 KB that went as it was, larger encoded again, with the pictures after its first', async () => {
+      const second = jpeg([exifSegment(gpsExif('II'))]);
+      const photo = picture(
+        'lớn.jpg',
+        'image/jpeg',
+        jpeg([exifSegment(gpsExif('MM')), MPF_SEGMENT], { entropy: 300 * KB, after: second }),
+      );
+      sizes[photo.name] = { width: 1600, height: 1200 };
+      encoder.size = photo.size + KB;
+
+      const { bytes } = await sent(photo, [
+        'the GPS tag, high byte first',
+        'the latitude (MM)',
+        'the longitude (MM)',
+        'the latitude (II)',
+      ]);
+
+      // The original, cleaned: decoded and encoded once, which came out larger.
+      expect([decoded.length, painted.length]).toEqual([1, 1]);
+      expect(bytes.length).toBe(photo.size - second.length - MPF_SEGMENT.length);
+      expect(shortField(bytes, exifAt(bytes), 0x0112)).toBe(6);
+
+      // Encoded again and smaller, it goes as made, with none of its metadata.
+      encoder.size = 200 * KB;
+      expect((await sent(photo, [])).bytes.length).toBe(200 * KB);
+    });
+
+    it('takes it out of a PNG in place, each checksum right: one that needs no scaling, and one that moves', async () => {
+      const exif = gpsExif('MM');
+      const still = picture(
+        'màn-hình.png',
+        'image/png',
+        pngWith(
+          [
+            chunk('eXIf', exif),
+            XMP_CHUNK,
+            textChunk('Raw profile type iptc', rawProfile('iptc', ascii(PLACE))),
+            textChunk('Comment', 'Made on this page.'),
+          ],
+          { size: 150 * KB },
+        ),
+      );
+      const moving = picture(
+        'động.png',
+        'image/png',
+        pngWith([chunk('acTL', [0, 0, 0, 2, 0, 0, 0, 0]), chunk('eXIf', gpsExif('II'))], { size: 150 * KB }),
+      );
+      sizes[still.name] = { width: 1200, height: 800 };
+      sizes[moving.name] = { width: 1200, height: 800 };
+
+      for (const [one, holds] of [
+        [still, ['the latitude (MM)', 'exif:GPS', 'a raw profile']],
+        [moving, ['the latitude (II)', 'the longitude (II)']],
+      ] as const) {
+        const { bytes } = await sent(one, holds);
+
+        expect(pngChecksumsHold(bytes), one.name).toBe(true);
+        // Its Orientation, in the eXIf chunk's TIFF structure, just after its name.
+        expect(shortField(bytes, indexOf(bytes, ascii('eXIf')) + 4, 0x0112), one.name).toBe(6);
+      }
+      // The still one decoded, to know it needs no scaling; the moving one never; neither encoded.
+      expect([decoded.map((one) => one.name), painted]).toEqual([['màn-hình.png'], []]);
+    });
+
+    it('takes it out of a WebP in place, its RIFF size right: its EXIF, its XMP with its flag, and one that moves', async () => {
+      const exif = picture(
+        'exif.webp',
+        'image/webp',
+        webpWith([riffChunk('EXIF', gpsExif('II'))], { flags: 0x08, size: 150 * KB }),
+      );
+      const xmp = picture(
+        'xmp.webp',
+        'image/webp',
+        webpWith([riffChunk('XMP ', XMP_PACKET)], { flags: 0x04, size: 150 * KB }),
+      );
+      const moving = picture(
+        'cờ.webp',
+        'image/webp',
+        webpWith([riffChunk('ANIM', [0, 0, 0, 0, 0, 0]), riffChunk('EXIF', [...ascii('Exif\0\0'), ...gpsExif('MM')])], {
+          flags: 0x0a,
+          size: 150 * KB,
+        }),
+      );
+      for (const one of [exif, xmp, moving]) {
+        sizes[one.name] = { width: 1200, height: 800 };
+      }
+
+      for (const [one, holds, flags] of [
+        [exif, ['the latitude (II)', 'the longitude (II)'], 0x08],
+        [xmp, ['exif:GPS', "the place's name"], 0],
+        [moving, ['the latitude (MM)', 'the longitude (MM)'], 0x0a],
+      ] as const) {
+        const { bytes } = await sent(one, holds);
+
+        expect(webpChunks(bytes).riff, one.name).toBe(bytes.length - 8);
+        expect((bytes[20] ?? 0) & 0x0e, one.name).toBe(flags);
+      }
+      expect(painted).toEqual([]);
+    });
+
+    it("takes it out of a HEIC photo that came with no type, which the browser can't decode, in place, as an image/heic", async () => {
+      const exif = gpsExif('II', { thumbnail: true });
+      const photo = picture(
+        'IMG_0004.HEIC',
+        '',
+        heic(exif, { split: 10 + nextDirectory(exif) - 4, base: true, xmpInIdat: true, size: 300 * KB }),
+      );
+
+      const { ready, bytes } = await sent(photo, ['the latitude (II)', 'the longitude (II)', 'exif:GPS']);
+
+      // Tried, and the browser could not decode it: in place, its boxes say where everything is.
+      expect(decoded.map((one) => one.name)).toEqual(['IMG_0004.HEIC']);
+      expect([ready.name, ready.type, bytes.length]).toEqual(['IMG_0004.HEIC', 'image/heic', photo.size]);
+      expect(shortField(bytes, exifAt(bytes), 0x0112)).toBe(6);
+    });
+
+    it('takes it out of the original that goes when anything on the way throws', async () => {
+      const photo = picture('lỗi.jpg', 'image/jpeg', jpeg([exifSegment(gpsExif('II'))], { entropy: 300 * KB }));
+      // A picture decoded with a size that cannot be read.
+      vi.stubGlobal('createImageBitmap', async () => ({
+        get width(): number {
+          throw new Error('The picture went away.');
+        },
+        height: 3000,
+        close: () => undefined,
+      }));
+
+      const { ready } = await sent(photo, ['the GPS tag, low byte first', 'the latitude (II)', 'the longitude (II)']);
+
+      expect([ready.name, ready.type, ready.size]).toEqual(['lỗi.jpg', 'image/jpeg', photo.size]);
+    });
+
+    it('fails closed on a container it cannot read that shows where it was taken: encoded again, even larger or moving, or refused', async () => {
+      // IFD0 said to be far outside the structure: an Exif it cannot read.
+      const outside = tiff('MM', { fields: [[0x0112, 3, [6]]] });
+      outside.splice(4, 4, 0x7f, 0, 0, 0);
+      const broken = picture('hỏng.jpg', 'image/jpeg', jpeg([segment(0xe1, [...ascii('Exif\0\0'), ...outside])]));
+      // An eXIf chunk whose TIFF structure has no byte order, in a PNG that moves.
+      const moving = picture(
+        'hỏng.png',
+        'image/png',
+        pngWith([chunk('acTL', [0, 0, 0, 2, 0, 0, 0, 0]), chunk('eXIf', [...ascii('XX'), ...gpsExif('II').slice(2)])], {
+          size: 150 * KB,
+        }),
+      );
+      sizes[broken.name] = { width: 1600, height: 1200 };
+      sizes[moving.name] = { width: 1600, height: 1200 };
+      encoder.size = 300 * KB;
+
+      // Where the browser can decode it: encoded again, as a photo is, or in its own type.
+      const photo = await prepared(broken);
+      expect([photo.name, photo.type, photo.size]).toEqual(['hỏng.jpg', 'image/jpeg', 300 * KB]);
+      const frame = await prepared(moving);
+      expect([frame.name, frame.type, frame.size]).toEqual(['hỏng.png', 'image/png', 300 * KB]);
+      expect(painted.map(({ encoded }) => encoded?.type)).toEqual(['image/jpeg', 'image/png']);
+
+      // Where it cannot: refused, never sent; or sent as it was, if the host says so.
+      const heicPhoto = picture('lạ.heic', '', heic(gpsExif('MM'), { method: 2, size: 300 * KB }));
+      await expect(prepareImage(heicPhoto, undefined)).resolves.toBeNull();
+      await expect(prepareImage(heicPhoto, { unreadable: 'send' })).resolves.toBe(heicPhoto);
+      await expect(prepareImage(broken, { unreadable: 'send' })).resolves.toBe(broken);
+    });
   });
 });

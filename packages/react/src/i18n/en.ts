@@ -386,6 +386,7 @@ export const EN = {
   'rich-editor.insert-mention-hint': 'Opens the list of members',
   'rich-editor.upload-too-large': '{{ name }} is larger than {{ limit }}.',
   'rich-editor.upload-type-refused': "{{ name }} can't be added: this type of file isn't accepted.",
+  'rich-editor.upload-location-refused': "{{ name }} can't be added: the location saved in it couldn't be removed.",
   'rich-editor.uploading': 'Uploading {{ name }}…',
   'rich-editor.upload-progress': 'Uploading {{ name }}… {{ percent }}%',
   'rich-editor.upload-failed': 'Could not upload {{ name }}. Try again.',

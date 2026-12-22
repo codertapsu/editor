@@ -1,5 +1,6 @@
 import { createSchemaExtensions } from '@codertapsu/editor-core';
 import { seedYDoc } from '@codertapsu/editor-core/collab';
+import { bytesOf, exifSegment, gpsExif, heic, jpeg, locationIn, plainPicture } from '@testing/picture-metadata';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { Collaboration } from '@tiptap/extension-collaboration';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
@@ -63,17 +64,13 @@ const MEDIA = ['image', 'video', 'file'] as const;
 
 const MB = 1024 * 1024;
 
-/** A file of `size` bytes. */
-const file = (name: string, type: string, size = 16): File => new File([new Uint8Array(size)], name, { type });
-
-/** A JPEG photo of `size` bytes, which says where it was taken (Exif) when `exif`. */
-const photo = (name: string, size: number, exif: boolean): File => {
-  const bytes = new Uint8Array(size);
-  // Its first marker, then an APP1 segment of 8 bytes: "Exif" and two zero bytes.
-  bytes.set([0xff, 0xd8, 0xff, 0xe1, 0, 8, ...(exif ? [0x45, 0x78, 0x69, 0x66] : [0, 0, 0, 0]), 0, 0]);
-
-  return new File([bytes], name, { type: 'image/jpeg' });
-};
+/**
+ * A file of `size` bytes: a picture with nothing in it to take out
+ * (plainPicture) where its type says it is one, or its name does (a HEIC or
+ * HEIF photo that came with no type); zeros for any other.
+ */
+const file = (name: string, type: string, size = 16): File =>
+  new File([plainPicture(type || (/\.(heic|heif|hif)$/i.test(name) ? 'image/heic' : ''), size)], name, { type });
 
 /** The blocks of a document, as `type:what` (a picture's address, a file's name, a line's text), at any depth. */
 function blocks(doc: JSONContent): string[] {
@@ -285,6 +282,20 @@ describe('uploads in the editor', () => {
     return end;
   };
   const cards = (): HTMLElement[] => Array.from(element.querySelectorAll<HTMLElement>('.zre-upload'));
+  /**
+   * The upload asked for `name`. A picture is read before it goes, for
+   * where it was taken (prepareImage), so the upload of a file that came
+   * after it may be asked for first: the blocks go in in their order all
+   * the same.
+   */
+  const askedFor = (name: string): Asked => {
+    const one = asked.find((each) => each.file.name === name);
+    if (!one) {
+      throw new Error(`no upload asked for ${name}`);
+    }
+
+    return one;
+  };
   const action = (card: HTMLElement, name: 'cancel' | 'retry' | 'remove') =>
     card.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!;
   /**
@@ -949,6 +960,82 @@ describe('uploads in the editor', () => {
     ]);
   });
 
+  it('sends a picture with nothing of where it was taken, though it needed no making smaller', async () => {
+    const pictures = stubPictures({});
+    const photo = new File([Uint8Array.from(jpeg([exifSegment(gpsExif('II'))], { entropy: 8 * 1024 }))], 'nhỏ.jpg', {
+      type: 'image/jpeg',
+    });
+    expect(locationIn(await bytesOf(photo))).toEqual(
+      expect.arrayContaining(['the GPS tag, low byte first', 'the latitude (II)', 'the longitude (II)']),
+    );
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([photo]) });
+    await until(() => asked.length === 1);
+
+    // The same picture, in place, never decoded: under 100 KB, it needed no scaling.
+    const sent = asked[0]!.file;
+    expect([sent.name, sent.type, sent.size]).toEqual(['nhỏ.jpg', 'image/jpeg', photo.size]);
+    expect(locationIn(await bytesOf(sent))).toEqual([]);
+    expect(pictures.decoded).toEqual([]);
+    asked[0]!.resolve('https://example.com/nho.jpg');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai', 'image:https://example.com/nho.jpg', 'p:']);
+  });
+
+  it('refuses a picture whose location could not be taken out, naming it, and puts the others in', async () => {
+    // A browser that reads no HEIC: the photo cannot be encoded again either.
+    vi.stubGlobal('createImageBitmap', () =>
+      Promise.reject(new DOMException('The source image could not be decoded.', 'InvalidStateError')),
+    );
+    // Its Exif item is stored in a way the editor does not read (the third
+    // of iloc's construction methods): where it was taken could be anywhere
+    // in it.
+    const unreadable = new File([Uint8Array.from(heic(gpsExif('MM'), { method: 2, size: 300 * 1024 }))], 'lạ.heic', {
+      type: 'image/heic',
+    });
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [unreadable, file('ảnh.png', 'image/png')]);
+
+    await until(() => asked.length === 1 && cards().length === 1);
+    await noticeSays("lạ.heic can't be added: the location saved in it couldn't be removed.");
+    expect(asked[0]!.file.name).toBe('ảnh.png');
+    asked[0]!.resolve('https://example.com/anh.png');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai', 'image:https://example.com/anh.png', 'p:']);
+
+    // Unless the host says such a picture may go as it was: then it does.
+    mounted!.update({ host: { upload, imagePolicy: { unreadable: 'send' } } });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [unreadable]);
+    await until(() => asked.length === 2);
+    expect(asked[1]!.file).toBe(unreadable);
+  });
+
+  it('keeps the picture a refused one was to replace, and names it', async () => {
+    vi.stubGlobal('createImageBitmap', () =>
+      Promise.reject(new DOMException('The source image could not be decoded.', 'InvalidStateError')),
+    );
+    const unreadable = new File([Uint8Array.from(heic(gpsExif('II'), { method: 2, size: 300 * 1024 }))], 'lạ.heic', {
+      type: 'image/heic',
+    });
+    const handle = await mount({ host: { upload }, defaultValue: IMAGE_DOC });
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+
+    button('Replace image')!.click();
+    choose('image', [unreadable]);
+
+    await until(() => notice() !== '' && !notice().startsWith('Uploading'));
+    expect(notice()).toBe("lạ.heic can't be added: the location saved in it couldn't be removed.");
+    expect(asked).toEqual([]);
+    expect(blocks(handle.getJSON()).filter((block) => block !== 'p:')).toEqual(['image:https://example.com/old.png']);
+  });
+
   it('makes a picture that replaces another smaller before it uploads', async () => {
     stubPictures({ 'mới.heic': [4032, 3024] });
     const handle = await mount({ host: { upload, maxFileSize: () => 2 * MB }, defaultValue: IMAGE_DOC });
@@ -963,22 +1050,6 @@ describe('uploads in the editor', () => {
     asked[0]!.resolve('https://example.com/moi.jpg');
     await until(() => notice() === '');
     expect(blocks(handle.getJSON())).toContain('image:https://example.com/moi.jpg');
-  });
-
-  it('refuses a photo that says where it was taken once made larger than the limit, rather than send its original', async () => {
-    const pictures = stubPictures({ 'đi.jpg': [1600, 1200], 'nhà.jpg': [1600, 1200] }, undefined, 2100 * 1024);
-    await mount({ host: { upload, maxFileSize: () => 2 * MB }, defaultValue: TWO_LINES });
-    tiptap().commands.setTextSelection(endOf('Hai'));
-    await pickFromSheet('image');
-    const plain = photo('nhà.jpg', 1900 * 1024, false);
-    choose('image', [photo('đi.jpg', 1900 * 1024, true), plain]);
-
-    // With no Exif, the original goes: encoded again, it came out larger.
-    await until(() => asked.length === 1 && notice() !== '');
-    expect(asked[0]!.file).toBe(plain);
-    expect(notice()).toBe('đi.jpg is larger than 2.0 MB.');
-    expect(pictures.decoded).toEqual(['đi.jpg', 'nhà.jpg']);
-    expect(shown()).toEqual(['p:Một', 'p:Hai', 'card:nhà.jpg']);
   });
 
   it('says so under the editor when what sends a file did not load, sending nothing, and loads it again for the next', async () => {
@@ -1114,14 +1185,11 @@ describe('uploads in the editor', () => {
     expect(event.defaultPrevented).toBe(true);
     await until(() => asked.length === 2);
     // A picture as a picture; a sound, as anything else, as a file.
-    expect(asked.map((one) => [one.file.name, one.options.kind])).toEqual([
-      ['chụp.png', 'image'],
-      ['ghi.m4a', 'file'],
-    ]);
+    expect([askedFor('chụp.png').options.kind, askedFor('ghi.m4a').options.kind]).toEqual(['image', 'file']);
     expect(shown()).toEqual(['p:Một', 'card:chụp.png', 'card:ghi.m4a', 'p:Hai']);
 
-    asked[0]!.resolve('https://example.com/chup.png');
-    asked[1]!.resolve('https://example.com/ghi.m4a');
+    askedFor('chụp.png').resolve('https://example.com/chup.png');
+    askedFor('ghi.m4a').resolve('https://example.com/ghi.m4a');
     await until(() => cards().length === 0);
     expect(blocks(handle.getJSON())).toEqual(['p:Một', 'image:https://example.com/chup.png', 'file:ghi.m4a', 'p:Hai']);
   });
@@ -1155,7 +1223,7 @@ describe('uploads in the editor', () => {
     await until(() => asked.length === 3);
 
     expect([named.defaultPrevented, located.defaultPrevented]).toEqual([true, true]);
-    expect(asked.map((one) => one.file.name)).toEqual(['ảnh.png', 'bảng.pdf', 'ghi.m4a']);
+    expect(asked.map((one) => one.file.name).sort()).toEqual(['bảng.pdf', 'ghi.m4a', 'ảnh.png']);
     expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai']);
   });
 

@@ -383,6 +383,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.insert-mention-hint': 'Mở danh sách thành viên',
   'rich-editor.upload-too-large': '{{ name }} lớn hơn {{ limit }}.',
   'rich-editor.upload-type-refused': 'Không thêm được {{ name }}: loại tệp này không được chấp nhận.',
+  'rich-editor.upload-location-refused': 'Không thêm được {{ name }}: không xóa được vị trí lưu trong ảnh.',
   'rich-editor.uploading': 'Đang tải lên {{ name }}…',
   'rich-editor.upload-progress': 'Đang tải lên {{ name }}… {{ percent }}%',
   'rich-editor.upload-failed': 'Không tải lên được {{ name }}. Hãy thử lại.',
