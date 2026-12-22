@@ -94,7 +94,10 @@ describe('the find bar', () => {
   const bar = () => document.querySelector<HTMLElement>('[role="search"]');
   const field = () => bar()?.querySelector<HTMLInputElement>('input[aria-label="Find in note"]') ?? null;
   const replaceField = () => bar()?.querySelector<HTMLInputElement>('input[aria-label="Replace with"]') ?? null;
-  const count = () => bar()?.querySelector('[role="status"]')?.textContent ?? null;
+  /** The count as it shows: "1/3". */
+  const count = () => bar()?.querySelector('.zre-find__count')?.textContent ?? null;
+  /** What a screen reader is told: "1 of 3". */
+  const said = () => bar()?.querySelector('[role="status"]')?.textContent ?? null;
   const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
   const replaceToggle = () => bar()?.querySelector<HTMLButtonElement>('button[aria-expanded]') ?? null;
   const highlights = () => [...element.querySelectorAll('.zre-find-match')].map((match) => match.textContent);
@@ -211,6 +214,38 @@ describe('the find bar', () => {
     field()!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
     await until(() => highlights()[0] === 'bốn');
     expect(looked()).toEqual(['bốn']);
+  });
+
+  it('tells a screen reader "1 of 3" once typing pauses, and at once after Next or Previous', async () => {
+    await open('hai ba hai bốn hai');
+    // Shown as "1/3", which a screen reader would read out as a fraction.
+    expect(bar()!.querySelector('.zre-find__count')!.getAttribute('aria-hidden')).toBe('true');
+
+    typeInto(field()!, 'xyz');
+    await until(() => count() === 'No results');
+    expect(said()).toBe('');
+    // Typing goes on: only the count it settles on is said.
+    typeInto(field()!, 'hai');
+    await until(() => count() === '1/3');
+    await pause(200);
+    expect(said()).toBe('');
+    await until(() => said() === '1 of 3');
+
+    press(field()!, 'Enter');
+    await pause(50);
+    expect(said()).toBe('2 of 3');
+    button('Previous match')!.click();
+    await pause(50);
+    expect(said()).toBe('1 of 3');
+    button('Previous match')!.click();
+    await pause(50);
+    expect([count(), said()]).toEqual(['3/3', '3 of 3']);
+
+    // The field emptied: nothing to say, and no "No results".
+    typeInto(field()!, '');
+    await until(() => count() === '');
+    await until(() => said() !== '3 of 3');
+    expect(said()).toBe('');
   });
 
   it('says when nothing matches, and counts case and accents only when asked', async () => {

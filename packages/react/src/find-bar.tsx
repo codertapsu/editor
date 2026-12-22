@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { createFindSession, FIND_DELAY_MS, type FindBand } from './editor/find-session.js';
+import { createFindSession, FIND_DELAY_MS, type FindBand, type FindResult } from './editor/find-session.js';
 import { useEditorHost } from './editor-host.js';
 import { DockButton, Icon, keepFocus } from './mobile/dock-button.js';
 import { swallowEscapeKeyup } from './mobile/insert-sheet.js';
@@ -47,6 +47,9 @@ function loadReplace(): Promise<ReplaceCode> {
 /** Whether a key press is a keyboard still composing a word, which takes Enter and Escape as its own. */
 const composing = (event: ReactKeyboardEvent): boolean => event.nativeEvent.isComposing || event.keyCode === 229;
 
+/** How long typing pauses before a screen reader is told the count, which it would hear again for each letter. */
+const SAY_DELAY_MS = 500;
+
 interface FindBarProps {
   editor: Editor;
   /** Counts each time the bar is asked for (Mod-F, Find): its field takes focus again, with the selection's text. */
@@ -69,7 +72,8 @@ interface FindBarProps {
  * mouse, on the keyboard on a phone. Its field finds what is typed in it, in
  * every text block of the note (createFindSession), once typing pauses or a
  * keyboard has composed the word: "3/12" says which match is current, "No
- * results" that there is none. Enter goes to the next match
+ * results" that there is none. A screen reader is told "3 of 12" once typing
+ * pauses, and at once after Next or Previous. Enter goes to the next match
  * and Shift+Enter to the one before, as the arrows do; Mod-F again selects
  * the field's text. "Aa" makes case count and "Áá" accents, both off at
  * first, so that "viet" finds "Việt" and "VIỆT". Replace, while the editor
@@ -108,6 +112,8 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   const [replacing, setReplacing] = useState(false);
   // The replace row's code came in: drawn again, with it.
   const [, arrived] = useState(0);
+  // What a screen reader is told, in a live region of its own: the count in words.
+  const [said, setSaid] = useState('');
   const typing = useRef(0);
   const fieldComposing = useRef(false);
   const language = textLanguage(useEditorHost().i18n?.locale());
@@ -201,6 +207,33 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
     close();
   };
 
+  const number = new Intl.NumberFormat(language);
+  const wordsOf = (shown: FindResult) =>
+    shown.current !== -1
+      ? t('rich-editor.find-count', '{{ current }} of {{ count }}', {
+          current: number.format(shown.current + 1),
+          count: number.format(shown.count),
+        })
+      : shown.text !== ''
+        ? t('rich-editor.find-none', 'No results')
+        : '';
+  const words = wordsOf(result);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSaid(words), SAY_DELAY_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [words]);
+
+  // Next or Previous: said at once, as the person asked for it.
+  const move = (back: boolean) => {
+    if (back) {
+      session.previous();
+    } else {
+      session.next();
+    }
+    setSaid(wordsOf(session.get()));
+  };
+
   const onFieldKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' && !composing(event)) {
       event.preventDefault();
@@ -208,11 +241,7 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
       const { value } = event.currentTarget;
       session.search({ text: value, matchCase, matchAccents });
       searchNow(value);
-      if (event.shiftKey) {
-        session.previous();
-      } else {
-        session.next();
-      }
+      move(event.shiftKey);
     } else if (
       event.key.toLowerCase() === 'f' &&
       (isMacOS() ? event.metaKey : event.ctrlKey) &&
@@ -233,7 +262,6 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
     }
   };
 
-  const number = new Intl.NumberFormat(language);
   const count =
     result.current !== -1
       ? `${number.format(result.current + 1)}/${number.format(result.count)}`
@@ -268,8 +296,11 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
         }}
         onKeyDown={onFieldKeyDown}
       />
-      <span className="zre-find__count" role="status">
+      <span className="zre-find__count" aria-hidden="true">
         {count}
+      </span>
+      <span className="zre-visually-hidden" role="status">
+        {said}
       </span>
     </div>
   );
@@ -278,10 +309,13 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
       <DockButton
         label={t('rich-editor.find-previous', 'Previous match')}
         disabled={result.count === 0}
-        onPress={session.previous}>
+        onPress={() => move(true)}>
         <Icon name="arrow_upward" />
       </DockButton>
-      <DockButton label={t('rich-editor.find-next', 'Next match')} disabled={result.count === 0} onPress={session.next}>
+      <DockButton
+        label={t('rich-editor.find-next', 'Next match')}
+        disabled={result.count === 0}
+        onPress={() => move(false)}>
         <Icon name="arrow_downward" />
       </DockButton>
     </>

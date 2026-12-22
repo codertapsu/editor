@@ -190,6 +190,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.find-next': 'Kết quả sau',
   'rich-editor.find-match-case': 'Khớp chữ hoa/thường',
   'rich-editor.find-match-accents': 'Khớp dấu',
+  'rich-editor.find-count': '{{ current }} trên {{ count }}',
   'rich-editor.find-none': 'Không có kết quả',
   'rich-editor.find-replace': 'Thay thế',
   'rich-editor.find-replace-field': 'Thay thế bằng',

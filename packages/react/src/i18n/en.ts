@@ -193,6 +193,7 @@ export const EN = {
   'rich-editor.find-next': 'Next match',
   'rich-editor.find-match-case': 'Match case',
   'rich-editor.find-match-accents': 'Match accents',
+  'rich-editor.find-count': '{{ current }} of {{ count }}',
   'rich-editor.find-none': 'No results',
   'rich-editor.find-replace': 'Replace',
   'rich-editor.find-replace-field': 'Replace with',
