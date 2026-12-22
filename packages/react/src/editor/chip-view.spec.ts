@@ -205,7 +205,7 @@ describe('chips in the editor', () => {
     // Drawn only: the document, its HTML and its text keep what was stored.
     expect(editor.getJSON()).toEqual(stored);
     expect(editor.getHTML()).toBe(html);
-    expect(editor.getText()).toContain('@Old title');
+    expect(editor.getText()).toBe('Old title Ship it \n\nSecret plan Retired');
   });
 
   it('asks again after a failed resolve on the next need only: the editor taking focus', async () => {
@@ -274,7 +274,7 @@ describe('chips in the editor', () => {
 
     expect(shown()).toEqual(['Ngày mai', 'Thứ 6, 25/12', 'Some day']);
     expect(chips()[0]?.querySelector('svg')?.getAttribute('data-icon')).toBe('event');
-    expect(editor.getText()).toContain('@Thứ 3, 22/12/2026');
+    expect(editor.getText()).toBe('Thứ 3, 22/12/2026 Thứ 6, 25/12/2026 Some day');
   });
 
   it('draws the date again in a new language', () => {

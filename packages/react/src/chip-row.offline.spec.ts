@@ -117,7 +117,7 @@ describe('a chip’s row, and its Change, whose code cannot load', () => {
 
     expect(code.flowsTries).toBe(tries + 1);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(editor.getText()).toBe('Xem @Plan the launch');
+    expect(editor.getText()).toBe('Xem Plan the launch');
     dockButton('Change')?.click();
     await until(() => code.flowsTries === tries + 2);
   });

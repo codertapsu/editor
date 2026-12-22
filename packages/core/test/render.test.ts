@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { JSONContent } from '@tiptap/core';
+import { getText, getTextSerializersFromSchema, type JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
 import { createEnvelope, docMentionIds, docToHtml, docToText, getEditorSchema } from '../src/index.js';
@@ -269,6 +269,22 @@ describe('docToText', () => {
 
   it('says a chip with no label by its id, a day with none by the day, and a day that is none not at all', () => {
     expect(docToText(everyKind).split('\n')[1]).toBe('@u-1 t-1 n-1 2026-12-15 @g-1');
+  });
+});
+
+describe("the schema's text: a plain-text copy, and an editor's getText()", () => {
+  it('says each chip as chipAsText does, as docToText reads it', () => {
+    const schema = getEditorSchema();
+    const textSerializers = getTextSerializersFromSchema(schema);
+    const lines: string[] = [];
+    schema.nodeFromJSON(everyKind).forEach((block) => lines.push(getText(block, { textSerializers })));
+
+    expect(lines).toEqual([
+      'Ask @An about Fix the build in Minutes by 15 Dec with @Design and @Bình',
+      // A day that is none says nothing; the space typed before it stays, untrimmed.
+      '@u-1 t-1 n-1 2026-12-15 @g-1 ',
+    ]);
+    expect(lines.map((line) => line.trim())).toEqual(everyKindLines());
   });
 });
 

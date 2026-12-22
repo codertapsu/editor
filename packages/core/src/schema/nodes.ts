@@ -1,5 +1,6 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 
+import { chipAsText } from '../render/chip-text.js';
 import { positiveInt, safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { EMBED_ID_MAX, embedFrame, embedFramePolicy, embedSrc } from './embeds.js';
 
@@ -416,11 +417,13 @@ export const Mention = Node.create({
         'data-mention-type': shortString(kind, 32) ?? 'user',
         class: 'mention',
       }),
+      // Stored, and what an older reader shows: `@name` for every kind, as always.
       `@${name}`,
     ];
   },
 
+  // A plain-text copy, and an editor's getText(), say a chip as docToText does.
   renderText({ node }) {
-    return `@${shortString(node.attrs['label']) ?? ''}`;
+    return chipAsText(node.attrs);
   },
 });
