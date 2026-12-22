@@ -116,9 +116,9 @@ export default [
   // the second of them to land, find and replace, to what it measures with both plus about 1 kB.
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '69.3 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
-  // and the counts' parts, and find and replace, add code that loads later, in the chunks below:
-  // raised with each, to what it measures with them plus about 1 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '178.1 kB'),
+  // the counts' parts, find and replace, and what sends files add code that loads later, in the
+  // chunks below: raised with each, to what it measures with them plus about 1 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '188.4 kB'),
   chunk(
     '@codertapsu/editor-react, version history when it first opens',
     'packages/react/dist/mobile/history-sheet.js',
@@ -217,7 +217,8 @@ export default [
     entry: ['index'],
   }),
   entry('@codertapsu/editor-react/prettier, with what it loads later', 'packages/react/dist/prettier.js', '550 kB'),
-  // A document's stored chips are drawn in its first paint, so their styles are in the stylesheet,
-  // not in a chunk: raised with them, to what it measures with them plus about 0.5 kB.
-  stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '10.1 kB'),
+  // A document's stored chips are drawn in its first paint, and an upload's card the moment its file
+  // is picked, pasted or dropped, so their styles are in the stylesheet, not in a chunk: raised with
+  // each, to what it measures with them plus about 0.5 kB.
+  stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '10.85 kB'),
 ];
