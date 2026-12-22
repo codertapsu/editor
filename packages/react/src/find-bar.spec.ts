@@ -147,6 +147,22 @@ describe('the find bar', () => {
     expect([field()!.selectionStart, field()!.selectionEnd]).toEqual([0, 8]);
   });
 
+  it("takes Mod-F anywhere in the bar to its field, its text selected, and never to the browser's find", async () => {
+    await open('hai ba hai');
+    await find('hai', '1/2');
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+
+    expect(press(replaceField()!, 'f', { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(field());
+    expect([field()!.selectionStart, field()!.selectionEnd]).toEqual([0, 3]);
+    // From one of its buttons too.
+    const matchCase = button('Match case')!;
+    matchCase.focus();
+    expect(press(matchCase, 'f', { ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(field());
+  });
+
   it('leaves Mod-F to the browser on a comment or a description, which have no find', async () => {
     for (const profile of ['comment', 'description'] as const) {
       await mount({ profile, defaultValue: doc('Một hai') });

@@ -47,6 +47,10 @@ function loadReplace(): Promise<ReplaceCode> {
 /** Whether a key press is a keyboard still composing a word, which takes Enter and Escape as its own. */
 const composing = (event: ReactKeyboardEvent): boolean => event.nativeEvent.isComposing || event.keyCode === 229;
 
+/** Mod-F: Ctrl+F, or ⌘F on a Mac. */
+const isFindKey = (event: ReactKeyboardEvent): boolean =>
+  event.key.toLowerCase() === 'f' && (isMacOS() ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey;
+
 /** How long typing pauses before a screen reader is told the count, which it would hear again for each letter. */
 const SAY_DELAY_MS = 500;
 
@@ -74,9 +78,10 @@ interface FindBarProps {
  * keyboard has composed the word: "3/12" says which match is current, "No
  * results" that there is none. A screen reader is told "3 of 12" once typing
  * pauses, and at once after Next or Previous. Enter goes to the next match
- * and Shift+Enter to the one before, as the arrows do; Mod-F again selects
- * the field's text. "Aa" makes case count and "Áá" accents, both off at
- * first, so that "viet" finds "Việt" and "VIỆT". Replace, while the editor
+ * and Shift+Enter to the one before, as the arrows do; Mod-F again, anywhere
+ * in the bar, selects the field's text. "Aa" makes case count and "Áá"
+ * accents, both off at first, so that "viet" finds "Việt" and "VIỆT".
+ * Replace, while the editor
  * takes edits, shows the replace row (find-replace-row.tsx); if its code
  * cannot load, the editor's notice says so.
  *
@@ -221,6 +226,14 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   };
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (isFindKey(event)) {
+      // Mod-F again, wherever the bar has focus: the field's text, to type over, and never the browser's find.
+      event.preventDefault();
+      field.current?.focus({ preventScroll: true });
+      field.current?.select();
+
+      return;
+    }
     if (event.key !== 'Escape' || composing(event)) {
       return;
     }
@@ -265,15 +278,6 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
       session.search({ text: value, matchCase, matchAccents });
       searchNow(value);
       move(event.shiftKey);
-    } else if (
-      event.key.toLowerCase() === 'f' &&
-      (isMacOS() ? event.metaKey : event.ctrlKey) &&
-      !event.altKey &&
-      !event.shiftKey
-    ) {
-      // Mod-F again: the field's text, to type over, and never the browser's find.
-      event.preventDefault();
-      event.currentTarget.select();
     }
   };
 
