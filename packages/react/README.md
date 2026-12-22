@@ -16,6 +16,9 @@ The editor of [codertapsu/editor](https://github.com/codertapsu/editor): Tiptap 
   `**bold**`, `~~strike~~`, `` `code` ``, `==highlight==`.
 - With the host's [Markdown](#markdown), pasted Markdown takes its structure, as a step Undo takes
   back, and a note's More options copy it as Markdown, or download or share it as a `.md` file.
+- With the host's [AI help](#ai-help) too, a ✨ button makes the selection, or the whole text,
+  shorter, clearer or translated, summarises it, finds its action items and more: nothing is sent
+  before an action is chosen, and the answer goes in as one undo step.
 - `@` mentions (people, and days), `#` tasks, `[[` notes and `:` emoji are matched from the document,
   not from keys, so input methods that compose words (Vietnamese Telex and VNI among them) keep
   working. Tasks and notes come from the host: see [References](#references).
@@ -126,6 +129,7 @@ const host: EditorHost = {
   codeFormatter: prettierFormatter, // without it, code blocks have no Beautify
   history: versions, // a note's versions: without it, no Version history
   markdown: () => import('@codertapsu/editor-core/markdown'), // without it, no Markdown
+  ai: myAi, // AI help, with markdown: see AI help
   saveFile: (file) => appShell.save(file), // a file the editor made: without it, the browser saves it
   references: { task: tasks, note: notes }, // what "#" and "[[" link: see References
   openReference: ({ kind, id }) => openItem(kind, id), // a chip's Open; without it, a chip has none
@@ -719,6 +723,125 @@ cannot save a file a page makes lends `saveFile(file)`, which gets `{ name, type
 person cancelled) says nothing. Without it, a download goes through the browser, and a share through
 the system's share sheet, with the file where it takes one, else the text; where there is no share
 sheet, the note is copied instead.
+
+## AI help
+
+AI help is the host's to lend, with its [Markdown](#markdown), as the input and the answer are
+Markdown. Without `ai`, or without `markdown`, nothing of it shows. With both, the toolbar's text row
+has a ✨ button, "AI help", on every surface; a note with a mouse also has it in the toolbar over the
+selection, and as the last item of "/". It shows only while the editor takes edits, and never in
+code. It works on the selection, without the spaces and line breaks at its ends, which stay where
+they are, or on the whole text with nothing selected, or from "/". Two or more of a table's cells
+selected go together, as a table of their own.
+
+Lend the same `ai` object for as long as nothing changed (a module's constant, or `useMemo`): once
+it says AI help is off, its entries go as the sheet closes, for as long as the host lends that
+object, and another object brings them back. If the host takes `ai` or `markdown` back while the
+sheet is open, the sheet closes, its run aborted, and nothing of it comes back by itself.
+
+```ts
+import { type AiErrorKind, AiRunError, type EditorAi } from '@codertapsu/editor-react';
+
+// How the host maps its server's answer (the table below).
+const kindOf = (status: number): AiErrorKind =>
+  status === 429 ? 'busy' : status === 503 ? 'unavailable' : status === 403 || status === 501 ? 'off' : 'failed';
+
+const myAi: EditorAi = {
+  run: async ({ action, input, locale, target, signal }) => {
+    let response: Response;
+    try {
+      response = await fetch('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, input, locale, target }),
+        signal,
+      });
+    } catch (error) {
+      if (signal.aborted) {
+        throw error; // the AbortError, which the editor lets be
+      }
+      throw new AiRunError('unavailable'); // no answer at all
+    }
+    if (!response.ok) {
+      const message = (await response.json().catch(() => null))?.message ?? '';
+      const retryAfterSec = Number(response.headers.get('Retry-After')) || undefined;
+      throw new AiRunError(kindOf(response.status), message, { retryAfterSec });
+    }
+    return response.text(); // the answer, as Markdown
+  },
+  maxInput: 8000, // the default: the longest input, counted as input.length
+  targets: ['vi', 'en'], // the default: the languages Translate offers, as BCP 47 tags
+};
+```
+
+Each run is one `action`: `fix` (Fix spelling and grammar), `diacritics` (Add Vietnamese accents),
+`clearer`, `shorter`, `longer`, `formal`, `friendly`, `translate` (with `target`, one of `targets`),
+`summarise`, `actions` (Find action items, as `- [ ] ` lines) or `continue` (Continue writing, what
+comes next, alone). `input` is the text as editor-core's `docToMarkdown` writes it, a chip as a link
+(`[Mai Võ](user:mai)`); `locale` is the editor's language, `'vi'` or else `'en'`; and `signal` aborts
+when the person stops waiting (Cancel, or the sheet closed), when the run should stop too. Each action
+says what to do, not how: the host's server turns it into its own instructions.
+
+`run` rejects with an `AiRunError`, exported from the package in a module that imports nothing else,
+to say why it could not answer. It is known by its `kind`: one of the package's, a host's subclass
+too, or any error named `AiRunError` with a known `kind`, as one from a second copy of the package
+is. Any other rejection reads as `failed`, an `AbortError` too while `signal` has not aborted: the
+editor lets go of a run as the person stops it, so one that ends so by itself, at a time limit of the
+host's own, say, is a failure, which Retry sends again. The sheet never shows an error's own text,
+only a busy or off host's `message`, as it is: the host's words for the person, in their language.
+
+| The server's answer | `kind`        | What the sheet says                                                                                     | Retry                     |
+| ------------------- | ------------- | ------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 429                 | `busy`        | `message`, else that it is busy; with `retryAfterSec`, a line of its own says when it can be used again | off until `retryAfterSec` |
+| 503, or no answer   | `unavailable` | that it isn't working right now                                                                         | yes                       |
+| 403, 501            | `off`         | `message`, else that AI help isn't available here                                                       | none: it would not help   |
+| anything else       | `failed`      | that it couldn't answer this time                                                                       | yes                       |
+
+A wait may be seconds, for a rate, or hours, for a spending cap; one longer than a month is taken as
+a month. Retry and the actions stay off until it has passed, Back or not, for as long as the sheet is
+open, and whatever the host's words, a line says when that is: in a moment, in some minutes, or at a
+time of day (with its day, when that is not today), as the editor's language writes them. It is worked
+out from when the wait ends, again as the page shows again, since a phone stops timers in the
+background; nothing of it outlives the sheet.
+
+Nothing is sent before an action is chosen. The sheet first shows what would be sent: its first lines,
+and its length against `maxInput` ("1,234 / 8,000 characters"). Text with nothing but white space is
+never sent, and neither is text longer than `maxInput`, nor a part of it: the actions are then off, and
+a line says why, and how long the text is. The editor never logs the input or the answer.
+
+The answer is read as untrusted Markdown, as a paste is: an unsafe link or picture is left out, HTML is
+text, and what the editor may not write yet (`schemaCeiling`) is lowered. A chip stays a chip only if
+its `kind:id` was in the input, with the label it had there; any other is its label, as text. A
+picture stays only if the input held it, at that address; any other, written in line
+(`![alt](address)`) or by a reference (`![alt][name]`), goes before the answer is drawn or put in:
+drawing it would fetch its address, which may carry the note's words to any server, or make a request
+to the app's own with the person's cookies, when words someone else put in the note ask the model to.
+A link stays: it takes a tap. The answer shows read-only, drawn as the read view draws it, so a page
+that offers AI help loads editor-render's `content.css` too. Replace then puts it in place of the
+input, Insert below after the block the input ends in (with the whole text, after its last words; in
+a list, a table or an image slider, after the whole of it), and Continue writing's Insert on from the
+input's end, its first paragraph joining the one the input ends in; Retry sends the same again.
+Whichever goes in is one transaction and one undo step, with Undo in the notice; on a shared document
+it reaches everyone as one change of this person's.
+
+Replace is offered only where the input's Markdown carries all the text holds. Where it does not,
+Insert below is the only choice, and a line says why: videos, files and embeds would become links, a
+table of contents would go, tabs, steps and image sliders would be lowered, and underline, colours,
+alignment, indents, picture sizes and table widths would be lost. Nor is Replace offered where it
+would put the answer's table in a table's cell, which the editor never makes: Insert below puts it
+after the table. Nor is it offered for two or more of a table's cells, sent as a table of their own:
+the answer goes below the table, and a line says so.
+
+What AI help works on is followed through every change from the moment it opens, a collaborator's
+too. Once the text sent has changed, its words or its formatting, Replace is off, and a line says why;
+Insert below still works. An editor that takes no edits by the time an answer is chosen takes nothing,
+and the notice says so.
+
+The sheet, with what writes the input and puts the answer in, and the Vietnamese only the sheet
+says, is a chunk of its own (`editor-ai`), which loads with the host's Markdown the first time AI
+help opens. Meanwhile the sheet's frame shows, with Close and a line that says it is loading; closed
+meanwhile, nothing opens when they come. If they cannot load, offline say, the notice says so, and
+the next press asks again.
 
 ## Styles
 
