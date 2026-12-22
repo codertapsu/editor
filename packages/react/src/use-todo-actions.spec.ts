@@ -6,7 +6,9 @@ import type { Mock } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector, XmlElement, type XmlFragment, XmlText } from 'yjs';
 
+import { deleteBlock } from './editor/blocks.js';
 import { collaborationExtensions } from './editor/collaboration.js';
+import { deleting } from './editor/deleted.js';
 import { PROFILE_TOOLS } from './editor/profile-tools.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
@@ -433,6 +435,56 @@ describe("the host's to-do actions", () => {
       expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toMatch(/contract|Upstream/);
     });
 
+    it('in a failure whose notice the next tap takes away, as it runs the action again, which adds its chip', async () => {
+      run.mockImplementationOnce(() => Promise.reject(new Error('503'))).mockResolvedValueOnce(MADE);
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      await until(() => notice() === "Couldn't: Create task");
+      await until(() => !busy(dockButton()));
+
+      dockButton()?.click();
+      expect(run).toHaveBeenCalledTimes(2);
+      await until(() => element.querySelector('[data-type="mention"][data-mention-id="901"]') !== null);
+      expect(notice()).toBe('');
+    });
+
+    // The notice does not say which to-do failed: beside another's action, it would read as that one's.
+    it("in a failure whose notice the next tap takes away, another to-do's too", async () => {
+      run.mockImplementationOnce(() => Promise.reject(new Error('503')));
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      await until(() => notice() === "Couldn't: Create task");
+
+      await caretIn('Water');
+      dockButton()?.click();
+      expect(run).toHaveBeenCalledTimes(2);
+      await until(() => busy(dockButton()));
+      expect(notice()).toBe('');
+    });
+
+    it('in a failure whose notice another took the place of, which the next tap leaves: a block deleted, say', async () => {
+      run.mockImplementationOnce(() => Promise.reject(new Error('503')));
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      await until(() => notice() === "Couldn't: Create task");
+      await until(() => !busy(dockButton()));
+      await caretIn('After');
+      editor()
+        .chain()
+        .command(({ state, dispatch }) => deleting('block', deleteBlock)(state, dispatch))
+        .run();
+      await until(() => notice() === 'Block deleted.');
+
+      await caretIn('Call');
+      dockButton()?.click();
+      expect(run).toHaveBeenCalledTimes(2);
+      await until(() => busy(dockButton()));
+      expect(notice()).toBe('Block deleted.');
+    });
+
     it('in Vietnamese where the editor speaks it', async () => {
       run.mockImplementation(() => Promise.reject(new Error('503')));
       await mount({
@@ -704,6 +756,19 @@ describe("the host's to-do actions", () => {
 
       await until(() => notice() === NOT_ADDED);
       expect(editor().getJSON()).toEqual(before);
+    });
+
+    it("says no more that one couldn't be added once the next tap runs the action again, which adds its chip", async () => {
+      run.mockResolvedValueOnce({ id: '901', label: 'Untitled' } as TodoChip).mockResolvedValueOnce(MADE);
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      await until(() => notice() === NOT_ADDED);
+      await until(() => !busy(dockButton()));
+
+      dockButton()?.click();
+      await until(() => has('901'));
+      expect(notice()).toBe('');
     });
 
     it("keeps a chip's label to 512 characters, and a person's chip where the action names one", async () => {

@@ -152,12 +152,14 @@ describe("a to-do action's chunk, loaded as its buttons first show", () => {
     expect(loadTodoCode()).toBe(loadTodoCode());
     expect(run).not.toHaveBeenCalled();
 
-    // In now: a tap runs the action at once, inside it.
+    // In now: a tap runs the action at once, inside it, and "Getting ready…" goes.
     letGo();
     await loadTodoCode();
+    expect(first.notice()).toBe(PREPARING);
     first.button()?.click();
     expect(ranIn).toEqual(['click']);
     await until(() => first.button()?.getAttribute('aria-busy') === 'true');
+    await until(() => first.notice() === '');
     expect(chunk.asked).toBe(4);
   });
 

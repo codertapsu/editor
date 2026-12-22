@@ -5,7 +5,7 @@ import type { RefObject } from 'react';
 
 import type { TodoAction } from '../models/todo-action.model.js';
 import type { TodoChip } from '../models/todo-chip.model.js';
-import type { TodoActionsOptions } from '../use-todo-actions.js';
+import type { TodoRunOptions } from '../use-todo-actions.js';
 
 import { afterComposition } from './after-composition.js';
 import { chipFits } from './chip-fits.js';
@@ -135,7 +135,7 @@ async function finishTodoAction(
   editor: Editor,
   run: TodoRun,
   result: Promise<TodoChip | void>,
-  { notify, translate }: TodoActionsOptions,
+  { notify, translate }: TodoRunOptions,
 ): Promise<void> {
   let value: unknown;
   try {
@@ -185,7 +185,7 @@ async function finishTodoAction(
 export function pressTodoAction(
   editor: Editor,
   action: TodoAction,
-  options: RefObject<TodoActionsOptions>,
+  options: RefObject<TodoRunOptions>,
   redraw: () => void,
 ): void {
   const at = todoAt(editor.state);

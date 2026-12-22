@@ -44,6 +44,17 @@ export interface TodoActionsOptions {
   translate: RefObject<EditorTranslate>;
 }
 
+/**
+ * What runs an action (pressTodoAction) says how it ended with: `notify`
+ * takes a notice only, which the to-do actions remember as their own, for
+ * the next tap that runs one to take away (useTodoActions); `translate`,
+ * the editor's words.
+ */
+export interface TodoRunOptions {
+  notify: (notice: EditorNotice) => void;
+  translate: RefObject<EditorTranslate>;
+}
+
 /** What the dock's text row and the selection toolbar offer in a to-do. */
 export interface TodoActions {
   actions: readonly TodoAction[];
@@ -63,11 +74,25 @@ export interface TodoActions {
  * the chunk is in, on a slow connection, runs nothing, as a window the
  * action opened once the tap is over would be refused: the notice asks to
  * try again in a moment, as More options does for Markdown, and says so
- * where the chunk could not load.
+ * where the chunk could not load. Once it is in, a tap runs the action, and
+ * takes away what the to-do actions said last: "Getting ready…", that the
+ * chunk could not load, that an action failed or that its chip could not be
+ * added. The notice does not say which to-do it was about, so beside the
+ * action now running it would read as that one's, and invite another tap:
+ * a second task, in the host.
  */
 export function useTodoActions(editor: Editor | null, options: TodoActionsOptions): TodoActions | null {
-  const latest = useRef(options);
-  latest.current = options;
+  // What the to-do actions said last, as it may still show: theirs to take away (press).
+  const said = useRef<EditorNotice | null>(null);
+  const given: TodoRunOptions = {
+    notify: (notice) => {
+      said.current = notice;
+      options.notify(notice);
+    },
+    translate: options.translate,
+  };
+  const latest = useRef(given);
+  latest.current = given;
   // The buttons are drawn again as an action starts and ends.
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const { actions } = options;
@@ -76,8 +101,16 @@ export function useTodoActions(editor: Editor | null, options: TodoActionsOption
   }
 
   const press = (action: TodoAction) => {
-    if (todoCode) {
-      todoCode.pressTodoAction(editor, action, latest, redraw);
+    const code = todoCode;
+    code?.pressTodoAction(editor, action, latest, redraw);
+    if (code) {
+      // Out of date now that an action runs, whichever to-do it was about. Only their own, the very
+      // notice: one the editor said since stays, as would one that only reads the same.
+      const shown = said.current;
+      said.current = null;
+      if (shown) {
+        options.notify((current) => (current === shown ? null : current));
+      }
 
       return;
     }
