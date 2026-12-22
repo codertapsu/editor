@@ -300,6 +300,8 @@ export interface FindSession {
   show(): void;
   /** Goes to the current match unless it was gone to or can be seen: whether it had to, which was all a press did then. */
   reveal(): boolean;
+  /** Takes every highlight away until the matches are found again: before a change that replaces them all. */
+  clear(): void;
   /** Every match now, found again first if the document changed. */
   matches(): readonly FindMatch[];
   /** The current match now, found again first if the document changed; null without one. */
@@ -603,6 +605,13 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
       go(current);
 
       return true;
+    },
+    clear: () => {
+      window.clearTimeout(timer);
+      timer = 0;
+      if (!editor.isDestroyed) {
+        drawFindHighlights(editor.view, DecorationSet.empty);
+      }
     },
     matches: () => {
       flush();

@@ -50,7 +50,9 @@ export function replaceCurrent(editor: Editor, session: FindSession, text: strin
 /**
  * Every match replaced with `text` in one change, so one Undo takes them all
  * back: the last first, so each one before it is still where it was found.
- * How many were replaced; none while the editor takes no edits.
+ * The highlights go first: the change would move each one through each of
+ * its steps, only for them to be drawn again for what is left. How many were
+ * replaced; none while the editor takes no edits.
  */
 export function replaceAll(editor: Editor, session: FindSession, text: string): number {
   const matches = session.matches();
@@ -61,6 +63,7 @@ export function replaceAll(editor: Editor, session: FindSession, text: string): 
   for (let index = matches.length - 1; index >= 0; index -= 1) {
     replaceIn(tr, matches[index]!, text);
   }
+  session.clear();
   dispatchApart(editor, tr);
   // Found again at once, so the bar says what is left now, not a moment later.
   session.matches();

@@ -4,6 +4,7 @@ import { createSchemaExtensions } from '@codertapsu/editor-core';
 import { seedYDoc } from '@codertapsu/editor-core/collab';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { Collaboration } from '@tiptap/extension-collaboration';
+import { DecorationSet } from '@tiptap/pm/view';
 
 import { withDetailsToggle } from './details-view.js';
 import { Find } from './find.js';
@@ -37,10 +38,10 @@ describe('replace', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     stop?.();
     editor?.destroy();
     document.body.replaceChildren();
-    vi.restoreAllMocks();
   });
 
   const details = { details: withDetailsToggle, words: () => ({ show: 'Show', hide: 'Hide' }) };
@@ -199,6 +200,16 @@ describe('replace', () => {
       expect(editor.state.doc.child(0).textContent).toBe('một hai');
       expect(editor.state.doc.child(1).attrs['open']).toBe(true);
     });
+  });
+
+  it('takes the highlights away before replacing every match, so its change moves none of them', () => {
+    create('hai', p(text('một hai')), p(text('hai ba hai')));
+    expect(editor.view.dom.querySelectorAll('.zre-find-match')).toHaveLength(3);
+    // Each set of highlights moved through a change: the find bar's are the only ones here.
+    const mapped = vi.spyOn(DecorationSet.prototype, 'map');
+
+    expect(replaceAll(editor, session, '2')).toBe(3);
+    expect((mapped.mock.contexts as DecorationSet[]).filter((set) => set.find().length > 0)).toEqual([]);
   });
 
   it('takes a match away when the replacement is empty', () => {
