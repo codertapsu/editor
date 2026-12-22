@@ -11,27 +11,28 @@
  * again, to `type`, or to JPEG where the browser cannot write that type,
  * scaled down if it is larger than `maxEdge`. A PNG or a WebP picture keeps
  * its type, for its transparency and its crisp text, and is only scaled
- * down, and encoded again, when it is larger than `maxEdge`. A picture
- * encoded again leaves all its metadata behind.
+ * down, and encoded again, when it is larger than `maxEdge`; a lossless
+ * WebP losslessly. A picture encoded again leaves all its metadata behind,
+ * and goes only when that made it smaller: the original goes otherwise,
+ * scaled or not, unless few browsers would show it (HEIC, HEIF).
  *
  * With the policy on, a picture put in as one (from the picture picker, a
  * paste or a drop, a slider's new slides, Replace) reaches the host's
  * `upload` with none of its metadata when it was encoded again, and when it
- * goes as it is (under 100 KB; a photo that came out larger, encoded again,
- * and needed no scaling; a PNG or WebP picture that needs no scaling, or
- * that moves; a picture of another type, or one the browser cannot decode
- * or encode, a HEIC photo outside Safari say), a JPEG, PNG, WebP, HEIC,
- * HEIF, AVIF or TIFF picture with its pixels untouched, without its Exif
- * GPS directory and every value of it, its XMP, a JPEG's Photoshop
- * resources (IPTC: a city, a region, a country) and the pictures after its
- * first (an HDR gain map, a depth map, a motion photo's video), and a PNG's
- * raw profiles; except that its maker notes, which some cameras write a
- * place's name in, and the rest of its Exif (its Orientation, so it still
- * shows the right way up, its time zone, a caption) stay, and that a GIF
- * or an SVG, never touched, a picture put in as a file (from the file
- * picker), a video, any other file, and every picture with the policy off
- * (`false`) go as they were picked, where they were taken included. One
- * the editor cannot read that way: see `unreadable`.
+ * goes as it is (under 100 KB; one that came out no smaller, encoded again,
+ * scaled or not; a PNG or WebP picture that needs no scaling, or that moves;
+ * a picture of another type, or one the browser cannot decode or encode, a
+ * HEIC photo outside Safari say), a JPEG, PNG, WebP, HEIC, HEIF, AVIF or TIFF
+ * picture with its pixels untouched, without its Exif GPS directory and every
+ * value of it, its XMP, a JPEG's Photoshop resources (IPTC: a city, a region,
+ * a country) and the pictures after its first (an HDR gain map, a depth map,
+ * a motion photo's video), and a PNG's raw profiles; except that its maker
+ * notes, which some cameras write a place's name in, and the rest of its Exif
+ * (its Orientation, so it still shows the right way up, its time zone, a
+ * caption) stay, and that a GIF or an SVG, never touched, a picture put in as
+ * a file (from the file picker), a video, any other file, and every picture
+ * with the policy off (`false`) go as they were picked, where they were taken
+ * included. One the editor cannot read that way: see `unreadable`.
  *
  * What makes pictures smaller loads with what sends files, with the first
  * file that goes rather than with the editor; a picture's card says
@@ -40,7 +41,8 @@
 export interface ImagePolicy {
   /**
    * The longest a picture's long edge may be, in pixels: a larger one is
-   * scaled down to it, its proportions kept. 2048 when left out, which is
+   * scaled down to it, its proportions kept, unless that would make the
+   * file no smaller, when the original goes. 2048 when left out, which is
    * sharp on a phone's screen and a laptop's at a fraction of the weight.
    */
   maxEdge?: number;

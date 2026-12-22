@@ -195,39 +195,54 @@ async function pngMoves(file: File): Promise<boolean> {
   return false;
 }
 
+/** What a picture's chunks say of it, read before it is decoded (chunksOf). */
+interface Chunks {
+  /** It moves: an animated PNG or WebP, which drawn would keep only its first frame. */
+  moves: boolean;
+  /** Its picture is lossless: a WebP's "VP8L", which is encoded again losslessly. */
+  lossless: boolean;
+}
+
 /**
- * Whether a WebP picture moves: its extended header, "VP8X", says so (its
- * animation flag), or an animation chunk, "ANIM", comes before its picture.
- * A simple WebP, whose picture is a lossy "VP8 " or a lossless "VP8L"
- * chunk, never moves. Each chunk is its name, in four bytes, its size, in
- * four more (the low byte first), and its data, padded to an even length.
+ * What a WebP picture's chunks say, up to its picture: it moves when its
+ * extended header, "VP8X", says so (its animation flag), or an animation
+ * chunk, "ANIM", comes before its picture; its picture is a lossy "VP8 "
+ * or a lossless "VP8L" chunk. Each chunk is its name, in four bytes, its
+ * size, in four more (the low byte first), and its data, padded to an even
+ * length.
  */
-async function webpMoves(file: File): Promise<boolean> {
+async function webpChunks(file: File): Promise<Chunks> {
   const header = await bytesAt(file, 0, 12);
   if (ascii(header, 0, 4) !== 'RIFF' || ascii(header, 8, 4) !== 'WEBP') {
-    return false;
+    return { moves: false, lossless: false };
   }
   for (let at = 12; at + 8 <= file.size;) {
     const chunk = await bytesAt(file, at, 9);
     const name = ascii(chunk, 0, 4);
     if (name === 'ANIM' || (name === 'VP8X' && ((chunk[8] ?? 0) & 0x02) !== 0)) {
-      return true;
+      return { moves: true, lossless: false };
     }
     if (name === 'VP8 ' || name === 'VP8L') {
-      return false;
+      return { moves: false, lossless: name === 'VP8L' };
     }
     const size = new DataView(chunk.buffer).getUint32(4, true);
     at += 8 + size + (size % 2);
   }
 
-  return false;
+  return { moves: false, lossless: false };
 }
 
-/** Whether `file`, of `type`, is a PNG or WebP picture that moves; false when it cannot be read. */
-function moves(file: File, type: string): Promise<boolean> {
-  const read = type === 'image/png' ? pngMoves(file) : type === 'image/webp' ? webpMoves(file) : null;
+/** What the chunks of `file`, of `type`, say: a PNG's or a WebP's; nothing for any other, or one that cannot be read. */
+function chunksOf(file: File, type: string): Promise<Chunks> {
+  const none: Chunks = { moves: false, lossless: false };
+  const read =
+    type === 'image/png'
+      ? pngMoves(file).then((moves): Chunks => ({ moves, lossless: false }))
+      : type === 'image/webp'
+        ? webpChunks(file)
+        : null;
 
-  return read ? read.catch(() => false) : Promise.resolve(false);
+  return read ? read.catch(() => none) : Promise.resolve(none);
 }
 
 /** `file` decoded the right way up (`imageOrientation: 'from-image'`, from its metadata); null where the browser cannot. */
@@ -304,13 +319,14 @@ async function encodeAgain(
  * `maxEdge`, and encoded to the policy's `type` at its `quality` (as a JPEG
  * where the browser cannot write that type). A PNG or a WebP picture keeps
  * its type, for its transparency and its crisp text: it is scaled down, and
- * encoded again, only when its long edge is over `maxEdge`. Encoded again,
- * a picture leaves all its metadata behind.
+ * encoded again, only when its long edge is over `maxEdge`; a lossless WebP
+ * losslessly (at a quality of 1). Encoded again, a picture leaves all its
+ * metadata behind. It goes so only when that made it smaller.
  *
  * As it is, with its location taken out in place (withoutLocation):
- * a picture under 100 KB; a photo that came out larger, encoded again, and
- * needed no scaling (unless few browsers would show the original: HEIC,
- * HEIF); a PNG or WebP picture that needs no scaling, or that moves (an
+ * a picture under 100 KB; one that came out no smaller, encoded again,
+ * scaled or not (unless few browsers would show the original: a HEIC or
+ * HEIF photo); a PNG or WebP picture that needs no scaling, or that moves (an
  * animated PNG or WebP: drawn, it would keep only its first frame); a
  * picture of any other type (AVIF, TIFF, BMP); and one the browser cannot
  * decode or encode, a HEIC photo outside Safari say. One whose location
@@ -338,10 +354,14 @@ export async function prepareImage(file: File, policy: ImagePolicy | false | und
   // Decoded and encoded once at most: undefined until it was.
   let bitmap: ImageBitmap | null | undefined;
   let made: File | null | undefined;
+  // A lossless WebP picture is encoded again losslessly: at a quality of 1.
+  let lossless = false;
   const again = async (): Promise<File | null> => {
     if (made === undefined) {
       bitmap = bitmap === undefined ? await decode(file) : bitmap;
-      made = bitmap ? await encodeAgain(file, bitmap, target, !KEPT.has(type), settings) : null;
+      made = bitmap
+        ? await encodeAgain(file, bitmap, target, !KEPT.has(type), lossless ? { ...settings, quality: 1 } : settings)
+        : null;
     }
 
     return made;
@@ -353,15 +373,18 @@ export async function prepareImage(file: File, policy: ImagePolicy | false | und
     return cleaned ?? (settings.unreadable === 'send' ? file : await again());
   };
   try {
-    // One that moves goes as it is, known before anything is decoded.
-    if (canShrink(file, policy) && !(await moves(file, type))) {
+    // What its chunks say, known before anything is decoded: one that moves goes as it is.
+    const chunks = await chunksOf(file, type);
+    lossless = chunks.lossless;
+    if (canShrink(file, policy) && !chunks.moves) {
       bitmap = await decode(file);
       const scaled = bitmap !== null && Math.max(bitmap.width, bitmap.height) > settings.maxEdge;
       if (bitmap && (photo || scaled)) {
         const smaller = await again();
-        // Larger, and not scaled: the original goes instead, unless few
-        // browsers would show it.
-        if (smaller && (scaled || smaller.size <= file.size || UNSHOWN.has(type))) {
+        // No smaller, scaled or not: the original goes instead, however
+        // large its edge (a screenshot drawn again as a canvas writes it is
+        // often larger), unless few browsers would show it.
+        if (smaller && (smaller.size < file.size || UNSHOWN.has(type))) {
           return smaller;
         }
       }

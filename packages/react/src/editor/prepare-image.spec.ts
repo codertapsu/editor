@@ -286,27 +286,62 @@ describe('prepareImage', () => {
     expect(painted.at(-1)?.filled).toBe(false);
   });
 
-  it('keeps the original photo when encoding it again made it larger and it needed no scaling', async () => {
+  it('keeps the original whenever the picture made again is no smaller, scaled or not, unless few browsers would show it', async () => {
     const small = file('nhỏ.jpg', 'image/jpeg', 500 * KB);
     sizes[small.name] = { width: 1600, height: 1200 };
     encoder.size = 600 * KB;
     expect(await prepareImage(small, undefined)).toBe(small);
 
-    // Scaled, it goes as it was made, however large.
+    // Scaled, the same: however large its edge, the original goes.
     const large = file('lớn.jpg', 'image/jpeg', 500 * KB);
     sizes[large.name] = { width: 4000, height: 3000 };
-    expect((await prepared(large)).size).toBe(600 * KB);
+    expect(await prepareImage(large, undefined)).toBe(large);
+    // A screenshot over the edge, drawn again larger than it was written; or as large.
+    const shot = file('màn-hình.png', 'image/png', 1800 * KB);
+    sizes[shot.name] = { width: 3000, height: 2000 };
+    encoder.size = 2400 * KB;
+    expect(await prepareImage(shot, undefined)).toBe(shot);
+    encoder.size = 1800 * KB;
+    expect(await prepareImage(shot, undefined)).toBe(shot);
 
     // Smaller, it goes as made, its metadata left behind.
     encoder.size = 400 * KB;
     expect((await prepared(small)).size).toBe(400 * KB);
+    expect((await prepared(shot)).size).toBe(400 * KB);
 
     // A HEIC photo few browsers would show goes as a JPEG all the same.
     const heic = file('ảnh.heic', 'image/heic', 500 * KB);
     sizes[heic.name] = { width: 1600, height: 1200 };
     encoder.size = 600 * KB;
     expect((await prepared(heic)).name).toBe('ảnh.jpg');
-    expect(closed).toEqual(['nhỏ.jpg', 'lớn.jpg', 'nhỏ.jpg', 'ảnh.heic']);
+    expect(closed).toEqual([
+      'nhỏ.jpg',
+      'lớn.jpg',
+      'màn-hình.png',
+      'màn-hình.png',
+      'nhỏ.jpg',
+      'màn-hình.png',
+      'ảnh.heic',
+    ]);
+  });
+
+  it('encodes a lossless WebP picture again losslessly, and a lossy one at the policy quality', async () => {
+    const lossless = picture(
+      'nét.webp',
+      'image/webp',
+      webp(900 * KB, ['VP8X', new Array<number>(10).fill(0)], ['VP8L', []]),
+    );
+    const lossy = picture('mờ.webp', 'image/webp', webp(900 * KB, ['VP8 ', []]));
+    sizes[lossless.name] = { width: 4096, height: 1024 };
+    sizes[lossy.name] = { width: 4096, height: 1024 };
+
+    await prepared(lossless);
+    await prepared(lossy, { quality: 0.6 });
+
+    expect(painted.map(({ encoded }) => encoded)).toEqual([
+      { type: 'image/webp', quality: 1 },
+      { type: 'image/webp', quality: 0.6 },
+    ]);
   });
 
   it('leaves a PNG or a WebP picture that moves as it is, however large, and never decodes it', async () => {

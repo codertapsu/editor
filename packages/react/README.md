@@ -173,10 +173,12 @@ Pictures are made smaller before they upload. A photo of 100 KB or more (a JPEG,
 photo where the browser can read one) is scaled so that its long edge is at most 2048 pixels and
 encoded as a JPEG at 0.82, which also leaves all its metadata behind. A PNG or WebP picture keeps
 its type, for its transparency and its crisp text, and is only scaled, and encoded again, when it is
-larger than that. The others go as they are: a picture under 100 KB, a PNG or WebP picture that
-moves, a picture of any other type, one the browser cannot read, and the original whenever making it
-smaller fails, or would make a JPEG that needed no scaling larger. The size limit is checked against
-the picture as it goes, so a 12 MB photo that becomes 1.5 MB goes in under a 2 MB limit.
+larger than that; a lossless WebP stays lossless. The others go as they are: a picture under 100 KB,
+a PNG or WebP picture that moves, a picture of any other type, one the browser cannot read, and the
+original whenever making it smaller fails, or would not make it smaller, scaled or not (a screenshot
+drawn again is often larger than it was written), unless few browsers would show it (HEIC, HEIF). The
+size limit is checked against the picture as it goes, so a 12 MB photo that becomes 1.5 MB goes in
+under a 2 MB limit.
 `imagePolicy` changes the numbers (`{ maxEdge, quality, type }`, `type` being `'image/jpeg'` or
 `'image/webp'`: a browser that cannot write WebP gets a JPEG at the same quality).
 
