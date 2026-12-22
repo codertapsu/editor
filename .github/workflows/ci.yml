@@ -141,6 +141,21 @@ jobs:
         timeout-minutes: 5
         run: pnpm --filter e2e exec playwright install --with-deps --only-shell chromium webkit
 
+      # The first try's apt-get runs as root, so ending the step leaves it
+      # running, with apt's lock: the second try would fail at once. Stopped
+      # here, for the second try to go on with a new download.
+      - name: Stop what the first try left running
+        if: steps.browsers.outcome != 'success'
+        run: |
+          sudo pkill -x apt-get || true
+          timeout 60 sh -c 'while pgrep -x "apt-get|dpkg" > /dev/null; do sleep 1; done'
+          sudo dpkg --configure -a
+          # The runner asks Azure's mirror first, and at times it is very slow. apt leaves a mirror that
+          # fails, never one that is slow: the second try asks Ubuntu's own archive instead.
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i '/azure\.archive/d' /etc/apt/apt-mirrors.txt
+          fi
+
       - name: Install the browsers, once more
         if: steps.browsers.outcome != 'success'
         timeout-minutes: 5
