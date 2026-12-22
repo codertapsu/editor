@@ -121,7 +121,8 @@ export default [
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
   // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
   // find's fixes, with the count of files still on their way, take it to 188.51 kB: raised to 189.5 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '189.5 kB'),
+  // A host's to-do actions, with their own Vietnamese, take it to 191.38 kB: raised to 192.4 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '192.4 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -220,6 +221,16 @@ export default [
     '@codertapsu/editor-react, sending files with the first file that goes',
     'packages/react/dist/upload-engine.js',
     '9.6 kB',
+    'packages/react/dist/index.js',
+  ),
+  // What runs a host's to-do action (the line it is given, the to-do followed, the chip it gives
+  // back, its notices), with the wait for a composed word it shares with a pasted link's chip, loaded
+  // as the action buttons first show in a to-do. With the Vietnamese only its notices say, which
+  // comes with it rather than in the first load: what it measures with them plus about 0.25 kB.
+  chunk(
+    '@codertapsu/editor-react, to-do actions when their buttons first show',
+    'packages/react/dist/editor/todo-actions.js',
+    '2.1 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
