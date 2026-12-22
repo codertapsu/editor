@@ -141,20 +141,23 @@ then only shows that something is happening. `signal` is aborted when the person
 is taken out; whatever the upload does after that is taken as cancelled, never as a failure. A host
 written for the file alone, `upload: (file) => …`, works as before.
 
-While a file uploads, its place in the document shows a card: its name, a small preview for a
-picture, a progress bar and Cancel. The card is not part of the document, so nothing half-sent is
-stored, seen by a collaborator or put in the undo history, and it follows every edit around it, a
-collaborator's too: one in its own line included, and if that line is deleted, it stays where the line
-was. Once the file is in, its block takes the card's place in one step, which Undo
-takes back, and only while the editor takes edits. If the upload fails, the card says so, with
-Retry, which sends the same file again, and Remove. Files that came together go in in their order,
-however their uploads finish, and only the last is selected. A carousel's new slides and a
-replacement say how far they have got in the notice under the editor instead. The code that sends
-files (the checks below, the cards, and what makes pictures smaller and takes their location out) is
-a chunk of its own, loaded with the first file that goes, not with the editor. A paste or a drop is
-taken at once, and the place the files go to is held from then on, through every edit; the first
-time, their cards, and any refusal, show a moment later. If that chunk cannot be loaded, the notice
-under the editor says the files did not upload, and the next file loads it again.
+While a file uploads, its place in the document shows a card: its name, a small preview for a picture,
+a progress bar and Cancel. The card is not part of the document, so nothing half-sent is stored, seen
+by a collaborator or put in the undo history, and it follows every edit around it, a collaborator's
+too: one in its own line included, and if that line is deleted, it stays where the line was. Once the
+file is in, its block takes the card's place in one step, which Undo takes back, and only while the
+editor takes edits. If the upload fails, the card says so, with Retry, which sends the same file again,
+and Remove. The notice under the editor, which screen readers read out, names each file as it goes in,
+fails, or cannot be put in where it was to go, after any refusal of the files that came with it; the
+card's own words are shown, not read out, and its buttons are described by the file's name. Files that
+came together go in in their order, however their uploads finish, and only the last is selected; at
+most two pictures are made ready at a time, the others saying "Preparing…" until their turn. A
+carousel's new slides and a replacement say how far they have got in the notice under the editor
+instead. The code that sends files (the checks below, the cards, and what makes pictures smaller and
+takes their location out) is a chunk of its own, loaded with the first file that goes, not with the
+editor. A paste or a drop is taken at once, and the place the files go to is held from then on, through
+every edit; the first time, their cards, and any refusal, show a moment later. If that chunk cannot be
+loaded, the notice under the editor says the files did not upload, and the next file loads it again.
 
 Files come from the pickers, several at a time for pictures and files (one video at a time), from a
 paste and from a drop, where they go in where they were dropped. A paste takes the files on the

@@ -387,6 +387,8 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.uploading': 'Đang tải lên {{ name }}…',
   'rich-editor.upload-progress': 'Đang tải lên {{ name }}… {{ percent }}%',
   'rich-editor.upload-failed': 'Không tải lên được {{ name }}. Hãy thử lại.',
+  'rich-editor.upload-done': 'Đã thêm {{ name }}.',
+  'rich-editor.upload-not-put-in': 'Không chèn được {{ name }} vào đây.',
   'rich-editor.upload-preparing': 'Đang chuẩn bị…',
   'rich-editor.upload-error': 'Không tải lên được.',
   'rich-editor.upload-cancel': 'Huỷ',

@@ -426,14 +426,27 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       range.from,
     ).run();
     jobs.delete(job.id);
+    const name = job.file.name;
     if (cardPlace(target.state, job.id)) {
       // Refused (the schema the editor may write is older now): nothing went in.
       target.view.dispatch(removeCard(target.state.tr, job.id));
-    } else if (select && free) {
-      target.commands.focus();
+      tell(job, t('rich-editor.upload-not-put-in', "{{ name }} couldn't be put in here.", { name }));
+    } else {
+      if (select && free) {
+        target.commands.focus();
+      }
+      tell(job, t('rich-editor.upload-done', '{{ name }} is in.', { name }));
     }
     job.card.destroy();
   };
+
+  /**
+   * Says what became of a card's file under the editor (its notice is a
+   * status, which a screen reader reads out), naming it: in, failed, or put
+   * in nowhere. After the refusals of the files that came with it, which
+   * the person has yet to act on; a card says nothing out loud itself.
+   */
+  const tell = (job: Job, news: string) => notify([...job.batch.said, news].join(' '));
 
   // Its card goes, and the notice names it with the others refused.
   const refuse = (job: Job, why: string) => {
@@ -510,6 +523,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       if (!controller.signal.aborted && job.state === 'live') {
         job.state = 'failed';
         job.card.setPhase('failed');
+        tell(job, t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: job.file.name }));
       }
     } finally {
       live.delete(controller);
@@ -557,7 +571,9 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       }
       const src = await upload(ready, { kind, signal: controller.signal, onProgress: progress.report });
 
-      return controller.signal.aborted ? null : { src };
+      return controller.signal.aborted
+        ? null
+        : { src, done: t('rich-editor.upload-done', '{{ name }} is in.', { name: file.name }) };
     } catch {
       // An upload called off may reject with anything: that is no failure.
       if (controller.signal.aborted) {
@@ -625,6 +641,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
             return true;
           })
           .run();
+        notify(sent.done);
         if (inCarousel) {
           next = { ...next, index: next.index + 1, anchor: image };
         } else {
@@ -650,7 +667,10 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
         ),
       );
     }
-    latest.current.notify(said.length > 0 ? { text: said.join(' '), undo: false } : null);
+    // What did not go in, if anything; else the last picture's news stays.
+    if (said.length > 0) {
+      notify(said.join(' '));
+    }
   };
 
   const insert = (picked: readonly File[], at: UploadTarget, held: number) => {

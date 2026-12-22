@@ -22,12 +22,13 @@ export interface UploadsOptions {
 }
 
 /**
- * A file sent: the address the document stores for it, or why it did not
- * go, for a notice. Null when there is nothing to say: it was called off,
- * as the editor was taken out, or there is no upload service to send it to
+ * A file sent: the address the document stores for it, with what the notice
+ * under the editor says once it is in (`done`, naming it), or why it did not
+ * go, for a notice. Null when there is nothing to say: it was called off, as
+ * the editor was taken out, or there is no upload service to send it to
  * (EditorHost.upload).
  */
-export type SentFile = { src: string } | { error: string } | null;
+export type SentFile = { src: string; done: string } | { error: string } | null;
 
 /**
  * Where files that came together go in, and as what: the place the "+"

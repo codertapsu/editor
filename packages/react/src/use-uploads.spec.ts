@@ -694,6 +694,51 @@ describe('uploads in the editor', () => {
     ]);
   });
 
+  it('names each file under the editor as it goes in or fails, after the refusals of those that came with it', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [file('1.png', 'image/png'), file('b.pdf', 'application/pdf'), file('2.png', 'image/png')]);
+    await until(() => asked.length === 2);
+    await noticeSays("b.pdf can't be added: this type of file isn't accepted.");
+
+    // A card says nothing out loud itself; its buttons are described by its file's name.
+    const [first] = cards();
+    const name = first!.querySelector('.zre-upload__name')!;
+    expect(name.textContent).toBe('1.png');
+    expect(first!.querySelector('.zre-upload__status')!.hasAttribute('aria-live')).toBe(false);
+    expect(Array.from(first!.querySelectorAll('button'), (one) => one.getAttribute('aria-describedby'))).toEqual([
+      name.id,
+      name.id,
+      name.id,
+    ]);
+
+    asked[1]!.resolve('https://example.com/2.png');
+    await until(() => notice().endsWith('2.png is in.'));
+    expect(notice()).toBe("b.pdf can't be added: this type of file isn't accepted. 2.png is in.");
+    asked[0]!.reject(new Error('offline'));
+    await until(() => notice().endsWith('Try again.'));
+    expect(notice()).toBe("b.pdf can't be added: this type of file isn't accepted. Could not upload 1.png. Try again.");
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai', 'image:https://example.com/2.png', 'p:']);
+  });
+
+  it('says so, naming the file, when the editor no longer takes the block it uploaded', async () => {
+    let ceiling = 2;
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES, schemaCeiling: () => ceiling });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('carousel');
+    choose('image', [file('1.png', 'image/png')]);
+    await until(() => asked.length === 1);
+
+    // An image slider is newer than what the editor may write by the time it is in.
+    ceiling = 1;
+    asked[0]!.resolve('https://example.com/1.png');
+    await until(() => cards().length === 0);
+
+    await noticeSays("1.png couldn't be put in here.");
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai']);
+  });
+
   it("says its words in the editor's language, at once on a change", async () => {
     const listeners = new Set<() => void>();
     let locale = 'en';
@@ -1156,7 +1201,8 @@ describe('uploads in the editor', () => {
     await until(() => asked.length === 3);
     expect([asked[2]!.file.name, asked[2]!.file.type]).toEqual(['IMG_0003.heif', 'image/heif']);
     asked[2]!.resolve('https://example.com/3.heif');
-    await until(() => notice() === '');
+    // Named under the editor once it is in.
+    await until(() => notice() === 'IMG_0003.heif is in.');
 
     expect(blocks(handle.getJSON())).toEqual([
       'image:https://example.com/3.heif',
@@ -1255,7 +1301,7 @@ describe('uploads in the editor', () => {
     expect([asked[0]!.file.name, asked[0]!.file.size]).toEqual(['mới.jpg', 1.5 * MB]);
 
     asked[0]!.resolve('https://example.com/moi.jpg');
-    await until(() => notice() === '');
+    await until(() => notice() === 'mới.heic is in.');
     expect(blocks(handle.getJSON())).toContain('image:https://example.com/moi.jpg');
   });
 
@@ -1508,13 +1554,13 @@ describe('uploads in the editor', () => {
     expect(picker('image').multiple).toBe(true);
     choose('image', [file('1.png', 'image/png'), file('2.png', 'image/png'), file('3.png', 'image/png')]);
 
-    // One at a time, behind the notice, each in as soon as it is up.
+    // One at a time, behind the notice, each in as soon as it is up, and named once it is.
     for (const name of ['1', '2', '3']) {
       await until(() => asked.length === Number(name));
       await noticeSays(`Uploading ${name}.png…`);
       asked[Number(name) - 1]!.resolve(`https://example.com/${name}.png`);
     }
-    await until(() => notice() === '');
+    await until(() => notice() === '3.png is in.');
 
     expect(blocks(handle.getJSON())).toEqual([
       'p:Trước',
@@ -1585,7 +1631,7 @@ describe('uploads in the editor', () => {
     clock.mockRestore();
 
     asked[0]!.resolve('https://example.com/new.png');
-    await until(() => notice() === '');
+    await until(() => notice() === 'mới.png is in.');
     expect(blocks(handle.getJSON())).toContain('image:https://example.com/new.png');
   });
 

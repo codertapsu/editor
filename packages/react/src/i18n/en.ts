@@ -390,6 +390,8 @@ export const EN = {
   'rich-editor.uploading': 'Uploading {{ name }}…',
   'rich-editor.upload-progress': 'Uploading {{ name }}… {{ percent }}%',
   'rich-editor.upload-failed': 'Could not upload {{ name }}. Try again.',
+  'rich-editor.upload-done': '{{ name }} is in.',
+  'rich-editor.upload-not-put-in': "{{ name }} couldn't be put in here.",
   'rich-editor.upload-preparing': 'Preparing…',
   'rich-editor.upload-error': "Couldn't upload.",
   'rich-editor.upload-cancel': 'Cancel',

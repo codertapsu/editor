@@ -82,10 +82,10 @@ export class UploadCard {
     const fill = document.createElement('div');
     fill.className = 'zre-upload__fill';
     this.bar.append(fill);
-    // Polite: it says "Preparing…", and why the file did not go, once.
+    // Shown, never read out: the notice under the editor says what became
+    // of the file, naming it (UploadEngine).
     this.status = document.createElement('span');
     this.status.className = 'zre-upload__status';
-    this.status.setAttribute('aria-live', 'polite');
     const body = document.createElement('div');
     body.className = 'zre-upload__body';
     body.append(this.name, this.bar, this.status);
@@ -149,11 +149,16 @@ export class UploadCard {
     }
   }
 
-  /** One of its buttons, its words from `render`. In the Tab order: nothing else does what it does. */
+  /**
+   * One of its buttons, its words from `render`, described by the file's
+   * name ("Retry, ảnh.png"), as several cards offer the same. In the Tab
+   * order: nothing else does what it does.
+   */
   private action(name: 'cancel' | 'retry' | 'remove', run: () => void): HTMLButtonElement {
     const button = islandButton('zre-upload__action', run);
     button.tabIndex = 0;
     button.dataset['action'] = name;
+    button.setAttribute('aria-describedby', this.name.id);
 
     return button;
   }

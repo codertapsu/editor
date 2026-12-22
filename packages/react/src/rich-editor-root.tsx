@@ -1828,7 +1828,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         return true;
       })
       .run();
-    setNotice(null);
+    setNotice(sent.done);
   };
   // The selected picture full screen, with every picture of the document.
   const viewSelectedPicture = () => {
