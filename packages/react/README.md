@@ -746,6 +746,20 @@ import { type AiErrorKind, AiRunError, type EditorAi } from '@codertapsu/editor-
 const kindOf = (status: number): AiErrorKind =>
   status === 429 ? 'busy' : status === 503 ? 'unavailable' : status === 403 || status === 501 ? 'off' : 'failed';
 
+// The server's refusal, as its body says it. Its message is written for the person, in their
+// language, only for the reasons named below; any other is for a log, and never reaches the sheet.
+interface Refusal {
+  error?: { message?: unknown; details?: { reason?: unknown; retryAfterSec?: unknown } };
+}
+const FOR_THE_PERSON = new Set(['budget_exceeded']);
+
+// How long Retry-After asks to wait, in seconds: written as seconds ("120") or as an HTTP date.
+function retryAfter(header: string | null): number | undefined {
+  const value = header?.trim() ?? '';
+  const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - Date.now()) / 1000;
+  return seconds > 0 ? Math.ceil(seconds) : undefined;
+}
+
 const myAi: EditorAi = {
   run: async ({ action, input, locale, target, signal }) => {
     let response: Response;
@@ -763,8 +777,16 @@ const myAi: EditorAi = {
       throw new AiRunError('unavailable'); // no answer at all
     }
     if (!response.ok) {
-      const message = (await response.json().catch(() => null))?.message ?? '';
-      const retryAfterSec = Number(response.headers.get('Retry-After')) || undefined;
+      const { error } = ((await response.json().catch(() => null)) ?? {}) as Refusal;
+      const reason = error?.details?.reason;
+      const message =
+        typeof reason === 'string' && FOR_THE_PERSON.has(reason) && typeof error?.message === 'string'
+          ? error.message
+          : '';
+      // A spending cap's wait is in the body; a rate's in the header.
+      const wait = error?.details?.retryAfterSec;
+      const retryAfterSec =
+        typeof wait === 'number' && wait > 0 ? wait : retryAfter(response.headers.get('Retry-After'));
       throw new AiRunError(kindOf(response.status), message, { retryAfterSec });
     }
     return response.text(); // the answer, as Markdown
