@@ -1,7 +1,11 @@
 import { docTodos } from '@codertapsu/editor-core';
+import { seedYDoc } from '@codertapsu/editor-core/collab';
 import type { Editor, JSONContent } from '@tiptap/core';
 import type { Mock } from 'vitest';
+import { Awareness } from 'y-protocols/awareness';
+import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector, XmlElement, type XmlFragment, XmlText } from 'yjs';
 
+import { collaborationExtensions } from './editor/collaboration.js';
 import { PROFILE_TOOLS } from './editor/profile-tools.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
@@ -68,6 +72,10 @@ const DOC = doc(
 );
 const LINE_TEXT = 'Call @Mai Võ about the contract before Thứ 6, 25/12/2026 for Renew the office lease';
 const LABEL = 'Create task';
+/** The task an action made of the first to-do, and its chip as the document stores it. */
+const MADE: TodoChip = { kind: 'task', id: '901', label: 'Call Mai Võ about the contract' };
+const MADE_CHIP = chip('task', '901', 'Call Mai Võ about the contract');
+const NOT_ADDED = "Done: Create task, but its link couldn't be added to the to-do.";
 
 describe("the host's to-do actions", () => {
   let element: HTMLElement;
@@ -382,6 +390,23 @@ describe("the host's to-do actions", () => {
       expect(dockButton()?.hasAttribute('aria-disabled')).toBe(false);
     });
 
+    it('in nothing given back, done in the host alone: says nothing, adds nothing, and frees the button', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Call');
+      const before = editor().getJSON();
+      dockButton()?.click();
+      await until(() => busy(dockButton()));
+
+      ending.resolve(undefined);
+      await until(() => !busy(dockButton()));
+      await settled();
+      expect(notice()).toBe('');
+      expect(editor().getJSON()).toEqual(before);
+      expect(dockButton()?.hasAttribute('aria-disabled')).toBe(false);
+    });
+
     it.each<[string, () => Promise<TodoChip | void>]>([
       ['rejects', () => Promise.reject(new Error('Upstream said: 503 for Call Mai about the contract'))],
       [
@@ -420,6 +445,332 @@ describe("the host's to-do actions", () => {
       dockButton('Tạo việc')?.click();
 
       await until(() => notice() === 'Không thực hiện được: Tạo việc');
+    });
+  });
+
+  describe('giving back a chip', () => {
+    /** What the line that starts with `words` holds. */
+    const lineOf = (words: string) => editor().state.doc.resolve(at(words)).parent.toJSON().content as JSONContent[];
+    const has = (id: string) => element.querySelector(`[data-type="mention"][data-mention-id="${id}"]`) !== null;
+    const undo = () => dockButton('Undo')?.click();
+    /** Just before the to-do item whose line starts with `words`. */
+    const itemOf = (words: string) => {
+      const $line = editor().state.doc.resolve(at(words));
+
+      return $line.before($line.depth - 1);
+    };
+
+    it("adds it at the end of the to-do's own line, after a space, drawn as any chip of its kind; the caret stays", async () => {
+      run.mockResolvedValue(MADE);
+      await mount();
+      await caretIn('Call');
+      const caret = editor().state.selection.from;
+      dockButton()?.click();
+      await until(() => has('901'));
+
+      expect(lineOf('Call')).toEqual([...LINE, t(' '), MADE_CHIP]);
+      // What is nested under it, and the to-do after, as they were.
+      expect(lineOf('Bring')).toEqual([t('Bring the signed copy')]);
+      expect(lineOf('Water')).toEqual([t('Water the plants')]);
+      expect(element.querySelector('[data-mention-id="901"]')?.className).toContain('zre-chip--task');
+      expect(editor().state.selection.from).toBe(caret);
+      await until(() => !busy(dockButton()));
+      expect(notice()).toBe('');
+      // What is typed next goes where the caret was, before the chip.
+      editor().commands.insertContent('!');
+      expect(lineOf('Call')).toEqual([...LINE, t('! '), MADE_CHIP]);
+    });
+
+    it('adds no space after one, after a line break, or on an empty line', async () => {
+      mounted = mountEditor(element, {
+        defaultValue: doc(
+          todos(item(false, [t('Water the plants ')]), item(false, [t('Ask'), { type: 'hardBreak' }]), item(false, [])),
+        ),
+        profile: 'note',
+        host: { todoActions: [action] },
+      });
+      await until(() => Boolean(mounted?.handle) && surface() !== null);
+      const chipOn = async (pos: number, id: string) => {
+        run.mockResolvedValueOnce({ ...MADE, id });
+        editor().commands.setTextSelection(pos);
+        await until(() => dockButton() !== null && !busy(dockButton()));
+        dockButton()?.click();
+        await until(() => has(id));
+      };
+      await chipOn(endOf('Water'), '1');
+      await chipOn(endOf('Ask'), '2');
+      let empty = -1;
+      editor().state.doc.descendants((node, pos) => {
+        if (node.type.name === 'taskItem' && node.textContent === '') {
+          empty = pos + 2;
+        }
+      });
+      await chipOn(empty, '3');
+
+      expect(lineOf('Water')).toEqual([t('Water the plants '), chip('task', '1', MADE.label)]);
+      expect(lineOf('Ask')).toEqual([t('Ask'), { type: 'hardBreak' }, chip('task', '2', MADE.label)]);
+      expect(editor().state.doc.resolve(empty).parent.toJSON().content).toEqual([chip('task', '3', MADE.label)]);
+    });
+
+    it('as an undo step of its own, whatever was typed just before it or comes just after', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      editor().commands.insertContent(' today');
+      ending.resolve(MADE);
+      await until(() => has('901'));
+      editor().commands.insertContent('!');
+      expect(lineOf('Call')).toEqual([...LINE, t(' today! '), MADE_CHIP]);
+
+      undo();
+      expect(lineOf('Call')).toEqual([...LINE, t(' today '), MADE_CHIP]);
+      undo();
+      expect(lineOf('Call')).toEqual([...LINE, t(' today')]);
+      undo();
+      expect(lineOf('Call')).toEqual(LINE);
+    });
+
+    it('keeps the marks the caret will type with, and an address the line ends in as typed', async () => {
+      run.mockResolvedValue(MADE);
+      mounted = mountEditor(element, {
+        defaultValue: doc(todos(item(false, [t('Read https://example.com/guide')]))),
+        profile: 'note',
+        host: { todoActions: [action] },
+      });
+      await until(() => Boolean(mounted?.handle) && surface() !== null);
+      await caretIn('Read');
+      editor().commands.toggleBold();
+      dockButton()?.click();
+      await until(() => has('901'));
+
+      expect(lineOf('Read')).toEqual([t('Read https://example.com/guide '), MADE_CHIP]);
+      expect(editor().state.storedMarks?.map((mark) => mark.type.name)).toEqual(['bold']);
+    });
+
+    it('leaves a selection over the to-do as it was', async () => {
+      run.mockResolvedValue(MADE);
+      await mount();
+      editor().view.focus();
+      editor().commands.setTextSelection({ from: at('Call'), to: endOf('Call') });
+      await until(() => toolbarButton() != null);
+      toolbarButton()?.click();
+      await until(() => has('901'));
+
+      expect(editor().state.selection.from).toBe(at('Call'));
+      expect(editor().state.selection.to).toBe(endOf('Call') - 2);
+    });
+
+    it('finds the to-do where it went meanwhile: lines typed above it, words typed in it, ticked', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      editor().commands.insertContentAt(0, [p(t('Typed above')), p(t('And more'))], { updateSelection: false });
+      editor().commands.insertContent(' today');
+      editor().commands.command(({ tr }) => {
+        const pos = itemOf('Call');
+        tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)?.attrs, checked: true });
+
+        return true;
+      });
+      ending.resolve(MADE);
+      await until(() => has('901'));
+
+      expect(lineOf('Call')).toEqual([...LINE, t(' today '), MADE_CHIP]);
+      expect(editor().state.doc.nodeAt(itemOf('Call'))?.attrs['checked']).toBe(true);
+    });
+
+    it('adds nothing where the to-do is gone by then, and says so', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Water');
+      dockButton()?.click();
+      const pos = itemOf('Water');
+      editor()
+        .chain()
+        .deleteRange({ from: pos, to: pos + (editor().state.doc.nodeAt(pos)?.nodeSize ?? 0) })
+        .run();
+      const before = editor().getJSON();
+      ending.resolve(MADE);
+
+      await until(() => notice() === NOT_ADDED);
+      expect(editor().getJSON()).toEqual(before);
+      expect(has('901')).toBe(false);
+    });
+
+    it('adds nothing once the editor no longer takes edits, and says so', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      mounted?.update({ readOnly: true });
+      await until(() => !editor().isEditable);
+      const before = editor().getJSON();
+      ending.resolve(MADE);
+
+      await until(() => notice() === NOT_ADDED);
+      expect(editor().getJSON()).toEqual(before);
+    });
+
+    it.each<[string, unknown]>([
+      ['no id', { kind: 'task', id: ' ', label: 'Untitled' }],
+      ['an id past 128 characters', { kind: 'task', id: '9'.repeat(129), label: 'Untitled' }],
+      ['a kind past 32 characters', { kind: 'k'.repeat(33), id: '901', label: 'Untitled' }],
+      ['no chip at all', 'task 901'],
+    ])('adds nothing for a chip the editor keeps none of (%s), and says so', async (_, value) => {
+      run.mockResolvedValue(value as TodoChip);
+      await mount();
+      await caretIn('Call');
+      const before = editor().getJSON();
+      dockButton()?.click();
+
+      await until(() => notice() === NOT_ADDED);
+      expect(editor().getJSON()).toEqual(before);
+    });
+
+    it("keeps a chip's label to 512 characters, and takes a person's for one with no kind", async () => {
+      run.mockResolvedValue({ kind: '', id: ' an ', label: `${'a'.repeat(600)} ` });
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      await until(() => has('an'));
+
+      expect(lineOf('Call').at(-1)).toEqual(chip('user', 'an', 'a'.repeat(512)));
+    });
+
+    it('waits for a word being composed to end, then adds it', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      const { dom } = editor().view;
+      dom.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+      expect(editor().view.composing).toBe(true);
+      ending.resolve(MADE);
+      await settled();
+      expect(has('901')).toBe(false);
+      expect(busy(dockButton())).toBe(true);
+
+      dom.dispatchEvent(new CompositionEvent('compositionend', { data: '' }));
+      await until(() => has('901'));
+      expect(lineOf('Call')).toEqual([...LINE, t(' '), MADE_CHIP]);
+      await until(() => !busy(dockButton()));
+    });
+
+    it('adds nothing, and says nothing, once the editor is gone', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      const gone = editor();
+      mounted?.destroy();
+      mounted = null;
+      ending.resolve(MADE);
+      await settled();
+
+      expect(gone.isDestroyed).toBe(true);
+      expect(notice()).toBeUndefined();
+    });
+
+    describe('on a live note', () => {
+      let ydoc: Doc;
+      let awareness: Awareness;
+
+      const shared = () => ydoc.getXmlFragment('zdoc').toString();
+      const mountLive = () =>
+        mount({
+          collaboration: collaborationExtensions({
+            doc: ydoc,
+            field: 'zdoc',
+            provider: { awareness },
+            user: { id: 'an', name: 'An', color: '#0a7cff' },
+          }),
+        });
+      /** A collaborator's change to the note, made on their copy and sent to this one. */
+      const collaborator = (change: (blocks: XmlElement[], note: XmlFragment) => void) => {
+        const theirs = new Doc();
+        applyUpdate(theirs, encodeStateAsUpdate(ydoc));
+        const note = theirs.getXmlFragment('zdoc');
+        change(note.toArray() as XmlElement[], note);
+        applyUpdate(ydoc, encodeStateAsUpdate(theirs, encodeStateVector(ydoc)));
+        theirs.destroy();
+      };
+
+      beforeEach(() => {
+        ydoc = new Doc();
+        seedYDoc(ydoc, DOC);
+        awareness = new Awareness(ydoc);
+      });
+
+      afterEach(() => {
+        awareness.destroy();
+        ydoc.destroy();
+      });
+
+      it("adds it for everyone, as an undo step of this person's own", async () => {
+        const ending = deferred<TodoChip | void>();
+        run.mockReturnValue(ending.promise);
+        await mountLive();
+        await caretIn('Call');
+        dockButton()?.click();
+        editor().commands.insertContent(' today');
+        ending.resolve(MADE);
+        await until(() => has('901'));
+        editor().commands.insertContent('!');
+        expect(shared()).toContain('901');
+
+        undo();
+        expect(lineOf('Call')).toEqual([...LINE, t(' today '), MADE_CHIP]);
+        undo();
+        expect(lineOf('Call')).toEqual([...LINE, t(' today')]);
+        expect(shared()).not.toContain('901');
+        undo();
+        expect(lineOf('Call')).toEqual(LINE);
+      });
+
+      it("finds the to-do after a collaborator's block put in above it", async () => {
+        const ending = deferred<TodoChip | void>();
+        run.mockReturnValue(ending.promise);
+        await mountLive();
+        await caretIn('Call');
+        dockButton()?.click();
+        collaborator((_, note) => {
+          const block = new XmlElement('paragraph');
+          block.insert(0, [new XmlText('From a colleague')]);
+          note.insert(0, [block]);
+        });
+        expect(editor().state.doc.firstChild?.textContent).toBe('From a colleague');
+        ending.resolve(MADE);
+        await until(() => has('901'));
+
+        expect(lineOf('Call')).toEqual([...LINE, t(' '), MADE_CHIP]);
+        expect(shared()).toContain('901');
+      });
+
+      it("finds it after a collaborator's change to another to-do of its list", async () => {
+        const ending = deferred<TodoChip | void>();
+        run.mockReturnValue(ending.promise);
+        await mountLive();
+        await caretIn('Call');
+        dockButton()?.click();
+        collaborator((blocks) => {
+          const list = blocks.find((block) => block.nodeName === 'taskList');
+          const water = list?.get(1) as XmlElement | undefined;
+          ((water?.get(0) as XmlElement | undefined)?.get(0) as XmlText | undefined)?.insert(0, 'Gently: ');
+        });
+        expect(lineOf('Gently')).toEqual([t('Gently: Water the plants')]);
+        ending.resolve(MADE);
+        await until(() => has('901'));
+
+        expect(lineOf('Call')).toEqual([...LINE, t(' '), MADE_CHIP]);
+      });
     });
   });
 });

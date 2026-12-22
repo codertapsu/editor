@@ -1,13 +1,19 @@
 import type { Editor } from '@tiptap/core';
+import { closeHistory } from '@tiptap/pm/history';
+import { TextSelection } from '@tiptap/pm/state';
 import type { RefObject } from 'react';
 
 import type { TodoAction } from '../models/todo-action.model.js';
 import type { TodoChip } from '../models/todo-chip.model.js';
 import type { TodoActionsOptions } from '../use-todo-actions.js';
 
+import { afterComposition } from './after-composition.js';
+import { chipFits } from './chip-fits.js';
 import { todoAt } from './todo-at.js';
 import { type TodoFollowed, todoLine, todoNow } from './todo-line.js';
 import { trackChanges } from './track-changes.js';
+import { closeUndoStep } from './undo-step.js';
+import { undoState } from './y-keys.js';
 
 /** An action running for a to-do: which one, its label for what the notice says, and the to-do followed since the tap. */
 interface TodoRun extends TodoFollowed {
@@ -28,11 +34,99 @@ const cancelled = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
 
 /**
- * Finishes a to-do action once the host's work is done (`result`): an
- * action cancelled in the host's own UI (an AbortError) says nothing, and
- * any other failure says so in the notice, with the action's label alone.
- * What the error says is the host's, in no words a reader should see, and
- * the to-do's text, which the action was given, is never written anywhere.
+ * The chip an action gave back, as editor-core keeps one: its kind (at most
+ * 32 characters; none is a person's, 'user'), its whole id (at most 128
+ * characters: one cut short would point elsewhere) and its label (cut at
+ * 512). Null for anything else.
+ */
+function chipOf(value: unknown): TodoChip | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const { kind, id, label } = value as Partial<Record<keyof TodoChip, unknown>>;
+  const name = typeof kind === 'string' ? kind.trim() || 'user' : null;
+  const key = typeof id === 'string' ? id.trim() : '';
+
+  return name !== null && name.length <= 32 && key !== '' && key.length <= 128
+    ? { kind: name, id: key, label: typeof label === 'string' ? label.trim().slice(0, 512) : '' }
+    : null;
+}
+
+/**
+ * Once no word is being composed, or the editor is gone: a chip added in
+ * the middle of one (an Android keyboard composes each word, Telex and VNI
+ * too) would move the keyboard's place in the text under it.
+ */
+function composed(editor: Editor): Promise<void> {
+  return new Promise((resolve) => {
+    if (editor.isDestroyed || !editor.view.composing) {
+      resolve();
+
+      return;
+    }
+    let stopWaiting: () => void = () => undefined;
+    const done = () => {
+      stopWaiting();
+      editor.off('destroy', done);
+      resolve();
+    };
+    stopWaiting = afterComposition(editor, done);
+    editor.on('destroy', done);
+  });
+}
+
+/**
+ * Adds `chip` at the end of the to-do's own line, found again where every
+ * change since the tap moved it (todoNow), after a space unless the line
+ * is empty or ends in one already: one transaction, closed off on both
+ * sides, so that one Undo takes the chip away alone, whatever was typed
+ * just before or comes just after. The caret, or the selection, stays
+ * where it is, as do the marks it will type with; an address the line ends
+ * in is not made a link by the space. False where the editor no longer
+ * takes edits, the to-do is gone, or a chip cannot go at its line's end.
+ */
+function addChip(editor: Editor, run: TodoRun, chip: TodoChip): boolean {
+  const { state } = editor;
+  const mention = state.schema.nodes['mention'];
+  const at = editor.isEditable ? todoNow(state.doc, run) : null;
+  const line = at === null ? null : state.doc.nodeAt(at)?.firstChild;
+  if (!mention || at === null || !line?.isTextblock) {
+    return false;
+  }
+  // Into the item, into its line, past what the line holds.
+  const end = at + 2 + line.content.size;
+  if (!chipFits(state, end, end)) {
+    return false;
+  }
+  const last = line.lastChild;
+  const spaced = last !== null && !(last.isText ? /\s$/.test(last.text ?? '') : last.type.name === 'hardBreak');
+  const added = mention.create({ kind: chip.kind, id: chip.id, label: chip.label });
+  const tr = state.tr.insert(end, spaced ? [state.schema.text(' '), added] : [added]);
+  const { selection } = state;
+  // A caret at the line's end stays before the chip, as one anywhere else stays put.
+  if (selection instanceof TextSelection) {
+    tr.setSelection(
+      TextSelection.create(tr.doc, tr.mapping.map(selection.anchor, -1), tr.mapping.map(selection.head, -1)),
+    );
+  }
+  tr.setStoredMarks(state.storedMarks).setMeta('preventAutolink', true);
+  undoState(state)?.undoManager.stopCapturing();
+  editor.view.dispatch(closeHistory(tr));
+  closeUndoStep(editor);
+
+  return true;
+}
+
+/**
+ * Finishes a to-do action once the host's work is done (`result`). A chip
+ * it gives back goes at the end of the to-do's own line (addChip), once no
+ * word is being composed; where it cannot (the to-do gone, the editor no
+ * longer taking edits, no chip the editor keeps), the notice says the
+ * action was done but its link could not be added. An action cancelled in
+ * the host's own UI (an AbortError) says nothing, and any other failure
+ * says so in the notice, with the action's label alone. What the error
+ * says is the host's, in no words a reader should see, and the to-do's
+ * text, which the action was given, is never written anywhere.
  */
 async function finishTodoAction(
   editor: Editor,
@@ -40,8 +134,9 @@ async function finishTodoAction(
   result: Promise<TodoChip | void>,
   { notify, translate }: TodoActionsOptions,
 ): Promise<void> {
+  let value: unknown;
   try {
-    await result;
+    value = await result;
   } catch (error) {
     if (!cancelled(error) && !editor.isDestroyed) {
       notify({
@@ -49,6 +144,26 @@ async function finishTodoAction(
         undo: false,
       });
     }
+
+    return;
+  }
+  if (value === undefined || value === null || editor.isDestroyed) {
+    return;
+  }
+  await composed(editor);
+  if (editor.isDestroyed) {
+    return;
+  }
+  const chip = chipOf(value);
+  if (!chip || !addChip(editor, run, chip)) {
+    notify({
+      text: translate.current(
+        'rich-editor.todo-action-not-added',
+        "Done: {{ label }}, but its link couldn't be added to the to-do.",
+        { label: run.label },
+      ),
+      undo: false,
+    });
   }
 }
 

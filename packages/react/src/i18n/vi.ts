@@ -411,6 +411,7 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.todo-action-preparing': 'Đang chuẩn bị… Hãy thử lại sau giây lát.',
   'rich-editor.todo-action-unavailable': 'Không tải được thao tác này. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.todo-action-failed': 'Không thực hiện được: {{ label }}',
+  'rich-editor.todo-action-not-added': 'Đã xong: {{ label }}, nhưng không thêm được liên kết vào việc cần làm.',
   'rich-editor.render-error': 'Trình soạn thảo gặp sự cố.',
   'rich-editor.collab-connecting': 'Đang kết nối…',
   'rich-editor.collab-retrying': 'Không kết nối được máy chủ. Đang thử lại…',

@@ -442,6 +442,7 @@ export const EN = {
   'rich-editor.todo-action-preparing': 'Getting ready… Try again in a moment.',
   'rich-editor.todo-action-unavailable': "Couldn't load this action. Check your connection and try again.",
   'rich-editor.todo-action-failed': "Couldn't: {{ label }}",
+  'rich-editor.todo-action-not-added': "Done: {{ label }}, but its link couldn't be added to the to-do.",
   'rich-editor.render-error': 'The editor ran into a problem.',
   'rich-editor.collab-connecting': 'Connecting…',
   'rich-editor.collab-retrying': 'Cannot reach the server. Trying again…',
