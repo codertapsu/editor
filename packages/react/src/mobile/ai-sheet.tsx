@@ -23,8 +23,8 @@ const MAX_INPUT = 8000;
 const TARGETS: readonly string[] = ['vi', 'en'];
 /** How many of the input's lines the sheet shows of what it would send. */
 const SHOWN_LINES = 3;
-/** The longest a timer waits (2³¹ − 1 ms, some 24 days): a longer wait is timed again when it ends. */
-const LONGEST_TIMER = 2_147_483_647;
+/** How often a busy host's wait is worked out again, at most: what the sheet says of it changes by the minute. */
+const MINUTE = 60_000;
 
 /** The actions, in the order the sheet lists them, with their words. */
 const ACTIONS: readonly { action: AiAction; key: string; label: string }[] = [
@@ -52,15 +52,30 @@ interface Ask {
 /**
  * What the sheet shows: the actions, under what would be sent; Translate's
  * languages; the run under way; its answer, drawn; or why there is none,
- * with the wait a busy host asked for (`wait`, in seconds, until `retryAt`),
- * and whether it is still `waiting` for it.
+ * with the wait a busy host asked for (`wait`, in seconds), which the sheet
+ * keeps for as long as it lasts (Wait).
  */
 type View =
   | { step: 'actions' }
   | { step: 'targets' }
   | { step: 'running'; ask: Ask }
   | { step: 'answer'; ask: Ask; answer: string; doc: JSONContent }
-  | { step: 'error'; ask: Ask; kind: AiErrorKind; message: string; wait: number; retryAt: number; waiting: boolean };
+  | { step: 'error'; ask: Ask; kind: AiErrorKind; message: string; wait: number };
+
+/**
+ * A busy host's wait (AiRunError.retryAfterSec): when it ends, as a time
+ * (Date.now()), and how much of it was left when last worked out.
+ */
+interface Wait {
+  until: number;
+  left: number;
+}
+
+/** A wait of `seconds` from now. */
+const waitOf = (seconds: number): Wait => ({ until: Date.now() + seconds * 1000, left: seconds * 1000 });
+
+/** Whether a wait still holds, worked out from its end, which no stopped timer can put off. */
+const holds = (wait: Wait | null): boolean => wait !== null && Date.now() < wait.until;
 
 /**
  * Why a run failed, as an AiRunError says (or anything with its name and
@@ -81,7 +96,7 @@ function failure(ask: Ask, error: unknown): Extract<View, { step: 'error' }> {
   const after = reason?.retryAfterSec;
   const wait = kind === 'busy' && typeof after === 'number' && Number.isFinite(after) && after > 0 ? after : 0;
 
-  return { step: 'error', ask, kind, message, wait, retryAt: Date.now() + wait * 1000, waiting: wait > 0 };
+  return { step: 'error', ask, kind, message, wait };
 }
 
 interface AiSheetProps {
@@ -129,9 +144,9 @@ interface AiSheetProps {
  * edits by then takes nothing, and the notice says so.
  *
  * Why there is no answer: busy (the host's words, or the wait it asks for,
- * with Retry off until it has passed), unavailable, off (no Retry, which
- * cannot help), or failed. A modal dialog (SheetShell); focus goes into the
- * view shown.
+ * with Retry and the actions off until it has passed, Back or not),
+ * unavailable, off (no Retry, which cannot help), or failed. A modal dialog
+ * (SheetShell); focus goes into the view shown.
  */
 export function AiSheet({
   editor,
@@ -165,29 +180,25 @@ export function AiSheet({
   };
   useEffect(() => stop, []);
 
-  // A busy host's wait: Retry is off until it has passed, while the sheet is open (nothing
-  // of it outlives the sheet). Timed as the error shows, in the same commit (a layout
-  // effect), so that nothing can pass between the two. A timer runs for at most about 24
-  // days, so a longer wait is waited for in turns.
-  const waitUntil = view.step === 'error' && view.waiting ? view.retryAt : 0;
+  // A busy host's wait, the sheet's while it is open, whichever view shows: Retry, the actions
+  // and Translate's languages are off until it ends, as each tap would only be refused again.
+  // Worked out again each minute, and at its end; timed as the error shows, in the same commit
+  // (a layout effect), so that nothing can pass between the two.
+  const [wait, setWait] = useState<Wait | null>(null);
+  const waitUntil = wait?.until ?? 0;
   useLayoutEffect(() => {
     if (waitUntil === 0) {
       return undefined;
     }
     let timer = 0;
-    const wait = () => {
-      timer = window.setTimeout(
-        () => {
-          if (Date.now() < waitUntil) {
-            wait();
-          } else {
-            setView((now) => (now.step === 'error' && now.retryAt === waitUntil ? { ...now, waiting: false } : now));
-          }
-        },
-        Math.min(Math.max(waitUntil - Date.now(), 0), LONGEST_TIMER),
-      );
+    const next = () => {
+      const left = waitUntil - Date.now();
+      setWait((now) => (now?.until !== waitUntil ? now : left > 0 ? { until: waitUntil, left } : null));
+      if (left > 0) {
+        timer = window.setTimeout(next, Math.min(left, MINUTE));
+      }
     };
-    wait();
+    timer = window.setTimeout(next, Math.min(Math.max(waitUntil - Date.now(), 0), MINUTE));
 
     return () => window.clearTimeout(timer);
   }, [waitUntil]);
@@ -270,11 +281,12 @@ export function AiSheet({
     }
   };
 
-  // Sent only now, from the tap that chose the action.
+  // Sent only now, from the tap that chose the action; never while a busy host's wait holds.
   const send = (ask: Ask) => {
-    if (refusal) {
+    if (refusal || holds(wait)) {
       return;
     }
+    setWait(null);
     stop();
     const control = new AbortController();
     running.current = control;
@@ -306,20 +318,22 @@ export function AiSheet({
         // here: an AbortError that does is the host's own (its time limit's, say), and fails as any other.
         if (running.current === control) {
           running.current = null;
-          setView(failure(ask, error));
+          const next = failure(ask, error);
+          if (next.wait > 0) {
+            setWait(waitOf(next.wait));
+          }
+          setView(next);
         }
       },
     );
   };
 
+  // Translate asks its language first, which only an input that may be sent, now, needs.
   const choose = (action: AiAction) => {
-    if (refusal) {
-      return;
-    }
-    if (action === 'translate') {
-      setView({ step: 'targets' });
-    } else {
+    if (action !== 'translate') {
       send({ action });
+    } else if (!refusal && !holds(wait)) {
+      setView({ step: 'targets' });
     }
   };
 
@@ -408,6 +422,8 @@ export function AiSheet({
     </button>
   );
 
+  // Why the actions are off: the input, or a busy host's wait.
+  const off = refusal ?? (wait ? waitText(wait.left / 1000) : null);
   const actions = () => (
     <>
       <p className="zre-ai__meta">
@@ -428,16 +444,16 @@ export function AiSheet({
           ))}
         </blockquote>
       )}
-      <p id={`${ids}-why`} className={refusal ? 'zre-ai__note' : 'zre-ai__meta'}>
-        {refusal ?? t('rich-editor.ai-hint', 'Nothing is sent until you choose an action.')}
+      <p id={`${ids}-why`} className={off ? 'zre-ai__note' : 'zre-ai__meta'}>
+        {off ?? t('rich-editor.ai-hint', 'Nothing is sent until you choose an action.')}
       </p>
       {rows.map((row) => (
         <button
           key={row.action}
           type="button"
           className="zre-sheet__item"
-          aria-disabled={refusal ? true : undefined}
-          aria-describedby={refusal ? `${ids}-why` : undefined}
+          aria-disabled={off ? true : undefined}
+          aria-describedby={off ? `${ids}-why` : undefined}
           onClick={() => choose(row.action)}>
           {t(row.key, row.label)}
         </button>
@@ -572,7 +588,7 @@ export function AiSheet({
       );
     }
     if (view.step === 'error' && view.kind !== 'off') {
-      return retry(view.ask, view.waiting);
+      return retry(view.ask, wait !== null);
     }
 
     return null;

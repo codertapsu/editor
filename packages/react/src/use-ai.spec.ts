@@ -504,6 +504,32 @@ describe('AI help', () => {
       expect(run.mock.calls[1]?.[0]).toMatchObject({ action: 'shorter', input: run.mock.calls[0]?.[0].input });
     });
 
+    it("keeps a busy host's wait after Back: the actions are off with it, and send nothing until it ends", async () => {
+      run.mockRejectedValueOnce(new AiRunError('busy', '', { retryAfterSec: 120 }));
+      await mount();
+      await open();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+      inSheet('Make it shorter')?.click();
+      await untilFaked(() => alert() !== null);
+      inSheet('Back')?.click();
+      await untilFaked(() => inSheet('Make it clearer') !== null);
+      expect(inSheet('Make it clearer')?.getAttribute('aria-disabled')).toBe('true');
+      expect(sheet()?.textContent).toContain('AI help is busy right now. Try again in 2 minutes.');
+      inSheet('Make it clearer')?.click();
+      inSheet('Translate to…')?.click();
+      await untilFaked(() => true);
+      expect(run).toHaveBeenCalledOnce();
+      expect(inSheet('Japanese')).toBeNull();
+
+      vi.advanceTimersByTime(120_000);
+      await untilFaked(() => inSheet('Make it clearer')?.getAttribute('aria-disabled') === null);
+      expect(sheet()?.textContent).toContain('Nothing is sent until you choose an action.');
+      inSheet('Make it clearer')?.click();
+      await untilFaked(() => run.mock.calls.length === 2);
+      expect(run.mock.calls[1]?.[0]).toMatchObject({ action: 'clearer' });
+    });
+
     it('says the service is unavailable, never with its words, and Retry sends the same again', async () => {
       await fail(new AiRunError('unavailable', 'upstream 503 at the model, request id 42'));
 
