@@ -142,10 +142,20 @@ describe('AI help', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
-    mounted?.destroy();
-    document.body.replaceChildren();
-    vi.restoreAllMocks();
+    try {
+      mounted?.destroy();
+      document.body.replaceChildren();
+      // jsdom draws its frames (requestAnimationFrame, where the editor takes focus) on setTimeout: a
+      // frame asked for while the clock is faked comes only on that clock, and until it comes no
+      // other does, for the rest of the file. So the faked timers run out before the clock is real
+      // again: once the editor is gone, as until then the keyboard's watch asks for a frame in each.
+      if (vi.isFakeTimers()) {
+        vi.runAllTimers();
+      }
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 
   describe('offered', () => {
@@ -627,6 +637,51 @@ describe('AI help', () => {
 
       expect(alert()).toBe(words);
       expect(inSheet('Retry')).toBeNull();
+    });
+
+    it('takes all its entries away once the host says it is off, as the sheet closes, until the host lends another', async () => {
+      run.mockRejectedValue(new AiRunError('off', 'AI help is turned off for this workspace.'));
+      await mount();
+      await open();
+      await choose('Make it shorter');
+      await until(() => alert() !== null);
+      // The sheet still says so: nothing of it goes meanwhile.
+      expect(alert()).toBe('AI help is turned off for this workspace.');
+
+      inSheet('Close')?.click();
+      await until(() => sheet() === null);
+      // Focus goes to the text, the toolbar back without its ✨, each of its other buttons a tab stop.
+      await until(() => document.activeElement === surface());
+      await until(() => element.querySelector('.zre-dock button') !== null);
+      expect(dockAi()).toBeNull();
+      expect(element.querySelectorAll('.zre-dock button:not([tabindex="-1"])').length).toBeGreaterThan(0);
+      select('about the venue');
+      await until(() => bubble()?.querySelector('button[aria-label="Bold"]') != null);
+      expect(bubble()?.querySelector('button[aria-label="AI help"]')).toBeNull();
+      editor().commands.focus('end');
+      editor().commands.insertContent(' /');
+      await until(() => options().length > 0);
+      expect(options().some((option) => option.includes('AI help'))).toBe(false);
+
+      // Another AI help of the host's brings them back.
+      mounted?.update({ host: lend() });
+      await until(() => dockAi() !== null);
+    });
+
+    it('keeps its entries when a run after the off answers', async () => {
+      run.mockRejectedValueOnce(new AiRunError('off', '')).mockResolvedValue('Done.');
+      await mount();
+      await open();
+      await choose('Make it shorter');
+      await until(() => alert() !== null);
+      inSheet('Back')?.click();
+      await until(() => inSheet('Make it clearer') !== null);
+      await choose('Make it clearer');
+      await until(() => sheet()?.querySelector('.zre-ai__preview') != null);
+
+      inSheet('Close')?.click();
+      await until(() => sheet() === null);
+      await until(() => dockAi() !== null);
     });
 
     it.each<[string, unknown]>([

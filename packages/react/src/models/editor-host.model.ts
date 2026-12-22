@@ -93,7 +93,11 @@ export interface EditorHost {
    * the whole note: a ✨ button in the toolbar's text row, on every surface,
    * and on a note with a mouse in the toolbar over the selection and in the
    * "/" menu. Its sheet shows what would be sent and sends nothing before an
-   * action is chosen. Without either, nothing of AI help shows.
+   * action is chosen. Without either, nothing of AI help shows. Lend the same
+   * object for as long as nothing changed: once its `run` says AI help is
+   * off (AiRunError's `off`), the editor takes its entries away as the sheet
+   * closes, for as long as it is lent that object, and another brings them
+   * back.
    */
   ai?: EditorAi;
   /**

@@ -151,8 +151,12 @@ interface AiSheetProps {
   container: HTMLElement;
   /** The notice under the editor: what went in says so there, and offers Undo. */
   notify: (notice: EditorNotice) => void;
-  /** The sheet is done: with the answer in, or with nothing. */
-  onClose: () => void;
+  /**
+   * The sheet is done: with the answer in, or with nothing; with the host's
+   * AI help, if its last run said it is off (`off`), so that its entries go
+   * as the sheet does, not while it says so.
+   */
+  onClose: (off: EditorAi | null) => void;
   translate: EditorTranslate;
 }
 
@@ -204,6 +208,8 @@ export function AiSheet({
   const body = useRef<HTMLDivElement>(null);
   // The run under way: aborted by Cancel, by another run, and once the sheet goes.
   const running = useRef<AbortController | null>(null);
+  // The host's AI help, if its last run said it is off (AiRunError's `off`): told as the sheet goes.
+  const saidOff = useRef<EditorAi | null>(null);
   const [view, setView] = useState<View>({ step: 'actions' });
   // Taken once, as AI help opened: what the sheet shows is what is sent.
   const [input] = useState(() => aiInput(target, markdown, allowed()));
@@ -344,6 +350,7 @@ export function AiSheet({
     }
     setWait(null);
     stop();
+    const asking = ai;
     const control = new AbortController();
     running.current = control;
     setView({ step: 'running', ask });
@@ -365,6 +372,7 @@ export function AiSheet({
       (answer) => {
         if (running.current === control) {
           running.current = null;
+          saidOff.current = null;
           const doc = read(answer);
           setView(doc ? { step: 'answer', ask, answer, doc } : failure(ask, null));
         }
@@ -375,6 +383,7 @@ export function AiSheet({
         if (running.current === control) {
           running.current = null;
           const next = failure(ask, error);
+          saidOff.current = next.kind === 'off' ? asking : null;
           if (next.wait > 0) {
             setWait(waitOf(next.wait, next.message));
           }
@@ -396,7 +405,7 @@ export function AiSheet({
   // Done: whatever is on its way is called off, and with `refocus` the editor takes focus back.
   const leave = (refocus: boolean) => {
     stop();
-    onClose();
+    onClose(saidOff.current);
     if (refocus && !editor.isDestroyed) {
       editor.commands.focus();
     }

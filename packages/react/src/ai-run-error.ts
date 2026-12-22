@@ -14,8 +14,8 @@ import type { AiErrorKind } from './models/ai-error-kind.model.js';
  *   time, and may work again. The sheet says so, and offers Retry.
  * - `off` (HTTP 403, 501): AI help is switched off for this person, or not
  *   set up on the server. The sheet says so, and offers no Retry, which
- *   cannot help; the host stops lending AI help (EditorHost.ai) when it
- *   next can.
+ *   cannot help; as it closes, AI help's entries go, for as long as the
+ *   host lends the same EditorAi (EditorHost.ai).
  * - `failed`: anything else (HTTP 400, say). The sheet says it went wrong,
  *   and offers Retry.
  *

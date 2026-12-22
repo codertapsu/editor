@@ -72,7 +72,8 @@ interface AiHelp {
   /**
    * Opens AI help on the selection, or on the whole text (`whole`, as "/"
    * does, or with nothing selected); null where it is not offered, and its
-   * entries do not show.
+   * entries do not show: also once the host's AI help said it is off, for
+   * as long as the host lends that same object.
    */
   open: ((whole: boolean) => void) | null;
   /** Whether its sheet is open, or its code on the way: the dock makes way meanwhile, as for every sheet. */
@@ -127,12 +128,20 @@ function AiLoading({ container, onClose, translate: t }: AiLoadingProps) {
  * cannot load, the notice says so, and the next press asks again.
  * Everything else is the sheet's (AiSheet), in its chunk: nothing is sent
  * before an action is chosen there.
+ *
+ * Once the host says AI help is off (AiRunError's `off`), its entries go as
+ * the sheet closes, and focus goes to the text, as from any sheet's Close;
+ * they come back when the host lends another object (EditorHost.ai), which
+ * is why a host should lend the same one for as long as nothing changed.
  */
 export function useAi(editor: Editor | null, options: AiOptions): AiHelp {
   const latest = useRef(options);
   latest.current = options;
   const [target, setTarget] = useState<AiTarget | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // The host's AI help that said it is off, as its sheet closed: its entries do not show while the
+  // host lends that same object, and come back with another.
+  const [offAi, setOffAi] = useState<EditorAi | null>(null);
   // What the open sheet works on, followed until it closes: a load that ends once it is another, or
   // none, is about a sheet that is gone.
   const following = useRef<AiTarget | null>(null);
@@ -163,10 +172,13 @@ export function useAi(editor: Editor | null, options: AiOptions): AiHelp {
     return { open: null, sheetOpen: false, view: null };
   }
 
-  const close = () => {
+  const close = (off: EditorAi | null = null) => {
     following.current?.changes.stop();
     following.current = null;
     setTarget(null);
+    if (off) {
+      setOffAi(off);
+    }
   };
 
   const open = (whole: boolean) => {
@@ -241,7 +253,7 @@ export function useAi(editor: Editor | null, options: AiOptions): AiHelp {
   };
 
   return {
-    open: options.editable ? open : null,
+    open: options.editable && ai !== offAi ? open : null,
     sheetOpen: target !== null,
     view: view(),
   };
