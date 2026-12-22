@@ -1,0 +1,174 @@
+import type { Editor } from '@tiptap/react';
+import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
+
+import { trackChanges } from './editor/track-changes.js';
+import type { AiTarget } from './models/ai-target.model.js';
+import type { EditorAi } from './models/editor-ai.model.js';
+import type { EditorMarkdown } from './models/editor-markdown.model.js';
+import type { EditorNotice } from './models/editor-notice.model.js';
+import type { EditorTranslate } from './rich-editor-i18n.js';
+
+type MarkdownLoader = () => Promise<EditorMarkdown>;
+/** The host's Markdown, and AI help's sheet: what AI help needs once it opens. */
+type Loaded = [EditorMarkdown, typeof import('./mobile/ai-sheet.js')];
+
+/**
+ * The host's Markdown, by the loader it lends (EditorHost.markdown), and AI
+ * help's sheet, a chunk of its own off the editor's first load (with what
+ * writes the input, reads the answer and puts it in): both loaded the first
+ * time AI help opens, since most visits to a note never open it. One request
+ * per loader, shared by every editor it is lent to, and forgotten if it
+ * fails, so that the next press asks again.
+ */
+const loading = new WeakMap<MarkdownLoader, Promise<Loaded>>();
+
+function load(loader: MarkdownLoader): Promise<Loaded> {
+  let both = loading.get(loader);
+  if (!both) {
+    both = Promise.all([
+      // A loader that throws, rather than rejects, fails the same way.
+      Promise.resolve().then(loader),
+      // Named for webpack, as the code highlighter's chunk is.
+      import(/* webpackChunkName: "editor-ai" */ './mobile/ai-sheet.js'),
+    ]).catch((error: unknown) => {
+      loading.delete(loader);
+      throw error;
+    });
+    loading.set(loader, both);
+  }
+
+  return both;
+}
+
+interface AiOptions {
+  /** The host's AI help where this surface offers it (PROFILE_TOOLS); else null, and nothing shows. */
+  ai: EditorAi | null;
+  /** The host's Markdown (EditorHost.markdown): the input and the answer are Markdown, so without it nothing shows. */
+  markdown: MarkdownLoader | null;
+  /** Whether the editor takes edits now: only then is AI help offered. */
+  editable: boolean;
+  /** A coarse pointer: the sheet takes the keyboard's place, and after an answer goes in the keyboard stays down. */
+  touch: boolean;
+  /** Where the sheet goes: the dialog the editor sits in, else <body>. */
+  container: HTMLElement;
+  allowedSchema: () => number;
+  /** The notice under the editor: what went in says so there, and offers Undo; a sheet that cannot load says so. */
+  notify: Dispatch<SetStateAction<EditorNotice | null>>;
+  translate: RefObject<EditorTranslate>;
+}
+
+/** What the editor's root needs of AI help. */
+interface AiHelp {
+  /**
+   * Opens AI help on the selection, or on the whole text (`whole`, as "/"
+   * does, or with nothing selected); null where it is not offered, and its
+   * entries do not show.
+   */
+  open: ((whole: boolean) => void) | null;
+  /** Whether its sheet is open, or its code on the way: the dock makes way meanwhile, as for every sheet. */
+  sheetOpen: boolean;
+  /** The sheet, once its code is in. */
+  view: ReactNode;
+}
+
+/**
+ * AI help (EditorHost.ai), with the host's Markdown: its entries (a ✨ in
+ * the toolbar's text row, in the toolbar over a note's selection, and "/"
+ * → AI help) open it on the selection, or on the whole text. Offered only
+ * while the editor takes edits, on the surfaces that offer it
+ * (PROFILE_TOOLS); the entries keep out of code.
+ *
+ * What it works on is taken as its button is pressed, and followed through
+ * every change from then on (trackChanges), until the sheet closes. The
+ * sheet opens at once, the dock out of the way (by touch the keyboard goes
+ * down, and the sheet takes its place); it shows once its code and the
+ * host's Markdown are in. If they cannot load, the notice says so, and the
+ * next press asks again. Everything else is the sheet's (AiSheet), in its
+ * chunk: nothing is sent before an action is chosen there.
+ */
+export function useAi(editor: Editor | null, options: AiOptions): AiHelp {
+  const latest = useRef(options);
+  latest.current = options;
+  const [target, setTarget] = useState<AiTarget | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // What the open sheet works on, followed until it closes: a load that ends once it is another, or
+  // none, is about a sheet that is gone.
+  const following = useRef<AiTarget | null>(null);
+
+  // Gone: nothing is followed any more, and a sheet still loading opens nowhere.
+  useEffect(
+    () => () => {
+      following.current?.changes.stop();
+      following.current = null;
+    },
+    [],
+  );
+
+  const { ai, markdown } = options;
+  if (!editor || !ai || !markdown) {
+    return { open: null, sheetOpen: false, view: null };
+  }
+
+  const close = () => {
+    following.current?.changes.stop();
+    following.current = null;
+    setTarget(null);
+  };
+
+  const open = (whole: boolean) => {
+    if (following.current || editor.isDestroyed || !editor.isEditable) {
+      return;
+    }
+    const { doc, selection } = editor.state;
+    const all = whole || selection.empty || (selection.from === 0 && selection.to === doc.content.size);
+    const next: AiTarget = {
+      doc,
+      from: all ? 0 : selection.from,
+      to: all ? doc.content.size : selection.to,
+      whole: all,
+      selection,
+      changes: trackChanges(editor),
+    };
+    following.current = next;
+    if (latest.current.touch) {
+      editor.commands.blur();
+    }
+    setTarget(next);
+    load(markdown).then(setLoaded, () => {
+      if (following.current !== next || editor.isDestroyed) {
+        return;
+      }
+      close();
+      const t = latest.current.translate.current;
+      latest.current.notify({
+        text: t('rich-editor.ai-load-failed', "Couldn't load AI help. Check your connection and try again."),
+        undo: false,
+      });
+      if (!latest.current.touch) {
+        editor.commands.focus();
+      }
+    });
+  };
+
+  const Sheet = loaded?.[1].AiSheet;
+
+  return {
+    open: options.editable ? open : null,
+    sheetOpen: target !== null,
+    view:
+      target && loaded && Sheet ? (
+        <Sheet
+          editor={editor}
+          target={target}
+          ai={ai}
+          markdown={loaded[0]}
+          allowed={() => latest.current.allowedSchema()}
+          touch={options.touch}
+          container={options.container}
+          notify={(notice) => latest.current.notify(notice)}
+          onClose={close}
+          translate={options.translate.current}
+        />
+      ) : null,
+  };
+}

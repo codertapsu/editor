@@ -120,6 +120,8 @@ interface DockProps {
   onEmoji: () => void;
   /** Opens the "⋯" sheet (More options); null where the surface offers nothing there. */
   onMore: (() => void) | null;
+  /** Opens AI help on the selection, or the whole text; null where it is not offered. Not in code. */
+  onAi: (() => void) | null;
   /** Opens the link sheet: for the selection, the link the caret is in, or a new one. */
   onLink: () => void;
   /** Opens a link's address, the way the app opens links. */
@@ -200,6 +202,7 @@ export function KeyboardDock({
   onInsert,
   onEmoji,
   onMore,
+  onAi,
   onLink,
   onOpenLink,
   chips,
@@ -700,6 +703,11 @@ export function KeyboardDock({
         </>
       )}
       <span className="zre-dock__divider" aria-hidden="true" />
+      {onAi && !state.codeBlockAt && (
+        <DockButton label={t('rich-editor.ai', 'AI help')} onPress={onAi}>
+          <Icon name="auto_awesome" />
+        </DockButton>
+      )}
       {canMention && (
         <DockButton
           label={t('rich-editor.mention', 'Mention someone')}

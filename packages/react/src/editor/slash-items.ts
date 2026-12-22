@@ -57,19 +57,21 @@ interface Offer {
   allowed: number;
   /** The chips offered here: tasks and notes where the host lends their provider, and days. */
   references?: ReferenceOffer;
+  /** AI help is offered here (use-ai.tsx): last, on the whole text. */
+  ai?: boolean;
 }
 
 /**
  * What "/" offers at the caret, in order: the blocks the current one can turn
  * into, then what the "+" sheet inserts (its chips among them), then a
- * mention and an emoji. Each is
+ * mention and an emoji, and AI help, where the host lends it. Each is
  * offered only where the profile has it and its schema is within the ceiling.
  * A block the current one already is, or cannot become here (a heading in a
  * list item), is not offered; nor is a table inside a table.
  */
 export function slashItems(
   editor: Editor,
-  { capabilities, canMention, allowed, references }: Offer,
+  { capabilities, canMention, allowed, references, ai = false }: Offer,
   t: EditorTranslate,
 ): SlashItem[] {
   const { state } = editor;
@@ -122,6 +124,16 @@ export function slashItems(
       schema: SCHEMA_1,
       action: { kind: 'emoji' },
     },
+    ai
+      ? {
+          id: 'ai',
+          label: t('rich-editor.ai', 'AI help'),
+          icon: 'auto_awesome',
+          keywords: ['ai', 'assistant', 'rewrite', 'translate', 'summarise', 'summarize', 'tro ly', 'viet lai', 'dich'],
+          schema: SCHEMA_1,
+          action: { kind: 'ai' },
+        }
+      : null,
   ];
 
   return items.filter((item): item is SlashItem => item !== null && item.schema <= allowed);

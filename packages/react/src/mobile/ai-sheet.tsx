@@ -1,0 +1,591 @@
+import { docToDisplayHtml, richContentTexts, textLanguage } from '@codertapsu/editor-render';
+import type { JSONContent } from '@tiptap/core';
+import { Fragment } from '@tiptap/pm/model';
+import { type Editor, useEditorState } from '@tiptap/react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+import { type AiPlace, applyAnswer, readAnswer } from '../editor/ai-apply.js';
+import { aiInput, heldRange, isBlank, textOf } from '../editor/ai-input.js';
+import { useEditorHost } from '../editor-host.js';
+import type { AiAction } from '../models/ai-action.model.js';
+import type { AiErrorKind } from '../models/ai-error-kind.model.js';
+import type { AiTarget } from '../models/ai-target.model.js';
+import type { EditorAi } from '../models/editor-ai.model.js';
+import type { EditorMarkdown } from '../models/editor-markdown.model.js';
+import type { EditorNotice } from '../models/editor-notice.model.js';
+import type { EditorTranslate } from '../rich-editor-i18n.js';
+
+import { SheetShell } from './sheet-shell.js';
+
+/** The longest input, where the host says none (EditorAi.maxInput). */
+const MAX_INPUT = 8000;
+/** Translate's languages, where the host says none (EditorAi.targets). */
+const TARGETS: readonly string[] = ['vi', 'en'];
+/** How many of the input's lines the sheet shows of what it would send. */
+const SHOWN_LINES = 3;
+/** The longest a timer waits (2³¹ − 1 ms, some 24 days): a longer wait is timed again when it ends. */
+const LONGEST_TIMER = 2_147_483_647;
+
+/** The actions, in the order the sheet lists them, with their words. */
+const ACTIONS: readonly { action: AiAction; key: string; label: string }[] = [
+  { action: 'fix', key: 'rich-editor.ai-fix', label: 'Fix spelling and grammar' },
+  { action: 'diacritics', key: 'rich-editor.ai-diacritics', label: 'Add Vietnamese accents' },
+  { action: 'clearer', key: 'rich-editor.ai-clearer', label: 'Make it clearer' },
+  { action: 'shorter', key: 'rich-editor.ai-shorter', label: 'Make it shorter' },
+  { action: 'longer', key: 'rich-editor.ai-longer', label: 'Make it longer' },
+  { action: 'formal', key: 'rich-editor.ai-formal', label: 'Make it more formal' },
+  { action: 'friendly', key: 'rich-editor.ai-friendly', label: 'Make it friendlier' },
+  { action: 'translate', key: 'rich-editor.ai-translate', label: 'Translate to…' },
+  { action: 'summarise', key: 'rich-editor.ai-summarise', label: 'Summarise' },
+  { action: 'actions', key: 'rich-editor.ai-actions', label: 'Find action items' },
+  { action: 'continue', key: 'rich-editor.ai-continue', label: 'Continue writing' },
+];
+
+const KINDS: readonly AiErrorKind[] = ['busy', 'unavailable', 'off', 'failed'];
+
+/** An action as it was asked: Translate's with its language. */
+interface Ask {
+  action: AiAction;
+  target?: string;
+}
+
+/**
+ * What the sheet shows: the actions, under what would be sent; Translate's
+ * languages; the run under way; its answer, drawn; or why there is none,
+ * with the wait a busy host asked for (`wait`, in seconds, until `retryAt`),
+ * and whether it is still `waiting` for it.
+ */
+type View =
+  | { step: 'actions' }
+  | { step: 'targets' }
+  | { step: 'running'; ask: Ask }
+  | { step: 'answer'; ask: Ask; answer: string; doc: JSONContent }
+  | { step: 'error'; ask: Ask; kind: AiErrorKind; message: string; wait: number; retryAt: number; waiting: boolean };
+
+/**
+ * Why a run failed, as an AiRunError says (or anything with its name and
+ * fields, from another copy of the package); any other rejection is
+ * `failed`: an AbortError too, as the sheet lets go of a run as it aborts
+ * it, so one that comes here is the host's own (its time limit's, say).
+ * Only busy's and off's message is the host's text for the person; nothing
+ * else of an error is kept, so none of it is ever shown.
+ */
+function failure(ask: Ask, error: unknown): Extract<View, { step: 'error' }> {
+  const reason =
+    typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AiRunError'
+      ? (error as { kind?: unknown; message?: unknown; retryAfterSec?: unknown })
+      : null;
+  const kind = KINDS.find((each) => each === reason?.kind) ?? 'failed';
+  const message =
+    (kind === 'busy' || kind === 'off') && typeof reason?.message === 'string' ? reason.message.trim() : '';
+  const after = reason?.retryAfterSec;
+  const wait = kind === 'busy' && typeof after === 'number' && Number.isFinite(after) && after > 0 ? after : 0;
+
+  return { step: 'error', ask, kind, message, wait, retryAt: Date.now() + wait * 1000, waiting: wait > 0 };
+}
+
+interface AiSheetProps {
+  editor: Editor;
+  /** What AI help works on, followed through every change since it opened. */
+  target: AiTarget;
+  /** The host's AI help (EditorHost.ai). */
+  ai: EditorAi;
+  /** The host's Markdown (EditorHost.markdown), loaded. */
+  markdown: EditorMarkdown;
+  /** The newest schema the editor may write now: the answer is read, and goes in, at it. */
+  allowed: () => number;
+  /** A coarse pointer: once the answer is in the keyboard stays down, so it shows whole. */
+  touch: boolean;
+  /** Where the sheet goes: the dialog the editor sits in, so it stays inside it, else <body>. */
+  container: HTMLElement;
+  /** The notice under the editor: what went in says so there, and offers Undo. */
+  notify: (notice: EditorNotice) => void;
+  /** The sheet is done: with the answer in, or with nothing. */
+  onClose: () => void;
+  translate: EditorTranslate;
+}
+
+/**
+ * AI help's sheet (use-ai.tsx loads it, with the host's Markdown, the first
+ * time AI help opens). First, what would be sent: the selection (two or
+ * more of a table's cells, as a table of their own), or the whole text, its
+ * first lines with words and its length against the host's limit, and that
+ * nothing is sent until an action is chosen; then the actions. Nothing
+ * blank is sent, nor anything longer than the limit, nor a part of it: the
+ * actions are then off, and a line says why.
+ *
+ * An action sends the input (EditorAi.run), with Translate's language
+ * picked first. While the answer is on its way the sheet says so, with
+ * Cancel, which aborts the run as closing the sheet does; the sheet lets go
+ * of it as it does, so its end says nothing. The answer shows read-only,
+ * drawn as the read view draws it (as a version does in version history),
+ * read as untrusted Markdown with only the input's chips (readAnswer). Then
+ * it goes in place of the input (Replace), after it (Insert below), or on
+ * from its end (Continue writing's Insert), as one undo step (applyAnswer),
+ * or the same action and input are sent again (Retry). Replace is offered
+ * only while the input's range holds the text that was sent, never for
+ * several cells, else a line says why; an editor that took no edits by then
+ * takes nothing, and the notice says so.
+ *
+ * Why there is no answer: busy (the host's words, or the wait it asks for,
+ * with Retry off until it has passed), unavailable, off (no Retry, which
+ * cannot help), or failed. A modal dialog (SheetShell); focus goes into the
+ * view shown.
+ */
+export function AiSheet({
+  editor,
+  target,
+  ai,
+  markdown,
+  allowed,
+  touch,
+  container,
+  notify,
+  onClose,
+  translate: t,
+}: AiSheetProps) {
+  const host = useEditorHost();
+  const locale = textLanguage(host.i18n?.locale());
+  const ids = useId();
+  const body = useRef<HTMLDivElement>(null);
+  // The run under way: aborted by Cancel, by another run, and once the sheet goes.
+  const running = useRef<AbortController | null>(null);
+  const [view, setView] = useState<View>({ step: 'actions' });
+  // Taken once, as AI help opened: what the sheet shows is what is sent.
+  const input = useMemo(() => aiInput(target, markdown), [target, markdown]);
+  const held = useEditorState({
+    editor,
+    selector: ({ editor: e }) => heldRange(e.state.doc, target.changes.moves, input) !== null,
+  });
+
+  const stop = () => {
+    running.current?.abort();
+    running.current = null;
+  };
+  useEffect(() => stop, []);
+
+  // A busy host's wait: Retry is off until it has passed, while the sheet is open (nothing
+  // of it outlives the sheet). Timed as the error shows, in the same commit (a layout
+  // effect), so that nothing can pass between the two. A timer runs for at most about 24
+  // days, so a longer wait is waited for in turns.
+  const waitUntil = view.step === 'error' && view.waiting ? view.retryAt : 0;
+  useLayoutEffect(() => {
+    if (waitUntil === 0) {
+      return undefined;
+    }
+    let timer = 0;
+    const wait = () => {
+      timer = window.setTimeout(
+        () => {
+          if (Date.now() < waitUntil) {
+            wait();
+          } else {
+            setView((now) => (now.step === 'error' && now.retryAt === waitUntil ? { ...now, waiting: false } : now));
+          }
+        },
+        Math.min(Math.max(waitUntil - Date.now(), 0), LONGEST_TIMER),
+      );
+    };
+    wait();
+
+    return () => window.clearTimeout(timer);
+  }, [waitUntil]);
+
+  // Focus into each view as it shows, read from its top.
+  useLayoutEffect(() => {
+    body.current?.focus({ preventScroll: true });
+  }, [view.step]);
+
+  const texts = useMemo(() => richContentTexts(t), [t]);
+  const html = useMemo(
+    () => (view.step === 'answer' ? docToDisplayHtml(view.doc, undefined, texts) : ''),
+    [view, texts],
+  );
+  const languages = useMemo(() => {
+    let names: Intl.DisplayNames | null = null;
+    try {
+      names = new Intl.DisplayNames([locale], { type: 'language' });
+    } catch {
+      names = null;
+    }
+    const name = (tag: string) => {
+      try {
+        return names?.of(tag) ?? tag;
+      } catch {
+        return tag;
+      }
+    };
+    const tags = (Array.isArray(ai.targets) ? ai.targets : TARGETS).filter(
+      (tag, index, all): tag is string => typeof tag === 'string' && tag.trim() !== '' && all.indexOf(tag) === index,
+    );
+
+    return tags.map((tag) => ({ tag, name: name(tag) }));
+  }, [ai.targets, locale]);
+
+  const max =
+    typeof ai.maxInput === 'number' && Number.isFinite(ai.maxInput) && ai.maxInput > 0 ? ai.maxInput : MAX_INPUT;
+  const count = (value: number) => value.toLocaleString(locale);
+  const length = input.markdown.length;
+  const refusal =
+    isBlank(input.text) || isBlank(input.markdown)
+      ? t('rich-editor.ai-blank', 'There is no text to send.')
+      : length > max
+        ? t(
+            'rich-editor.ai-too-long',
+            'This is {{ length }} characters long, and AI help takes up to {{ max }}. Select a part of it, then try again.',
+            { length: count(length), max: count(max) },
+          )
+        : null;
+  // The input's first lines with words in them: no table's row without any (its line of dashes, or the
+  // empty header Markdown gives a table without one), so that a column of cells shows each of them.
+  const shownLines = input.markdown
+    .split('\n')
+    .filter((line) => !isBlank(line) && !/^\s*\|[\s|:-]*$/.test(line))
+    .slice(0, SHOWN_LINES);
+  const rows = ACTIONS.filter((row) => row.action !== 'translate' || languages.length > 0);
+  const nameOf = (ask: Ask): string => {
+    if (ask.action === 'translate' && ask.target !== undefined) {
+      const language = languages.find((each) => each.tag === ask.target)?.name ?? ask.target;
+
+      return `${t('rich-editor.ai-translate-to', 'Translate to')}: ${language}`;
+    }
+    const row = ACTIONS.find((each) => each.action === ask.action);
+
+    return row ? t(row.key, row.label) : ask.action;
+  };
+
+  // The answer as a document, or null for an empty one, or one that will not read.
+  const read = (answer: unknown): JSONContent | null => {
+    if (typeof answer !== 'string') {
+      return null;
+    }
+    try {
+      const doc = readAnswer(answer, markdown, input, allowed());
+      const node = editor.schema.nodeFromJSON(doc);
+
+      return isBlank(textOf(node, 0, node.content.size)) ? null : doc;
+    } catch {
+      return null;
+    }
+  };
+
+  // Sent only now, from the tap that chose the action.
+  const send = (ask: Ask) => {
+    if (refusal) {
+      return;
+    }
+    stop();
+    const control = new AbortController();
+    running.current = control;
+    setView({ step: 'running', ask });
+    let asked: Promise<string>;
+    try {
+      asked = Promise.resolve(
+        ai.run({
+          action: ask.action,
+          input: input.markdown,
+          locale,
+          ...(ask.target === undefined ? {} : { target: ask.target }),
+          signal: control.signal,
+        }),
+      );
+    } catch (error) {
+      asked = Promise.reject(error);
+    }
+    asked.then(
+      (answer) => {
+        if (running.current === control) {
+          running.current = null;
+          const doc = read(answer);
+          setView(doc ? { step: 'answer', ask, answer, doc } : failure(ask, null));
+        }
+      },
+      (error: unknown) => {
+        // Cancel, Close and another run let go of a run as they abort it (stop), before its end can come
+        // here: an AbortError that does is the host's own (its time limit's, say), and fails as any other.
+        if (running.current === control) {
+          running.current = null;
+          setView(failure(ask, error));
+        }
+      },
+    );
+  };
+
+  const choose = (action: AiAction) => {
+    if (refusal) {
+      return;
+    }
+    if (action === 'translate') {
+      setView({ step: 'targets' });
+    } else {
+      send({ action });
+    }
+  };
+
+  // Done: whatever is on its way is called off, and with `refocus` the editor takes focus back.
+  const leave = (refocus: boolean) => {
+    stop();
+    onClose();
+    if (refocus && !editor.isDestroyed) {
+      editor.commands.focus();
+    }
+  };
+
+  // The answer goes in, read again at the schema the editor may write now,
+  // only while the editor takes edits. With a mouse the editor takes focus
+  // back; by touch the keyboard stays down, so what went in shows whole,
+  // with the notice's Undo by the thumb.
+  const put = (place: AiPlace) => {
+    if (view.step !== 'answer' || (place === 'replace' && !held)) {
+      return;
+    }
+    let applied = false;
+    if (editor.isEditable && !editor.isDestroyed) {
+      try {
+        const doc = readAnswer(view.answer, markdown, input, allowed());
+        applied = applyAnswer(editor, place, Fragment.fromJSON(editor.schema, doc.content ?? []), input, target);
+      } catch {
+        applied = false;
+      }
+    }
+    leave(!touch);
+    notify(
+      applied
+        ? {
+            text:
+              place === 'replace'
+                ? t('rich-editor.ai-replaced', 'Text replaced.')
+                : t('rich-editor.ai-inserted', 'Text inserted.'),
+            undo: true,
+          }
+        : { text: t('rich-editor.not-editable-now', "This can't be edited right now."), undo: false },
+    );
+  };
+
+  const waitText = (seconds: number): string => {
+    if (seconds <= 60) {
+      return t('rich-editor.ai-busy-moment', 'AI help is busy right now. Try again in a moment.');
+    }
+    if (seconds < 3600) {
+      return t('rich-editor.ai-busy-minutes', 'AI help is busy right now. Try again in {{ count }} minutes.', {
+        count: Math.ceil(seconds / 60),
+      });
+    }
+    const hours = Math.round(seconds / 3600);
+
+    return hours <= 1
+      ? t('rich-editor.ai-busy-hour', 'AI help is busy right now. Try again in about an hour.')
+      : t('rich-editor.ai-busy-hours', 'AI help is busy right now. Try again in about {{ count }} hours.', {
+          count: hours,
+        });
+  };
+  const errorText = (error: Extract<View, { step: 'error' }>): string => {
+    if (error.message) {
+      return error.message;
+    }
+    if (error.kind === 'busy') {
+      return error.wait > 0
+        ? waitText(error.wait)
+        : t('rich-editor.ai-busy', 'AI help is busy right now. Try again later.');
+    }
+    if (error.kind === 'unavailable') {
+      return t('rich-editor.ai-unavailable', "AI help isn't working right now. Try again.");
+    }
+
+    return error.kind === 'off'
+      ? t('rich-editor.ai-off', "AI help isn't available here.")
+      : t('rich-editor.ai-failed', "AI help couldn't answer this time. Try again.");
+  };
+
+  const retry = (ask: Ask, waiting: boolean) => (
+    <button
+      type="button"
+      className="zre-ai__retry"
+      aria-disabled={waiting || undefined}
+      onClick={waiting ? undefined : () => send(ask)}>
+      {t('rich-editor.retry', 'Retry')}
+    </button>
+  );
+
+  const actions = () => (
+    <>
+      <p className="zre-ai__meta">
+        {target.whole
+          ? t('rich-editor.ai-whole', 'The whole text: {{ length }} / {{ max }} characters', {
+              length: count(length),
+              max: count(max),
+            })
+          : t('rich-editor.ai-selection', 'The selection: {{ length }} / {{ max }} characters', {
+              length: count(length),
+              max: count(max),
+            })}
+      </p>
+      {shownLines.length > 0 && (
+        <blockquote className="zre-ai__input">
+          {shownLines.map((line, index) => (
+            <span key={index}>{line}</span>
+          ))}
+        </blockquote>
+      )}
+      <p id={`${ids}-why`} className={refusal ? 'zre-ai__note' : 'zre-ai__meta'}>
+        {refusal ?? t('rich-editor.ai-hint', 'Nothing is sent until you choose an action.')}
+      </p>
+      {rows.map((row) => (
+        <button
+          key={row.action}
+          type="button"
+          className="zre-sheet__item"
+          aria-disabled={refusal ? true : undefined}
+          aria-describedby={refusal ? `${ids}-why` : undefined}
+          onClick={() => choose(row.action)}>
+          {t(row.key, row.label)}
+        </button>
+      ))}
+    </>
+  );
+
+  const content = () => {
+    switch (view.step) {
+      case 'actions':
+        return actions();
+      case 'targets':
+        return (
+          <>
+            <h3 className="zre-ai__heading">{t('rich-editor.ai-translate-to', 'Translate to')}</h3>
+            {languages.map(({ tag, name }) => (
+              <button
+                key={tag}
+                type="button"
+                className="zre-sheet__item"
+                onClick={() => send({ action: 'translate', target: tag })}>
+                {name}
+              </button>
+            ))}
+          </>
+        );
+      case 'running':
+        return <h3 className="zre-ai__heading">{nameOf(view.ask)}</h3>;
+      case 'answer':
+        return (
+          <>
+            <h3 className="zre-ai__heading">{nameOf(view.ask)}</h3>
+            {/* The renderer's markup alone goes in as HTML: docToDisplayHtml escapes every
+                text and attribute it writes, and checks every address again, which is the
+                only reason it may. The answer itself never goes in as HTML: readAnswer read
+                it as Markdown, its HTML as text. */}
+            <div
+              className="zdoc-view zre-ai__preview"
+              role="region"
+              aria-label={t('rich-editor.ai-answer', 'The answer')}
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+            {view.ask.action !== 'continue' &&
+              (input.cells ? (
+                <p className="zre-ai__note">
+                  {t(
+                    'rich-editor.ai-cells',
+                    "Several cells can't be replaced at once, so the answer can only go below the table.",
+                  )}
+                </p>
+              ) : (
+                !held && (
+                  <p id={`${ids}-changed`} className="zre-ai__note">
+                    {t('rich-editor.ai-changed', 'The text changed meanwhile, so the answer can only go below it.')}
+                  </p>
+                )
+              ))}
+          </>
+        );
+      case 'error':
+        return (
+          <>
+            <h3 className="zre-ai__heading">{nameOf(view.ask)}</h3>
+            <p className="zre-ai__note" role="alert">
+              {errorText(view)}
+            </p>
+          </>
+        );
+    }
+  };
+
+  const placeButton = (place: AiPlace, primary: boolean) => {
+    const off = place === 'replace' && !held;
+
+    return (
+      <button
+        key={place}
+        type="button"
+        className={primary ? 'zre-ai__apply' : 'zre-ai__retry'}
+        aria-disabled={off || undefined}
+        aria-describedby={off ? `${ids}-changed` : undefined}
+        onClick={off ? undefined : () => put(place)}>
+        {place === 'replace'
+          ? t('rich-editor.ai-replace', 'Replace')
+          : place === 'below'
+            ? t('rich-editor.ai-insert-below', 'Insert below')
+            : t('rich-editor.insert', 'Insert')}
+      </button>
+    );
+  };
+
+  const buttons = () => {
+    if (view.step === 'running') {
+      return (
+        <button
+          type="button"
+          className="zre-ai__retry"
+          onClick={() => {
+            stop();
+            setView({ step: 'actions' });
+          }}>
+          {t('rich-editor.ai-cancel', 'Cancel')}
+        </button>
+      );
+    }
+    if (view.step === 'answer') {
+      // The first choice is the primary button, last in the row, as Restore is in version
+      // history: Continue writing's answer goes at the input's end; action items go below
+      // first; any other answer in place of the input (never several cells), else below
+      // it alone.
+      const places: AiPlace[] =
+        view.ask.action === 'continue'
+          ? ['continue']
+          : input.cells
+            ? ['below']
+            : view.ask.action === 'actions'
+              ? ['below', 'replace']
+              : ['replace', 'below'];
+
+      return (
+        <>
+          {retry(view.ask, false)}
+          {places.map((place, index) => placeButton(place, index === 0)).reverse()}
+        </>
+      );
+    }
+    if (view.step === 'error' && view.kind !== 'off') {
+      return retry(view.ask, view.waiting);
+    }
+
+    return null;
+  };
+  const shown = buttons();
+
+  return (
+    <SheetShell
+      title={t('rich-editor.ai', 'AI help')}
+      container={container}
+      onBack={view.step === 'actions' || view.step === 'running' ? undefined : () => setView({ step: 'actions' })}
+      onClose={() => leave(true)}
+      translate={t}>
+      <div ref={body} className="zre-ai__body" tabIndex={-1} aria-busy={view.step === 'running' || undefined}>
+        {content()}
+      </div>
+      {/* Always in the page, so a screen reader hears it as the run starts. */}
+      <p className="zre-ai__status" role="status">
+        {view.step === 'running' ? t('rich-editor.ai-running', 'Writing…') : ''}
+      </p>
+      {shown && <div className="zre-ai__actions">{shown}</div>}
+    </SheetShell>
+  );
+}

@@ -1,0 +1,618 @@
+import { requiredSchema } from '@codertapsu/editor-core';
+import { seedYDoc } from '@codertapsu/editor-core/collab';
+import * as markdown from '@codertapsu/editor-core/markdown';
+import { SCHEMA_2_SAMPLES } from '@testing/schema-2-samples';
+import type { Editor, JSONContent } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { CellSelection } from '@tiptap/pm/tables';
+import type { Mock } from 'vitest';
+import { Awareness } from 'y-protocols/awareness';
+import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector, type XmlElement, type XmlText } from 'yjs';
+
+import { collaborationExtensions } from './editor/collaboration.js';
+import type { AiRequest } from './models/ai-request.model.js';
+import type { EditorMarkdown } from './models/editor-markdown.model.js';
+import type { MountedEditor } from './models/mounted-editor.model.js';
+import type { RichEditorProps } from './models/rich-editor-props.model.js';
+import { mountEditor } from './mount-editor.js';
+import { atSchema } from './rich-editor-value.js';
+
+// An answer of AI help going in (editor/ai-apply.ts, from its sheet): in
+// place of the input, below it, or on from its end, as one undo step, with
+// and without collaboration; read as untrusted Markdown with only the
+// input's chips, at the schema the editor may write.
+
+/** Waits on real timers: React schedules its commits, and the sheet's chunk loads. */
+async function until(check: () => boolean, timeoutMs = 2000): Promise<void> {
+  const start = Date.now();
+  while (!check()) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error('timed out');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+/** Time enough for whatever a press set off to have run its course. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+/** A promise the spec settles when it says. */
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+
+  return { promise, resolve };
+}
+
+const t = (text: string): JSONContent => ({ type: 'text', text });
+const p = (...content: (string | JSONContent)[]): JSONContent =>
+  content.length > 0
+    ? { type: 'paragraph', content: content.map((each) => (typeof each === 'string' ? t(each) : each)) }
+    : { type: 'paragraph' };
+const doc = (...content: JSONContent[]): JSONContent => ({ type: 'doc', content });
+const heading = (text: string): JSONContent => ({ type: 'heading', attrs: { level: 2 }, content: [t(text)] });
+const bullets = (...items: string[]): JSONContent => ({
+  type: 'bulletList',
+  content: items.map((item) => ({ type: 'listItem', content: [p(item)] })),
+});
+const mention = (id: string, label: string): JSONContent => ({ type: 'mention', attrs: { id, label, kind: 'user' } });
+
+const NOTE = doc(heading('Venue'), p('We met on Monday. We chose the hall by the river.'), p('Next, book it.'));
+
+describe("AI help's answer, going in", () => {
+  let element: HTMLElement;
+  let mounted: MountedEditor | null;
+  let run: Mock<(request: AiRequest) => Promise<string>>;
+  let loader: Mock<() => Promise<EditorMarkdown>>;
+
+  const surface = () => element.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror');
+  const editor = (): Editor => {
+    const found = surface()?.editor;
+    if (!found) {
+      throw new Error('no editor');
+    }
+
+    return found;
+  };
+  const json = () => editor().getJSON();
+  const blocks = () => editor().state.doc.children.map((block) => block.textContent);
+  const sheet = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
+  const inSheet = (words: string): HTMLButtonElement | null =>
+    Array.from(sheet()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find(
+      (each) => each.textContent === words,
+    ) ?? null;
+  const preview = () => sheet()?.querySelector('.zre-ai__preview') ?? null;
+  const notice = () => element.querySelector('.zre__notice')?.textContent;
+  const noticeUndo = () => element.querySelector<HTMLButtonElement>('.zre__notices .zre-undo');
+  /** Mod-Z, as a keyboard sends it to the editor (Ctrl here, as jsdom is no Mac). */
+  const undoKey = () =>
+    surface()?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+  const nodes = (): ProseMirrorNode[] => {
+    const found: ProseMirrorNode[] = [];
+    editor().state.doc.descendants((node) => {
+      found.push(node);
+    });
+
+    return found;
+  };
+  const links = () =>
+    nodes().flatMap((node) =>
+      node.marks.filter((mark) => mark.type.name === 'link').map((mark) => String(mark.attrs['href'])),
+    );
+  const at = (words: string): number => {
+    let found = -1;
+    editor().state.doc.descendants((node, pos) => {
+      if (found < 0 && node.isText && node.text?.includes(words)) {
+        found = pos + (node.text?.indexOf(words) ?? 0);
+      }
+
+      return found < 0;
+    });
+
+    return found;
+  };
+  const select = (words: string) =>
+    editor().commands.setTextSelection({ from: at(words), to: at(words) + words.length });
+  /** Selects a table's cells, from its `anchor`th cell to its `head`th in the document's order, as a drag does. */
+  const selectCells = (anchor: number, head: number) => {
+    const cells: number[] = [];
+    editor().state.doc.descendants((node, pos) => {
+      if (node.type.name === 'tableCell') {
+        cells.push(pos);
+      }
+    });
+    const { state } = editor();
+    editor().view.dispatch(
+      state.tr.setSelection(CellSelection.create(state.doc, cells[anchor] ?? -1, cells[head] ?? -1)),
+    );
+  };
+
+  const mount = async (props: RichEditorProps = {}) => {
+    mounted = mountEditor(element, {
+      defaultValue: NOTE,
+      profile: 'note',
+      host: { ai: { run }, markdown: loader },
+      ...props,
+    });
+    await until(() => Boolean(mounted?.handle) && surface() !== null);
+  };
+  /** The answer of `action` to what is selected (or the whole text), shown in the sheet. */
+  const ask = async (action: string) => {
+    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+    await until(() => entry() !== null);
+    entry()?.click();
+    await until(() => inSheet(action) !== null);
+    inSheet(action)?.click();
+    await until(() => preview() !== null);
+  };
+  const put = async (choice: string) => {
+    inSheet(choice)?.click();
+    await until(() => sheet() === null);
+  };
+
+  beforeAll(() => {
+    // ProseMirror scrolls the caret into view; jsdom computes no layout.
+    const rects = Object.assign([], { item: () => null }) as unknown as DOMRectList;
+    Range.prototype.getClientRects = () => rects;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    document.elementFromPoint = () => null;
+  });
+
+  beforeEach(() => {
+    element = document.body.appendChild(document.createElement('div'));
+    mounted = null;
+    run = vi.fn(() => Promise.resolve('Done.'));
+    loader = vi.fn(() => Promise.resolve(markdown));
+  });
+
+  afterEach(() => {
+    mounted?.destroy();
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  it('shows the answer as the read view draws it, and puts nothing in before a choice', async () => {
+    run.mockResolvedValue('We chose **the hall**.');
+    await mount();
+    select('We chose the hall by the river.');
+
+    await ask('Make it shorter');
+    expect(preview()?.innerHTML).toContain('<strong>the hall</strong>');
+    expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Next, book it.']);
+  });
+
+  it('replaces the selection with the answer, in its paragraph, as one undo step', async () => {
+    run.mockResolvedValue('We chose the hall.');
+    await mount();
+    editor().commands.setTextSelection(at('Next, book it.') + 'Next, book it.'.length);
+    editor().commands.insertContent(' Soon.');
+    select('We chose the hall by the river.');
+
+    await ask('Make it shorter');
+    await put('Replace');
+    expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall.', 'Next, book it. Soon.']);
+    expect(notice()).toBe('Text replaced.');
+
+    // One step: the answer alone, the typing before it a step of its own.
+    undoKey();
+    expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Next, book it. Soon.']);
+    undoKey();
+    expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Next, book it.']);
+  });
+
+  it('replaces the whole text with the answer, which the notice’s Undo takes back whole', async () => {
+    run.mockResolvedValue('## Venue\n\nThe hall by the river, booked next.');
+    await mount();
+    editor().commands.setTextSelection(at('Next') + 1);
+
+    await ask('Make it shorter');
+    await put('Replace');
+    expect(json()).toMatchObject(doc(heading('Venue'), p('The hall by the river, booked next.')));
+
+    noticeUndo()?.click();
+    await until(() => notice() === 'Action undone.');
+    expect(json()).toMatchObject(NOTE);
+  });
+
+  it('inserts the answer below the block the selection ends in, as one undo step', async () => {
+    run.mockResolvedValue('- [ ] Book the hall');
+    await mount();
+    select('We met on Monday.');
+
+    await ask('Find action items');
+    // Action items go below first: Insert below is the sheet's main choice.
+    expect(sheet()?.querySelector('.zre-ai__apply')?.textContent).toBe('Insert below');
+    await put('Insert below');
+    expect(json()).toMatchObject(
+      doc(
+        heading('Venue'),
+        p('We met on Monday. We chose the hall by the river.'),
+        {
+          type: 'taskList',
+          content: [{ type: 'taskItem', attrs: { checked: false }, content: [p('Book the hall')] }],
+        },
+        p('Next, book it.'),
+      ),
+    );
+    expect(notice()).toBe('Text inserted.');
+
+    undoKey();
+    expect(json()).toMatchObject(NOTE);
+  });
+
+  it('inserts below a whole list, never into it, and below the whole text with nothing selected, above its empty lines', async () => {
+    run.mockResolvedValue('Two things to do.');
+    await mount({ defaultValue: doc(bullets('Book the hall', 'Order the banners'), p('Then rest.'), p()) });
+    select('Book the hall');
+
+    await ask('Summarise');
+    await put('Insert below');
+    expect(blocks()).toEqual(['Book the hallOrder the banners', 'Two things to do.', 'Then rest.', '']);
+
+    // Right after the last words sent, as "/" on the empty line under them leaves the note.
+    editor().commands.setTextSelection(at('Then') + 1);
+    await ask('Summarise');
+    await put('Insert below');
+    expect(blocks()).toEqual([
+      'Book the hallOrder the banners',
+      'Two things to do.',
+      'Then rest.',
+      'Two things to do.',
+      '',
+    ]);
+  });
+
+  it('joins what Continue writing writes to the paragraph the text ends in, the rest below it', async () => {
+    run.mockResolvedValue('and booked it for Friday.\n\n- Order the banners');
+    await mount({ defaultValue: doc(p('We chose the hall'), p()) });
+    editor().commands.setTextSelection(at('hall') + 2);
+
+    await ask('Continue writing');
+    expect(inSheet('Replace')).toBeNull();
+    await put('Insert');
+    expect(json()).toMatchObject(
+      doc(p('We chose the hall and booked it for Friday.'), bullets('Order the banners'), p()),
+    );
+
+    undoKey();
+    expect(json()).toMatchObject(doc(p('We chose the hall'), p()));
+  });
+
+  it('continues a selection at its end', async () => {
+    run.mockResolvedValue('on Monday.');
+    await mount({ defaultValue: doc(p('We met'), p('Later, more.')) });
+    select('We met');
+
+    await ask('Continue writing');
+    await put('Insert');
+    expect(blocks()).toEqual(['We met on Monday.', 'Later, more.']);
+  });
+
+  describe("on a table's cells", () => {
+    const row = (...texts: string[]): JSONContent => ({
+      type: 'tableRow',
+      content: texts.map((text) => ({ type: 'tableCell', content: [p(text)] })),
+    });
+    // Its cells, in the document's order: Ô A1 is the 0th, Ô B1 the 1st, Ô A2 the 2nd, and so on.
+    const TABLE = doc(
+      { type: 'table', content: [row('Ô A1', 'Ô B1'), row('Ô A2', 'Ô B2'), row('Ô A3', 'Ô B3')] },
+      p('After.'),
+    );
+    const TABLE_TEXT = 'Ô A1Ô B1Ô A2Ô B2Ô A3Ô B3';
+    const ONLY_BELOW = "Several cells can't be replaced at once, so the answer can only go below the table.";
+    /** Each cell's text, in the document's order. */
+    const cellTexts = () => nodes().flatMap((node) => (node.type.name === 'tableCell' ? [node.textContent] : []));
+    /** The sheet, opened on what is selected: the lines it shows of what would be sent. */
+    const open = async (): Promise<(string | null)[]> => {
+      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+      await until(() => entry() !== null);
+      entry()?.click();
+      await until(() => inSheet('Make it clearer') !== null);
+
+      return Array.from(sheet()?.querySelectorAll('.zre-ai__input span') ?? []).map((line) => line.textContent);
+    };
+    /** The answer of `action`, shown in the sheet. */
+    const choose = async (action: string) => {
+      inSheet(action)?.click();
+      await until(() => preview() !== null);
+    };
+
+    it.each<[string, number, number, string, string[]]>([
+      ['a column', 0, 4, '|  |\n| --- |\n| Ô A1 |\n| Ô A2 |\n| Ô A3 |', ['| Ô A1 |', '| Ô A2 |', '| Ô A3 |']],
+      [
+        'a block of them',
+        2,
+        5,
+        '|  |  |\n| --- | --- |\n| Ô A2 | Ô B2 |\n| Ô A3 | Ô B3 |',
+        ['| Ô A2 | Ô B2 |', '| Ô A3 | Ô B3 |'],
+      ],
+      [
+        'the whole table, by its cells',
+        5,
+        0,
+        '|  |  |\n| --- | --- |\n| Ô A1 | Ô B1 |\n| Ô A2 | Ô B2 |\n| Ô A3 | Ô B3 |',
+        ['| Ô A1 | Ô B1 |', '| Ô A2 | Ô B2 |', '| Ô A3 | Ô B3 |'],
+      ],
+    ])(
+      'sends %s selected, every one, as a table of their own, and puts the answer below the table alone',
+      async (_, anchor, head, input, lines) => {
+        run.mockResolvedValue('Three cells, made clearer.');
+        await mount({ defaultValue: TABLE });
+        selectCells(anchor, head);
+
+        expect(await open()).toEqual(lines);
+        await choose('Make it clearer');
+        expect(run.mock.calls[0]?.[0].input).toBe(input);
+        expect(inSheet('Replace')).toBeNull();
+        expect(sheet()?.textContent).toContain(ONLY_BELOW);
+        await put('Insert below');
+        expect(blocks()).toEqual([TABLE_TEXT, 'Three cells, made clearer.', 'After.']);
+      },
+    );
+
+    it('sends them when the last one pressed is empty, as the others hold words', async () => {
+      const empty: JSONContent = { type: 'tableCell', content: [p()] };
+      await mount({
+        defaultValue: doc({
+          type: 'table',
+          content: [row('Ô A1', 'Ô B1'), { type: 'tableRow', content: [empty, ...(row('Ô B2').content ?? [])] }],
+        }),
+      });
+      selectCells(0, 2);
+
+      expect(await open()).toEqual(['| Ô A1 |']);
+      await choose('Make it clearer');
+      expect(run.mock.calls[0]?.[0].input).toBe('|  |\n| --- |\n| Ô A1 |\n|  |');
+    });
+
+    it.each<[string, number, number]>([
+      ['down', 0, 4],
+      // The last one pressed is then the column's first, Ô A1.
+      ['up', 4, 0],
+    ])(
+      "puts Continue writing's answer after the table, whole, for a column dragged %s, and one Undo takes it back",
+      async (_, anchor, head) => {
+        run.mockResolvedValue('Ô A4\n\nMore words.');
+        await mount({ defaultValue: TABLE });
+        const before = json();
+        selectCells(anchor, head);
+
+        await ask('Continue writing');
+        await put('Insert');
+        // None of it joins a cell: each one's text is as it was.
+        expect(cellTexts()).toEqual(['Ô A1', 'Ô B1', 'Ô A2', 'Ô B2', 'Ô A3', 'Ô B3']);
+        expect(blocks()).toEqual([TABLE_TEXT, 'Ô A4', 'More words.', 'After.']);
+        undoKey();
+        expect(json()).toEqual(before);
+      },
+    );
+
+    it('sends one cell as its text is sent, which Replace takes the place of', async () => {
+      run.mockResolvedValue('Ô hai.');
+      await mount({ defaultValue: TABLE });
+      selectCells(2, 2);
+
+      expect(await open()).toEqual(['| Ô A2 |']);
+      await choose('Make it clearer');
+      expect(run.mock.calls[0]?.[0].input).toBe('|  |\n| --- |\n| Ô A2 |');
+      expect(sheet()?.textContent).not.toContain(ONLY_BELOW);
+      await put('Replace');
+      expect(blocks()).toEqual(['Ô A1Ô B1Ô hai.Ô B2Ô A3Ô B3', 'After.']);
+    });
+  });
+
+  it('keeps Replace off once the text sent changed meanwhile, saying why, and still inserts below', async () => {
+    const answer = deferred<string>();
+    run.mockReturnValue(answer.promise);
+    await mount();
+    select('We chose the hall by the river.');
+    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+    await until(() => entry() !== null);
+    entry()?.click();
+    await until(() => inSheet('Make it shorter') !== null);
+    inSheet('Make it shorter')?.click();
+    await settled();
+
+    editor().commands.insertContentAt(at('river'), 'green ');
+    answer.resolve('We chose the hall.');
+    await until(() => preview() !== null);
+    expect(inSheet('Replace')?.getAttribute('aria-disabled')).toBe('true');
+    expect(sheet()?.textContent).toContain('The text changed meanwhile, so the answer can only go below it.');
+    inSheet('Replace')?.click();
+    await settled();
+    expect(sheet()).not.toBeNull();
+
+    await put('Insert below');
+    expect(blocks()).toEqual([
+      'Venue',
+      'We met on Monday. We chose the hall by the green river.',
+      'We chose the hall.',
+      'Next, book it.',
+    ]);
+  });
+
+  it('replaces the text sent where it is now, after a change before it meanwhile', async () => {
+    const answer = deferred<string>();
+    run.mockReturnValue(answer.promise);
+    await mount();
+    select('We chose the hall by the river.');
+    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+    await until(() => entry() !== null);
+    entry()?.click();
+    await until(() => inSheet('Make it shorter') !== null);
+    inSheet('Make it shorter')?.click();
+    await settled();
+
+    editor().commands.insertContentAt(at('Monday'), 'a sunny ');
+    answer.resolve('We chose the hall.');
+    await until(() => preview() !== null);
+    await put('Replace');
+    expect(blocks()).toEqual(['Venue', 'We met on a sunny Monday. We chose the hall.', 'Next, book it.']);
+  });
+
+  it("keeps a chip that was sent, with its label there, and makes one that wasn't its label, as text", async () => {
+    run.mockResolvedValue(
+      'Ask [Mai](user:mai), and [Lucas Martin](user:lucas), about [the hall](https://example.com/hall).',
+    );
+    await mount({ defaultValue: doc(p('Ask ', mention('mai', 'Mai Võ'), ' about the hall.')) });
+    editor().commands.setTextSelection(at('about') + 2);
+
+    await ask('Make it clearer');
+    expect(run.mock.calls[0]?.[0].input).toBe('Ask [Mai Võ](user:mai) about the hall.');
+    expect(preview()?.textContent).toContain('Mai Võ');
+    expect(preview()?.textContent).not.toContain('@Mai,');
+    await put('Replace');
+
+    const chips = nodes().filter((node) => node.type.name === 'mention');
+    expect(chips.map((chip) => chip.attrs)).toEqual([{ id: 'mai', label: 'Mai Võ', kind: 'user' }]);
+    expect(editor().getText()).toContain('and Lucas Martin, about the hall.');
+    expect(links()).toEqual(['https://example.com/hall']);
+  });
+
+  it('makes no link of a script in the answer', async () => {
+    run.mockResolvedValue('Read [the guide](https://example.com/guide), not [this](javascript:alert(1)).');
+    await mount();
+    select('Next, book it.');
+
+    await ask('Make it clearer');
+    expect(preview()?.innerHTML).not.toContain('javascript:');
+    await put('Replace');
+    expect(links()).toEqual(['https://example.com/guide']);
+    expect(blocks()).toContain('Read the guide, not this.');
+  });
+
+  it('is read at the schema the editor may write, lowered where it holds less', async () => {
+    const sample = SCHEMA_2_SAMPLES.find(({ name }) => name === 'steps');
+    // Markdown as core will read it once it reads schema-2 blocks: at the ceiling it is given.
+    const markdownToDoc = vi.fn<EditorMarkdown['markdownToDoc']>((_, options) =>
+      (options?.ceiling ?? Number.POSITIVE_INFINITY) >= 2
+        ? (sample?.doc ?? doc(p()))
+        : atSchema(sample?.doc ?? doc(p()), 1),
+    );
+    loader.mockResolvedValue({ ...markdown, markdownToDoc });
+    run.mockResolvedValue('1. Bước một\n2. Làm thế');
+    await mount({ schemaCeiling: () => 1 });
+    select('Next, book it.');
+
+    await ask('Make it clearer');
+    await put('Replace');
+    expect(markdownToDoc).toHaveBeenCalledWith('1. Bước một\n2. Làm thế', {
+      chips: expect.any(Function),
+      ceiling: 1,
+    });
+    expect(requiredSchema(json())).toBe(1);
+    expect(nodes().map((node) => node.type.name)).toContain(sample?.keeps);
+    expect(editor().getText()).toContain(sample?.text);
+  });
+
+  it('puts nothing in once the editor takes no edits, and says so', async () => {
+    run.mockResolvedValue('We chose the hall.');
+    await mount();
+    select('We chose the hall by the river.');
+
+    await ask('Make it shorter');
+    mounted?.update({ readOnly: true });
+    await settled();
+    await put('Replace');
+    expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Next, book it.']);
+    expect(notice()).toBe("This can't be edited right now.");
+  });
+
+  describe('on a live note', () => {
+    let ydoc: Doc;
+    let awareness: Awareness;
+
+    const shared = () => ydoc.getXmlFragment('zdoc').toString();
+
+    beforeEach(() => {
+      ydoc = new Doc();
+      seedYDoc(ydoc, NOTE);
+      awareness = new Awareness(ydoc);
+    });
+
+    afterEach(() => {
+      awareness.destroy();
+      ydoc.destroy();
+    });
+
+    const mountLive = () =>
+      mount({
+        defaultValue: undefined,
+        collaboration: collaborationExtensions({
+          doc: ydoc,
+          field: 'zdoc',
+          provider: { awareness },
+          user: { id: 'an', name: 'An', color: '#0a7cff' },
+        }),
+      });
+
+    /** A collaborator's change to the note, made on their copy and sent to this one. */
+    const collaborator = (change: (blocks: XmlElement[]) => void) => {
+      const theirs = new Doc();
+      applyUpdate(theirs, encodeStateAsUpdate(ydoc));
+      change(theirs.getXmlFragment('zdoc').toArray() as XmlElement[]);
+      applyUpdate(ydoc, encodeStateAsUpdate(theirs, encodeStateVector(ydoc)));
+      theirs.destroy();
+    };
+
+    it.each<[string, string, string, string[]]>([
+      [
+        'Replace',
+        'Make it shorter',
+        'We chose the hall.',
+        ['Venue', 'We met on Monday. We chose the hall.', 'Next, book it.'],
+      ],
+      [
+        'Insert below',
+        'Make it shorter',
+        'We chose the hall.',
+        ['Venue', 'We met on Monday. We chose the hall by the river.', 'We chose the hall.', 'Next, book it.'],
+      ],
+    ])(
+      'puts the answer in with %s for everyone, as one undo step of this person’s',
+      async (choice, action, answer, after) => {
+        run.mockResolvedValue(answer);
+        await mountLive();
+        await until(() => blocks().length === 3);
+        select('We chose the hall by the river.');
+
+        await ask(action);
+        await put(choice);
+        expect(blocks()).toEqual(after);
+        expect(shared()).toContain('We chose the hall.');
+
+        undoKey();
+        expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Next, book it.']);
+        expect(shared()).not.toContain('We chose the hall.<');
+      },
+    );
+
+    it("keeps a collaborator's change made meanwhile out of the undo step", async () => {
+      const answer = deferred<string>();
+      run.mockReturnValue(answer.promise);
+      await mountLive();
+      await until(() => blocks().length === 3);
+      select('We chose the hall by the river.');
+      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+      await until(() => entry() !== null);
+      entry()?.click();
+      await until(() => inSheet('Make it shorter') !== null);
+      inSheet('Make it shorter')?.click();
+      await settled();
+
+      collaborator((blocks) => (blocks[2]?.get(0) as XmlText).insert(0, 'Bình: '));
+      await until(() => blocks()[2] === 'Bình: Next, book it.');
+      answer.resolve('We chose the hall.');
+      await until(() => preview() !== null);
+      await put('Replace');
+      expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall.', 'Bình: Next, book it.']);
+
+      undoKey();
+      expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Bình: Next, book it.']);
+    });
+  });
+});

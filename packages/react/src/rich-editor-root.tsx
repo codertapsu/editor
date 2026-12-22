@@ -114,6 +114,7 @@ import type { SuggestionList } from './mobile/suggestion-list.js';
 import { useViewportMetrics } from './mobile/use-viewport.js';
 import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
+import { useAi } from './use-ai.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
@@ -881,6 +882,18 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNoticeState,
     translate,
   });
+  // Where the host lends AI help, and Markdown for it: a ✨ in the toolbar,
+  // and on a note with a mouse over the selection and in "/".
+  const ai = useAi(editor, {
+    ai: PROFILE_TOOLS[props.profile].ai ? (host.ai ?? null) : null,
+    markdown: host.markdown ?? null,
+    editable,
+    touch: metrics.coarsePointer,
+    container: dialog ?? document.body,
+    allowedSchema: () => latest.current.allowedSchema(),
+    notify: setNoticeState,
+    translate,
+  });
 
   const touch = metrics.coarsePointer;
   const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
@@ -914,6 +927,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         canMention: capabilities.mentions && Boolean(latest.current.getMentionResource()),
         allowed: latest.current.allowedSchema(),
         references: references.offer,
+        ai: ai.open !== null,
       },
       translate.current,
     );
@@ -977,6 +991,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !linkSheet &&
     !references.sheetOpen &&
     !findShown &&
+    !ai.sheetOpen &&
     (placement === 'inline' || (focused && !keyboardDismissed));
   // The bottom bar makes way for the dock on a phone, or the find bar in its
   // place, with the keyboard up or down, and for typing with the keyboard up
@@ -1476,6 +1491,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // A "/" item that finishes later: it is followed from now, as the "+"
   // sheet's are, and lands in place of "/query".
   slashLater.current = (action, range) => {
+    // AI help works on the whole text, without "/query".
+    if (action.kind === 'ai') {
+      editor.chain().focus().deleteRange(range).run();
+      ai.open?.(true);
+
+      return;
+    }
     stopInsertTracking();
     insertTarget.current = { from: range.from, to: range.to, text: editor.state.doc.textBetween(range.from, range.to) };
     insertChanges.current = trackChanges(editor);
@@ -1938,6 +1960,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       onInsert={openInsert}
       onEmoji={openEmoji}
       onMore={moreItems.length > 0 ? openMore : null}
+      onAi={ai.open && (() => ai.open?.(false))}
       onLink={openLink}
       onOpenLink={openHref}
       chips={references.chips}
@@ -2004,6 +2027,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           onLink={() => void openLink()}
           onColors={openColors}
           todoActions={todoActions}
+          onAi={ai.open && (() => ai.open?.(false))}
           translate={t}
         />
       )}
@@ -2206,6 +2230,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         translate={t}
       />
       {references.view}
+      {ai.view}
       <LinkSheet
         request={linkSheet}
         container={dialog ?? document.body}
