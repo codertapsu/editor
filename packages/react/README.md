@@ -160,11 +160,13 @@ paste and from a drop, where they go in where they were dropped. A paste takes t
 clipboard when it has no text beside them (a screenshot, a picture copied), or text that only names
 them or gives their paths, with no HTML (a file manager's copy); any other text is pasted as text. A
 file pasted or dropped goes in as a picture or a video by its type, and anything else, sound
-included, as a file block; a HEIC or HEIF photo that came with no type is told by its name. Each file
-is checked on its own: a picture must be an image and a video a video, any other file one of
-`acceptedFileTypes` (MIME types, wildcards or extensions, read as a file input's `accept` reads them),
-and none may be larger than `maxFileSize` (20 MB when the host names none). A notice names each file
-refused, and the others go in.
+included, as a file block; a HEIC or HEIF photo that came with no type is told by its name (".heic",
+".heif", or ".hif" as some cameras name one), and goes with the type its name tells, so the host's
+upload sees what it is. Each file is checked on its own:
+a picture must be an image and a video a video, any other file one of `acceptedFileTypes` (MIME
+types, wildcards or extensions, read as a file input's `accept` reads them), and none may be larger
+than `maxFileSize` (20 MB when the host names none). A notice names each file refused, and the
+others go in.
 
 Pictures are made smaller before they upload. A photo (a JPEG, or a HEIC or HEIF photo where the
 browser can read one) is scaled so that its long edge is at most 2048 pixels and encoded as a JPEG at

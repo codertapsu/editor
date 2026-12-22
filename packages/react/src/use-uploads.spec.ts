@@ -906,6 +906,49 @@ describe('uploads in the editor', () => {
     expect(pictures.decoded).toEqual([]);
   });
 
+  it('sends a HEIC photo that came with no type, and that the browser cannot read, with the type its name gives', async () => {
+    // A browser that reads no HEIC: the photo goes as it was picked.
+    vi.stubGlobal('createImageBitmap', () =>
+      Promise.reject(new DOMException('The source image could not be decoded.', 'InvalidStateError')),
+    );
+    const handle = await mount({
+      host: { upload },
+      defaultValue: { type: 'doc', content: [...IMAGE_DOC.content!, p('Một')] },
+    });
+    tiptap().commands.setTextSelection(endOf('Một'));
+
+    // Pasted, as some systems hand a photo over: with no type at all; and a HEIF photo as some cameras name it.
+    fire(tiptap().view.dom, 'paste', {
+      clipboardData: transfer([file('IMG_0002.HEIC', '', 3 * MB), file('DSCF0004.HIF', '', 3 * MB)]),
+    });
+    await until(() => asked.length === 2);
+    expect(asked.map(({ options, file: sent }) => [options.kind, sent.name, sent.type, sent.size])).toEqual([
+      ['image', 'IMG_0002.HEIC', 'image/heic', 3 * MB],
+      ['image', 'DSCF0004.HIF', 'image/heif', 3 * MB],
+    ]);
+    asked[0]!.resolve('https://example.com/2.heic');
+    asked[1]!.resolve('https://example.com/4.hif');
+    await until(() => cards().length === 0);
+
+    // In place of a picture, the same.
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+    button('Replace image')!.click();
+    choose('image', [file('IMG_0003.heif', '', 3 * MB)]);
+    await until(() => asked.length === 3);
+    expect([asked[2]!.file.name, asked[2]!.file.type]).toEqual(['IMG_0003.heif', 'image/heif']);
+    asked[2]!.resolve('https://example.com/3.heif');
+    await until(() => notice() === '');
+
+    expect(blocks(handle.getJSON())).toEqual([
+      'image:https://example.com/3.heif',
+      'p:Một',
+      'image:https://example.com/2.heic',
+      'image:https://example.com/4.hif',
+      'p:',
+    ]);
+  });
+
   it('makes a picture that replaces another smaller before it uploads', async () => {
     stubPictures({ 'mới.heic': [4032, 3024] });
     const handle = await mount({ host: { upload, maxFileSize: () => 2 * MB }, defaultValue: IMAGE_DOC });

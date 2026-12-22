@@ -6,7 +6,7 @@ import type { RefObject } from 'react';
 import { DEFAULT_MAX_FILE_SIZE } from './editor-host.js';
 import { insertImageSlide } from './editor/carousel.js';
 import { formatFileSize } from './editor/file-size.js';
-import { accepts, kindOf } from './editor/file-types.js';
+import { accepts, kindOf, withFileType } from './editor/file-types.js';
 import { insertBlock } from './editor/insert-block.js';
 import { canPrepare, prepareImage } from './editor/prepare-image.js';
 import { trackChanges, type TrackedChanges } from './editor/track-changes.js';
@@ -435,7 +435,8 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     }
   };
 
-  const send = async (file: File, kind: MediaKind): Promise<SentFile> => {
+  const send = async (picked: File, kind: MediaKind): Promise<SentFile> => {
+    const file = withFileType(picked);
     const upload = latest.current.host.upload;
     if (!upload) {
       // Nothing to send it to: the editor takes no files (EditorHost.upload).
@@ -489,7 +490,8 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
    * own where it was, still in their order. What did not go in, and how
    * many went in on their own, is said once they are all done.
    */
-  const slides = async (files: readonly File[], target: SlideTarget) => {
+  const slides = async (picked: readonly File[], target: SlideTarget) => {
+    const files = picked.map(withFileType);
     const said: string[] = [];
     let next = { carouselPos: target.carouselPos, index: target.index, anchor: target.anchor };
     // Once the carousel went: just after the last picture put in on its
@@ -559,7 +561,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     latest.current.notify(said.length > 0 ? { text: said.join(' '), undo: false } : null);
   };
 
-  const insert = (files: readonly File[], at: UploadTarget, held: number) => {
+  const insert = (picked: readonly File[], at: UploadTarget, held: number) => {
     const target = editorNow();
     const place = target ? cardPlace(target.state, held) : null;
     if (!target || !place) {
@@ -572,7 +574,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       return;
     }
     const said: string[] = [];
-    const going = files.flatMap((file) => {
+    const going = picked.map(withFileType).flatMap((file) => {
       const media = at.media ?? kindOf(file);
       // A picture made smaller first is measured once it was (prepare).
       const prepared = prepares(file, media);

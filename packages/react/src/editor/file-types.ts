@@ -10,17 +10,19 @@ export function bareType(type: string): string {
 }
 
 // The types the editor tells by a file's name when it came with none: a
-// HEIC or HEIF photo, which some systems hand over with no MIME type at all.
+// HEIC or HEIF photo, which some systems hand over with no MIME type at all,
+// and a HEIF photo as some cameras name it (".HIF").
 const TYPES_BY_EXTENSION: Readonly<Record<string, string>> = {
   heic: 'image/heic',
   heif: 'image/heif',
+  hif: 'image/heif',
 };
 
 /**
  * A file's MIME type as the editor reads it: bare (`bareType`), or, for a
  * file that came with none, the type its extension names, for the few the
- * editor tells by their name (".heic" and ".heif", in any case). '' for any
- * other file without a type.
+ * editor tells by their name (".heic", ".heif" and ".hif", in any case).
+ * '' for any other file without a type.
  */
 export function fileType(file: File): string {
   const type = bareType(file.type);
@@ -30,6 +32,21 @@ export function fileType(file: File): string {
   const dot = file.name.lastIndexOf('.');
 
   return dot < 0 ? '' : (TYPES_BY_EXTENSION[file.name.slice(dot + 1).toLowerCase()] ?? '');
+}
+
+/**
+ * `file`, carrying the type the editor reads for it (`fileType`) when it
+ * came with none: a HEIC or HEIF photo some system handed over with no MIME
+ * type goes as an "image/heic" or "image/heif" one, so the host's upload,
+ * and its server, see what it is, rather than "". `file` itself when it came
+ * with a type, or its name tells none.
+ */
+export function withFileType(file: File): File {
+  const type = fileType(file);
+
+  return file.type === '' && type !== ''
+    ? new File([file], file.name, { type, lastModified: file.lastModified })
+    : file;
 }
 
 /**
