@@ -192,17 +192,17 @@ describe('a suggestion list whose code comes after its trigger', () => {
       await loadSuggestionList();
       await pause(50);
 
-      // The second takes focus, and its trigger opens its menu, all before the render of its own that draws its list.
+      // The second's trigger opens its menu, then it takes focus. It draws its list in a render of its own once
+      // focused, and how soon that render comes is React's to say: under load, before a few microtasks are out.
+      // So Enter comes in the turn right after the focus, which what draws the list always waits behind.
       const editor = (second.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+      editor.commands.insertContent('/quote');
+      await pause(50);
       const focused = new Promise<void>((resolve) => {
         editor.view.dom.addEventListener('focus', () => resolve(), { once: true });
       });
       editor.commands.focus('end');
       await focused;
-      editor.commands.insertContent('/quote');
-      for (let turn = 0; turn < 20; turn += 1) {
-        await Promise.resolve();
-      }
       expect(second.ownerDocument.querySelectorAll('[role="listbox"]')).toHaveLength(0);
       expect(editor.view.dom.hasAttribute('aria-controls')).toBe(false);
       editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
