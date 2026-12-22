@@ -161,6 +161,17 @@ describe('chips in the editor', () => {
     expect(editor.view.dom.querySelector('p')?.textContent).toBe('Hỏi @Mai Võ');
   });
 
+  it('draws a person, or a kind it does not know, with no label by its id, as chipAsText says it', () => {
+    create([
+      p(chip('user', 'u-1', ''), text(' '), chip('team', 'g-1', ' Design   team '), text(' '), {
+        type: 'mention',
+        attrs: { id: 'u-2', label: '' },
+      }),
+    ]);
+
+    expect(shown()).toEqual(['@u-1', '@Design team', '@u-2']);
+  });
+
   it('draws a task and a note by their icon and label, without "@"', () => {
     create([p(chip('task', 't-1', 'Plan the launch'), text(' '), chip('note', 'n-1', 'Meeting notes'))]);
     const [task, note] = chips();

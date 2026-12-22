@@ -1,4 +1,4 @@
-import { formatDateLabel, isIsoDate } from '@codertapsu/editor-core';
+import { chipAsText, formatDateLabel, isIsoDate } from '@codertapsu/editor-core';
 import type { AnyExtension, Node as TiptapNode } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
@@ -160,7 +160,8 @@ export const storedChip = (attrs: Readonly<Record<string, unknown>>): StoredChip
  * dock's button for it says. A task or a note: what resolve said of it
  * (`state`), else its stored label, else its id; "No access" where the
  * reader has none. A day: as it reads at `now` ("Ngày mai"). A person, or a
- * kind the editor does not know: "@" and the stored label.
+ * kind the editor does not know: as editor-core's chipAsText says it, "@"
+ * and the stored label, else "@" and its id.
  */
 export function chipText(
   chip: StoredChip,
@@ -174,7 +175,7 @@ export function chipText(
     return isIsoDate(chip.id) ? formatDateLabel(chip.id, { locale, now }) : chip.label || chip.id;
   }
 
-  return `@${chip.label}`;
+  return chipAsText(chip);
 }
 
 /** What a chip shows, compared before it is drawn again: a live region hears every change. */
