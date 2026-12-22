@@ -628,6 +628,68 @@ describe('find', () => {
     expect(session.reveal()).toBe(false);
   });
 
+  /**
+   * A box that scrolls smoothly, as a browser scrolls one with
+   * `scroll-behavior: smooth`: set, it only starts to move, so read back at
+   * once it has not moved yet. Set while it scrolls at once, it moves.
+   */
+  const smoothBox = () => {
+    const box = document.body.appendChild(document.createElement('div'));
+    box.style.scrollBehavior = 'smooth';
+    let position = 0;
+    Object.defineProperty(box, 'scrollTop', {
+      get: () => position,
+      set: (value: number) => {
+        if (getComputedStyle(box).scrollBehavior !== 'smooth') {
+          position = value;
+        }
+      },
+    });
+
+    return box;
+  };
+
+  it('scrolls at once where a box and the page scroll smoothly, so the page moves only for what the box cannot show', () => {
+    create(p('Mở đầu'), p('Hai'));
+    const page = smoothBox();
+    Object.defineProperty(document, 'scrollingElement', { value: page, configurable: true });
+    try {
+      // A dialog's body, 300px of it shown, `boxTop` down the page; the match `into` its content.
+      const box = smoothBox();
+      box.style.overflowY = 'auto';
+      Object.defineProperty(box, 'clientHeight', { value: 300 });
+      Object.defineProperty(box, 'scrollHeight', { value: 3000 });
+      let boxTop = 100;
+      vi.spyOn(box, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, boxTop - page.scrollTop, 500, 300),
+      );
+      box.appendChild(editor.view.dom.parentElement!);
+      let into = 1400;
+      vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(() => {
+        const top = boxTop + into - box.scrollTop - page.scrollTop;
+
+        return { top, bottom: top + 20, left: 0, right: 0 };
+      });
+
+      // Far below what the box shows: the box scrolls to it, and the page stays.
+      session.search(query('hai'));
+      expect([box.scrollTop, page.scrollTop]).toEqual([1144, 0]);
+
+      // The box below the screen: the page scrolls up to it.
+      boxTop = 900;
+      into = 1244;
+      session.next();
+      expect([box.scrollTop, page.scrollTop]).toEqual([1144, 244]);
+      // Both scroll smoothly again for everything else.
+      expect([box.getAttribute('style'), page.getAttribute('style')]).toEqual([
+        'scroll-behavior: smooth; overflow-y: auto;',
+        'scroll-behavior: smooth;',
+      ]);
+    } finally {
+      Reflect.deleteProperty(document, 'scrollingElement');
+    }
+  });
+
   it('selects the current match as the bar closes, if it was gone to or could be seen', () => {
     create(p('một'), section(false, 'Mục', p('một')));
     editor.commands.setTextSelection(4);

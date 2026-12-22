@@ -383,9 +383,11 @@ around the current one, moving on with it; the count still counts every match.
 Going to a match shows it first: the closed sections around it open, its tab shows, and its slide
 scrolls into the carousel's view; then it scrolls into view, clear of the bar and the keyboard, and
 within any box the note scrolls in, and sideways into the view of a wide table or a code block's long
-line. A section opened so is stored and shared, as a press on its toggle is, so others on a shared
-document see it open too, but it is no step of Undo. A search alone only shows the current match where
-it can already be seen: what it takes to reveal one waits until it is gone to.
+line, at once, also where a box or the page scrolls smoothly (`scroll-behavior: smooth`), so that the
+page moves only for what a box cannot show. A section opened so is stored and shared, as a press on its
+toggle is, so others on a shared document see it open too, but it is no step of Undo. A search alone
+only shows the current match where it can already be seen: what it takes to reveal one waits until it
+is gone to.
 
 While the editor takes edits, Replace shows a second row. There Replace, or Enter in its field, changes
 the current match and goes on to the next; a current match not shown yet (in a closed section, say, or

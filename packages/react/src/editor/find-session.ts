@@ -206,12 +206,34 @@ function openSectionsAround(view: EditorView, pos: number): void {
 /** How much room is kept around a match scrolled into view, where there is as much, in CSS pixels. */
 const ROOM = 24;
 
-/** Scrolls `element` by `delta` along `axis`: how far it moved, which its ends may cut short. */
+/**
+ * Scrolls `element` by `delta` along `axis`, at once: how far it moved,
+ * which its ends may cut short. A box that scrolls smoothly
+ * (`scroll-behavior: smooth`) would only start to move, and read back at
+ * once it would not have moved yet, so the boxes around it and the page
+ * would scroll the whole way as well: its own behaviour is set aside for
+ * this one call, and put back.
+ */
 function scrollAlong(element: Element, axis: 'scrollLeft' | 'scrollTop', delta: number): number {
   const before = element[axis];
-  element[axis] = before + delta;
+  if (!(element instanceof HTMLElement) || getComputedStyle(element).scrollBehavior !== 'smooth') {
+    element[axis] = before + delta;
 
-  return element[axis] - before;
+    return element[axis] - before;
+  }
+  const { style } = element;
+  const value = style.getPropertyValue('scroll-behavior');
+  const priority = style.getPropertyPriority('scroll-behavior');
+  style.setProperty('scroll-behavior', 'auto', 'important');
+  element[axis] = before + delta;
+  const moved = element[axis] - before;
+  if (value === '') {
+    style.removeProperty('scroll-behavior');
+  } else {
+    style.setProperty('scroll-behavior', value, priority);
+  }
+
+  return moved;
 }
 
 /** Where a match is on the screen, in CSS pixels: its start's line, top to bottom, and from its start to its end across. */
@@ -310,6 +332,7 @@ function aside(view: EditorView, match: FindMatch): boolean {
  * visible bottom of a dialog's body is scrolled up into it, though the screen
  * goes on below. Sideways first, in the boxes it is in that scroll so (a wide
  * table's), so that all of it shows, or the start of one wider than the box.
+ * Each box, and the page, scrolls at once, also where it scrolls smoothly.
  * ProseMirror scrolls only to a selection that is in the page's own (DOM)
  * selection, which the find bar's field holds. Nothing moves for a match
  * with no box (one that is not drawn).
@@ -360,7 +383,7 @@ function scrollIntoBand(view: EditorView, match: FindMatch, band: FindBand): voi
   const page = document.scrollingElement;
   const delta = needed(band.top, band.bottom);
   if (page && delta !== 0) {
-    page.scrollTop += delta;
+    scrollAlong(page, 'scrollTop', delta);
   }
 }
 
