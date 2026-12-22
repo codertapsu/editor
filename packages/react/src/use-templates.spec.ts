@@ -4,7 +4,7 @@ import * as markdown from '@codertapsu/editor-core/markdown';
 import { SCHEMA_2_SAMPLES } from '@testing/schema-2-samples';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { Awareness } from 'y-protocols/awareness';
-import { Doc } from 'yjs';
+import { applyUpdate, Doc, encodeStateAsUpdate, type XmlElement, type XmlText } from 'yjs';
 
 import { collaborationExtensions } from './editor/collaboration.js';
 import { PROFILE_TOOLS } from './editor/profile-tools.js';
@@ -725,6 +725,108 @@ describe('templates, from "+" and "/"', () => {
         expect(shown()).toBe('Current wordsTyped');
         expect(ydoc.getXmlFragment('zdoc').toString()).not.toContain('Weekly plan');
         expect(ydoc.getXmlFragment('zdoc').toString()).not.toContain('Monday');
+      });
+
+      // y-tiptap replaces a block that someone else changed whole, so the
+      // place "/" was typed at maps as deleted, though "/query" is still there.
+      describe('with someone writing in the same list', () => {
+        let theirs: Doc;
+
+        beforeEach(() => {
+          // Their copy of the note, kept in step both ways, as a provider keeps it.
+          theirs = new Doc();
+          applyUpdate(theirs, encodeStateAsUpdate(ydoc));
+          ydoc.on('update', (update: Uint8Array, origin: unknown) => {
+            if (origin !== theirs) {
+              applyUpdate(theirs, update, ydoc);
+            }
+          });
+          theirs.on('update', (update: Uint8Array, origin: unknown) => {
+            if (origin !== ydoc) {
+              applyUpdate(ydoc, update, theirs);
+            }
+          });
+        });
+
+        afterEach(() => {
+          theirs.destroy();
+        });
+
+        const list = (...items: JSONContent[][]): JSONContent => ({
+          type: 'bulletList',
+          content: items.map((content) => ({ type: 'listItem', content })),
+        });
+        /**
+         * The live note holding a list (`items`), `typed` at `at` in it, the
+         * template picked: by default " /temp" after its first item's words.
+         */
+        const pickFromList = async (items = [[p('Milk')], [p('Bread')]], at = 7, typed = ' /temp') => {
+          const { provider } = templatesOf();
+          const editor = await mount(
+            [],
+            { templates: provider },
+            {
+              collaboration: collaborationExtensions({
+                doc: ydoc,
+                field: 'zdoc',
+                provider: { awareness },
+                user: { id: 'an', name: 'An Nguyễn', color: '#0a7cff' },
+              }),
+            },
+          );
+          await until(() => editor.getText() === 'Current words');
+          editor.commands.setContent(doc(list(...items)));
+          await until(() => theirs.getXmlFragment('zdoc').toString().includes('Milk'));
+          // The list at 0, its item at 1, the item's line at 2: "Milk" ends at 7.
+          editor.commands.setTextSelection(at);
+          await slash(editor, typed);
+          await pick('weekly');
+        };
+        /** The text of an item's line in their copy. */
+        const theirLine = (item: number) =>
+          (((theirs.getXmlFragment('zdoc').get(0) as XmlElement).get(item) as XmlElement).get(0) as XmlElement).get(
+            0,
+          ) as XmlText;
+
+        it('still takes "/query" out when they wrote in another item meanwhile', async () => {
+          await pickFromList();
+          theirLine(1).insert('Bread'.length, ' and eggs');
+          await until(() => shown()?.includes('Bread and eggs') === true);
+          await insert();
+
+          // After the whole list, before the empty line Tiptap's TrailingNode keeps after a list that ends the note.
+          expect(blocks()).toEqual(written(list([p('Milk ')], [p('Bread and eggs')]), ...(WEEKLY.content ?? []), p()));
+        });
+
+        it('takes nothing else out when they deleted "/query": the template goes in after the list', async () => {
+          await pickFromList();
+          theirLine(0).delete('Milk '.length, '/temp'.length);
+          await until(() => shown()?.includes('/temp') === false);
+          await insert();
+
+          expect(blocks()).toEqual(written(list([p('Milk ')], [p('Bread')]), ...(WEEKLY.content ?? []), p()));
+        });
+
+        it('takes out the item "/temp" was typed alone in, for them too, and one Undo brings both back', async () => {
+          // The second item at 9, its empty line at 10.
+          await pickFromList([[p('Milk')], [p()]], 11, '/temp');
+          await insert();
+
+          expect(blocks()).toEqual(written(list([p('Milk')]), ...(WEEKLY.content ?? []), p()));
+          expect(theirs.getXmlFragment('zdoc').toString()).not.toContain('/temp');
+          dockButton('Undo')?.click();
+          expect(blocks()).toEqual(written(list([p('Milk')], [p('/temp')]), p()));
+          expect(theirs.getXmlFragment('zdoc').toString()).toContain('/temp');
+        });
+
+        it('leaves the item "/temp" was typed alone in when they wrote in it meanwhile', async () => {
+          await pickFromList([[p('Milk')], [p()]], 11, '/temp');
+          theirLine(1).insert(0, 'Eggs ');
+          await until(() => shown()?.includes('Eggs /temp') === true);
+          await insert();
+
+          expect(blocks()).toEqual(written(list([p('Milk')], [p('Eggs ')]), ...(WEEKLY.content ?? []), p()));
+        });
       });
     });
   });

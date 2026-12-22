@@ -1458,17 +1458,22 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // Where an insert lands, moved by every change since it started: the point
   // the "+" sheet was opened at, or, if that place is gone (its range
   // deleted), where the selection is. From "/", the "/query" typed for it,
-  // replaced if it is still there as typed; else the point after it.
+  // replaced if it is still there as typed; else the point after it. A
+  // collaborator's change anywhere in the same top-level block takes the
+  // place away as well, since y-tiptap replaces a changed block whole, so
+  // every position in it maps as deleted; the selection, which y-tiptap
+  // restores, is then still just after the "/query", which goes if it sits
+  // there as typed.
   const insertRange = (changes: TrackedChanges | null, target: InsertTarget): { from: number; to: number } => {
     const size = editor.state.doc.content.size;
     const map = (pos: number, assoc: number) =>
       changes ? changes.moves.mapResult(pos, assoc) : { pos, deleted: false };
     const end = map(target.to, 1);
     const to = Math.min(end.deleted ? editor.state.selection.to : end.pos, size);
-    if (end.deleted || target.from === target.to) {
+    if (target.from === target.to) {
       return { from: to, to };
     }
-    const start = map(target.from, -1);
+    const start = end.deleted ? { pos: to - target.text.length, deleted: false } : map(target.from, -1);
     const typed = !start.deleted && start.pos < to && editor.state.doc.textBetween(start.pos, to) === target.text;
 
     return typed ? { from: start.pos, to } : { from: to, to };
