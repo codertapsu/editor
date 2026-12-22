@@ -4,6 +4,7 @@ import { Fragment } from '@tiptap/pm/model';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { AiRunError } from '../ai-run-error.js';
 import { type AiPlace, applyAnswer, readAnswer } from '../editor/ai-apply.js';
 import { aiInput, heldRange, isBlank, textOf } from '../editor/ai-input.js';
 import { tableInTable } from '../editor/table-in-table.js';
@@ -110,16 +111,19 @@ function endOf({ until, left }: Wait, locale: string): { time: string; today: bo
 const holds = (wait: Wait | null): boolean => wait !== null && Date.now() < wait.until;
 
 /**
- * Why a run failed, as an AiRunError says (or anything with its name and
- * fields, from another copy of the package); any other rejection is
- * `failed`: an AbortError too, as the sheet lets go of a run as it aborts
- * it, so one that comes here is the host's own (its time limit's, say).
- * Only busy's and off's message is the host's text for the person; nothing
- * else of an error is kept, so none of it is ever shown.
+ * Why a run failed, as an AiRunError says, by its kind: one of this copy of
+ * the package (a host's subclass too, whatever its name), or anything with
+ * its name and fields (one of another copy, which instanceof does not know).
+ * Any other rejection, or an unknown kind, is `failed`: an AbortError too,
+ * as the sheet lets go of a run as it aborts it, so one that comes here is
+ * the host's own (its time limit's, say). Only busy's and off's message is
+ * the host's text for the person; nothing else of an error is kept, so none
+ * of it is ever shown.
  */
 function failure(ask: Ask, error: unknown): Extract<View, { step: 'error' }> {
   const reason =
-    typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AiRunError'
+    error instanceof AiRunError ||
+    (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AiRunError')
       ? (error as { kind?: unknown; message?: unknown; retryAfterSec?: unknown })
       : null;
   const kind = KINDS.find((each) => each === reason?.kind) ?? 'failed';

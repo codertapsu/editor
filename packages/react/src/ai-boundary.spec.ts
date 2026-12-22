@@ -88,4 +88,15 @@ describe('AI help', () => {
     // The sheet reaches the rest.
     expect(CHUNK.filter((module) => !reached('mobile/ai-sheet.tsx').has(module))).toEqual([]);
   });
+
+  it('keeps AiRunError in the root export, in a module of its own that imports nothing at run time', () => {
+    const imports = [...readFileSync(join(SRC, 'ai-run-error.ts'), 'utf8').matchAll(STATICS)]
+      .filter(([, type]) => !type)
+      .map(([, , from, bare]) => from ?? bare);
+
+    expect(imports).toEqual([]);
+    expect(readFileSync(join(SRC, 'index.ts'), 'utf8')).toMatch(
+      /^export \{ AiRunError \} from '\.\/ai-run-error\.js';$/m,
+    );
+  });
 });

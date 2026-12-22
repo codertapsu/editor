@@ -634,12 +634,47 @@ describe('AI help', () => {
       ['any other error', new Error('Request failed: token abc123')],
       ['a rejection that is no error', 'token abc123'],
       ['an error of an unknown kind', Object.assign(new Error('kind of secret'), { name: 'AiRunError', kind: 'odd' })],
+      ['an error of a known kind and another name', Object.assign(new Error('kind of secret'), { kind: 'busy' })],
     ])('says it went wrong after %s, never with its words, and offers Retry', async (_, error) => {
       await fail(error);
 
       expect(alert()).toBe("AI help couldn't answer this time. Try again.");
       expect(sheet()?.textContent).not.toMatch(/token|secret|Bad request/);
       expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('knows an AiRunError of another copy of the package by its name and kind, as instanceof does not', async () => {
+      // As another copy's class would be: the same name and fields, and none of this one's prototype.
+      class OtherAiRunError extends Error {
+        constructor(
+          readonly kind: string,
+          message: string,
+          readonly retryAfterSec?: number,
+        ) {
+          super(message);
+          this.name = 'AiRunError';
+        }
+      }
+      const other = new OtherAiRunError('busy', 'You have used all of today’s AI help.', 120);
+      expect(other).not.toBeInstanceOf(AiRunError);
+      await fail(other);
+
+      expect(alert()).toBe('You have used all of today’s AI help.');
+      expect(waitLine()).toBe('You can try again in 2 minutes.');
+      expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('knows a host’s own AiRunError by its kind, whatever its name', async () => {
+      class SwitchedOff extends AiRunError {
+        constructor() {
+          super('off', 'An administrator turned AI help off.');
+          this.name = 'SwitchedOff';
+        }
+      }
+      await fail(new SwitchedOff());
+
+      expect(alert()).toBe('An administrator turned AI help off.');
+      expect(inSheet('Retry')).toBeNull();
     });
 
     it('says it went wrong when the answer is empty', async () => {
