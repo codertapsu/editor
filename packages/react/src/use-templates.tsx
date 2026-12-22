@@ -85,7 +85,15 @@ export function useTemplates(editor: Editor | null, options: TemplatesOptions): 
   // The place followed now: a newer press, the sheet closing or the editor going lets go of it.
   const held = useRef<InsertPlace | null>(null);
 
-  useEffect(() => () => held.current?.stop(), []);
+  // Gone, the editor lets go of the place for good: a load that fails after
+  // must find nothing to give up, nor a notice to write.
+  useEffect(
+    () => () => {
+      held.current?.stop();
+      held.current = null;
+    },
+    [],
+  );
 
   const { provider } = options;
   const offered = Boolean(editor && provider) && options.editable;
