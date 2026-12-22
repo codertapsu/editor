@@ -1,7 +1,7 @@
 // What the build must hold: the editor's compiled styles, the read view's Sass
 // drawn under the scope the app set, not the default one, Prettier (Beautify's
 // formatter) only in chunks loaded on the first press, and a sheet's own
-// Vietnamese only in the chunk that brings the sheet.
+// Vietnamese, or the to-do actions', only in the chunk that brings it.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -31,12 +31,12 @@ const prettier = files.filter(
 assert.equal(prettier.length, 1, "Prettier's core, in one chunk");
 assert.notEqual(prettier[0], entry, 'Prettier, outside the first load');
 
-// A word only version history's table holds, and one only the shortcuts': each
-// comes with its sheet's chunk, which the editor adds to its words as the chunk
-// comes (addEditorWords). A build that dropped the table, as a bundler drops a
-// module nothing takes a value from, or the code of a chunk's entry that only
-// re-exports, would have neither.
-for (const word of ['Chưa có phiên bản nào.', 'Không có phím tắt nào khớp.']) {
+// A word only version history's table holds, one only the shortcuts' and one
+// only the to-do actions': each comes with its own chunk, which the editor adds
+// to its words as the chunk comes (addEditorWords). A build that dropped the
+// table, as a bundler drops a module nothing takes a value from, or the code of
+// a chunk's entry that only re-exports, would have none.
+for (const word of ['Chưa có phiên bản nào.', 'Không có phím tắt nào khớp.', 'Không thực hiện được: {{ label }}']) {
   const holding = files.filter(
     (file) => file.endsWith('.js') && readFileSync(`${assets}/${file}`, 'utf8').includes(word),
   );
