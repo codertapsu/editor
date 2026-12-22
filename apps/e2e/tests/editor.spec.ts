@@ -175,6 +175,56 @@ test('read-only stops editing and puts the toolbar away', async ({ page, press }
   await expect(documentEditor(page)).toHaveAttribute('contenteditable', 'false');
 });
 
+test("a press on the toolbar between or around its buttons keeps the text focused, its caret where it was, and a phone's dock", async ({
+  page,
+  press,
+  hasTouch,
+  browserName,
+}) => {
+  const editor = documentEditor(page);
+  await caretAtEnd(editor.locator('p').first(), press);
+  const caret = () =>
+    page.evaluate(() => [getSelection()?.focusNode?.textContent ?? null, getSelection()?.focusOffset ?? null]);
+  const before = await caret();
+  const dock = page.locator('.zre-dock');
+  await expect(dock).toBeVisible();
+
+  // The first divider brought to the middle of the row: on a phone the row scrolls sideways, and starts with it out
+  // of sight. Then 3 pixels above and below the button after it, in the row's own room, and the divider itself.
+  const divider = dock.locator('.zre-dock__divider').first();
+  await divider.evaluate((line) => line.scrollIntoView({ block: 'nearest', inline: 'center' }));
+  const line = await divider.boundingBox();
+  const button = await divider.locator('xpath=following-sibling::button[1]').boundingBox();
+  expect(line && button).toBeTruthy();
+  const places = {
+    'above a button': [button!.x + button!.width / 2, button!.y - 3],
+    'below a button': [button!.x + button!.width / 2, button!.y + button!.height + 3],
+    'on a divider': [line!.x + line!.width / 2, line!.y + line!.height / 2],
+  } as const;
+  for (const [where, [x, y]] of Object.entries(places)) {
+    // The dock's own place, and no button's.
+    const hit = await page.evaluate(
+      ([px, py]) => {
+        const found = document.elementFromPoint(px, py);
+        return found?.closest('.zre-dock') != null && found.closest('button') == null;
+      },
+      [x, y] as const,
+    );
+    expect(hit, where).toBe(true);
+    // A finger where the page has one, apart from the tap before as a hand is (support.ts); WebKit's phone presses
+    // with the mouse.
+    if (hasTouch && browserName !== 'webkit') {
+      await page.waitForTimeout(450);
+      await page.touchscreen.tap(x, y);
+    } else {
+      await page.mouse.click(x, y);
+    }
+    await expect(editor, where).toBeFocused();
+    expect(await caret(), where).toEqual(before);
+    await expect(dock, where).toBeVisible();
+  }
+});
+
 test('the editor and the read view speak the language picked', async ({ page, press }) => {
   const editor = documentEditor(page);
   await page.getByLabel('Editor language').selectOption('vi');

@@ -33,7 +33,7 @@ import { CodeRow } from './code-row.js';
 import { ContentsRow } from './contents-row.js';
 import { DetailsRow } from './details-row.js';
 import { DividerRow } from './divider-row.js';
-import { DockButton, Icon } from './dock-button.js';
+import { DockButton, Icon, keepFocusAround } from './dock-button.js';
 import { EmbedRow } from './embed-row.js';
 import { LinkRow } from './link-row.js';
 import { type MediaSizeChoice, MediaRow } from './media-row.js';
@@ -823,13 +823,16 @@ export function KeyboardDock({
   );
 
   // On the keyboard, the shell follows it (followKeyboard moves it inside the
-  // viewport event itself); the row inside scrolls sideways.
+  // viewport event itself); the row inside scrolls sideways. A press on the
+  // dock between or around its buttons keeps the text's focus too, and so the
+  // dock and the keyboard (keepFocusAround).
   const dock = (
     <div
       ref={onKeyboard ? followKeyboard : undefined}
       role="toolbar"
       aria-label={t('rich-editor.toolbar', 'Formatting')}
-      className={`zre-dock zre-dock--${placement}`}>
+      className={`zre-dock zre-dock--${placement}`}
+      {...keepFocusAround}>
       <div ref={rowRef} className="zre-dock__row">
         {row === 'blocks' ? (
           blockRow

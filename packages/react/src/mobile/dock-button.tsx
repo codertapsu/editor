@@ -11,6 +11,26 @@ export const keepFocus = {
   onMouseDown: (event: MouseEvent) => event.preventDefault(),
 };
 
+// What a press must still focus: a field, or it could never take a caret.
+const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
+const outsideFields = (event: PointerEvent | MouseEvent) => {
+  const target = event.target as { closest?: (selectors: string) => unknown } | null;
+  if (!target?.closest?.(FIELDS)) {
+    event.preventDefault();
+  }
+};
+
+/**
+ * keepFocus for a whole toolbar: a press between or around its buttons, on
+ * its edges or a divider, moves no focus either (a phone's dock is about a
+ * quarter such room). A press on a field inside it still focuses the field.
+ */
+export const keepFocusAround = {
+  onPointerDown: (event: PointerEvent) => outsideFields(event),
+  onMouseDown: (event: MouseEvent) => outsideFields(event),
+};
+
 /**
  * A toolbar button that keeps the keyboard up. The label names it for screen
  * readers and as a tooltip; `text` also shows a name, for actions an icon
