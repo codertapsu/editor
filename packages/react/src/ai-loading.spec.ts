@@ -100,6 +100,28 @@ describe("AI help's sheet, loaded the first time it opens", () => {
     expect(loader).toHaveBeenCalledTimes(2);
   });
 
+  it("asks for the host's Markdown once, for every opening and every editor it is lent to", async () => {
+    const loader = vi.fn(() => Promise.resolve(markdown));
+    const host = { ai: { run: vi.fn() }, markdown: loader };
+    const other = document.body.appendChild(document.createElement('div'));
+    mounted = mountEditor(element, { defaultValue: NOTE, host });
+    const second = mountEditor(other, { defaultValue: NOTE, host });
+    const secondAi = () => other.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+    try {
+      await until(() => ai() !== null && secondAi() !== null);
+
+      ai()?.click();
+      await until(() => sheet() !== null);
+      sheet()?.querySelector<HTMLButtonElement>('.zre-sheet__close')?.click();
+      await until(() => sheet() === null);
+      secondAi()?.click();
+      await until(() => sheet() !== null);
+      expect(loader).toHaveBeenCalledOnce();
+    } finally {
+      second.destroy();
+    }
+  });
+
   it("says so when the host's Markdown cannot load, and asks the host again on the next press", async () => {
     const loader = vi
       .fn<() => Promise<typeof markdown>>()

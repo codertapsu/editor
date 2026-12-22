@@ -204,6 +204,26 @@ describe("AI help's answer, going in", () => {
     expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Next, book it.']);
   });
 
+  it('keeps typing right before it and right after it out of its undo step', async () => {
+    run.mockResolvedValue('We chose the hall.');
+    await mount();
+    select('We chose the hall by the river.');
+    await ask('Make it shorter');
+
+    // Next to it, a moment before and a moment after: history would take each in with it.
+    editor().commands.insertContentAt(at('We chose the hall by'), 'So ');
+    await put('Replace');
+    editor().commands.insertContentAt(at('We chose the hall.') + 'We chose the hall.'.length, ' Booked.');
+    expect(blocks()[1]).toBe('We met on Monday. So We chose the hall. Booked.');
+
+    undoKey();
+    expect(blocks()[1]).toBe('We met on Monday. So We chose the hall.');
+    undoKey();
+    expect(blocks()[1]).toBe('We met on Monday. So We chose the hall by the river.');
+    undoKey();
+    expect(blocks()[1]).toBe('We met on Monday. We chose the hall by the river.');
+  });
+
   it('replaces the whole text with the answer, which the notice’s Undo takes back whole', async () => {
     run.mockResolvedValue('## Venue\n\nThe hall by the river, booked next.');
     await mount();
@@ -473,6 +493,18 @@ describe("AI help's answer, going in", () => {
     expect(links()).toEqual(['https://example.com/hall']);
   });
 
+  it('shows HTML in the answer as text, and puts it in as text', async () => {
+    run.mockResolvedValue('Hi <img src="x" onerror="alert(1)"> there.');
+    await mount();
+    select('Next, book it.');
+
+    await ask('Make it clearer');
+    expect(preview()?.querySelector('img')).toBeNull();
+    expect(preview()?.textContent).toContain('<img src="x" onerror="alert(1)">');
+    await put('Replace');
+    expect(blocks()).toContain('Hi <img src="x" onerror="alert(1)"> there.');
+  });
+
   it('makes no link of a script in the answer', async () => {
     run.mockResolvedValue('Read [the guide](https://example.com/guide), not [this](javascript:alert(1)).');
     await mount();
@@ -590,6 +622,25 @@ describe("AI help's answer, going in", () => {
         expect(shared()).not.toContain('We chose the hall.<');
       },
     );
+
+    it('keeps this person’s typing right before it and right after it out of the undo step', async () => {
+      run.mockResolvedValue('We chose the hall.');
+      await mountLive();
+      await until(() => blocks().length === 3);
+      select('We chose the hall by the river.');
+      await ask('Make it shorter');
+
+      // Yjs's undo takes changes made within half a second as one, unless told the step ended.
+      editor().commands.insertContentAt(at('We chose the hall by'), 'So ');
+      await put('Replace');
+      editor().commands.insertContentAt(at('We chose the hall.') + 'We chose the hall.'.length, ' Booked.');
+      expect(blocks()[1]).toBe('We met on Monday. So We chose the hall. Booked.');
+
+      undoKey();
+      expect(blocks()[1]).toBe('We met on Monday. So We chose the hall.');
+      undoKey();
+      expect(blocks()[1]).toBe('We met on Monday. So We chose the hall by the river.');
+    });
 
     it("keeps a collaborator's change made meanwhile out of the undo step", async () => {
       const answer = deferred<string>();

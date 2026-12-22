@@ -362,6 +362,41 @@ describe('AI help', () => {
       expect(notice()).toBe('');
     });
 
+    it('drops an answer that comes after Cancel, from a host that went on anyway', async () => {
+      let answer: (text: string) => void = () => undefined;
+      run.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      await mount();
+      await open();
+
+      await choose('Make it shorter');
+      inSheet('Cancel')?.click();
+      await settled();
+      answer('Short.');
+      await settled();
+      expect(sheet()?.querySelector('.zre-ai__preview')).toBeNull();
+      expect(inSheet('Make it shorter')).not.toBeNull();
+    });
+
+    it("says it went wrong after the host's own AbortError, as its time limit's is, and Retry sends again", async () => {
+      run.mockRejectedValueOnce(new DOMException('The run timed out', 'AbortError')).mockResolvedValue('Short.');
+      await mount();
+      await open();
+
+      await choose('Make it shorter');
+      await until(() => alert() !== null);
+      expect(alert()).toBe("AI help couldn't answer this time. Try again.");
+      expect(sheet()?.textContent).not.toContain('timed out');
+      expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBeNull();
+      inSheet('Retry')?.click();
+      await until(() => sheet()?.querySelector('.zre-ai__preview') != null);
+      expect(run).toHaveBeenCalledTimes(2);
+    });
+
     it('aborts the run when the sheet closes, and drops an answer that comes after', async () => {
       let answer: (text: string) => void = () => undefined;
       run.mockImplementation(
