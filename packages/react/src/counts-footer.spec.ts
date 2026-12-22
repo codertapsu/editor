@@ -1,5 +1,5 @@
-import { docStats } from '@codertapsu/editor-core';
-import type { Editor } from '@tiptap/core';
+import { docStats, textStats } from '@codertapsu/editor-core';
+import type { Editor, JSONContent } from '@tiptap/core';
 
 import { COUNTS_DELAY_MS } from './editor/counts.js';
 import type { EditorHost } from './models/editor-host.model.js';
@@ -7,11 +7,11 @@ import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import { mountEditor } from './mount-editor.js';
 
-// The counts are editor-core's: this spy only tells when they are counted.
+// The counts are editor-core's, a text block at a time: this spy only tells when one is counted.
 vi.mock('@codertapsu/editor-core', async (importOriginal) => {
   const core = await importOriginal<typeof import('@codertapsu/editor-core')>();
 
-  return { ...core, docStats: vi.fn(core.docStats) };
+  return { ...core, textStats: vi.fn(core.textStats) };
 });
 
 /** Waits on real timers: React schedules its commits, and the counts their wait. */
@@ -26,8 +26,19 @@ async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const counted = () => vi.mocked(docStats).mock.calls.length;
+const counted = () => vi.mocked(textStats).mock.calls.length;
 const VIETNAMESE: EditorHost = { i18n: { locale: () => 'vi', subscribe: () => () => undefined } };
+
+const text = (value: string): JSONContent => ({ type: 'text', text: value });
+const p = (...content: (string | JSONContent)[]): JSONContent =>
+  content.length === 0
+    ? { type: 'paragraph' }
+    : { type: 'paragraph', content: content.map((part) => (typeof part === 'string' ? text(part) : part)) };
+const image: JSONContent = { type: 'image', attrs: { src: 'https://example.com/a.png', alt: 'A picture' } };
+const tab = (title: string, ...panel: JSONContent[]): JSONContent => ({
+  type: 'tab',
+  content: [{ type: 'tabTitle', content: [text(title)] }, ...panel],
+});
 
 describe('counts under the text', () => {
   let element: HTMLElement;
@@ -36,7 +47,7 @@ describe('counts under the text', () => {
   beforeEach(() => {
     element = document.body.appendChild(document.createElement('div'));
     mounted = null;
-    vi.mocked(docStats).mockClear();
+    vi.mocked(textStats).mockClear();
   });
 
   afterEach(() => {
@@ -129,7 +140,7 @@ describe('counts under the text', () => {
       // Asked for, the count is there all the same.
       expect(handle.characterCount()).toBe(10);
       mounted?.destroy();
-      vi.mocked(docStats).mockClear();
+      vi.mocked(textStats).mockClear();
     }
   });
 
@@ -210,6 +221,42 @@ describe('counts under the text', () => {
       expect(element.querySelector('.zre-counts')).toBeNull();
       mounted?.destroy();
     }
+  });
+
+  it('counts what a note holds, hidden or not, as docStats counts it, and media as nothing', async () => {
+    const handle = await mount({
+      defaultValue: {
+        type: 'doc',
+        content: [
+          // "a", Enter, "b": a character for the break between them.
+          p('a'),
+          p('b'),
+          // Trimmed, with a mention as its chip reads, and nothing for an empty block.
+          p('  Hi ', { type: 'mention', attrs: { id: 'u1', label: 'Lan' } }, '  '),
+          p(),
+          p('x', { type: 'hardBreak' }, 'y'),
+          { type: 'codeBlock', content: [text('if (a)\n  b')] },
+          { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('c')] }] }] },
+          {
+            type: 'details',
+            attrs: { open: false },
+            content: [
+              { type: 'detailsSummary', content: [text('S')] },
+              { type: 'detailsContent', content: [p('h')] },
+            ],
+          },
+          { type: 'tabs', content: [tab('T1', p('one')), tab('T2', p('two'))] },
+          { type: 'carousel', content: [image, p('cap')] },
+          image,
+        ],
+      },
+    });
+    await until(() => line() !== null);
+
+    // 13 lines, 38 characters in them and 12 breaks between them.
+    expect(handle.characterCount()).toBe(50);
+    expect(line()).toBe('17 words · 50 characters · 1 min read');
+    expect(docStats(handle.getJSON(), 'en')).toEqual({ words: 17, characters: 50, readingMinutes: 1 });
   });
 
   it('gives the host the count as it is now, before the counts shown catch up', async () => {

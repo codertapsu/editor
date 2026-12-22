@@ -30,7 +30,7 @@ export interface RichEditorHandle {
   /**
    * The document's characters as the characterLimit counts them, editor-core's
    * docStats: so a host can check before sending, with no count of its own.
-   * Counted only when the document changed since it was last counted.
+   * Only the text blocks that changed since the last count are counted again.
    */
   characterCount(): number;
   /**

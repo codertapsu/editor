@@ -1,18 +1,18 @@
-import { createSchemaExtensions, docStats } from '@codertapsu/editor-core';
+import { createSchemaExtensions, textStats } from '@codertapsu/editor-core';
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 
 import { COUNTS_DELAY_MS, createCounts } from './counts.js';
 import { docCounts } from './doc-counts.js';
 
-// The counts are editor-core's: this spy only tells when they are counted.
+// The counts are editor-core's, a text block at a time: this spy only tells when one is counted.
 vi.mock('@codertapsu/editor-core', async (importOriginal) => {
   const core = await importOriginal<typeof import('@codertapsu/editor-core')>();
 
-  return { ...core, docStats: vi.fn(core.docStats) };
+  return { ...core, textStats: vi.fn(core.textStats) };
 });
 
-const counted = () => vi.mocked(docStats).mock.calls.length;
+const counted = () => vi.mocked(textStats).mock.calls.length;
 /** The waits started for a count: the editor's view starts timers of its own. */
 const waits = () => vi.mocked(window.setTimeout).mock.calls.filter(([, ms]) => ms === COUNTS_DELAY_MS).length;
 
@@ -22,7 +22,7 @@ describe('createCounts', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     vi.spyOn(window, 'setTimeout');
-    vi.mocked(docStats).mockClear();
+    vi.mocked(textStats).mockClear();
     editor = new Editor({
       element: document.createElement('div'),
       extensions: createSchemaExtensions(),
@@ -176,11 +176,11 @@ describe('createCounts', () => {
     const counts = createCounts(editor, () => language);
     counts.subscribe(() => undefined);
     counts.get();
-    expect(vi.mocked(docStats).mock.lastCall?.[1]).toBe('en');
+    expect(vi.mocked(textStats).mock.lastCall?.[1]).toBe('en');
 
     language = 'vi';
     counts.get();
-    expect(vi.mocked(docStats).mock.lastCall?.[1]).toBe('vi');
+    expect(vi.mocked(textStats).mock.lastCall?.[1]).toBe('vi');
     expect(counted()).toBe(2);
   });
 
