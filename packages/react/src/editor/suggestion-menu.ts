@@ -21,15 +21,16 @@ export const suggestionOptionId = (listId: string, index: number) => `${listId}-
 type ListCode = typeof import('../mobile/suggestion-list.js');
 
 /**
- * The list itself (mobile/suggestion-list.tsx, and what places it at the
- * caret): a chunk of its own, off the editor's first load, loaded as an
- * editor first takes focus, before a list can open, and shared by every
- * editor on the page. One that fails to load is asked for again at the next
- * focus, or as a list opens. Until an editor draws its list, the code on its
- * way still, failed, or in but not yet drawn by that editor's next render, no
- * list shows there, and the keys a list would take stay the editor's
- * (suggestionKeyDown): a trigger typed meanwhile stays text as typed, and its
- * list shows as the code comes if it is still open then.
+ * The list itself (mobile/suggestion-list.tsx, with what places it at the
+ * caret and what reads typed days): a chunk of its own, off the editor's
+ * first load, loaded as an editor first takes focus, before a list can open,
+ * and shared by every editor on the page. One that fails to load is asked for
+ * again at the next focus, as a list opens, or as "@" reads days. Until an
+ * editor draws its list, the code on its way still, failed, or in but not yet
+ * drawn by that editor's next render, no list shows there, and the keys a
+ * list would take stay the editor's (suggestionKeyDown): a trigger typed
+ * meanwhile stays text as typed, and its list shows as the code comes if it
+ * is still open then.
  */
 let listLoading: Promise<ListCode> | null = null;
 

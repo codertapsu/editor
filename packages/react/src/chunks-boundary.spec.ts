@@ -1,10 +1,11 @@
 // What loads as it is first needed is a chunk of its own, which an app
 // downloads only then: the suggestion list (with Floating UI, which places
-// it), a chip's row, the chips' search sheet and date picker, what reads
-// resolve's answers, and what makes a pasted link its chip. A bundler splits a module out only while no module of
-// the first load imports it statically: one static import anywhere in it puts
-// the chunk back in the entry's, and the size budget with it. Type imports
-// are erased, and may stay.
+// it, and editor-core's reading of typed days, which "@" lists), a chip's
+// row, the chips' search sheet and date picker, what reads resolve's
+// answers, and what makes a pasted link its chip. A bundler splits a module
+// out only while no module of the first load imports it statically: one
+// static import anywhere in it puts the chunk back in the entry's, and the
+// size budget with it. Type imports are erased, and may stay.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
@@ -82,6 +83,7 @@ function loaders(wanted: readonly string[]): string[] {
 
 const LATER = [
   'chip-flows.tsx',
+  'editor/date-choices.ts',
   'editor/link-chips.ts',
   'editor/reference-states.ts',
   'mobile/chip-row.tsx',
@@ -103,6 +105,13 @@ describe('what loads as it is first needed', () => {
 
     expect(packages.has('@tiptap/core')).toBe(true);
     expect(packages.has('@floating-ui/dom')).toBe(false);
+  });
+
+  it("nor is editor-core's reading of typed days, which only the list's days use", () => {
+    const { packages } = firstLoad();
+
+    expect(packages.has('@codertapsu/editor-core')).toBe(true);
+    expect(packages.has('@codertapsu/editor-core/date-query')).toBe(false);
   });
 
   it('is loaded with import() by one module each, in a chunk of its own name', () => {

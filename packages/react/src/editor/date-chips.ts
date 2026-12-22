@@ -1,5 +1,4 @@
 import { dateChipLabel } from '@codertapsu/editor-core';
-import { parseDateQuery } from '@codertapsu/editor-core/date-query';
 import type { JSONContent } from '@tiptap/core';
 
 /** At most this many days in the "@" list, after the people. */
@@ -13,17 +12,6 @@ export interface DateChoice {
   label: string;
   /** As the chip stores it: "Thứ 6, 25/12/2026", the same on any later day. */
   stored: string;
-}
-
-/**
- * The days what follows "@" may mean, best first, as editor-core's
- * parseDateQuery reads it in the editor's language ("mai" is tomorrow, "t6"
- * Friday, "25/12" the next Christmas Day): at most DATE_LIST_LIMIT.
- */
-export function dateChoices(query: string, { locale, now }: { locale: string; now: Date }): DateChoice[] {
-  return parseDateQuery(query, { locale, now })
-    .slice(0, DATE_LIST_LIMIT)
-    .map(({ iso, label }) => ({ iso, label, stored: dateChipLabel(iso, { locale }) }));
 }
 
 /**

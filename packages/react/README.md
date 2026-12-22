@@ -176,8 +176,9 @@ const tasks: ReferenceProvider = {
 - **Typing.** `#` followed by anything but a space or another `#` lists tasks: `# `, `## ` and `### `
   still make headings, and `C#` in a word opens nothing. `[[` lists notes. `@` lists people, then
   days, read in the editor's language by editor-core's `parseDateQuery`: "@mai" is a name, and
-  tomorrow in Vietnamese, so the person comes first and the day after. A list asks `search` once
-  typing pauses (about 200 ms), and a newer query aborts the request before.
+  tomorrow in Vietnamese, so the person comes first and the day after. The reading of days
+  (editor-core's `./date-query`) loads with the list's own code, never in the first load. A list asks
+  `search` once typing pauses (about 200 ms), and a newer query aborts the request before.
 - **Without a trigger.** "Link a task" and "Link a note" in the "+" sheet, and on a desktop among the
   "/" items, open the same search in a sheet; "Date" opens the browser's own date picker. The chip
   goes in where the caret was, followed through whatever changed meanwhile, and only while the editor

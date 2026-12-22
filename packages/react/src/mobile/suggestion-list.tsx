@@ -11,6 +11,9 @@ import { Icon } from './dock-button.js';
 import { followKeyboard } from './keyboard.js';
 import type { DockPlacement } from './keyboard-dock.js';
 
+// What "@" reads as days, in this chunk with the list that draws them.
+export { dateChoices } from '../editor/date-choices.js';
+
 /** The initial shown for a person without an avatar: the given name, last in Vietnamese. */
 function initialOf(name: string): string {
   const words = name.trim().split(/\s+/);

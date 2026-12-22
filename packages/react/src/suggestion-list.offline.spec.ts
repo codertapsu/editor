@@ -66,15 +66,57 @@ describe('a suggestion list whose code cannot load', () => {
       await until(() => tries.count === before + 1);
       editor.commands.insertContent(typed);
 
-      // The list that opened asked for its code again, in vain.
-      await until(() => tries.count === before + 2);
+      // The list that opened asked for its code again, in vain; "@" asked first, for its days.
+      await until(() => tries.count === before + (typed.includes('@') ? 3 : 2));
       await pause(50);
       expect(document.querySelector('[role="listbox"]')).toBeNull();
       expect(editor.view.dom.hasAttribute('aria-controls')).toBe(false);
+      expect(editor.view.dom.hasAttribute('aria-activedescendant')).toBe(false);
       editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 
       // A new line, the text as typed: nothing was picked.
       expect(editor.state.doc.children.map((block) => block.textContent)).toEqual([typed, '']);
     },
   );
+
+  it('lists no days for "@mai" with no one to mention: it stays as typed, and the next "@" asks again', async () => {
+    const element = document.body.appendChild(document.createElement('div'));
+    // Days alone: no people, so only the days could open a list for "@mai".
+    mounted = mountEditor(element, {
+      profile: 'note',
+      defaultValue: { type: 'doc', content: [{ type: 'paragraph' }] },
+    });
+    await until(() => mounted?.handle != null);
+    const editor = (element.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+    const before = tries.count;
+    editor.commands.focus('end');
+    await until(() => tries.count === before + 1);
+    editor.commands.insertContent('Hẹn @mai');
+
+    // "@" asked for the list's code, which reads its days, in vain: no days, so no list opened to ask again.
+    await until(() => tries.count === before + 2);
+    await pause(50);
+    expect(tries.count).toBe(before + 2);
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(editor.view.dom.hasAttribute('aria-controls')).toBe(false);
+    expect(editor.view.dom.hasAttribute('aria-activedescendant')).toBe(false);
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    // A new line, "@mai" plain text as typed: no chip.
+    const chips: string[] = [];
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'mention') {
+        chips.push(String(node.attrs['id']));
+      }
+    });
+    expect(chips).toEqual([]);
+    expect(editor.state.doc.children.map((block) => block.textContent)).toEqual(['Hẹn @mai', '']);
+
+    // The next "@" asks for it again.
+    editor.commands.insertContent('@');
+    await until(() => tries.count === before + 3);
+    await pause(50);
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(editor.view.dom.hasAttribute('aria-controls')).toBe(false);
+  });
 });

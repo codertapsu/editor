@@ -7,11 +7,11 @@ import type { SuggestionMenu } from '../models/suggestion-menu.model.js';
 import type { MentionCandidate, MentionSource } from '../rich-editor.models.js';
 
 import { chipFits } from './chip-fits.js';
-import { type DateChoice, dateChoices, peopleThenDays } from './date-chips.js';
+import { type DateChoice, peopleThenDays } from './date-chips.js';
 import { findMentionOptions, MENTION_LIST_LIMIT } from './mention-options.js';
 import { SAFE_INSERT } from './safe-insert.js';
 import type { Store } from './store.js';
-import { closeSuggestion, suggestionKeyDown } from './suggestion-menu.js';
+import { closeSuggestion, loadSuggestionList, suggestionKeyDown } from './suggestion-menu.js';
 
 /**
  * Types "@" for the toolbar and sheet buttons, after a space when the caret
@@ -115,9 +115,18 @@ export function createMentionSuggestion({ getResource, dates, menu }: MentionSug
           items: async ({ query }) => {
             const days = dates?.();
             // A member search that fails lists no one; the days still show.
+            // Days are read in the list's chunk (date-choices.ts), asked for
+            // here as the list asks for it: one that failed is asked for again
+            // with the next query, and while it can't be had, no days, as no
+            // list shows to hold them.
             const [people, offered] = await Promise.all([
               findMentionOptions(query, getResource()).catch((): MentionCandidate[] => []),
-              days ? dateChoices(query, { locale: days.locale, now: new Date() }) : [],
+              days
+                ? loadSuggestionList().then(
+                    (list) => list.dateChoices(query, { locale: days.locale, now: new Date() }),
+                    (): DateChoice[] => [],
+                  )
+                : [],
             ]);
             const shown = peopleThenDays(people, offered, MENTION_LIST_LIMIT);
 

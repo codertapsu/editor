@@ -131,10 +131,12 @@ export default [
     '2.75 kB',
     'packages/react/dist/index.js',
   ),
+  // With what reads typed days for "@" (editor-core's ./date-query, measured as that entry): what it
+  // measures plus about 0.3 kB.
   chunk(
     '@codertapsu/editor-react, the suggestion list when an editor first takes focus',
     'packages/react/dist/mobile/suggestion-list.js',
-    '7.15 kB',
+    '7.3 kB',
     'packages/react/dist/index.js',
   ),
   chunk(

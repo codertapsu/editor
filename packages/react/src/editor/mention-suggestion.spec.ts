@@ -4,7 +4,7 @@ import { Editor, type JSONContent } from '@tiptap/core';
 import type { MentionCandidate, MentionSource } from '../rich-editor.models.js';
 
 import { createMentionSuggestion } from './mention-suggestion.js';
-import { createSuggestionMenu, markSuggestionListDrawn } from './suggestion-menu.js';
+import { createSuggestionMenu, loadSuggestionList, markSuggestionListDrawn } from './suggestion-menu.js';
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
 const p = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
@@ -26,11 +26,13 @@ describe('the "@" list', () => {
   let people: MentionSource | undefined;
   let locale: string | null;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     const rects = Object.assign([], { item: () => null }) as unknown as DOMRectList;
     Range.prototype.getClientRects = () => rects;
     Range.prototype.getBoundingClientRect = () => new DOMRect();
     document.elementFromPoint = () => null;
+    // "@" reads days with the list's chunk: in before the first "@", as an editor's first focus brings it.
+    await loadSuggestionList();
   });
 
   beforeEach(() => {
