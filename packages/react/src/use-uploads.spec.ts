@@ -233,6 +233,35 @@ describe('uploads in the editor', () => {
     return { decoded, release };
   };
 
+  /**
+   * As stubPictures, but each picture's decode waits for the test to let it
+   * go (`release(name)`): says which were started, in their order.
+   */
+  const holdPictures = (width = 4032, height = 3024) => {
+    const started: string[] = [];
+    const releases = new Map<string, () => void>();
+    vi.stubGlobal('createImageBitmap', async (source: File) => {
+      started.push(source.name);
+      await new Promise<void>((resolve) => releases.set(source.name, resolve));
+
+      return { width, height, close: () => undefined };
+    });
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        public getContext() {
+          return { fillRect: () => undefined, drawImage: () => undefined };
+        }
+
+        public convertToBlob(options: { type: string }) {
+          return Promise.resolve(new Blob([new Uint8Array(1.5 * MB)], { type: options.type }));
+        }
+      },
+    );
+
+    return { started, release: (name: string) => releases.get(name)?.() };
+  };
+
   const mount = async (props: RichEditorProps): Promise<RichEditorHandle> => {
     mounted = mountEditor(element, props);
     await until(() => mounted?.handle != null);
@@ -962,6 +991,124 @@ describe('uploads in the editor', () => {
     asked[0]!.resolve('https://example.com/anh.jpg');
     await until(() => cards().length === 0);
     expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai', 'image:https://example.com/anh.jpg', 'p:']);
+  });
+
+  it('makes two pictures ready at a time, in their order, the others waiting their turn as Preparing…', async () => {
+    const pictures = holdPictures();
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose(
+      'image',
+      ['1', '2', '3', '4'].map((name) => file(`${name}.jpg`, 'image/jpeg', 3 * MB)),
+    );
+    await until(() => pictures.started.length === 2);
+    await pause(20);
+    expect(pictures.started).toEqual(['1.jpg', '2.jpg']);
+    expect(cards().map((card) => card.querySelector('.zre-upload__status')?.textContent)).toEqual(
+      new Array<string>(4).fill('Preparing…'),
+    );
+
+    // One done, it goes up, and the next takes its turn; the rest in order.
+    pictures.release('2.jpg');
+    await until(() => asked.length === 1 && pictures.started.length === 3);
+    expect([asked[0]!.file.name, pictures.started[2]]).toEqual(['2.jpg', '3.jpg']);
+    // One picked meanwhile waits its turn too, two being made ready still.
+    await pickFromSheet('image');
+    choose('image', [file('5.jpg', 'image/jpeg', 3 * MB)]);
+    await until(() => cards().length === 5);
+    await pause(20);
+    expect(pictures.started).toEqual(['1.jpg', '2.jpg', '3.jpg']);
+    for (const name of ['1.jpg', '3.jpg']) {
+      pictures.release(name);
+    }
+    await until(() => pictures.started.length === 5);
+    for (const name of ['4.jpg', '5.jpg']) {
+      pictures.release(name);
+    }
+    await until(() => asked.length === 5);
+    expect(asked.map(({ file: sent }) => sent.name)).toEqual(['2.jpg', '1.jpg', '3.jpg', '4.jpg', '5.jpg']);
+    for (const one of asked) {
+      one.resolve(`https://example.com/${one.file.name}`);
+    }
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual([
+      'p:Một',
+      'p:Hai',
+      ...['1', '2', '3', '4', '5'].map((name) => `image:https://example.com/${name}.jpg`),
+      'p:',
+    ]);
+  });
+
+  it('never makes ready, or uploads, a picture called off while it is made ready or waits its turn', async () => {
+    const pictures = holdPictures();
+    await mount({ host: { upload }, defaultValue: TWO_LINES });
+    await pickFromSheet('image');
+    choose(
+      'image',
+      ['1', '2', '3'].map((name) => file(`${name}.jpg`, 'image/jpeg', 3 * MB)),
+    );
+    await until(() => pictures.started.length === 2);
+
+    // The third, waiting its turn, and the first, made ready: both called off.
+    action(cards()[2]!, 'cancel').click();
+    action(cards()[0]!, 'cancel').click();
+    pictures.release('1.jpg');
+    pictures.release('2.jpg');
+    await until(() => asked.length === 1);
+    await pause(20);
+
+    expect(asked.map(({ file: sent }) => sent.name)).toEqual(['2.jpg']);
+    expect(pictures.started).toEqual(['1.jpg', '2.jpg']);
+  });
+
+  it('uploads nothing once the editor is taken out while a picture, or one that replaces another, is made ready', async () => {
+    const pictures = holdPictures();
+    await mount({ host: { upload }, defaultValue: { type: 'doc', content: [...IMAGE_DOC.content!, p('Một')] } });
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+    button('Replace image')!.click();
+    choose('image', [file('mới.jpg', 'image/jpeg', 3 * MB)]);
+    tiptap().commands.setTextSelection(endOf('Một'));
+    await pickFromSheet('image');
+    choose('image', [file('ảnh.jpg', 'image/jpeg', 3 * MB)]);
+    await until(() => pictures.started.length === 2);
+
+    mounted!.destroy();
+    mounted = null;
+    pictures.release('mới.jpg');
+    pictures.release('ảnh.jpg');
+    await pause(50);
+
+    expect(asked).toEqual([]);
+  });
+
+  it('refuses at once a picture larger than ten times the limit, or 64 MB, never reading it', async () => {
+    const pictures = stubPictures({ 'lớn.jpg': [9000, 6000], 'vừa.jpg': [9000, 6000] });
+    // As large as they say, with few bytes in them: never read, they need no more.
+    const sized = (name: string, size: number) => {
+      const one = file(name, 'image/jpeg', 1 * MB);
+      Object.defineProperty(one, 'size', { value: size });
+
+      return one;
+    };
+    let limit = 10 * MB;
+    await mount({ host: { upload, maxFileSize: () => limit }, defaultValue: TWO_LINES });
+    await pickFromSheet('image');
+    choose('image', [sized('lớn.jpg', 101 * MB), sized('vừa.jpg', 99 * MB)]);
+
+    await until(() => asked.length === 1);
+    await noticeSays('lớn.jpg is larger than 10.0 MB.');
+    expect(pictures.decoded).toEqual(['vừa.jpg']);
+    expect([asked[0]!.file.name, asked[0]!.file.size]).toEqual(['vừa.jpg', 1.5 * MB]);
+
+    // Under a limit of 2 MB, the ceiling is 64 MB.
+    limit = 2 * MB;
+    await pickFromSheet('image');
+    choose('image', [sized('lớn.jpg', 65 * MB), sized('vừa.jpg', 63 * MB)]);
+    await until(() => asked.length === 2);
+    await noticeSays('lớn.jpg is larger than 2.0 MB.');
+    expect(pictures.decoded).toEqual(['vừa.jpg', 'vừa.jpg']);
   });
 
   it('sends a picture as it is with no image policy, and measures it as it is', async () => {

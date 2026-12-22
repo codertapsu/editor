@@ -24,6 +24,20 @@ import type { SentFile, SlideTarget, UploadsOptions, UploadTarget } from './use-
  */
 export const PROGRESS_NOTICE_MS = 250;
 
+// How many pictures are made ready at once, at most (prepareImage): each is
+// decoded whole, a 12-megapixel photo taking some 48 MB as a bitmap, and
+// drawn on a canvas, so twenty photos picked together and made ready all at
+// once would take more memory than a phone gives a tab. The others wait
+// their turn, in the order they came; their uploads, once they are ready,
+// still go side by side.
+const PREPARED_AT_ONCE = 2;
+// A picture that may come out smaller is measured against the host's limit
+// once it was made ready, but one larger than this many times the limit,
+// or than LARGEST_PICTURE, whichever is more, is refused at once, never
+// read or decoded: nothing that large would be worth the memory.
+const CEILING_TIMES = 10;
+const LARGEST_PICTURE = 64 * 1024 * 1024;
+
 /** What sends files shares with the hook that loaded it (useUploads). */
 export interface UploadEngineContext {
   /** The hook's options now: the host, the notice under the editor, the editor's words. */
@@ -236,6 +250,13 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
           name: file.name,
         });
   };
+  // The host's limit now, and why a file may not go past it, naming it as `name`.
+  const limitNow = () => latest.current.host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
+  const tooLarge = (name: string, limit: number) =>
+    t('rich-editor.upload-too-large', '{{ name }} is larger than {{ limit }}.', {
+      name,
+      limit: formatFileSize(limit),
+    });
   /**
    * Why `file` may not go, by its size, in a sentence that names it as
    * `name` (the picture as it was picked, for one made smaller); null when
@@ -243,14 +264,9 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
    * for the whole file to travel first.
    */
   const refusedSize = (file: File, name = file.name): string | null => {
-    const limit = latest.current.host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
+    const limit = limitNow();
 
-    return file.size > limit
-      ? t('rich-editor.upload-too-large', '{{ name }} is larger than {{ limit }}.', {
-          name,
-          limit: formatFileSize(limit),
-        })
-      : null;
+    return file.size > limit ? tooLarge(name, limit) : null;
   };
   /**
    * Why a picture may not go: where it was taken could not be taken out of
@@ -272,6 +288,47 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     media === 'image' && canPrepare(file, latest.current.host.imagePolicy);
   const shrinks = (file: File, media: MediaKind) =>
     media === 'image' && canShrink(file, latest.current.host.imagePolicy);
+  /**
+   * Why `file`, going in as `media`, may not go by its size, known at once:
+   * past the host's limit; or, for a picture that may come out smaller,
+   * measured as it will go once it is ready, past CEILING_TIMES the limit
+   * (or LARGEST_PICTURE, whichever is more).
+   */
+  const refusedSizeNow = (file: File, media: MediaKind): string | null => {
+    if (!shrinks(file, media)) {
+      return refusedSize(file);
+    }
+    const limit = limitNow();
+
+    return file.size > Math.max(CEILING_TIMES * limit, LARGEST_PICTURE) ? tooLarge(file.name, limit) : null;
+  };
+
+  // How many pictures are made ready now, and those waiting their turn.
+  let preparing = 0;
+  const waiting: (() => void)[] = [];
+  /**
+   * A picture made ready (`make`, prepareImage) in its turn: at once while
+   * fewer than PREPARED_AT_ONCE are, else once one before it is done, its
+   * turn handed on. Null, and not made ready at all, if it is no longer
+   * `wanted` by then: called off, or the editor taken out.
+   */
+  const inTurn = async (wanted: () => boolean, make: () => Promise<File | null>): Promise<File | null> => {
+    if (preparing < PREPARED_AT_ONCE) {
+      preparing += 1;
+    } else {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
+    try {
+      return wanted() ? await make() : null;
+    } finally {
+      const next = waiting.shift();
+      if (next) {
+        next();
+      } else {
+        preparing -= 1;
+      }
+    }
+  };
 
   // What a card says, in the editor's language now: read again on each language change.
   const cardWords = (name: string): UploadCardWords => ({
@@ -387,15 +444,19 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
   };
 
   /**
-   * The picture made ready (prepareImage): made smaller, and without where
-   * it was taken, the card saying "Preparing…" meanwhile; and measured then,
-   * as it will go: a 12 MB photo that becomes 1.5 MB goes in under a 2 MB
-   * limit. Null if it may not go after all (its card goes, and the notice
-   * names it with the others refused), or if it was called off meanwhile.
+   * The picture made ready (prepareImage), in its turn (`inTurn`): made
+   * smaller, and without where it was taken, the card saying "Preparing…"
+   * meanwhile, waiting included; and measured then, as it will go: a 12 MB
+   * photo that becomes 1.5 MB goes in under a 2 MB limit. Null if it may
+   * not go after all (its card goes, and the notice names it with the
+   * others refused), or if it was called off meanwhile.
    */
   const prepare = async (job: Job): Promise<File | null> => {
     job.card.setPhase('preparing');
-    const ready = await prepareImage(job.file, latest.current.host.imagePolicy);
+    const ready = await inTurn(
+      () => job.state === 'live',
+      () => prepareImage(job.file, latest.current.host.imagePolicy),
+    );
     if (job.state !== 'live') {
       return null;
     }
@@ -466,7 +527,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       return null;
     }
     const prepared = prepares(file, kind);
-    const refused = refusedType(file, kind) ?? (shrinks(file, kind) ? null : refusedSize(file));
+    const refused = refusedType(file, kind) ?? refusedSizeNow(file, kind);
     if (refused) {
       return { error: refused };
     }
@@ -477,8 +538,13 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     live.add(controller);
     const progress = progressNotice(file.name, latest);
     try {
-      // A picture made ready first, and measured then, as it will go.
-      const ready = prepared ? await prepareImage(file, latest.current.host.imagePolicy) : file;
+      // A picture made ready first, in its turn, and measured then, as it will go.
+      const ready = prepared
+        ? await inTurn(
+            () => !controller.signal.aborted,
+            () => prepareImage(file, latest.current.host.imagePolicy),
+          )
+        : file;
       if (controller.signal.aborted) {
         return null;
       }
@@ -603,9 +669,10 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     const going = picked.map(withFileType).flatMap((file) => {
       const media = at.media ?? kindOf(file);
       // A picture made ready first is measured once it was (prepare); at
-      // once too, unless it may come out smaller.
+      // once too, unless it may come out smaller, and then only against the
+      // ceiling (refusedSizeNow).
       const prepared = prepares(file, media);
-      const refused = refusedType(file, media) ?? (shrinks(file, media) ? null : refusedSize(file));
+      const refused = refusedType(file, media) ?? refusedSizeNow(file, media);
       if (refused) {
         said.push(refused);
       }
