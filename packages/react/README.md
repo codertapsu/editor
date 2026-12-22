@@ -19,6 +19,8 @@ The editor of [codertapsu/editor](https://github.com/codertapsu/editor): Tiptap 
 - With the host's [AI help](#ai-help) too, a ✨ button makes the selection, or the whole text,
   shorter, clearer or translated, summarises it, finds its action items and more: nothing is sent
   before an action is chosen, and the answer goes in as one undo step.
+- With the host's [templates](#templates), "+" and "/" put in a template, shown first as it would go
+  in, as a step Undo takes back whole.
 - `@` mentions (people, and days), `#` tasks, `[[` notes and `:` emoji are matched from the document,
   not from keys, so input methods that compose words (Vietnamese Telex and VNI among them) keep
   working. Tasks and notes come from the host: see [References](#references).
@@ -134,6 +136,7 @@ const host: EditorHost = {
   references: { task: tasks, note: notes }, // what "#" and "[[" link: see References
   openReference: ({ kind, id }) => openItem(kind, id), // a chip's Open; without it, a chip has none
   todoActions: [createTask], // buttons in a to-do: see To-do actions
+  templates, // what "+" and "/" put in: see Templates; without it, no templates
 };
 ```
 
@@ -864,6 +867,66 @@ says, is a chunk of its own (`editor-ai`), which loads with the host's Markdown 
 help opens. Meanwhile the sheet's frame shows, with Close and a line that says it is loading; closed
 meanwhile, nothing opens when they come. If they cannot load, offline say, the notice says so, and
 the next press asks again.
+
+## Templates
+
+With the host's `templates`, the "+" sheet offers Templates, and a note's "/" menu Template, while the
+editor takes edits and where blocks may go. Notes and descriptions offer them; comments keep to
+writing. A host that wants them in some editors only lends `templates` to those. The sheet lists the
+host's templates, each by its name and description. One picked shows read-only, with Insert, and Back
+to the list. It is drawn as the read view draws it, so a page that offers templates loads
+editor-render's `content.css` too. The sheet's code is a chunk of its own, which an app loads the first
+time the sheet opens; if it cannot load, offline say, the editor's notice says so, and the next press
+tries again.
+
+```ts
+const templates: EditorTemplates = {
+  // In the order to show them: { id, name, description?, content }
+  list: ({ signal }) => api.listTemplates({ signal }),
+};
+```
+
+The editor keeps no templates itself, and asks for the list each time the sheet opens. A request the
+sheet no longer needs, as it closes, is aborted through `signal`, and one that fails offers Retry,
+never the error's own text. Every string the host gives, a name or a description, shows as text. A
+template whose name is blank is left out, and a description that is not a string (an object of
+translations, say) is taken as none.
+
+A template's `content` is an object or a string. An object is a stored value, a document's JSON or its
+envelope, read as `readEditorValue` reads one, so a node the editor does not know, or one nested too
+deep, is dealt with as in any stored document. One written for a newer schema than the editor's says
+it cannot be used, since only what this build reads of it would go in. A string is Markdown, which
+the host's [Markdown](#markdown) reads, with its chips kept (`[An Nguyễn](user:an)`), since the host
+wrote them; without `markdown`, a template written in Markdown is left out of the list, and a host
+whose templates are all objects needs none. A string is never HTML, as a stored value is
+(`defaultValue`, `setContent`, `writeEditorValue`): read a template kept as HTML with `readEditorValue`
+first, and give the document it reads, or its tags go in as text.
+
+Either way a template is cleaned as a paste of the same content would be, through the editor's own
+paste path: a link to an unsafe address keeps its words without the link, a bare host or email address
+gets its scheme, a picture or a video with an unsafe source goes, a file with one is left as its name,
+and an embed loses an unsafe address. It shows, and goes in, as cleaned, and as the editor may write it
+now (`schemaCeiling`), as a paste does. One that holds nothing to put in says it cannot be used, and
+has no Insert. Its words go in as they are written: nothing in them is filled in.
+
+Insert puts the template in where "+" or "/" was opened, as "+" puts a block in: after the line the
+caret was on, or in place of that line when it is empty, and from "/" in place of what was typed to
+find it. An empty line that only a line may stand in, a collapsible section's title say, stays: the
+template goes after the section. In a list, a table or an image slider, unlike one block from "+", it
+goes after the whole of it: never into an item, a cell or a slide, since a template is a run of blocks
+to start from. In a callout it stays inside. The list item it was asked from goes with it if it holds
+nothing but an empty line once what was typed after "/" is out, a ticked to-do as well, and so does its
+list if it has no other item; an emptied list in an item goes from that item, which stays. An item with
+anything else stays, as a cell or a slide does, and one block from "+" still goes into the item. The
+place follows the changes made
+while the sheet is open, by this person or a collaborator. A change that takes the place away, its line
+deleted say, sends the template to the caret instead, and what was typed after "/" goes only if it is
+still just before the caret. On a shared document a collaborator's change anywhere in the same
+top-level block, another item of the same list say, takes the place away too, since it replaces that
+block whole; the caret comes back after what was typed, which then goes as usual. It goes in as one
+undo step, apart from the typing before and after it, with the caret at its end; on a shared document
+it reaches everyone as one change of this person's. If the editor stopped taking edits while the sheet
+was open, nothing goes in, and the notice says why.
 
 ## Styles
 
