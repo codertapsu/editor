@@ -191,12 +191,15 @@ const tasks: ReferenceProvider = {
   to-do.
 - **What resolve says.** With `resolve`, a task's or a note's chip shows its title and status now: done
   struck through, closed muted, and "No access" where the reader has none. It is asked once for every
-  chip of a kind drawn at the same moment, up to 100 ids a call and only for ids it does not know yet;
-  answers are kept for the page's life, for each provider object, so keep the same object; an id an
-  answer leaves out keeps its stored label and is not asked about again while the page is open; a call
-  that fails is asked again on the next need (the editor's focus, the page shown again), never in a
-  loop. What it says is drawn, never written into the document: every reader would rewrite it, and in
-  a shared note one without access would erase the title. Without it, chips show their stored labels.
+  chip of a kind drawn at the same moment, up to 100 ids a call and only for ids without an answer from
+  the last minute. Answers are kept for each provider object, so keep the same object. One more than a
+  minute old is asked for again at its chip's next need: the chip drawn again (a note opened again),
+  the editor's focus, the page shown again. Meanwhile, and where that call fails, the chip shows the old
+  answer, so a page left open for hours catches up without a flicker. An id an answer leaves out keeps
+  its stored label, and is asked about again in the same way, as access may have been granted since. A
+  call that fails is asked again at the next need, never in a loop. What it says is drawn, never
+  written into the document: every reader would rewrite it, and in a shared note one without access
+  would erase the title. Without it, chips show their stored labels.
 - **"No access" hides nothing.** The label a chip was made with is part of the document: a reader
   without access still finds it in the read view, in text copied out and in the page's HTML. "No
   access" is how the editor draws the chip, not a redaction; keep out of a document what some of its
@@ -237,7 +240,8 @@ const tasks: ReferenceProvider = {
   and what it is called, the link becomes the item's chip, labelled with that title, and the notice under
   the editor says "Pasted as a task" (or "Pasted as a note") with Undo, which puts the link back as it was
   pasted, edits made since or not. The editor's own undo takes back the chip first, then the paste; what
-  is typed right after the chip is a step of its own, taken back before it.
+  is typed right after the chip is a step of its own, taken back before it. Since the chip stores that
+  title, an answer from the last minute is taken at once, and an older one asked for again first.
 - **Following the document.** The link is found again where it was pasted, followed through whatever
   changed while resolve was out, typed or a collaborator's, as an upload is; one edited or removed
   meanwhile stays as it is. While a word is being composed (a phone's keyboard composes each one, as
