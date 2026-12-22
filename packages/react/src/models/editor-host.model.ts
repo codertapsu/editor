@@ -3,6 +3,7 @@ import type { EditorAi } from './editor-ai.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
 import type { EditorMarkdown } from './editor-markdown.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
+import type { EditorTemplates } from './editor-templates.model.js';
 import type { EditorTextFile } from './editor-text-file.model.js';
 import type { HistoryProvider } from './history-provider.model.js';
 import type { ImagePolicy } from './image-policy.model.js';
@@ -138,4 +139,13 @@ export interface EditorHost {
    * of Undo. Without it, or empty, no to-do shows any.
    */
   todoActions?: readonly TodoAction[];
+  /**
+   * The templates the host offers: with them, the "+" sheet offers
+   * Templates and a note's "/" menu Template, on the surfaces that offer
+   * them (a note, a description), while the editor takes edits. The one
+   * picked goes in where "+" or "/" was opened, as one step that Undo takes
+   * back whole. A template written in Markdown needs the host's Markdown
+   * (`markdown`), and is left out without it. Without them, nothing shows.
+   */
+  templates?: EditorTemplates;
 }

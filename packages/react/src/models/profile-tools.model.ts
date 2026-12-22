@@ -27,4 +27,6 @@ export interface ProfileTools {
   find: boolean;
   /** The host's to-do actions (EditorHost.todoActions), where it lends some: buttons while the caret is in a to-do. */
   todoActions: boolean;
+  /** Templates in the "+" sheet and the "/" menu, where the host offers them (EditorHost.templates). */
+  templates: boolean;
 }

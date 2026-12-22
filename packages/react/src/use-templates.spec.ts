@@ -1,0 +1,689 @@
+import { requiredSchema } from '@codertapsu/editor-core';
+import { seedYDoc } from '@codertapsu/editor-core/collab';
+import * as markdown from '@codertapsu/editor-core/markdown';
+import { SCHEMA_2_SAMPLES } from '@testing/schema-2-samples';
+import type { Editor, JSONContent } from '@tiptap/core';
+import { Awareness } from 'y-protocols/awareness';
+import { Doc } from 'yjs';
+
+import { collaborationExtensions } from './editor/collaboration.js';
+import { PROFILE_TOOLS } from './editor/profile-tools.js';
+import type { EditorHost } from './models/editor-host.model.js';
+import type { EditorTemplate } from './models/editor-template.model.js';
+import type { EditorTemplates } from './models/editor-templates.model.js';
+import type { MountedEditor } from './models/mounted-editor.model.js';
+import type { RichEditorProfile } from './models/rich-editor-profile.model.js';
+import type { RichEditorProps } from './models/rich-editor-props.model.js';
+import { mountEditor } from './mount-editor.js';
+import { readEditorValue } from './rich-editor-value.js';
+
+/** Waits on real timers: React commits, the sheet's code loads, the host answers. */
+async function until(check: () => boolean, tries = 300): Promise<void> {
+  for (let tried = 0; !check(); tried += 1) {
+    if (tried === tries) {
+      throw new Error('timed out');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const text = (value: string): JSONContent => ({ type: 'text', text: value });
+const p = (value = ''): JSONContent => (value ? { type: 'paragraph', content: [text(value)] } : { type: 'paragraph' });
+const heading = (level: number, value: string): JSONContent => ({
+  type: 'heading',
+  attrs: { level },
+  content: [text(value)],
+});
+const doc = (...content: JSONContent[]): JSONContent => ({ type: 'doc', content });
+
+/** Meeting notes: a heading, a to-do list and a table, as a host's template would be. */
+const MEETING = doc(
+  heading(2, 'Meeting notes'),
+  p('Who came, and what was decided.'),
+  {
+    type: 'taskList',
+    content: [{ type: 'taskItem', attrs: { checked: false }, content: [p('Send the summary')] }],
+  },
+  {
+    type: 'table',
+    content: [
+      {
+        type: 'tableRow',
+        content: [
+          { type: 'tableHeader', content: [p('Topic')] },
+          { type: 'tableHeader', content: [p('Owner')] },
+        ],
+      },
+      {
+        type: 'tableRow',
+        content: [
+          { type: 'tableCell', content: [p('Budget')] },
+          { type: 'tableCell', content: [p('Chi Lê')] },
+        ],
+      },
+    ],
+  },
+);
+const WEEKLY = doc(heading(2, 'Weekly plan'), p('Monday'), p('Tuesday'));
+const BUG_REPORT = '## Bug report\n\nReported by [An Nguyễn](user:an).\n\n- [ ] Steps to reproduce\n';
+
+const TEMPLATES: readonly EditorTemplate[] = [
+  { id: 'meeting', name: 'Meeting notes', description: 'Who came, and what was decided', content: MEETING },
+  { id: 'weekly', name: 'Weekly plan', content: WEEKLY },
+  { id: 'bug', name: 'Bug report', description: 'Written in Markdown', content: BUG_REPORT },
+];
+
+/** The host's templates: `answer` says what each call to list answers. */
+function templatesOf(answer: () => Promise<readonly EditorTemplate[]> = () => Promise.resolve(TEMPLATES)) {
+  const list = vi.fn<EditorTemplates['list']>(answer);
+
+  return { provider: { list } satisfies EditorTemplates, list };
+}
+
+describe('templates, from "+" and "/"', () => {
+  let element: HTMLElement;
+  let mounted: MountedEditor | null;
+
+  beforeAll(() => {
+    // ProseMirror scrolls the caret into view; jsdom computes no layout.
+    const rects = Object.assign([], { item: () => null }) as unknown as DOMRectList;
+    Range.prototype.getClientRects = () => rects;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    document.elementFromPoint = () => null;
+  });
+
+  beforeEach(() => {
+    element = document.body.appendChild(document.createElement('div'));
+    mounted = null;
+  });
+
+  afterEach(() => {
+    mounted?.destroy();
+    document.body.replaceChildren();
+  });
+
+  const editorOf = () => (element.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+  const mount = async (content: JSONContent[], host: EditorHost, props: Partial<RichEditorProps> = {}) => {
+    mounted = mountEditor(element, { host, profile: 'note', defaultValue: doc(...content), ...props });
+    await until(() => mounted?.handle != null);
+
+    return editorOf();
+  };
+  const blocks = (): JSONContent[] => editorOf().getJSON().content ?? [];
+  /** Blocks as the editor writes them, with the attributes its schema gives each. */
+  const written = (...content: JSONContent[]) =>
+    editorOf()
+      .schema.nodeFromJSON(doc(...content))
+      .toJSON().content;
+  const shown = () => element.querySelector('.ProseMirror')?.textContent;
+  const notice = () => element.querySelector('.zre__notice')?.textContent ?? '';
+  const toEnd = (editor: Editor) => editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+
+  const dockButton = (label: string) =>
+    element.querySelector<HTMLButtonElement>(`.zre-dock button[aria-label="${label}"]`);
+  const sheet = (title: string) => document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${title}"]`);
+  const insertItem = (id: string) => document.querySelector<HTMLButtonElement>(`.zre-sheet__item[data-item="${id}"]`);
+  const insertIds = () =>
+    Array.from(document.querySelectorAll('.zre-sheet__item[data-item]'), (item) => item.getAttribute('data-item'));
+  const openInsert = async () => {
+    dockButton('Insert')?.click();
+    await until(() => sheet('Insert') !== null);
+  };
+
+  const templateSheet = () => sheet('Templates');
+  const message = () => templateSheet()?.querySelector('.zre-templates__message')?.textContent ?? '';
+  const rows = () => Array.from(templateSheet()?.querySelectorAll<HTMLButtonElement>('[data-template]') ?? []);
+  const row = (id: string) => rows().find((each) => each.dataset['template'] === id);
+  const listed = () => rows().map((each) => Array.from(each.children, (part) => part.textContent));
+  const preview = () => templateSheet()?.querySelector<HTMLElement>('.zre-templates__preview') ?? null;
+  const insertButton = () => templateSheet()?.querySelector<HTMLButtonElement>('.zre-templates__insert') ?? null;
+  /** "+", then Templates: the sheet, its list answered. */
+  const openTemplates = async () => {
+    await openInsert();
+    insertItem('templates')?.click();
+    await until(() => templateSheet() !== null);
+  };
+  const pick = async (id: string) => {
+    await until(() => row(id) !== undefined);
+    row(id)?.click();
+    await until(() => templateSheet()?.querySelector('.zre-templates__heading') !== null);
+  };
+  const insert = async () => {
+    insertButton()?.click();
+    await until(() => templateSheet() === null);
+  };
+  const closeTemplates = async () => {
+    templateSheet()?.querySelector<HTMLButtonElement>('.zre-sheet__close')?.click();
+    await until(() => templateSheet() === null);
+  };
+  /** "/" typed after the text, then the menu's Template. */
+  const slash = async (editor: Editor, typed: string) => {
+    // The "/" list shows while the editor has focus.
+    editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+    editor.view.dispatch(editor.state.tr.insertText(typed));
+    const option = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+        (each) => each.textContent === 'Template',
+      );
+    await until(() => option() !== undefined);
+    option()?.click();
+    await until(() => templateSheet() !== null);
+  };
+
+  describe('where they are offered', () => {
+    it('is a tool of notes and descriptions: a comment is written as it comes', () => {
+      const offered = Object.fromEntries(
+        Object.entries(PROFILE_TOOLS).map(([profile, tools]) => [profile, tools.templates]),
+      );
+
+      expect(offered).toEqual({ comment: false, description: true, note: true });
+    });
+
+    it.each<[string, RichEditorProfile, boolean, boolean]>([
+      ["a note, with the host's templates", 'note', true, true],
+      ['a note, when the host lends none', 'note', false, false],
+      ["a description, with the host's templates", 'description', true, true],
+      ["a comment, with the host's templates", 'comment', true, false],
+    ])('is offered last in "+" on %s: %s', async (_, profile, lent, offered) => {
+      const { provider, list } = templatesOf();
+      await mount([p('Hello')], lent ? { templates: provider } : {}, { profile });
+      await openInsert();
+
+      expect(insertIds().includes('templates')).toBe(offered);
+      if (offered) {
+        expect(insertIds().at(-1)).toBe('templates');
+        expect(Array.from(insertItem('templates')?.children ?? [], (part) => part.textContent)).toEqual([
+          'Templates',
+          'Ready-made content to start from',
+        ]);
+      }
+      // Nothing is asked of the host before the sheet opens.
+      expect(list).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["with the host's templates", true],
+      ['without them', false],
+    ])('is offered in a note\'s "/" menu as Template %s', async (_, lent) => {
+      const { provider } = templatesOf();
+      const editor = await mount([p('Xem')], lent ? { templates: provider } : {});
+      toEnd(editor);
+      editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+      editor.view.dispatch(editor.state.tr.insertText(' /'));
+      const options = () => Array.from(document.querySelectorAll('[role="option"]'), (each) => each.textContent);
+      await until(() => options().includes('Emoji'));
+
+      // After what "+" inserts, before a mention and an emoji.
+      expect(options().slice(-3)).toEqual(
+        lent ? ['Date', 'Template', 'Emoji'] : ['Table of contents', 'Date', 'Emoji'],
+      );
+      // Found by its Vietnamese name too.
+      editor.view.dispatch(editor.state.tr.insertText('mau'));
+      await until(() => options().length === (lent ? 1 : 0));
+      expect(options()).toEqual(lent ? ['Template'] : []);
+    });
+
+    it('is offered nowhere while the editor takes no edits, and leaves an open "+" as the editor stops', async () => {
+      const { provider, list } = templatesOf();
+      await mount([p('Hello')], { templates: provider }, { readOnly: true });
+      await pause(20);
+      expect(dockButton('Insert')).toBeNull();
+
+      mounted?.update({ readOnly: false });
+      await until(() => dockButton('Insert') !== null);
+      await openInsert();
+      expect(insertItem('templates')).not.toBeNull();
+
+      mounted?.update({ readOnly: true });
+      await until(() => insertItem('templates') === null);
+      expect(sheet('Insert')).not.toBeNull();
+      expect(list).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the list', () => {
+    it('is asked for as the sheet opens, with a signal that closing the sheet aborts; it shows nothing then', async () => {
+      const { provider, list } = templatesOf(() => new Promise(() => undefined));
+      const editor = await mount([p('Hello')], { templates: provider });
+      toEnd(editor);
+      await openTemplates();
+      await until(() => list.mock.calls.length > 0);
+
+      expect(list).toHaveBeenCalledOnce();
+      const signal = list.mock.calls[0]?.[0].signal;
+      expect(signal?.aborted).toBe(false);
+      expect(message()).toBe('Loading templates…');
+      // The dock makes way for the sheet.
+      expect(dockButton('Insert')).toBeNull();
+
+      await closeTemplates();
+      expect(signal?.aborted).toBe(true);
+      await pause(20);
+      expect(notice()).toBe('');
+      expect(dockButton('Insert')).not.toBeNull();
+      expect(document.activeElement).toBe(editor.view.dom);
+      expect(blocks()).toEqual(written(p('Hello')));
+    });
+
+    it('drops the answer to a request it no longer needs, an AbortError shown as nothing', async () => {
+      const aborted = new DOMException('The sheet no longer needs it', 'AbortError');
+      const { provider, list } = templatesOf();
+      list.mockImplementation(
+        ({ signal }) =>
+          new Promise((_, reject) => signal.addEventListener('abort', () => reject(aborted), { once: true })),
+      );
+      await mount([p('Hello')], { templates: provider, markdown: () => Promise.resolve(markdown) });
+      await openTemplates();
+      await until(() => list.mock.calls.length > 0);
+      expect(list).toHaveBeenCalledOnce();
+
+      // The host lends other Markdown meanwhile: the list is asked for again, the first request aborted.
+      mounted?.update({ host: { templates: provider, markdown: () => Promise.resolve(markdown) } });
+      await until(() => list.mock.calls.length === 2);
+      expect(list.mock.calls[0]?.[0].signal.aborted).toBe(true);
+      await pause(20);
+      expect(message()).toBe('Loading templates…');
+    });
+
+    it("lists each template by its name and description, in the host's order", async () => {
+      const { provider } = templatesOf();
+      await mount([p('Hello')], { templates: provider, markdown: () => Promise.resolve(markdown) });
+      await openTemplates();
+      await until(() => rows().length === 3);
+
+      expect(listed()).toEqual([
+        ['Meeting notes', 'Who came, and what was decided'],
+        ['Weekly plan'],
+        ['Bug report', 'Written in Markdown'],
+      ]);
+    });
+
+    it('says when the host has none', async () => {
+      const { provider } = templatesOf(() => Promise.resolve([]));
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+
+      await until(() => message() === 'No templates yet.');
+      expect(rows()).toEqual([]);
+    });
+
+    it("says it failed, without the error's words, and asks again on Retry", async () => {
+      let fail = true;
+      const { provider, list } = templatesOf(() =>
+        fail ? Promise.reject(new Error('Server down at 10.1.2.3')) : Promise.resolve(TEMPLATES),
+      );
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+
+      await until(() => message().startsWith("Couldn't load the templates."));
+      expect(templateSheet()?.textContent).not.toContain('Server down');
+      expect(templateSheet()?.querySelector('[role="alert"]')?.textContent).toBe("Couldn't load the templates.");
+
+      fail = false;
+      templateSheet()?.querySelector<HTMLButtonElement>('.zre-templates__retry')?.click();
+      await until(() => rows().length === 2);
+      expect(list).toHaveBeenCalledTimes(2);
+    });
+
+    it('takes a host that throws, or answers with no list, as a failed request', async () => {
+      const { provider } = templatesOf(() => {
+        throw new Error('Not ready');
+      });
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await until(() => message().startsWith("Couldn't load the templates."));
+
+      await closeTemplates();
+      provider.list.mockImplementation(() => Promise.resolve({ templates: [] } as never));
+      await openTemplates();
+      await until(() => message().startsWith("Couldn't load the templates."));
+    });
+
+    it("leaves the templates written in Markdown out without the host's Markdown", async () => {
+      const { provider } = templatesOf();
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await until(() => rows().length > 0);
+
+      expect(rows().map((each) => each.dataset['template'])).toEqual(['meeting', 'weekly']);
+    });
+
+    it("says it failed when the host's Markdown cannot load, and asks for both again on Retry", async () => {
+      const loader = vi.fn(() => Promise.reject(new Error('offline')));
+      const { provider, list } = templatesOf();
+      await mount([p('Hello')], { templates: provider, markdown: loader });
+      await openTemplates();
+      await until(() => message().startsWith("Couldn't load the templates."));
+
+      loader.mockImplementation(() => Promise.resolve(markdown) as never);
+      templateSheet()?.querySelector<HTMLButtonElement>('.zre-templates__retry')?.click();
+      await until(() => rows().length === 3);
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(loader).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('a template picked', () => {
+    it('shows read-only, as the read view draws it, with Insert; Back returns to its row', async () => {
+      const { provider } = templatesOf();
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await pick('meeting');
+
+      expect(templateSheet()?.querySelector('.zre-templates__heading')?.textContent).toBe('Meeting notes');
+      expect(templateSheet()?.querySelector('.zre-templates__about')?.textContent).toBe(
+        'Who came, and what was decided',
+      );
+      expect(preview()?.querySelector('h2')?.textContent).toBe('Meeting notes');
+      expect(preview()?.querySelector('table')?.textContent).toContain('Chi Lê');
+      expect(preview()?.querySelector('[contenteditable]')).toBeNull();
+      expect(insertButton()?.textContent).toBe('Insert');
+      expect(rows()).toEqual([]);
+
+      templateSheet()?.querySelector<HTMLButtonElement>('.zre-sheet__back')?.click();
+      await until(() => rows().length === 2);
+      expect(preview()).toBeNull();
+      expect(document.activeElement).toBe(row('meeting'));
+    });
+
+    it('says one that holds nothing cannot be used, and offers no Insert', async () => {
+      const empty: EditorTemplate[] = [
+        { id: 'blank', name: 'Blank', content: doc(p(), p('   ')) },
+        { id: 'odd', name: 'Odd', content: { type: 'chart', points: [1, 2] } },
+      ];
+      const { provider } = templatesOf(() => Promise.resolve(empty));
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+
+      for (const id of ['blank', 'odd']) {
+        await pick(id);
+        expect(templateSheet()?.querySelector('.zre-templates__unusable')?.textContent).toBe(
+          "This template can't be used.",
+        );
+        expect(preview()).toBeNull();
+        expect(insertButton()).toBeNull();
+        templateSheet()?.querySelector<HTMLButtonElement>('.zre-sheet__back')?.click();
+        await until(() => rows().length === 2);
+      }
+    });
+
+    it('is cleaned as any stored document is: no unsafe link, no unknown node, nothing nested too deep', async () => {
+      let deep: JSONContent = p('Deep words');
+      for (let level = 0; level < 200; level += 1) {
+        deep = { type: 'blockquote', content: [deep] };
+      }
+      const hostile = doc(
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Click me', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] },
+          ],
+        },
+        { type: 'marquee', content: [p('Moving words')] },
+        deep,
+        p('The end'),
+      );
+      const { provider } = templatesOf(() => Promise.resolve([{ id: 'hostile', name: 'Hostile', content: hostile }]));
+      await mount([p()], { templates: provider });
+      await openTemplates();
+      await pick('hostile');
+
+      expect(preview()?.innerHTML).not.toContain('javascript:');
+      expect(preview()?.textContent).toContain('Moving words');
+      await insert();
+
+      // Into the empty line, in its place: what a stored document holding the same reads as.
+      expect(editorOf().getJSON()).toEqual(readEditorValue(hostile));
+      const stored = JSON.stringify(editorOf().getJSON());
+      expect(stored).not.toContain('marquee');
+      expect(stored).toContain('Deep words');
+      // Its link kept as a stored one is, and drawn as one is: going nowhere.
+      expect(editorOf().view.dom.querySelector('a')?.getAttribute('href')).toBe('');
+    });
+
+    it('shows and goes in as the editor may write it: the schema ceiling lowers what it cannot hold', async () => {
+      const sample = SCHEMA_2_SAMPLES.find(({ name }) => name === 'steps');
+      const content = sample?.doc ?? doc();
+      expect(requiredSchema(content)).toBe(2);
+      const { provider } = templatesOf(() => Promise.resolve([{ id: 'steps', name: 'Steps', content }]));
+      await mount([p()], { templates: provider }, { schemaCeiling: () => 1 });
+      await openTemplates();
+      await pick('steps');
+
+      expect(preview()?.querySelector('[data-type="steps"], .zdoc-steps')).toBeNull();
+      await insert();
+
+      expect(requiredSchema(editorOf().getJSON())).toBe(1);
+      expect(JSON.stringify(editorOf().getJSON())).toContain(`"type":"${sample?.keeps}"`);
+      expect(editorOf().getText()).toContain(sample?.text);
+    });
+
+    it('goes in lowered again when the editor may write less by Insert than when it showed', async () => {
+      const sample = SCHEMA_2_SAMPLES.find(({ name }) => name === 'steps');
+      const content = sample?.doc ?? doc();
+      let ceiling = 2;
+      const { provider } = templatesOf(() => Promise.resolve([{ id: 'steps', name: 'Steps', content }]));
+      await mount([p()], { templates: provider }, { schemaCeiling: () => ceiling });
+      await openTemplates();
+      await pick('steps');
+      expect(preview()?.querySelector('.zdoc-steps')).not.toBeNull();
+
+      // Someone on an older editor came to the note meanwhile.
+      ceiling = 1;
+      await insert();
+
+      expect(notice()).toBe('');
+      expect(requiredSchema(editorOf().getJSON())).toBe(1);
+      expect(editorOf().getText()).toContain(sample?.text);
+    });
+
+    it("reads one written in Markdown through the host's Markdown, with its chips", async () => {
+      const { provider } = templatesOf();
+      await mount([p()], { templates: provider, markdown: () => Promise.resolve(markdown) });
+      await openTemplates();
+      await pick('bug');
+
+      expect(preview()?.querySelector('h2')?.textContent).toBe('Bug report');
+      await insert();
+
+      // Tiptap's trailing paragraph after the list, for typing after it.
+      expect(blocks()).toEqual(
+        written(
+          heading(2, 'Bug report'),
+          {
+            type: 'paragraph',
+            content: [
+              text('Reported by '),
+              { type: 'mention', attrs: { id: 'an', label: 'An Nguyễn', kind: 'user' } },
+              text('.'),
+            ],
+          },
+          {
+            type: 'taskList',
+            content: [{ type: 'taskItem', attrs: { checked: false }, content: [p('Steps to reproduce')] }],
+          },
+          p(),
+        ),
+      );
+    });
+  });
+
+  describe('Insert', () => {
+    it('puts the template in after the line "+" was opened on, as one undo step, the caret at its end', async () => {
+      const { provider } = templatesOf();
+      const editor = await mount([p('Before'), p('After')], { templates: provider });
+      editor.commands.setTextSelection(3);
+      await openTemplates();
+      await pick('weekly');
+      // Typed just before the insert: within the time that makes changes one undo step.
+      editor.commands.insertContentAt(1, 'Typed ');
+      await insert();
+
+      expect(blocks()).toEqual(written(p('Typed Before'), ...(WEEKLY.content ?? []), p('After')));
+      // The caret at the end of what went in, in the editor, which has focus back.
+      const { $from } = editor.state.selection;
+      expect($from.parent.textContent).toBe('Tuesday');
+      expect($from.parentOffset).toBe('Tuesday'.length);
+      await until(() => document.activeElement === editor.view.dom);
+
+      dockButton('Undo')?.click();
+      expect(blocks()).toEqual(written(p('Typed Before'), p('After')));
+    });
+
+    it('keeps typing just after it out of its undo step', async () => {
+      const { provider } = templatesOf();
+      const editor = await mount([p('Before')], { templates: provider });
+      toEnd(editor);
+      await openTemplates();
+      await pick('weekly');
+      await insert();
+      // Typed at once, at the caret the template left at its end.
+      editor.commands.insertContent('!');
+      expect(blocks()).toEqual(written(p('Before'), heading(2, 'Weekly plan'), p('Monday'), p('Tuesday!')));
+
+      dockButton('Undo')?.click();
+      expect(blocks()).toEqual(written(p('Before'), ...(WEEKLY.content ?? [])));
+      dockButton('Undo')?.click();
+      expect(blocks()).toEqual(written(p('Before')));
+    });
+
+    it('takes the place of an empty line, as "+" does for one block', async () => {
+      const { provider } = templatesOf();
+      const editor = await mount([p('Intro'), p(), p('Outro')], { templates: provider });
+      editor.commands.setTextSelection(8);
+      expect(editor.state.selection.$from.parent.content.size).toBe(0);
+      await openTemplates();
+      await pick('weekly');
+      await insert();
+
+      expect(blocks()).toEqual(written(p('Intro'), ...(WEEKLY.content ?? []), p('Outro')));
+    });
+
+    it('lands where "+" was opened, followed through what a collaborator wrote above it meanwhile', async () => {
+      const { provider } = templatesOf();
+      const editor = await mount([p('First'), p('Second')], { templates: provider });
+      editor.commands.setTextSelection(9);
+      await openTemplates();
+      await pick('weekly');
+
+      // Written above it while the sheet is open: the second line moves down.
+      editor.commands.insertContentAt(0, p('From Mai'));
+      await insert();
+
+      expect(blocks()).toEqual(written(p('From Mai'), p('First'), p('Second'), ...(WEEKLY.content ?? [])));
+    });
+
+    it('goes after the whole table it was opened in, never into a cell', async () => {
+      const table: JSONContent = {
+        type: 'table',
+        content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('Cell')] }] }],
+      };
+      const { provider } = templatesOf();
+      const editor = await mount([table], { templates: provider });
+      editor.commands.setTextSelection(5);
+      expect(editor.state.selection.$from.parent.textContent).toBe('Cell');
+      await openTemplates();
+      await pick('weekly');
+      await insert();
+
+      // Before the empty line Tiptap's TrailingNode keeps after a table that ends the note.
+      expect(blocks()).toEqual(written(table, ...(WEEKLY.content ?? []), p()));
+    });
+
+    it('takes the place of "/query", as every "/" item does', async () => {
+      const { provider } = templatesOf();
+      const editor = await mount([p('Notes')], { templates: provider });
+      toEnd(editor);
+      await slash(editor, ' /temp');
+      await pick('weekly');
+
+      // "/temp" stays until the template goes in.
+      expect(blocks()).toEqual(written(p('Notes /temp')));
+      await insert();
+      expect(blocks()).toEqual(written(p('Notes '), ...(WEEKLY.content ?? [])));
+
+      // Alone on its line, the line goes with it.
+      editor.commands.insertContentAt(0, p());
+      editor.commands.setTextSelection(1);
+      await slash(editor, '/');
+      await pick('weekly');
+      await insert();
+      expect(blocks()).toEqual(written(...(WEEKLY.content ?? []), p('Notes '), ...(WEEKLY.content ?? [])));
+    });
+
+    it('leaves what was typed for it when the sheet closes without a template', async () => {
+      const { provider } = templatesOf();
+      const editor = await mount([p('Notes')], { templates: provider });
+      toEnd(editor);
+      await slash(editor, ' /temp');
+      await closeTemplates();
+
+      expect(blocks()).toEqual(written(p('Notes /temp')));
+    });
+
+    it('puts nothing in once the editor stopped taking edits, and says so', async () => {
+      const { provider } = templatesOf();
+      const editor = await mount([p('Hello')], { templates: provider });
+      toEnd(editor);
+      await openTemplates();
+      await pick('weekly');
+
+      mounted?.update({ readOnly: true });
+      await until(() => !editor.isEditable);
+      await insert();
+
+      await until(() => notice() === "This can't be edited right now.");
+      expect(blocks()).toEqual(written(p('Hello')));
+    });
+
+    describe('on a live note', () => {
+      let ydoc: Doc;
+      let awareness: Awareness;
+
+      beforeEach(() => {
+        ydoc = new Doc();
+        seedYDoc(ydoc, doc(p('Current words')));
+        awareness = new Awareness(ydoc);
+      });
+
+      afterEach(() => {
+        awareness.destroy();
+        ydoc.destroy();
+      });
+
+      it("goes in for everyone as one undo step of this person's", async () => {
+        const { provider } = templatesOf();
+        const editor = await mount(
+          [],
+          { templates: provider },
+          {
+            collaboration: collaborationExtensions({
+              doc: ydoc,
+              field: 'zdoc',
+              provider: { awareness },
+              user: { id: 'an', name: 'An Nguyễn', color: '#0a7cff' },
+            }),
+          },
+        );
+        await until(() => editor.getText() === 'Current words');
+        toEnd(editor);
+        await openTemplates();
+        await pick('weekly');
+        // Typed just before the insert: within Yjs's capture time, which makes changes one undo step.
+        mounted?.handle?.insertContent(p('Typed'));
+        expect(shown()).toBe('Current wordsTyped');
+        await insert();
+
+        expect(ydoc.getXmlFragment('zdoc').toString()).toContain('Weekly plan');
+        expect(ydoc.getXmlFragment('zdoc').toString()).toContain('Tuesday');
+
+        dockButton('Undo')?.click();
+        expect(shown()).toBe('Current wordsTyped');
+        expect(ydoc.getXmlFragment('zdoc').toString()).not.toContain('Weekly plan');
+        expect(ydoc.getXmlFragment('zdoc').toString()).not.toContain('Monday');
+      });
+    });
+  });
+});

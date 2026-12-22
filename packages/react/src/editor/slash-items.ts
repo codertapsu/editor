@@ -59,19 +59,21 @@ interface Offer {
   references?: ReferenceOffer;
   /** AI help is offered here (use-ai.tsx): last, on the whole text. */
   ai?: boolean;
+  /** The host's templates are offered here (useTemplates). */
+  templates?: boolean;
 }
 
 /**
  * What "/" offers at the caret, in order: the blocks the current one can turn
  * into, then what the "+" sheet inserts (its chips among them), then a
- * mention and an emoji, and AI help, where the host lends it. Each is
+ * template, a mention and an emoji, and AI help, where the host lends it. Each is
  * offered only where the profile has it and its schema is within the ceiling.
  * A block the current one already is, or cannot become here (a heading in a
  * list item), is not offered; nor is a table inside a table.
  */
 export function slashItems(
   editor: Editor,
-  { capabilities, canMention, allowed, references, ai = false }: Offer,
+  { capabilities, canMention, allowed, references, ai = false, templates }: Offer,
   t: EditorTranslate,
 ): SlashItem[] {
   const { state } = editor;
@@ -106,6 +108,17 @@ export function slashItems(
         schema: item.schema,
         action: item.action,
       })),
+    // The "+" sheet's Templates, by the name of one: "/" picks one of them.
+    templates
+      ? {
+          id: 'templates',
+          label: t('rich-editor.template-menu', 'Template'),
+          icon: 'library_add',
+          keywords: ['template', 'layout', 'boilerplate', 'mau', 'bieu mau'],
+          schema: SCHEMA_1,
+          action: { kind: 'templates' },
+        }
+      : null,
     canMention
       ? {
           id: 'mention',

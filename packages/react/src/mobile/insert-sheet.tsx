@@ -22,14 +22,15 @@ import { type TableSize, TableSizePicker } from './table-size-picker.js';
 /**
  * What a "+" item does: run an editor command, open a file picker, ask a
  * table's size, ask for a link to embed, search for a task or a note to link,
- * or open the date picker.
+ * open the date picker, or list the host's templates.
  */
 export type InsertAction =
   | { kind: 'command'; run: (chain: ChainedCommands, editor: CoreEditor) => ChainedCommands }
   | { kind: 'pick'; media: 'image' | 'video' | 'file'; into?: 'carousel' }
   | { kind: 'table' }
   | { kind: 'embed' }
-  | ReferenceEntry;
+  | ReferenceEntry
+  | { kind: 'templates' };
 
 /** A chip to put in: a task or a note found by a search, or a day from the date picker. */
 export type ReferenceEntry = { kind: 'reference'; reference: ReferenceKind } | { kind: 'date' };
@@ -72,6 +73,9 @@ interface InsertSheetProps {
   /** The chips this surface offers (`offer`) and what starts one: a search, or the date picker, in the same tap. */
   references: ReferenceOffer;
   onReference: (entry: ReferenceEntry) => void;
+  /** Whether the host's templates are offered here (useTemplates), and what opens their sheet. */
+  templates: boolean;
+  onTemplates: () => void;
   /** Opened by "/table": straight to the table's size. */
   startWithTable: boolean;
   /** Inserts the table where the sheet was opened, or in place of "/table". */
@@ -83,8 +87,8 @@ interface InsertSheetProps {
 /**
  * What this surface can insert from the sheet, within the schema ceiling
  * (`allowed`): stack B's blocks only where the profile has them and schema 2
- * may be written; the chips `references` offers, last. Empty when there is
- * nothing.
+ * may be written; the chips `references` offers, then the host's templates
+ * where they are offered (`templates`), last. Empty when there is nothing.
  */
 export function insertItems(
   capabilities: Readonly<ProfileCapabilities>,
@@ -92,6 +96,7 @@ export function insertItems(
   allowed: number,
   t: EditorTranslate,
   references: ReferenceOffer = { kinds: [], dates: false },
+  templates = false,
 ): InsertItem[] {
   const items: Omit<InsertItem, 'schema'>[] = [];
   const newer: InsertItem[] = [];
@@ -242,6 +247,16 @@ export function insertItems(
       action: { kind: 'date' },
     });
   }
+  // What a template holds goes in as the editor may write it, whatever the ceiling.
+  if (templates) {
+    listed.push({
+      id: 'templates',
+      label: t('rich-editor.template-title', 'Templates'),
+      hint: t('rich-editor.template-hint', 'Ready-made content to start from'),
+      schema: 1,
+      action: { kind: 'templates' },
+    });
+  }
 
   return listed.filter((item) => item.schema <= allowed);
 }
@@ -318,6 +333,8 @@ export function InsertSheet({
   onEmbed,
   references,
   onReference,
+  templates,
+  onTemplates,
   startWithTable,
   onInsertTable,
   onClose,
@@ -362,7 +379,7 @@ export function InsertSheet({
   const inTable = isInTable(editor.state);
   const at = editor.state.selection.to;
   const chips = chipFits(editor.state, at, at);
-  const items = insertItems(capabilities, canMention, allowed(), t, references).filter(
+  const items = insertItems(capabilities, canMention, allowed(), t, references, templates).filter(
     (item) =>
       !(item.id === 'table' && inTable) && (chips || (item.action.kind !== 'reference' && item.action.kind !== 'date')),
   );
@@ -449,6 +466,9 @@ export function InsertSheet({
                         // In the same tap: the date picker opens only inside one.
                         onClose();
                         onReference(action);
+                      } else if (action.kind === 'templates') {
+                        onClose();
+                        onTemplates();
                       } else {
                         onClose();
                         action.run(editor.chain().focus(), editor).run();

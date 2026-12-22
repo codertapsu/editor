@@ -129,6 +129,7 @@ import { useShortcuts } from './use-shortcuts.js';
 import { useCounts } from './use-counts.js';
 import { type SentFile, useUploads } from './use-uploads.js';
 import { useTodoActions } from './use-todo-actions.js';
+import { useTemplates } from './use-templates.js';
 
 export interface RichEditorRootProps {
   /** The stored value to start from: any shape readEditorValue accepts. */
@@ -911,6 +912,17 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   });
   openFindBar.current = find.open;
   const findShown = find.bar !== null;
+  // The host's templates, from "+" and "/" where the surface offers them.
+  const templates = useTemplates(editor, {
+    provider: PROFILE_TOOLS[props.profile].templates ? (host.templates ?? null) : null,
+    markdown: host.markdown ?? null,
+    editable,
+    fullScreen: placement === 'keyboard',
+    container: dialog ?? document.body,
+    allowedSchema: () => latest.current.allowedSchema(),
+    notify: setNotice,
+    translate: t,
+  });
   // "/" is for notes, with a mouse: phones keep the dock and "+", and the
   // comment and description composers never had it.
   slashEnabled.current = !touch && props.profile === 'note';
@@ -929,6 +941,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         allowed: latest.current.allowedSchema(),
         references: references.offer,
         ai: ai.open !== null,
+        templates: templates.offered,
       },
       translate.current,
     );
@@ -984,6 +997,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !emojiSheet &&
     !moreSheet &&
     !history.open &&
+    !templates.open &&
     !outline.sheet &&
     !shortcuts.sheet &&
     !infoSheet &&
@@ -1108,7 +1122,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // What "+" offers: no file to pick without an upload service to send it to.
   const insertable = insertableWith(capabilities, host);
   const canMention = capabilities.mentions && Boolean(props.getMentionResource());
-  const canInsert = insertItems(insertable, canMention, props.allowedSchema(), t, references.offer).length > 0;
+  const canInsert =
+    insertItems(insertable, canMention, props.allowedSchema(), t, references.offer, templates.offered).length > 0;
 
   // The sheet edits the link the caret is in, links the selection, or puts a
   // new link at the caret, asking for its text. Not in code: no link goes there.
@@ -1511,6 +1526,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       setSheetOpen(true);
     } else if (action.kind === 'reference' || action.kind === 'date') {
       insertReference(action);
+    } else if (action.kind === 'templates') {
+      templates.show(takeInsertPlace());
     } else {
       setEmojiSheet(true);
     }
@@ -2097,6 +2114,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         onEmbed={openEmbed}
         references={references.offer}
         onReference={insertReference}
+        templates={templates.offered}
+        onTemplates={() => templates.show(takeInsertPlace())}
         startWithTable={sheetTable}
         onInsertTable={insertTable}
         onClose={() => {
@@ -2235,6 +2254,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       />
       {references.view}
       {ai.view}
+      {/* Loaded as the templates first open (useTemplates). */}
+      {templates.view}
       <LinkSheet
         request={linkSheet}
         container={dialog ?? document.body}
