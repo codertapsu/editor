@@ -1,6 +1,7 @@
 import { docTodos } from '@codertapsu/editor-core';
 import { seedYDoc } from '@codertapsu/editor-core/collab';
 import type { Editor, JSONContent } from '@tiptap/core';
+import type { Transaction } from '@tiptap/pm/state';
 import type { Mock } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector, XmlElement, type XmlFragment, XmlText } from 'yjs';
@@ -735,7 +736,7 @@ describe("the host's to-do actions", () => {
       await until(() => !busy(dockButton()));
     });
 
-    it('adds nothing, and says nothing, once the editor is gone', async () => {
+    it('adds nothing once the editor is gone: nothing dispatched, its document as it was', async () => {
       const ending = deferred<TodoChip | void>();
       run.mockReturnValue(ending.promise);
       await mount();
@@ -744,11 +745,20 @@ describe("the host's to-do actions", () => {
       const gone = editor();
       mounted?.destroy();
       mounted = null;
+      // Tiptap destroys the editor a moment after its root is taken out.
+      await until(() => gone.isDestroyed);
+      // A stand-in then takes the view's place, a new one at each read, and
+      // its dispatch still applies what it is given, through the editor's own.
+      const dispatched = vi.spyOn(
+        gone as unknown as { dispatchTransaction: (tr: Transaction) => void },
+        'dispatchTransaction',
+      );
+      const before = gone.state.doc;
       ending.resolve(MADE);
       await settled();
 
-      expect(gone.isDestroyed).toBe(true);
-      expect(notice()).toBeUndefined();
+      expect(dispatched).not.toHaveBeenCalled();
+      expect(gone.state.doc).toBe(before);
     });
 
     describe('on a live note', () => {
