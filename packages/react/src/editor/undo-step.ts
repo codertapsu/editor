@@ -8,7 +8,7 @@ import { undoState } from './y-keys.js';
  * own: for ProseMirror's history, and on a live note for Yjs's undo manager,
  * which would otherwise take changes made close together as one. Called
  * around a change Undo should take back alone (a version restored, pasted
- * Markdown given its structure).
+ * Markdown given its structure, a pasted link made its chip).
  */
 export function closeUndoStep(editor: Editor) {
   undoState(editor.state)?.undoManager.stopCapturing();

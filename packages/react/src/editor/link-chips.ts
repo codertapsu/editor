@@ -13,6 +13,7 @@ import { REFERENCE_KINDS } from './chip-view.js';
 import type { PastedLinksOptions } from './pasted-links.js';
 import { awaitReference, freshReference } from './reference-states.js';
 import type { TrackedChanges } from './track-changes.js';
+import { closeUndoStep } from './undo-step.js';
 import { undoState } from './y-keys.js';
 
 /** A word pasted alone that may be a link a provider knows (pasted-links.ts). */
@@ -129,17 +130,6 @@ const chipIn = (doc: ProseMirrorNode, range: Range, chip: ProseMirrorNode): Rang
       ? { from: pos, to: pos + node.nodeSize }
       : undefined,
   );
-
-/**
- * Ends the undo step the last change made, so that what is typed next is a
- * step of its own, not that change's: Yjs's undo manager in a live note
- * (y-tiptap wrote the change to it as it went in), else ProseMirror's
- * history, which an empty transaction closing it tells.
- */
-function closeUndoStep(editor: Editor): void {
-  undoState(editor.state)?.undoManager.stopCapturing();
-  editor.view.dispatch(closeHistory(editor.state.tr));
-}
 
 /**
  * Says the link became a chip, with Undo, which puts the link back as it was
