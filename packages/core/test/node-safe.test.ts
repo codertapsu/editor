@@ -109,6 +109,7 @@ it('imports the entries and runs every helper of the text kit with no DOM', asyn
       isIsoDate: core.isIsoDate('2026-12-25'),
       docMentions: core.docMentions(value),
       docTodos: core.docTodos(value),
+      chipAsText: core.chipAsText({ kind: 'date', id: '2026-12-25' }),
     };
   });
 
@@ -135,5 +136,6 @@ it('imports the entries and runs every helper of the text kit with no DOM', asyn
         mentions: [{ kind: 'user', id: 'u-1', label: 'An' }],
       },
     ],
+    chipAsText: '2026-12-25',
   });
 });

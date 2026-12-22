@@ -6,6 +6,7 @@ const { dirname, resolve } = require('node:path');
 
 const {
   SCHEMA_VERSION,
+  chipAsText,
   contentToDoc,
   docMentions,
   docStats,
@@ -110,6 +111,7 @@ assert.equal(parseDateQuery('today', { locale: 'en', now, timeZone: 'UTC' })[0].
 assert.equal(formatDateLabel('2026-12-22', { locale: 'vi', now, timeZone: 'UTC' }), 'Ngày mai');
 assert.equal(isOverdue('2026-12-21', now, { timeZone: 'UTC' }), false);
 assert.equal(isIsoDate('2028-02-29'), true);
+assert.equal(chipAsText({ kind: 'user', id: 'u-1', label: '' }), '@u-1');
 assert.equal(docMentions(task).length, 2);
 assert.deepEqual(docTodos(task)[0].dates, ['2026-12-25']);
 assert.deepEqual(docMentions(markdownToDoc(docToMarkdown(task), { chips: () => true })), docMentions(task));

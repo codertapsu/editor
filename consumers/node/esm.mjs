@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   SCHEMA_VERSION,
+  chipAsText,
   contentToDoc,
   docMentions,
   docStats,
@@ -126,6 +127,7 @@ assert.deepEqual(parseDateQuery('mai', { locale: 'vi', now, timeZone: 'Asia/Ho_C
 assert.equal(formatDateLabel('2026-12-25', { locale: 'en', now, timeZone: 'UTC' }), 'Fri 25 Dec');
 assert.equal(isOverdue('2026-12-20', now, { timeZone: 'UTC' }), true);
 assert.equal(isIsoDate('2026-02-30'), false);
+assert.equal(chipAsText({ kind: 'task', id: 't-1', label: 'Gọi An' }), 'Gọi An');
 assert.deepEqual(docMentions(task), [
   { kind: 'user', id: 'u-1', label: 'An' },
   { kind: 'date', id: '2026-12-25', label: 'Thứ 6, 25/12' },

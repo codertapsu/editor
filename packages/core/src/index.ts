@@ -93,6 +93,7 @@ export { docToYoopta, type DocToYooptaOptions, type YooptaBlock } from './conver
 
 export { docToHtml, type HtmlOptions, type RenderableDoc } from './render/html.js';
 export { docToText } from './render/text.js';
+export { chipAsText } from './render/chip-text.js';
 export { docMentionIds, docMentions, type DocMention } from './render/mentions.js';
 export { docTodos, type DocTodo } from './render/todos.js';
 

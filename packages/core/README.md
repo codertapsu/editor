@@ -207,6 +207,12 @@ walkers take what `docToHtml` takes (an envelope, a document's JSON or a ProseMi
 read the document as it renders, after `toValidDoc`'s repairs, so they list only what a reader
 sees.
 
+- `chipAsText(attrs)` says a chip as text, the one way every reader says it: `docToText`, Markdown
+  written with `chips: 'text'`, and the read view's plain text. A person (`kind: 'user'`, or no
+  kind) is `@` and the name, a task or a note its title alone, a day its label, else the day
+  itself, and a kind an app has of its own `@` and its label, as the editor draws it. With no
+  label, a chip says its id instead (`@` and the id for a person or a kind of the app's own), a
+  date chip whose id is no day says nothing, and a label's runs of whitespace are one space.
 - `docMentions(doc)` lists every chip as `{ kind, id, label }`, each kind and id once, first
   occurrence first. A chip with no id is left out, and so is a date chip whose id is not a real
   day (`isIsoDate`). `label` is `''` when the chip has none, and a chip with no kind is a

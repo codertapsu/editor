@@ -3,6 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
 import {
+  chipAsText,
   createEnvelope,
   docMentionIds,
   docMentions,
@@ -34,6 +35,51 @@ const bullets = (...lines: JSONContent[]): JSONContent => ({
 
 /** The three shapes a stored document comes in: its JSON, an envelope, a ProseMirror node. */
 const shapes = (value: JSONContent) => [value, createEnvelope(value), getEditorSchema().nodeFromJSON(value)];
+
+describe('chipAsText', () => {
+  it('says a person, or a chip with no kind, as "@" and the name', () => {
+    expect(chipAsText({ kind: 'user', id: 'u-1', label: 'Ann' })).toBe('@Ann');
+    expect(chipAsText({ id: 'u-1', label: 'Ann' })).toBe('@Ann');
+    expect(chipAsText({ kind: null, id: 'u-1', label: 'Ann' })).toBe('@Ann');
+  });
+
+  it('says a task or a note as its title alone', () => {
+    expect(chipAsText({ kind: 'task', id: 't-1', label: 'Fix the build' })).toBe('Fix the build');
+    expect(chipAsText({ kind: 'note', id: 'n-1', label: 'Minutes' })).toBe('Minutes');
+  });
+
+  it('says a day as its label, else the day itself', () => {
+    expect(chipAsText({ kind: 'date', id: '2026-12-15', label: '15 Dec' })).toBe('15 Dec');
+    expect(chipAsText({ kind: 'date', id: '2026-12-15', label: '' })).toBe('2026-12-15');
+    expect(chipAsText({ kind: 'date', id: '2026-12-15' })).toBe('2026-12-15');
+  });
+
+  it('says a kind of the app\'s own as "@" and its label, as it is drawn', () => {
+    expect(chipAsText({ kind: 'team', id: 'g-1', label: 'Design' })).toBe('@Design');
+  });
+
+  it('says the id where there is no label: "@" and the id for a person or a kind of its own', () => {
+    expect(chipAsText({ kind: 'user', id: 'u-1', label: '' })).toBe('@u-1');
+    expect(chipAsText({ id: 'u-1' })).toBe('@u-1');
+    expect(chipAsText({ kind: 'team', id: 'g-1', label: '   ' })).toBe('@g-1');
+    expect(chipAsText({ kind: 'task', id: 't-1', label: '' })).toBe('t-1');
+    expect(chipAsText({ kind: 'note', id: 'n-1' })).toBe('n-1');
+  });
+
+  it('says nothing for a day with no label whose id is no day, nor for a chip with neither', () => {
+    expect(chipAsText({ kind: 'date', id: '2027-02-29', label: '' })).toBe('');
+    expect(chipAsText({ kind: 'date', id: 'tomorrow' })).toBe('');
+    expect(chipAsText({ kind: 'user', id: '', label: '' })).toBe('');
+    expect(chipAsText({ kind: 'task' })).toBe('');
+    expect(chipAsText(null)).toBe('');
+    expect(chipAsText(undefined)).toBe('');
+  });
+
+  it("runs a label's whitespace together and trims it, and reads only strings", () => {
+    expect(chipAsText({ kind: 'user', id: 'u-1', label: '  Ann\n  Lee ' })).toBe('@Ann Lee');
+    expect(chipAsText({ kind: 'task', id: 42, label: 7 })).toBe('');
+  });
+});
 
 describe('docMentions', () => {
   const value = doc(
