@@ -19,15 +19,26 @@ import { undoState } from './y-keys.js';
  */
 export type AiPlace = 'replace' | 'below' | 'continue';
 
-/** A chip as the input named it: its label there, never the answer's. */
-function relabelled(node: JSONContent, chips: ReadonlyMap<string, string>): JSONContent {
+/**
+ * An answer's node as the input allows it: a chip with the label the input
+ * gave it, never the answer's; and none of the pictures the input did not
+ * hold. Where taking a picture out would leave what held it empty (a table's
+ * cell, a quote), an empty paragraph stays in its place.
+ */
+function allowedIn(node: JSONContent, input: AiInput): JSONContent {
   if (node.type === 'mention') {
-    const label = chips.get(chipKey({ kind: String(node.attrs?.['kind']), id: String(node.attrs?.['id']) }));
+    const label = input.chips.get(chipKey({ kind: String(node.attrs?.['kind']), id: String(node.attrs?.['id']) }));
 
     return label === undefined ? node : { ...node, attrs: { ...node.attrs, label } };
   }
+  if (!node.content) {
+    return node;
+  }
+  const content = node.content
+    .filter((child) => child.type !== 'image' || input.images.has(String(child.attrs?.['src'])))
+    .map((child) => allowedIn(child, input));
 
-  return node.content ? { ...node, content: node.content.map((child) => relabelled(child, chips)) } : node;
+  return { ...node, content: content.length > 0 || node.content.length === 0 ? content : [{ type: 'paragraph' }] };
 }
 
 /**
@@ -37,12 +48,16 @@ function relabelled(node: JSONContent, chips: ReadonlyMap<string, string>): JSON
  * A chip (`[Name](kind:id)`) is one only where the input named it, and then
  * with the label it had there: a model may rename a chip, or make up one,
  * and a host may notify the people a document mentions. Any other is its
- * label, as text, as a link that is refused keeps its text.
+ * label, as text, as a link that is refused keeps its text. A picture
+ * (`![alt](address)`, or `![alt][name]` with `[name]: address`) is one only
+ * where the input held it, at that address; any other goes, before it is
+ * drawn in the preview or put in, as drawing it would fetch its address
+ * (AiInput.images). A link stays: it takes a tap.
  */
 export function readAnswer(answer: string, markdown: EditorMarkdown, input: AiInput, allowed: number): JSONContent {
   const json = markdown.markdownToDoc(answer, { chips: (chip) => input.chips.has(chipKey(chip)), ceiling: allowed });
 
-  return relabelled(json, input.chips);
+  return allowedIn(json, input);
 }
 
 /** Lists, tables and image sliders: an answer goes after the whole of one, never into it as an item, a cell or a slide. */

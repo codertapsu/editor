@@ -1,4 +1,5 @@
 import type { DocMention } from '@codertapsu/editor-core';
+import type { JSONContent } from '@tiptap/core';
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -43,10 +44,27 @@ export interface AiInput {
    * these are chips in an answer, and with these labels.
    */
   chips: ReadonlyMap<string, string>;
+  /**
+   * The addresses of the pictures in the input, as its Markdown reads back:
+   * only these are pictures in an answer. Drawing a picture fetches its
+   * address, and an address can carry the note's words to anyone's server,
+   * or make a request to the app's own with the person's cookies: an answer
+   * may name any, when words someone else put in the note ask the model to.
+   */
+  images: ReadonlySet<string>;
 }
 
 /** A chip's key: its kind and its id, as `[label](kind:id)` writes them. */
 export const chipKey = (chip: Pick<DocMention, 'kind' | 'id'>): string => `${chip.kind}:${chip.id}`;
+
+/** Adds the address of each picture in a document, as JSON, to `found`. */
+function imagesIn(node: JSONContent, found: Set<string>): void {
+  const src = node.attrs?.['src'];
+  if (node.type === 'image' && typeof src === 'string') {
+    found.add(src);
+  }
+  node.content?.forEach((child) => imagesIn(child, found));
+}
 
 /**
  * A range's text, each block on a line of its own, a line break as one too,
@@ -126,19 +144,21 @@ function contentEnd(doc: ProseMirrorNode): number {
  * The input for AI help's target: the selection's range, trimmed, cut out of
  * the document with the blocks around it (a list item stays an item); two
  * or more of a table's cells, as a table of their own (selectedCells); or
- * the whole document, as Markdown. Its chips are read back from that
- * Markdown as editor-core reads an answer's, with the label each has there:
- * exactly the chips that were sent. Markdown that could not be written is
- * an input with nothing in it, which is never sent.
+ * the whole document, as Markdown. Its chips and its pictures are read back
+ * from that Markdown as editor-core reads an answer's, each chip with the
+ * label it has there: exactly the chips and the pictures that were sent.
+ * Markdown that could not be written is an input with nothing in it, which
+ * is never sent.
  */
 export function aiInput({ doc, from, to, whole, selection }: AiTarget, markdown: EditorMarkdown): AiInput {
   const cells = whole ? null : selectedCells(doc, selection);
   const [start, end] = whole ? [0, doc.content.size] : cells ? [from, to] : trimmed(doc, from, to);
   const chips = new Map<string, string>();
+  const images = new Set<string>();
   let written: string;
   try {
     written = markdown.docToMarkdown(cells ?? (whole ? doc : doc.cut(start, end)));
-    markdown.markdownToDoc(written, {
+    const back = markdown.markdownToDoc(written, {
       chips: (chip) => {
         if (!chips.has(chipKey(chip))) {
           chips.set(chipKey(chip), chip.label);
@@ -147,6 +167,7 @@ export function aiInput({ doc, from, to, whole, selection }: AiTarget, markdown:
         return false;
       },
     });
+    imagesIn(back, images);
   } catch {
     written = '';
   }
@@ -159,6 +180,7 @@ export function aiInput({ doc, from, to, whole, selection }: AiTarget, markdown:
     text: cells ? textOf(cells, 0, cells.content.size) : textOf(doc, start, end),
     cells: cells !== null,
     chips,
+    images,
   };
 }
 

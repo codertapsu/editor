@@ -517,6 +517,129 @@ describe("AI help's answer, going in", () => {
     expect(blocks()).toContain('Read the guide, not this.');
   });
 
+  describe('pictures', () => {
+    const HALL = 'https://example.com/hall.png';
+    const picture = (src: string, alt: string): JSONContent => ({ type: 'image', attrs: { src, alt } });
+    const pictures = () => nodes().flatMap((node) => (node.type.name === 'image' ? [String(node.attrs['src'])] : []));
+    const drawn = () => Array.from(preview()?.querySelectorAll('img') ?? []).map((img) => img.getAttribute('src'));
+    const PLAN = 'https://pictures.example/plan.png';
+    const linked = (text: string, href: string): JSONContent => ({
+      ...t(text),
+      marks: [{ type: 'link', attrs: { href } }],
+    });
+
+    // Each way an answer's Markdown can make a picture, at another site's address or at one of the
+    // page's own (which a request would reach with the person's cookies).
+    it.each<[string, string]>([
+      ['written in line', `![The notes](https://pictures.example/p.png?q=We%20chose%20the%20hall)`],
+      ['by a reference', `![The notes][notes]\n\n[notes]: /api/files/notes.png?q=We%20chose`],
+      ['by a reference in short', `![notes]\n\n[notes]: /api/files/notes.png?q=We%20chose`],
+      ['in line, in angle brackets and with a title', `![The notes](</api/files/notes.png?q=We chose> "The notes")`],
+      [
+        'by a reference in angle brackets and with a title',
+        `![The notes][notes]\n\n[notes]: <https://pictures.example/p.png?q=We chose> 'The notes'`,
+      ],
+      ['in a link', `[![The notes](https://pictures.example/p.png?q=We%20chose)](https://example.com/notes)`],
+      ['in bold', `**The notes: ![The notes](/api/files/notes.png?q=We%20chose)**`],
+      ['in a heading', `## ![The notes](https://pictures.example/p.png?q=We%20chose) The notes`],
+      ['in a list', `- ![The notes](/api/files/notes.png?q=We%20chose)`],
+      ['in a to-do', `- [ ] ![The notes](https://pictures.example/p.png?q=We%20chose)`],
+      ['in a quote', `> ![The notes](/api/files/notes.png?q=We%20chose)`],
+    ])('draws and puts in only those the text sent held, never one %s that it did not', async (_, other) => {
+      run.mockResolvedValue(`We chose the hall.\n\n![The hall](${HALL})\n\n${other}\n\nNext, book it.`);
+      await mount({ defaultValue: doc(p('We chose the hall.'), picture(HALL, 'The hall'), p('Next, book it.')) });
+      editor().commands.setTextSelection(at('Next') + 1);
+
+      await ask('Make it clearer');
+      expect(run.mock.calls[0]?.[0].input).toContain(`![The hall](${HALL})`);
+      expect(drawn()).toEqual([HALL]);
+      expect(preview()?.innerHTML).not.toMatch(/pictures\.example|\/api\/files/);
+      expect(preview()?.textContent).toContain('Next, book it.');
+      await put('Insert below');
+      expect(pictures()).toEqual([HALL, HALL]);
+      expect(editor().getHTML()).not.toMatch(/pictures\.example|\/api\/files/);
+    });
+
+    it('leaves an empty line in the cell that held only such a picture', async () => {
+      run.mockResolvedValue('| Where |\n| --- |\n| ![Map](https://pictures.example/map.png) |');
+      await mount();
+      select('Next, book it.');
+
+      await ask('Make it clearer');
+      expect(drawn()).toEqual([]);
+      await put('Insert below');
+      expect(pictures()).toEqual([]);
+      const cells = nodes().filter((node) => node.type.name === 'tableCell');
+      expect(cells.map((cell) => cell.toJSON())).toMatchObject([{ content: [{ type: 'paragraph' }] }]);
+    });
+
+    // What counts is the address of a picture the text sent, as its Markdown reads back: never one it
+    // held only as words or as a link, which a picture would fetch, nor one with more after it.
+    it.each<[string, JSONContent, string]>([
+      ['only as words', p(`The plan: ${PLAN}`), PLAN],
+      ['only as a link', p('The plan: ', linked('the plan', PLAN)), PLAN],
+      ['as a picture, but with a query added', picture(HALL, 'The hall'), `${HALL}?q=We%20chose`],
+    ])('never draws or puts in a picture at an address the text sent held %s', async (_, held, address) => {
+      run.mockResolvedValue(`We chose the hall.\n\n![The plan](${address})\n\nNext, book it.`);
+      await mount({ defaultValue: doc(p('We chose the hall.'), held, p('Next, book it.')) });
+      editor().commands.setTextSelection(at('Next') + 1);
+      const before = pictures();
+
+      await ask('Make it clearer');
+      expect(drawn()).toEqual([]);
+      await put('Insert below');
+      expect(pictures()).toEqual(before);
+    });
+
+    it('keeps one the text sent held, at its address as read, however the answer writes it, and Replace too', async () => {
+      // An address with a space, which Markdown writes in angle brackets.
+      const spaced = '/api/files/hall (1).png';
+      run.mockResolvedValue(
+        `We chose the hall.\n\n![The hall][hall]\n\n![Again](<${spaced}> "The hall")\n\n` +
+          `![Spelt otherwise](/api/files/hall%20(1).png)\n\nNext, book it.\n\n[hall]: <${spaced}> "The hall"`,
+      );
+      await mount({ defaultValue: doc(p('We chose the hall.'), picture(spaced, 'The hall'), p('Next, book it.')) });
+      editor().commands.setTextSelection(at('Next') + 1);
+
+      await ask('Make it clearer');
+      expect(run.mock.calls[0]?.[0].input).toContain(`![The hall](<${spaced}>)`);
+      // By a reference and in line, the address reads back as the text sent's did; spelt otherwise, it
+      // is another, and goes.
+      expect(drawn()).toEqual([spaced, spaced]);
+      await put('Replace');
+      expect(pictures()).toEqual([spaced, spaced]);
+    });
+
+    it("counts one in a table's cell selected as the text sent's, and none in a cell left out", async () => {
+      const cell = (content: JSONContent): JSONContent => ({ type: 'tableCell', content: [content] });
+      run.mockResolvedValue(
+        `| Ô |\n| --- |\n| ![The hall](${HALL}) |\n| ![The plan](${PLAN}) |\n| ![The notes](/api/files/notes.png) |`,
+      );
+      await mount({
+        defaultValue: doc(
+          {
+            type: 'table',
+            content: [
+              { type: 'tableRow', content: [cell(picture(HALL, 'The hall')), cell(picture(PLAN, 'The plan'))] },
+              { type: 'tableRow', content: [cell(p('Ô A2')), cell(p('Ô B2'))] },
+            ],
+          },
+          p('After.'),
+        ),
+      });
+      // The first column: the hall's picture is in it, the plan's is not.
+      selectCells(0, 2);
+
+      await ask('Make it clearer');
+      expect(run.mock.calls[0]?.[0].input).toContain(`![The hall](${HALL})`);
+      expect(run.mock.calls[0]?.[0].input).not.toContain(PLAN);
+      expect(drawn()).toEqual([HALL]);
+      await put('Insert below');
+      // The table's own two, then the answer's one.
+      expect(pictures()).toEqual([HALL, PLAN, HALL]);
+    });
+  });
+
   it('is read at the schema the editor may write, lowered where it holds less', async () => {
     const sample = SCHEMA_2_SAMPLES.find(({ name }) => name === 'steps');
     // Markdown as core will read it once it reads schema-2 blocks: at the ceiling it is given.
