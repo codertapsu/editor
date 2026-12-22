@@ -86,3 +86,30 @@ test('"Create task" cancelled in the app says nothing, and adds nothing', async 
   await expect(notice(page)).toHaveText('');
   expect(await parts(line)).toEqual(['Call ', '[user]', ' about the contract']);
 });
+
+test('on a 360px phone, Bold and Italic stay in view in a to-do, its actions right after them', async ({
+  page,
+  press,
+  phone,
+}) => {
+  // The toolbar docks on the keyboard, across the screen, on a phone. With a mouse it sits above the
+  // editor, in the page's column: the page's own margins, not the editor's row, decide what shows there.
+  test.skip(!phone, 'the toolbar docked on the keyboard');
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('./');
+  await newTodo(page, press);
+  const create = rowButton(page, 'Create task');
+  await expect(create).toBeVisible();
+
+  // Where the row shows on the screen, and each button in it.
+  const row = await page.locator('.zre-dock__row').boundingBox();
+  const left = Math.max(row?.x ?? 0, 0);
+  const right = Math.min((row?.x ?? 0) + (row?.width ?? 0), 360);
+  for (const name of ['Bold', 'Italic']) {
+    const button = await rowButton(page, name).boundingBox();
+    expect(button?.x, name).toBeGreaterThanOrEqual(left);
+    expect((button?.x ?? Infinity) + (button?.width ?? 0), name).toBeLessThanOrEqual(right);
+  }
+  const italic = await rowButton(page, 'Italic').boundingBox();
+  expect((await create.boundingBox())?.x).toBeGreaterThanOrEqual((italic?.x ?? Infinity) + (italic?.width ?? 0));
+});
