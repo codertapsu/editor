@@ -14,4 +14,12 @@ export interface EditorCounts {
   get(): TextStats;
   /** Called when the counts shown change; returns what stops it. */
   subscribe(listener: () => void): () => void;
+  /**
+   * Whether the counts shown came with an edit this person made here:
+   * typing, a paste, their undo. Not with a document loaded (the host's
+   * value, a draft coming back, a version restored), nor another person's
+   * change, nor what the editor opened with. A limit's counter speaks only
+   * for those it is shown with.
+   */
+  byEdit(): boolean;
 }

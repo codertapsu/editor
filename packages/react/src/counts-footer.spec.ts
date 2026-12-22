@@ -2,7 +2,9 @@ import { docStats, textStats } from '@codertapsu/editor-core';
 import type { Editor, JSONContent } from '@tiptap/core';
 
 import { COUNTS_DELAY_MS } from './editor/counts.js';
+import { writeDraft } from './editor/drafts.js';
 import type { EditorHost } from './models/editor-host.model.js';
+import type { EditorStorage } from './models/editor-storage.model.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import { mountEditor } from './mount-editor.js';
@@ -66,6 +68,9 @@ describe('counts under the text', () => {
   const type = (text: string) => tiptap().commands.insertContentAt(tiptap().state.doc.content.size - 1, text);
   const line = () => element.querySelector('.zre-counts__line')?.textContent ?? null;
   const counter = () => element.querySelector('.zre-counts__limit');
+  // What the counter shows, and what a screen reader reads of it.
+  const shown = () => counter()?.querySelector('[aria-hidden="true"]')?.textContent ?? null;
+  const read = () => counter()?.querySelector('.zre-visually-hidden')?.textContent ?? null;
   // A polite live region: it waits for a pause, never interrupts.
   const spoken = () => element.querySelector('.zre-counts [aria-live="polite"]')?.textContent ?? null;
 
@@ -153,25 +158,26 @@ describe('counts under the text', () => {
     expect(element.querySelector('.zre-counts--shown')).toBeNull();
 
     type('h');
-    await until(() => counter()?.textContent === '8/10');
+    await until(() => shown() === '8/10');
+    expect(read()).toBe('8 of 10 characters');
     expect(counter()?.classList.contains('zre-counts__limit--over')).toBe(false);
     expect(element.querySelector('.zre-counts--shown')).not.toBeNull();
     expect(element.querySelector('.zre-counts__line')).toBeNull();
 
     // At the limit is not over it.
     type('ij');
-    await until(() => counter()?.textContent === '10/10');
+    await until(() => shown() === '10/10');
     expect(counter()?.classList.contains('zre-counts__limit--over')).toBe(false);
 
     type('k');
     await until(() => counter()?.classList.contains('zre-counts__limit--over') === true);
-    expect(counter()?.querySelector('[aria-hidden="true"]')?.textContent).toBe('−1');
-    expect(counter()?.querySelector('.zre-visually-hidden')?.textContent).toBe('1 character over the limit');
+    expect(shown()).toBe('−1');
+    expect(read()).toBe('1 character over the limit');
 
     // Soft: what goes over is kept, and the host reads the count.
     type('lm');
-    await until(() => counter()?.querySelector('[aria-hidden="true"]')?.textContent === '−3');
-    expect(counter()?.querySelector('.zre-visually-hidden')?.textContent).toBe('3 characters over the limit');
+    await until(() => shown() === '−3');
+    expect(read()).toBe('3 characters over the limit');
     expect(tiptap().getText()).toBe('abcdefghijklm');
     expect(handle.characterCount()).toBe(13);
   });
@@ -183,35 +189,68 @@ describe('counts under the text', () => {
     expect(spoken()).toBe('');
 
     type('gh');
-    await until(() => spoken() === '8/10');
+    await until(() => spoken() === '8 of 10 characters');
     type('i');
-    await until(() => counter()?.textContent === '9/10');
+    await until(() => shown() === '9/10');
     await pause(50);
-    expect(spoken()).toBe('8/10');
+    expect(spoken()).toBe('8 of 10 characters');
 
     type('jk');
     await until(() => spoken() === '1 character over the limit');
     type('l');
-    await until(() => counter()?.querySelector('[aria-hidden="true"]')?.textContent === '−2');
+    await until(() => shown() === '−2');
     await pause(50);
     expect(spoken()).toBe('1 character over the limit');
 
     // Back under the limit, then under 80% of it.
     tiptap().commands.deleteRange({ from: 10, to: 13 });
-    await until(() => spoken() === '9/10');
+    await until(() => spoken() === '9 of 10 characters');
     tiptap().commands.deleteRange({ from: 3, to: 10 });
-    await until(() => spoken() === '2/10');
+    await until(() => spoken() === '2 of 10 characters');
     expect(counter()).toBeNull();
+  });
+
+  it('says nothing for a draft that comes back as the editor opens, nor for a value the host loads', async () => {
+    const items = new Map<string, string>();
+    const storage: EditorStorage = {
+      getItem: (key) => items.get(key) ?? null,
+      setItem: (key, value) => {
+        items.set(key, String(value));
+      },
+      removeItem: (key) => {
+        items.delete(key);
+      },
+    };
+    writeDraft(storage, 'reply', { type: 'doc', content: [p('abcdefghi')] }, { now: Date.now(), ttlDays: 7 });
+    const handle = await mount({ profile: 'comment', characterLimit: 10, host: { storage }, draft: { key: 'reply' } });
+
+    // Back near the limit as the editor opened: shown, and not said.
+    await until(() => shown() === '9/10');
+    await pause(COUNTS_DELAY_MS + 50);
+    expect(spoken()).toBe('');
+
+    type('jk');
+    await until(() => spoken() === '1 character over the limit');
+
+    // The host's value, under 80% of the limit: the counter goes, and what it said goes with it.
+    handle.setContent({ type: 'doc', content: [p('ab')] });
+    await until(() => counter() === null);
+    await pause(50);
+    expect(spoken()).toBe('');
+
+    type('cdefgh');
+    await until(() => spoken() === '8 of 10 characters');
   });
 
   it('says how far over in Vietnamese, the numbers written as Vietnamese writes them', async () => {
     await mount({ profile: 'description', characterLimit: 2000, host: VIETNAMESE });
     type('a'.repeat(2035));
     await until(() => spoken() === 'Vượt quá 35 ký tự');
-    expect(counter()?.querySelector('[aria-hidden="true"]')?.textContent).toBe('−35');
+    expect(shown()).toBe('−35');
 
     tiptap().commands.deleteRange({ from: 1, to: 86 });
-    await until(() => counter()?.textContent === '1.950/2.000');
+    await until(() => shown() === '1.950/2.000');
+    expect(read()).toBe('1.950 trên 2.000 ký tự');
   });
 
   it('ignores a limit that is not a positive number', async () => {

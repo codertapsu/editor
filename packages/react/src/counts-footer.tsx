@@ -73,18 +73,30 @@ interface CountsFooterProps {
  * The status line is quiet for a screen reader, which reads it on demand;
  * it is not a live region. The counter shows once the text reaches
  * NEAR_LIMIT of the limit, "1,950/2,000", and over the limit says how far
- * over, "−35", in the error colour, with words for a screen reader. The
- * limit is soft: nothing is cut or blocked, the host decides what follows
- * (its Send button, say). A live region, there from the start so that its
- * changes are heard, speaks only when the text crosses a threshold: the
- * counter as it then reads, or how far over the limit the text went. Never
- * on each character, and not for what the text held when the editor came.
+ * over, "−35", in the error colour; a screen reader reads both in words,
+ * "1,950 of 2,000 characters". The limit is soft: nothing is cut or
+ * blocked, the host decides what follows (its Send button, say).
+ *
+ * A live region, there from the start so that its changes are heard,
+ * speaks only when this person's edit takes the text across a threshold
+ * (EditorCounts.byEdit): the counter in words, or how far over the limit
+ * the text went. Never on each character, and never for a document that
+ * comes in, such as the host's value or a draft coming back as the editor
+ * opens, nor for another person's change: those move the threshold it
+ * speaks from, and say nothing.
  */
 export function CountsFooter({ counts, line, limit, translate: t }: CountsFooterProps) {
   const stats = useSyncExternalStore(counts.subscribe, counts.get);
   const language = textLanguage(useEditorHost().i18n?.locale());
   const level = limit === null ? null : levelOf(stats.characters, limit);
   const counter = limit === null ? '' : `${formatCount(stats.characters, language)}/${formatCount(limit, language)}`;
+  const counterWords =
+    limit === null
+      ? ''
+      : t('rich-editor.limit-count', '{{ count }} of {{ limit }} characters', {
+          count: formatCount(stats.characters, language),
+          limit: formatCount(limit, language),
+        });
   const over = limit === null ? 0 : stats.characters - limit;
   const overWords =
     over === 1
@@ -98,15 +110,25 @@ export function CountsFooter({ counts, line, limit, translate: t }: CountsFooter
       return;
     }
     crossed.current = level;
-    setSaid(level === 'over' ? overWords : level === null ? '' : counter);
-  }, [level, overWords, counter]);
+    // Not this person's doing: the threshold moves, and what was said last goes.
+    if (!counts.byEdit()) {
+      setSaid('');
+    } else {
+      setSaid(level === 'over' ? overWords : level === null ? '' : counterWords);
+    }
+  }, [counts, level, overWords, counterWords]);
 
   const shown = line || level === 'near' || level === 'over';
 
   return (
     <div className={shown ? 'zre-counts zre-counts--shown' : 'zre-counts'}>
       {line && <p className="zre-counts__line">{statusLine(stats, language, t)}</p>}
-      {level === 'near' && <span className="zre-counts__limit">{counter}</span>}
+      {level === 'near' && (
+        <span className="zre-counts__limit">
+          <span aria-hidden="true">{counter}</span>
+          <span className="zre-visually-hidden">{counterWords}</span>
+        </span>
+      )}
       {level === 'over' && (
         <span className="zre-counts__limit zre-counts__limit--over">
           <span aria-hidden="true">{`\u2212${formatCount(over, language)}`}</span>

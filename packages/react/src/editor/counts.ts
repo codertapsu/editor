@@ -1,10 +1,13 @@
 import type { TextStats } from '@codertapsu/editor-core';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
 
 import type { EditorCounts } from '../models/editor-counts.model.js';
 
 import { docCounts } from './doc-counts.js';
+import { SCHEMA_LOAD } from './schema-ceiling.js';
+import { isLocalEdit } from './y-keys.js';
 
 /**
  * While the document changes, its counts are read again at most this often,
@@ -23,6 +26,10 @@ interface Counted {
 const sameStats = (a: TextStats, b: TextStats): boolean =>
   a.words === b.words && a.characters === b.characters && a.readingMinutes === b.readingMinutes;
 
+/** An edit this person made here (isLocalEdit), and not a document loaded as stored (SCHEMA_LOAD). */
+const byEditOf = (transaction: Transaction): boolean =>
+  isLocalEdit(transaction) && transaction.getMeta(SCHEMA_LOAD) !== true;
+
 /**
  * Counts `editor`'s document as editor-core's docStats counts a stored one
  * (docCounts), in the language `locale` gives when it counts: one line per
@@ -35,9 +42,10 @@ const sameStats = (a: TextStats, b: TextStats): boolean =>
  * loaded with setContent (which reports no update) or a collaborator's.
  *
  * What the listeners are shown stays the same object while the numbers do,
- * so a change that leaves them as they were draws nothing again. Once the
- * last listener goes, it forgets what it showed: whatever listens next is
- * shown the document as it is then, not as it was.
+ * so a change that leaves them as they were draws nothing again, and it is
+ * known whether a change it took in was this person's edit (byEdit). Once
+ * the last listener goes, it forgets what it showed: whatever listens next
+ * is shown the document as it is then, not as it was.
  */
 export function createCounts(editor: Editor, locale: () => string): EditorCounts {
   const listeners = new Set<() => void>();
@@ -45,6 +53,9 @@ export function createCounts(editor: Editor, locale: () => string): EditorCounts
   let counted: Counted | null = null;
   // What the listeners were shown last; null while nobody has been.
   let shown: Counted | null = null;
+  // Whether a change since then was this person's edit, and whether one was among those shown.
+  let edited = false;
+  let shownByEdit = false;
   let timer = 0;
 
   const count = (): Counted => {
@@ -67,6 +78,8 @@ export function createCounts(editor: Editor, locale: () => string): EditorCounts
     }
     const before = shown?.stats;
     shown = count();
+    shownByEdit = edited;
+    edited = false;
     if (shown.stats !== before) {
       for (const listener of [...listeners]) {
         listener();
@@ -74,12 +87,20 @@ export function createCounts(editor: Editor, locale: () => string): EditorCounts
     }
   };
 
-  // Any transaction: one that changed the document starts the wait, unless
-  // one already runs, which will count this change too.
-  const changed = () => {
+  // A change to the document starts the wait, unless one already runs,
+  // which will count this change too.
+  const wait = () => {
     if (timer === 0 && editor.state.doc !== shown?.doc) {
       timer = window.setTimeout(publish, COUNTS_DELAY_MS);
     }
+  };
+  // Any transaction; whose change it was is read on the root one, as what a
+  // plugin appends follows from it.
+  const changed = ({ transaction }: { transaction: Transaction }) => {
+    if (byEditOf(transaction)) {
+      edited = true;
+    }
+    wait();
   };
 
   return {
@@ -97,7 +118,7 @@ export function createCounts(editor: Editor, locale: () => string): EditorCounts
         editor.on('transaction', changed);
         // A change between what was shown and now, while nothing listened.
         if (shown) {
-          changed();
+          wait();
         }
       }
 
@@ -109,7 +130,10 @@ export function createCounts(editor: Editor, locale: () => string): EditorCounts
         window.clearTimeout(timer);
         timer = 0;
         shown = null;
+        edited = false;
+        shownByEdit = false;
       };
     },
+    byEdit: () => shownByEdit,
   };
 }

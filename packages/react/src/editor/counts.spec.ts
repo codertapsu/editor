@@ -4,6 +4,8 @@ import { TextSelection } from '@tiptap/pm/state';
 
 import { COUNTS_DELAY_MS, createCounts } from './counts.js';
 import { docCounts } from './doc-counts.js';
+import { SCHEMA_LOAD } from './schema-ceiling.js';
+import { Y_SYNC } from './y-keys.js';
 
 // The counts are editor-core's, a text block at a time: this spy only tells when one is counted.
 vi.mock('@codertapsu/editor-core', async (importOriginal) => {
@@ -182,6 +184,36 @@ describe('createCounts', () => {
     counts.get();
     expect(vi.mocked(textStats).mock.lastCall?.[1]).toBe('vi');
     expect(counted()).toBe(2);
+  });
+
+  it('knows whether the counts it shows came with an edit this person made here', () => {
+    const counts = createCounts(editor, () => 'en');
+    counts.subscribe(() => undefined);
+    counts.get();
+    // What the editor opened with.
+    expect(counts.byEdit()).toBe(false);
+
+    type(' ba');
+    vi.advanceTimersByTime(COUNTS_DELAY_MS);
+    expect(counts.byEdit()).toBe(true);
+
+    // Another person's change, as y-tiptap brings it in.
+    editor.view.dispatch(editor.state.tr.insertText('bốn ', 1).setMeta(Y_SYNC, { isChangeOrigin: true }));
+    vi.advanceTimersByTime(COUNTS_DELAY_MS);
+    expect(counts.byEdit()).toBe(false);
+
+    // A live note's own undo comes the same way, and is this person's.
+    editor.view.dispatch(
+      editor.state.tr.insertText('x', 1).setMeta(Y_SYNC, { isChangeOrigin: true, isUndoRedoOperation: true }),
+    );
+    vi.advanceTimersByTime(COUNTS_DELAY_MS);
+    expect(counts.byEdit()).toBe(true);
+
+    // A document loaded as stored: the host's value, or a draft coming back.
+    editor.chain().setMeta(SCHEMA_LOAD, true).setContent('<p>Một hai ba bốn</p>', { emitUpdate: true }).run();
+    vi.advanceTimersByTime(COUNTS_DELAY_MS);
+    expect(counts.get().words).toBe(4);
+    expect(counts.byEdit()).toBe(false);
   });
 
   it('stops following the editor once the last listener goes', () => {
