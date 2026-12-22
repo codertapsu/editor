@@ -399,9 +399,13 @@ The highlights are `--ze-find-match` and `--ze-find-match-current`, with
 `--ze-find-match-current-ring` around the current one: see-through, so that the text keeps its
 colours, light or dark, and a selection over a match still shows. Above the text the bar stays in view
 as the page scrolls, below what the host keeps at the top of the page (`--ze-page-inset-top`). Its code
-is a chunk of its own, which an app loads the first time the bar opens, or as More options opens,
-and so is the replace row's, the first time Replace is pressed. If one cannot load, offline say, the
-editor's notice says so, the bar stays closed, or Replace off, and the next press tries again.
+is a chunk of its own, which an app loads as Find comes near, once the text has focus with a mouse or
+as More options opens, or else the first time the bar opens, and so is the replace row's, the first
+time Replace is pressed. Mod-F before the bar's code is in takes focus out of the text until it comes,
+so that what is typed for the bar goes nowhere rather than into the note, and the bar opens with the
+selected text all the same. If one cannot load, offline say, the editor's notice says so, the bar stays
+closed, or Replace off, and the next press tries again; after Mod-F the text has focus back, unless
+something else took it meanwhile.
 
 ## Beautify
 

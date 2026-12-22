@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
+import { focusFree } from './focus-free.js';
 import type { DockPlacement } from './mobile/keyboard-dock.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
@@ -9,10 +10,10 @@ type FindCode = typeof import('./find-bar.js');
 
 /**
  * The find bar's code (find-bar.tsx): a chunk of its own, loaded the first
- * time the bar opens, or once Find is a press away. One promise for every
- * editor on the page, forgotten if it fails, so the next time the bar is
- * asked for it is asked for again. What has loaded is kept for the page.
- * Named for webpack, as the other tools' chunks are.
+ * time the bar opens, or once Find is a press or a chord away. One promise
+ * for every editor on the page, forgotten if it fails, so the next time the
+ * bar is asked for it is asked for again. What has loaded is kept for the
+ * page. Named for webpack, as the other tools' chunks are.
  */
 let findCode: Promise<FindCode> | null = null;
 let findLoaded: FindCode | null = null;
@@ -36,9 +37,11 @@ interface FindOptions {
   /** The editor takes edits: the bar offers Replace. */
   editable: boolean;
   /**
-   * Find is a press away (More options is open): its code comes now, so that
-   * the press opens the bar at once, and on iOS its field takes focus, and
-   * the keyboard comes up, only inside that tap.
+   * Find is a press or a chord away: More options is open, or the text has
+   * focus with a mouse, where Mod-F opens the bar. Its code comes now, so
+   * that the press opens the bar at once (on iOS its field takes focus, and
+   * the keyboard comes up, only inside that tap), and what is typed after
+   * Mod-F goes into its field.
    */
   near: boolean;
   /** The editor's notice: what Replace all did, with Undo, or that the bar's code could not load. */
@@ -57,10 +60,15 @@ interface Find {
 
 /**
  * The find bar of `editor` (FindBar), opened by Mod-F or Find in More
- * options. Its code loads the first time it opens, or as More options
- * opens; a bar whose code cannot load as it opens stays closed, the editor's
- * notice says so, and the next press asks for it again. Closed, it gives the
- * editor focus back itself.
+ * options. Its code loads the first time it opens, or as Find comes near
+ * (`near`). Mod-F before it came lets go of the text's focus while it is on
+ * its way: what is typed meanwhile would go into the note, over the
+ * selection the bar is to look for, where it now goes nowhere, and the bar
+ * opens with the selection's text all the same. A bar whose code cannot load
+ * as it opens stays closed, the editor's notice says so, the editor takes
+ * focus back unless something else took it meanwhile (focusFree), and the
+ * next press asks for it again. Closed, it gives the editor focus back
+ * itself.
  */
 export function useFind(editor: Editor | null, options: FindOptions): Find {
   const [open, setOpen] = useState(false);
@@ -73,6 +81,8 @@ export function useFind(editor: Editor | null, options: FindOptions): Find {
   enabled.current = options.enabled;
   const latest = useRef(options);
   latest.current = options;
+  const editorNow = useRef(editor);
+  editorNow.current = editor;
 
   useEffect(() => {
     if (options.near && options.enabled && !findLoaded) {
@@ -87,7 +97,9 @@ export function useFind(editor: Editor | null, options: FindOptions): Find {
     let live = true;
     loadFind().then(
       () => live && arrived((count) => count + 1),
-      // Offline, say, or an old page after an update: Mod-F was the editor's, so the person is told.
+      // Offline, say, or an old page after an update: Mod-F was the editor's,
+      // so the person is told, and the text has the focus it let go of back,
+      // unless they went on to something else meanwhile, which keeps it.
       () => {
         if (live) {
           setOpen(false);
@@ -98,6 +110,10 @@ export function useFind(editor: Editor | null, options: FindOptions): Find {
             ),
             undo: false,
           });
+          const text = editorNow.current;
+          if (text && !text.isDestroyed && focusFree(text.view.dom)) {
+            text.commands.focus();
+          }
         }
       },
     );
@@ -110,6 +126,16 @@ export function useFind(editor: Editor | null, options: FindOptions): Find {
   const openBar = useCallback(() => {
     if (!enabled.current) {
       return false;
+    }
+    // The bar's code not in yet: the text lets go of focus now, inside the
+    // chord, so that what is typed for the bar while it comes goes nowhere,
+    // not into the note. The page's selection goes too, as Safari leaves a
+    // caret in the text after a blur; the editor keeps its own, which the
+    // bar looks for, and puts it back with focus.
+    const text = editorNow.current;
+    if (!findLoaded && text && !text.isDestroyed && text.view.hasFocus()) {
+      (text.view.dom as HTMLElement).blur();
+      text.view.dom.ownerDocument.getSelection()?.removeAllRanges();
     }
     setOpen(true);
     setAsked((count) => count + 1);

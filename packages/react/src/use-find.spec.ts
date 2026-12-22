@@ -127,14 +127,17 @@ describe('the find bar loads when it is first needed', () => {
     await until(() => document.querySelector('[data-item="find"]') !== null);
   };
 
-  it('loads nothing until the bar is asked for, and nothing where there is no find', async () => {
+  it('loads nothing until Find is near or asked for, and nothing where there is no find', async () => {
     await mount({ defaultValue: doc('Một hai') });
     tiptap().commands.insertContentAt(1, 'Ba ');
     await pause(50);
     expect(chunks.bar.asked).toBe(0);
     mounted?.destroy();
 
+    // A comment, with a mouse: neither the text's focus nor Mod-F asks for it.
     await mount({ profile: 'comment', defaultValue: doc('Một hai') });
+    tiptap().commands.focus();
+    await until(() => tiptap().view.hasFocus());
     modF();
     await pause(50);
     expect(chunks.bar.asked).toBe(0);

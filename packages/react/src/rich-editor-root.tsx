@@ -863,12 +863,14 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
   const touch = metrics.coarsePointer;
   const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
-  // Find and replace, in a note: the find bar takes the dock's place while it is open.
+  // Find and replace, in a note: the find bar takes the dock's place while it
+  // is open. Its code comes as Find is near: More options open, or the text
+  // focused with a mouse, a chord from Mod-F.
   const find = useFind(editor, {
     enabled: PROFILE_TOOLS[props.profile].find,
     placement,
     editable,
-    near: moreSheet,
+    near: moreSheet || (!touch && focused),
     notify: setNoticeState,
     translate: t,
   });
