@@ -11,7 +11,7 @@ import type { ReferenceState } from '../models/reference-state.model.js';
 import { chipFits } from './chip-fits.js';
 import { REFERENCE_KINDS } from './chip-view.js';
 import type { PastedLinksOptions } from './pasted-links.js';
-import { awaitReference, knownReference } from './reference-states.js';
+import { awaitReference, freshReference } from './reference-states.js';
 import type { TrackedChanges } from './track-changes.js';
 import { undoState } from './y-keys.js';
 
@@ -234,14 +234,16 @@ function swap(editor: Editor, link: PastedLink, range: Range, label: string, opt
  * made that item's chip once resolve says the reader may see it, and its
  * title, which the chip stores as its label, as a chip chosen from a search
  * stores the title listed: then a notice says so and offers Undo, which
- * puts the link back. The link is found again where the paste went in,
- * followed through every change since, typed or a collaborator's, as an
- * upload is; one edited or removed meanwhile is left as it is. Nothing
- * changes without an answer (resolve failed, or left the id out), without
- * access or a title, in an editor that no longer takes edits, or where the
- * place became one a chip cannot go. While a word is being composed (an
- * Android keyboard composes each one, Telex and VNI too), the change waits
- * for it to end: the keyboard's place in the text would move under it.
+ * puts the link back. An answer from the last minute is taken at once; an
+ * older one is asked for again first, as its title would go into the
+ * document. The link is found again where the paste went in, followed
+ * through every change since, typed or a collaborator's, as an upload is;
+ * one edited or removed meanwhile is left as it is. Nothing changes
+ * without an answer (resolve failed, or left the id out), without access
+ * or a title, in an editor that no longer takes edits, or where the place
+ * became one a chip cannot go. While a word is being composed (an Android
+ * keyboard composes each one, Telex and VNI too), the change waits for it
+ * to end: the keyboard's place in the text would move under it.
  */
 export function chipPastedLink(editor: Editor, pasted: PastedWord, options: PastedLinksOptions): void {
   const { changes } = pasted;
@@ -275,8 +277,8 @@ export function chipPastedLink(editor: Editor, pasted: PastedWord, options: Past
       swap(editor, link, range, label, options);
     }
   };
-  // Null: an earlier answer left it out, and it is not asked about again.
-  const known = knownReference(provider, kind, id);
+  // Null: an answer from the last minute left it out.
+  const known = freshReference(provider, kind, id);
   if (known !== undefined) {
     answered(known);
   } else {

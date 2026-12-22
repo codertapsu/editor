@@ -61,13 +61,13 @@ function answersOf(provider: ReferenceProvider): Answers {
 }
 
 /**
- * Whether resolve answered about `key` less than STALE_AFTER ago. Either
- * way: a clock set back keeps no answer fresh for longer.
+ * The answer about `key`, where resolve gave it less than STALE_AFTER ago.
+ * Either way: a clock set back keeps no answer fresh for longer.
  */
-function fresh(entry: Answers | undefined, key: string): boolean {
+function freshAnswer(entry: Answers | undefined, key: string): Answer | undefined {
   const answer = entry?.known.get(key);
 
-  return answer !== undefined && Math.abs(Date.now() - answer.at) < STALE_AFTER;
+  return answer && Math.abs(Date.now() - answer.at) < STALE_AFTER ? answer : undefined;
 }
 
 function queueOf(entry: Answers, kind: ReferenceKind): KindQueue {
@@ -162,7 +162,7 @@ function ask(provider: ReferenceProvider, kind: ReferenceKind, entry: Answers, q
 function flush(provider: ReferenceProvider, kind: ReferenceKind, entry: Answers, queue: KindQueue): void {
   queue.flushing = false;
   const ids = [...queue.queued].filter(
-    (id) => queue.waiting.has(id) && !queue.calls.has(id) && !fresh(entry, `${kind}:${id}`),
+    (id) => queue.waiting.has(id) && !queue.calls.has(id) && !freshAnswer(entry, `${kind}:${id}`),
   );
   queue.queued.clear();
   for (let start = 0; start < ids.length; start += RESOLVE_CHUNK) {
@@ -182,6 +182,20 @@ export function knownReference(
   id: string,
 ): ReferenceState | null | undefined {
   return answers.get(provider)?.known.get(`${kind}:${id}`)?.state;
+}
+
+/**
+ * What `provider`'s resolve said about this chip's target less than a
+ * minute ago, as knownReference gives it, and undefined where it said
+ * nothing since: for what goes into the document, which a stale answer
+ * should not decide (a pasted link made its chip, titled as it says).
+ */
+export function freshReference(
+  provider: ReferenceProvider,
+  kind: ReferenceKind,
+  id: string,
+): ReferenceState | null | undefined {
+  return freshAnswer(answers.get(provider), `${kind}:${id}`)?.state;
 }
 
 /**
@@ -205,7 +219,7 @@ export function awaitReference(
   id: string,
   listener: ReferenceListener,
 ): () => void {
-  if (typeof provider.resolve !== 'function' || fresh(answers.get(provider), `${kind}:${id}`)) {
+  if (typeof provider.resolve !== 'function' || freshAnswer(answers.get(provider), `${kind}:${id}`)) {
     return () => undefined;
   }
   const entry = answersOf(provider);

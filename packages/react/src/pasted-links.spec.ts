@@ -309,6 +309,47 @@ describe('a link pasted alone to a task or a note', () => {
     await until(() => tasks.signals[0]?.aborted === true);
   });
 
+  it('takes an answer from the last minute at once, and asks again for an older one before it makes the chip', async () => {
+    // The page's clock alone, which answers age by: the timers run as they do.
+    vi.setSystemTime(new Date(2026, 11, 22, 9, 0));
+    try {
+      const states: Record<string, ReferenceState> = { 't-1': { access: true, label: 'Plan the launch' } };
+      const tasks = linkProvider('tasks', states);
+      const editor = await mount([p(text('See ')), p(text('And ')), p(text('Then '))], {
+        references: { task: tasks.provider },
+      });
+      const chipped = (line: number) => () => lines()[line]?.[1]?.startsWith('[task') === true;
+      /** The link pasted at the end of a line. */
+      const pasteAtEndOf = (line: number) => {
+        let end = 0;
+        for (let index = 0; index <= line; index += 1) {
+          end += editor.state.doc.child(index).nodeSize;
+        }
+        editor.commands.setTextSelection(end - 1);
+        pasteText(TASK);
+      };
+      pasteText(TASK);
+      await until(chipped(0));
+
+      // Renamed since. Within the minute, its chip takes the title it had, asking nothing.
+      states['t-1'] = { access: true, label: 'Plan the launch, again' };
+      vi.setSystemTime(Date.now() + 59_000);
+      pasteAtEndOf(1);
+      await until(chipped(1));
+      expect(tasks.asked).toEqual([['t-1']]);
+      expect(lines()[1]).toEqual(['And ', '[task:t-1:Plan the launch]']);
+
+      // A minute after the answer, it is asked again, and the chip takes the title it has now.
+      vi.setSystemTime(Date.now() + 2_000);
+      pasteAtEndOf(2);
+      await until(chipped(2));
+      expect(tasks.asked).toEqual([['t-1'], ['t-1']]);
+      expect(lines()[2]).toEqual(['Then ', '[task:t-1:Plan the launch, again]']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('stays a link', () => {
     /** Waits for resolve to be asked and to answer, and a while more. */
     const settled = async (asked: string[][]) => {
@@ -364,7 +405,7 @@ describe('a link pasted alone to a task or a note', () => {
       expect(notice()).toBe('');
     });
 
-    it('pasted again after an answer left it out: nothing asked, and the document let go of at once', async () => {
+    it('pasted again within a minute of an answer that left it out: nothing asked, and the document let go of at once', async () => {
       const tasks = linkProvider('tasks', {});
       const editor = await mount([p(text('See ')), p(text('And '))], { references: { task: tasks.provider } });
       pasteText(TASK);

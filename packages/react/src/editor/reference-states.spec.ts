@@ -1,7 +1,7 @@
 import type { ReferenceProvider } from '../models/reference-provider.model.js';
 import type { ReferenceState } from '../models/reference-state.model.js';
 
-import { awaitReference, knownReference, RESOLVE_CHUNK, STALE_AFTER } from './reference-states.js';
+import { awaitReference, freshReference, knownReference, RESOLVE_CHUNK, STALE_AFTER } from './reference-states.js';
 
 interface Asked {
   ids: readonly string[];
@@ -417,6 +417,28 @@ describe('resolving chips as their answers age', () => {
     await tick();
     expect(told).toHaveBeenCalledWith({ access: true, label: 'Hire a designer' });
     expect(knownReference(provider, 'task', 't2')).toEqual({ access: true, label: 'Hire a designer' });
+  });
+
+  it('gives an answer as fresh for a minute only, which knownReference gives on', async () => {
+    const { provider, asked } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    awaitReference(provider, 'task', 't2', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: true, label: 'Ship it' } });
+    await tick();
+
+    expect(freshReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Ship it' });
+    // Left out: no state, freshly.
+    expect(freshReference(provider, 'task', 't2')).toBeNull();
+    expect(freshReference(provider, 'task', 't3')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(freshReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Ship it' });
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(freshReference(provider, 'task', 't1')).toBeUndefined();
+    expect(freshReference(provider, 'task', 't2')).toBeUndefined();
+    expect(knownReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Ship it' });
+    expect(knownReference(provider, 'task', 't2')).toBeNull();
   });
 
   it('takes no answer as fresh for longer where the clock is set back', async () => {
