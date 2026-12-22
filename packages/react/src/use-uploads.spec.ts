@@ -1355,6 +1355,26 @@ describe('uploads in the editor', () => {
     expect(asked[3]!.file).toBe(photo);
   });
 
+  it('sends a picture picked as a file as it was picked with the policy off, never reading it first', async () => {
+    const photo = new File(
+      [Uint8Array.from(jpeg([exifSegment(gpsExif('II')), xmpSegment()], { entropy: 0.25 * MB }))],
+      'ảnh-gốc.jpg',
+      { type: 'image/jpeg' },
+    );
+    await mount({ host: { upload, imagePolicy: false }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    const reads = vi.spyOn(Blob.prototype, 'slice');
+    await pickFromSheet('file');
+    choose('file', [photo]);
+    await until(() => asked.length === 1);
+
+    // Where it was taken included, as the policy off has it: the file itself,
+    // its bytes never looked at for the picture they may hold.
+    expect(asked[0]!.options.kind).toBe('file');
+    expect(asked[0]!.file).toBe(photo);
+    expect(reads.mock.contexts).not.toContain(photo);
+  });
+
   it('cleans a picture with no type pasted or dropped, by its bytes, and a ".HIF" photo picked from "/" File', async () => {
     const pictures = stubPictures({});
     const pasted = new File([Uint8Array.from(jpeg([exifSegment(gpsExif('II'))], { entropy: 300 * 1024 }))], 'chụp', {
