@@ -181,6 +181,7 @@ export const EN = {
   'rich-editor.ai-insert-below': 'Insert below',
   'rich-editor.ai-changed': 'The text changed meanwhile, so the answer can only go below it.',
   'rich-editor.ai-would-lose': "Replacing would lose formatting the answer can't carry, so it can only go below.",
+  'rich-editor.ai-table-in-table': "A table can't go in a table's cell, so the answer can only go below the table.",
   'rich-editor.ai-cells': "Several cells can't be replaced at once, so the answer can only go below the table.",
   'rich-editor.ai-busy': 'AI help is busy right now. Try again later.',
   'rich-editor.ai-busy-now': 'AI help is busy right now.',

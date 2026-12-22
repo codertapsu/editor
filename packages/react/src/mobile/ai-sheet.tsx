@@ -6,6 +6,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 
 import { type AiPlace, applyAnswer, readAnswer } from '../editor/ai-apply.js';
 import { aiInput, heldRange, isBlank, textOf } from '../editor/ai-input.js';
+import { tableInTable } from '../editor/table-in-table.js';
 import { useEditorHost } from '../editor-host.js';
 import type { AiAction } from '../models/ai-action.model.js';
 import type { AiErrorKind } from '../models/ai-error-kind.model.js';
@@ -170,9 +171,10 @@ interface AiSheetProps {
  * from its end (Continue writing's Insert), as one undo step (applyAnswer),
  * or the same action and input are sent again (Retry). Replace is offered
  * only where the input's Markdown carries all its range holds
- * (AiInput.replaceable), never for several cells, and works only while the
- * range holds what was sent; else a line says why. An editor that took no
- * edits by then takes nothing, and the notice says so.
+ * (AiInput.replaceable), never for several cells, and where it would put no
+ * table in a table's cell (tableInTable), and works only while the range
+ * holds what was sent; else a line says why. An editor that took no edits
+ * by then takes nothing, and the notice says so.
  *
  * Why there is no answer: busy (the host's words, or the sheet's; with a
  * wait, Retry and the actions are off until it has passed, Back or not, and
@@ -253,6 +255,11 @@ export function AiSheet({
     body.current?.focus({ preventScroll: true });
   }, [view.step]);
 
+  // Replace would put the answer's table in the table's cell the input is in, which the editor never
+  // makes (tableInTable): Insert below puts it after that table instead.
+  const nested =
+    view.step === 'answer' &&
+    tableInTable(target.doc, input.from, Fragment.fromJSON(editor.schema, view.doc.content ?? []));
   const texts = useMemo(() => richContentTexts(t), [t]);
   const html = useMemo(
     () => (view.step === 'answer' ? docToDisplayHtml(view.doc, undefined, texts) : ''),
@@ -561,6 +568,13 @@ export function AiSheet({
                     "Replacing would lose formatting the answer can't carry, so it can only go below.",
                   )}
                 </p>
+              ) : nested ? (
+                <p className="zre-ai__note">
+                  {t(
+                    'rich-editor.ai-table-in-table',
+                    "A table can't go in a table's cell, so the answer can only go below the table.",
+                  )}
+                </p>
               ) : (
                 !held && (
                   <p id={`${ids}-changed`} className="zre-ai__note">
@@ -626,11 +640,11 @@ export function AiSheet({
       // The first choice is the primary button, last in the row, as Restore is in version
       // history: Continue writing's answer goes at the input's end; action items go below
       // first; any other answer in place of the input, where Markdown carries what it holds
-      // (never several cells), else below it alone.
+      // (never several cells) and no table would go in a table's cell, else below it alone.
       const places: AiPlace[] =
         view.ask.action === 'continue'
           ? ['continue']
-          : !input.replaceable
+          : !input.replaceable || nested
             ? ['below']
             : view.ask.action === 'actions'
               ? ['below', 'replace']

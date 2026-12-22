@@ -709,6 +709,40 @@ describe("AI help's answer, going in", () => {
     expect(notice()).toBe("This can't be edited right now.");
   });
 
+  describe("in a table's cell", () => {
+    const cell = (text: string): JSONContent => ({ type: 'tableCell', content: [p(text)] });
+    const TABLE = doc(
+      { type: 'table', content: [{ type: 'tableRow', content: [cell('We chose the hall.'), cell('Next, book it.')] }] },
+      p('After.'),
+    );
+    const NESTED = "A table can't go in a table's cell, so the answer can only go below the table.";
+
+    it('offers no Replace for an answer that holds a table, and Insert below puts it after the table', async () => {
+      run.mockResolvedValue('| Day | Room |\n| --- | --- |\n| Monday | Hall |');
+      await mount({ defaultValue: TABLE });
+      select('We chose the hall.');
+
+      await ask('Make it clearer');
+      expect(inSheet('Replace')).toBeNull();
+      expect(sheet()?.textContent).toContain(NESTED);
+      await put('Insert below');
+      expect(editor().state.doc.children.map((block) => block.type.name)).toEqual(['table', 'table', 'paragraph']);
+      expect(blocks()).toEqual(['We chose the hall.Next, book it.', 'DayRoomMondayHall', 'After.']);
+    });
+
+    it('still offers Replace there for an answer without one', async () => {
+      run.mockResolvedValue('We chose **the hall**.');
+      await mount({ defaultValue: TABLE });
+      select('We chose the hall.');
+
+      await ask('Make it clearer');
+      expect(sheet()?.textContent).not.toContain(NESTED);
+      await put('Replace');
+      expect(editor().state.doc.children.map((block) => block.type.name)).toEqual(['table', 'paragraph']);
+      expect(blocks()).toEqual(['We chose the hall.Next, book it.', 'After.']);
+    });
+  });
+
   describe("Replace, where Markdown can't carry what the text holds", () => {
     const sample = (name: string): JSONContent[] =>
       SCHEMA_2_SAMPLES.find((each) => each.name === name)?.doc.content ?? [];
