@@ -556,6 +556,33 @@ describe('uploads in the editor', () => {
     await until(() => blocks(other.getJSON()).includes('image:https://example.com/a.png'));
   });
 
+  it('puts a picture after what was pasted over the place it waited at, once one picked with it went in', async () => {
+    const handle = await mount({
+      host: { upload },
+      defaultValue: { type: 'doc', content: [p('Một'), p('Hai'), p('Ba')] },
+    });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [file('a.png', 'image/png'), file('b.png', 'image/png')]);
+    await until(() => asked.length === 2);
+    asked[0]!.resolve('https://example.com/a.png');
+    await until(() => cards().length === 1);
+    // The second waits just after the first, which went in.
+    expect(shown()).toEqual(['p:Một', 'p:Hai', 'image:https://example.com/a.png', 'card:b.png', 'p:Ba']);
+
+    // Two lines pasted over "ai", the first picture and "B": across the
+    // place the second waits at, which goes with them. It stays after what
+    // took that place, as it was after the first picture: not before it.
+    tiptap().commands.setTextSelection({ from: endOf('Hai') - 2, to: endOf('Ba') - 1 });
+    // As a paste of plain text runs (jsdom has no ClipboardEvent).
+    tiptap().view.pasteText('Xin\nChào', new Event('paste') as ClipboardEvent);
+    expect(shown()).toEqual(['p:Một', 'p:HXin', 'p:Chàoa', 'card:b.png']);
+
+    asked[1]!.resolve('https://example.com/b.png');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:HXin', 'p:Chàoa', 'image:https://example.com/b.png', 'p:']);
+  });
+
   it('calls the upload off with Cancel, and an abort is no failure', async () => {
     const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
     const before = handle.getJSON();
