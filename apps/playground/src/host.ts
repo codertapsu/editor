@@ -8,12 +8,13 @@ import type {
   ReferenceItem,
   ReferenceProvider,
   ReferenceState,
+  TodoAction,
 } from '@codertapsu/editor-react';
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 import type { JSONContent } from '@tiptap/core';
 
 import { sampleDocument } from './sample';
-import { editorLanguage, onSettingsChange } from './settings';
+import { editorLanguage, onSettingsChange, param, rememberParam } from './settings';
 import { storeUpload } from './uploads';
 
 /** The largest file the playground keeps: Cache Storage holds more, but a demo needs no more. */
@@ -28,9 +29,10 @@ interface Made extends ReferenceItem {
 
 /**
  * Made-up tasks: some done or closed, and one the reader can no longer see, which search still lists
- * here, as if it had just been moved, so that its chip shows how one reads then.
+ * here, as if it had just been moved, so that its chip shows how one reads then. A to-do made a task
+ * ("Create task") joins them, first, for the page's life.
  */
-const TASKS: readonly Made[] = [
+const TASKS: Made[] = [
   { id: '101', label: 'Plan the spring launch', detail: 'Website', status: 'open' },
   { id: '102', label: 'Write the release notes', detail: 'Website', status: 'done' },
   { id: '103', label: 'Order the banners', detail: 'Events', status: 'closed' },
@@ -149,12 +151,68 @@ function openReference({ kind, id }: { kind: string; id: string }): void {
   }, 5000);
 }
 
+/** How the playground's to-do action ends: as an app's would, failing, or cancelled in the app's own sheet. */
+export type TodoOutcome = 'succeed' | 'fail' | 'cancel';
+export const TODO_OUTCOMES: readonly TodoOutcome[] = ['succeed', 'fail', 'cancel'];
+
+let todoOutcome: TodoOutcome = param('todo-action', TODO_OUTCOMES) ?? 'succeed';
+let tasksMade = 0;
+
+/** How the next run of "Create task" ends. */
+export const todoActionOutcome = (): TodoOutcome => todoOutcome;
+
+/** Sets how the next runs of "Create task" end, kept in the page's address (`?todo-action=fail`, `cancel`). */
+export function setTodoActionOutcome(next: TodoOutcome): void {
+  todoOutcome = next;
+  rememberParam('todo-action', next === 'succeed' ? null : next);
+}
+
+/**
+ * "Create task", for a to-do: a task made of it, as an app would make one on its server, with no
+ * network here. About half a second later it gives back the new task's chip, titled with the to-do's
+ * own line cut at 80 characters, which the made-up tasks then list and resolve; or, as the editor
+ * page's "To-do action" setting asks, it fails, or the person cancels it in the app's own sheet (an
+ * AbortError). Its label is in the editor's language.
+ */
+const createTask: TodoAction = {
+  id: 'create-task',
+  get label() {
+    return editorLanguage() === 'vi' ? 'Tạo việc' : 'Create task';
+  },
+  icon: 'task_alt',
+  run: (todo) => {
+    const outcome = todoOutcome;
+    return new Promise((resolve, reject) => {
+      setTimeout(() => {
+        if (outcome === 'fail') {
+          reject(new Error('The made-up server could not make the task.'));
+          return;
+        }
+        if (outcome === 'cancel') {
+          reject(new DOMException('Closed without making the task.', 'AbortError'));
+          return;
+        }
+        tasksMade += 1;
+        const task: Made = {
+          id: `${Date.now().toString(36)}-${tasksMade}`,
+          label: Array.from(todo.text).slice(0, 80).join('').trim() || 'Untitled task',
+          detail: 'From a to-do',
+          status: 'open',
+        };
+        TASKS.unshift(task);
+        resolve({ kind: 'task', id: task.id, label: task.label });
+      }, 500);
+    });
+  },
+};
+
 /**
  * What the playground lends its editors, as an app would: the reader's language, uploads (kept in this
  * browser, see uploads.ts), their size limit, where the recent emoji are kept, Beautify's formatter,
- * made-up tasks and notes to link, with what a chip's Open would do, and editor-core's Markdown, which
- * reads pasted Markdown as structure and lets a note go out as Markdown. The editor loads Markdown the
- * first time it is needed, with marked, which the playground installs for it.
+ * made-up tasks and notes to link, with what a chip's Open would do, editor-core's Markdown, which
+ * reads pasted Markdown as structure and lets a note go out as Markdown, and "Create task" for a
+ * to-do. The editor loads Markdown the first time it is needed, with marked, which the playground
+ * installs for it.
  */
 export const host: EditorHost = {
   i18n: { locale: editorLanguage, subscribe: onSettingsChange },
@@ -165,6 +223,7 @@ export const host: EditorHost = {
   references: { task: madeUpProvider(TASKS, 'tasks'), note: madeUpProvider(NOTES, 'notes') },
   openReference,
   markdown: () => import('@codertapsu/editor-core/markdown'),
+  todoActions: [createTask],
 };
 
 /** Whom "@" lists: made-up people. */

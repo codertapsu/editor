@@ -9,7 +9,15 @@ import '@codertapsu/editor-render/content.css';
 import './playground.css';
 
 import { wireChrome } from './chrome';
-import { editorPageHost, people, placeholderIn, versions } from './host';
+import {
+  editorPageHost,
+  people,
+  placeholderIn,
+  setTodoActionOutcome,
+  TODO_OUTCOMES,
+  todoActionOutcome,
+  versions,
+} from './host';
 import { ReadView } from './read-view';
 import { sampleDocument } from './sample';
 import { param, rememberParam } from './settings';
@@ -41,6 +49,7 @@ function EditorPage() {
   const [profile, setProfile] = useState<RichEditorProfile>(() => param('profile', PROFILES) ?? 'note');
   const [schema, setSchema] = useState(() => Number(param('schema', SCHEMAS) ?? SCHEMA_VERSION));
   const [readOnly, setReadOnly] = useState(() => param('readonly', ['1']) === '1');
+  const [todoOutcome, setTodoOutcome] = useState(todoActionOutcome);
   const [doc, setDoc] = useState(keptDocument);
   // A new editor after Start over; a new profile builds one too.
   const [build, setBuild] = useState(0);
@@ -113,6 +122,20 @@ function EditorPage() {
             }}
           />
           Read-only
+        </label>
+        <label>
+          To-do action
+          <select
+            value={todoOutcome}
+            onChange={(event) => {
+              const next = TODO_OUTCOMES.find((outcome) => outcome === event.target.value) ?? 'succeed';
+              setTodoActionOutcome(next);
+              setTodoOutcome(next);
+            }}>
+            <option value="succeed">Makes the task</option>
+            <option value="fail">Fails</option>
+            <option value="cancel">Is cancelled</option>
+          </select>
         </label>
         <button type="button" onClick={startOver}>
           Start over
