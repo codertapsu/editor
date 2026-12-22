@@ -380,20 +380,20 @@ around the current one, moving on with it; the count still counts every match.
 
 Going to a match shows it first: the closed sections around it open, its tab shows, and its slide
 scrolls into the carousel's view; then it scrolls into view, clear of the bar and the keyboard, and
-within any box the note scrolls in. A section opened so is stored and shared, as a press on its toggle
-is, so others on a shared document see it open too, but it is no step of Undo. A search alone only
-shows the current match where it can already be seen: what it takes to reveal one waits until it is
-gone to.
+within any box the note scrolls in, and sideways into the view of a wide table or a code block's long
+line. A section opened so is stored and shared, as a press on its toggle is, so others on a shared
+document see it open too, but it is no step of Undo. A search alone only shows the current match where
+it can already be seen: what it takes to reveal one waits until it is gone to.
 
-While the editor takes edits, Replace shows a second row. There Replace, or Enter in its field,
-changes the current match and goes on to the next; a current match not shown yet (in a closed
-section, say) is gone to first, and changed on the next press. Replace all changes every match in one
-step, which one Undo takes back, said in the editor's notice ("Replaced 12") with Undo beside it. A
-replacement takes the marks of the first character it replaces. The bar opens from the text, so only
-while the editor takes edits; if the editor stops taking edits while it is open, it goes on finding,
-and Replace goes. Comments and descriptions have no find: there Mod-F stays the browser's. Nor do read
-views or a note that takes no edits, which are not the editor: the browser's own find (Ctrl+F, ⌘F)
-finds the text they show.
+While the editor takes edits, Replace shows a second row. There Replace, or Enter in its field, changes
+the current match and goes on to the next; a current match not shown yet (in a closed section, say, or
+in a wide table scrolled away from it) is gone to first, and changed on the next press. Replace all
+changes every match in one step, which one Undo takes back, said in the editor's notice ("Replaced 12")
+with Undo beside it. A replacement takes the marks of the first character it replaces. The bar opens
+from the text, so only while the editor takes edits; if the editor stops taking edits while it is open,
+it goes on finding, and Replace goes. Comments and descriptions have no find: there Mod-F stays the
+browser's. Nor do read views or a note that takes no edits, which are not the editor: the browser's own
+find (Ctrl+F, ⌘F) finds the text they show.
 
 The highlights are `--ze-find-match` and `--ze-find-match-current`, with
 `--ze-find-match-current-ring` around the current one: see-through, so that the text keeps its

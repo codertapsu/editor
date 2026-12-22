@@ -203,30 +203,138 @@ function openSectionsAround(view: EditorView, pos: number): void {
   }
 }
 
+/** How much room is kept around a match scrolled into view, where there is as much, in CSS pixels. */
+const ROOM = 24;
+
+/** Scrolls `element` by `delta` along `axis`: how far it moved, which its ends may cut short. */
+function scrollAlong(element: Element, axis: 'scrollLeft' | 'scrollTop', delta: number): number {
+  const before = element[axis];
+  element[axis] = before + delta;
+
+  return element[axis] - before;
+}
+
+/** Where a match is on the screen, in CSS pixels: its start's line, top to bottom, and from its start to its end across. */
+interface MatchPlace {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** Where `match` is on the screen; null where it is not drawn. */
+function placeOf(view: EditorView, match: FindMatch): MatchPlace | null {
+  try {
+    const start = view.coordsAtPos(match.from, 1);
+    const end = view.coordsAtPos(match.to, -1);
+
+    return start.top === 0 && start.bottom === 0
+      ? null
+      : {
+          top: start.top,
+          bottom: start.bottom,
+          left: Math.min(start.left, end.left),
+          right: Math.max(start.right, end.right),
+        };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Scrolls the page, and any box the editor scrolls in, so that `pos` is in
+ * The boxes between `pos` and the editor that scroll sideways and have more
+ * to show, innermost first: a wide table's wrapper, a code block's long
+ * lines. Not a strip that snaps, a carousel's: showSlide shows its slides
+ * whole, and any other scroll of it would snap back.
+ */
+function sidewaysBoxes(view: EditorView, pos: number): HTMLElement[] {
+  let node: Node;
+  try {
+    node = view.domAtPos(pos).node;
+  } catch {
+    return [];
+  }
+  const boxes: HTMLElement[] = [];
+  if (!view.dom.contains(node)) {
+    return boxes;
+  }
+  for (
+    let element = node instanceof HTMLElement ? node : node.parentElement;
+    element && element !== view.dom;
+    element = element.parentElement
+  ) {
+    const style = getComputedStyle(element);
+    if (
+      /auto|scroll|overlay/.test(style.overflowX) &&
+      element.scrollWidth > element.clientWidth &&
+      (style.scrollSnapType || 'none') === 'none'
+    ) {
+      boxes.push(element);
+    }
+  }
+
+  return boxes;
+}
+
+/** Where a box shows its content across the screen: inside its border, its scrollbar left out. */
+function viewAcross(element: HTMLElement): { from: number; to: number } {
+  const from = element.getBoundingClientRect().left + element.clientLeft;
+
+  return { from, to: from + element.clientWidth };
+}
+
+/**
+ * Whether `match` is out of the view of a box it is in that scrolls
+ * sideways, a wide table's scrolled away from it: not shown, though it was
+ * gone to. In view is as much of it as a box can show: all of it, or, wider
+ * than the box, its start.
+ */
+function aside(view: EditorView, match: FindMatch): boolean {
+  const boxes = sidewaysBoxes(view, match.from);
+  const spot = boxes.length > 0 ? placeOf(view, match) : null;
+
+  return (
+    spot !== null &&
+    boxes.some((element) => {
+      const { from, to } = viewAcross(element);
+
+      return spot.left < from - 1 || (spot.right - spot.left > to - from ? spot.left >= to : spot.right > to + 1);
+    })
+  );
+}
+
+/**
+ * Scrolls the page, and any box the editor scrolls in, so that `match` is in
  * `band` with some room around it. A box shows only part of its content, so
  * within it the band is the part of it the box shows: a match below the
  * visible bottom of a dialog's body is scrolled up into it, though the screen
- * goes on below. ProseMirror scrolls only to a selection that is in the
- * page's own (DOM) selection, which the find bar's field holds. Nothing moves
- * for a position with no box (one that is not drawn).
+ * goes on below. Sideways first, in the boxes it is in that scroll so (a wide
+ * table's), so that all of it shows, or the start of one wider than the box.
+ * ProseMirror scrolls only to a selection that is in the page's own (DOM)
+ * selection, which the find bar's field holds. Nothing moves for a match
+ * with no box (one that is not drawn).
  */
-function scrollIntoBand(view: EditorView, pos: number, band: FindBand): void {
-  let box: { top: number; bottom: number };
-  try {
-    box = view.coordsAtPos(pos, 1);
-  } catch {
+function scrollIntoBand(view: EditorView, match: FindMatch, band: FindBand): void {
+  const spot = placeOf(view, match);
+  if (!spot) {
     return;
   }
-  if (box.top === 0 && box.bottom === 0) {
-    return;
+  let { top, bottom, left, right } = spot;
+  for (const element of sidewaysBoxes(view, match.from)) {
+    const { from, to } = viewAcross(element);
+    const wide = right - left > to - from;
+    // As much room on either side as there is: none beside one wider than the box.
+    const room = Math.max(Math.min(ROOM, (to - from - (right - left)) / 2), 0);
+    const delta = wide || left < from + room ? left - from - room : right > to - room ? right - to + room : 0;
+    if (delta !== 0) {
+      const moved = scrollAlong(element, 'scrollLeft', delta);
+      left -= moved;
+      right -= moved;
+    }
   }
-  let { top, bottom } = box;
-  const room = 24;
   // How far to scroll for the match to be between `from` and `to`, with room around it.
   const needed = (from: number, to: number) =>
-    top < from + room ? top - from - room : bottom > to - room ? bottom - to + room : 0;
+    top < from + ROOM ? top - from - ROOM : bottom > to - ROOM ? bottom - to + ROOM : 0;
   for (let element = view.dom.parentElement; element; element = element.parentElement) {
     if (element === document.body || element === document.documentElement) {
       break;
@@ -245,9 +353,7 @@ function scrollIntoBand(view: EditorView, pos: number, band: FindBand): void {
     if (delta === 0) {
       continue;
     }
-    const before = element.scrollTop;
-    element.scrollTop = before + delta;
-    const moved = element.scrollTop - before;
+    const moved = scrollAlong(element, 'scrollTop', delta);
     top -= moved;
     bottom -= moved;
   }
@@ -298,7 +404,11 @@ export interface FindSession {
   finish(): void;
   /** The bar grew over the text: the current match, if it was gone to or can be seen, scrolled clear of it again. */
   show(): void;
-  /** Goes to the current match unless it was gone to or can be seen: whether it had to, which was all a press did then. */
+  /**
+   * Goes to the current match unless it was gone to or can be seen, and
+   * still can be (not out of a wide table's view, say): whether it had to,
+   * which was all a press did then.
+   */
   reveal(): boolean;
   /** Takes every highlight away until the matches are found again: before a change that replaces them all. */
   clear(): void;
@@ -329,9 +439,10 @@ export interface FindSession {
  * Going to a match (next, previous) reveals it first: its closed sections
  * open (stored, as a press on their toggles is, but no step of Undo), and it
  * is selected, so the tab it is in shows and its slide scrolls into the
- * carousel's view (TabsView, showSlide). Then it scrolls into `band`. A
- * search only shows the current match where it can already be seen: what it
- * takes to reveal one waits for the person to go to it.
+ * carousel's view (TabsView, showSlide). Then it scrolls into `band`, and
+ * sideways into the view of a wide table or a code block it is in. A search
+ * only shows the current match where it can already be seen: what it takes
+ * to reveal one waits for the person to go to it.
  */
 export function createFindSession(editor: Editor, band: () => FindBand): FindSession {
   const listeners = new Set<() => void>();
@@ -462,8 +573,10 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     }
   };
 
-  // The current match was gone to, or could be seen, and still can be.
-  const shown = () => current !== -1 && seen && !editor.isDestroyed && !hiddenAt(editor.view, at.from);
+  // The current match was gone to, or could be seen, and still can be: not
+  // hidden, nor out of a wide table's view, the table scrolled away from it.
+  const shown = () =>
+    current !== -1 && seen && !editor.isDestroyed && !hiddenAt(editor.view, at.from) && !aside(editor.view, at);
 
   // A new search, or one from the caret: its current match shows if it can be seen.
   const glance = () => {
@@ -471,7 +584,7 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
       return;
     }
     seen = true;
-    scrollIntoBand(editor.view, at.from, band());
+    scrollIntoBand(editor.view, at, band());
   };
 
   const go = (index: number) => {
@@ -488,7 +601,7 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     showSlide(view);
     draw();
     publish();
-    scrollIntoBand(view, at.from, band());
+    scrollIntoBand(view, at, band());
   };
 
   const changed = ({
@@ -594,7 +707,7 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     show: () => {
       flush();
       if (shown()) {
-        scrollIntoBand(editor.view, at.from, band());
+        scrollIntoBand(editor.view, at, band());
       }
     },
     reveal: () => {

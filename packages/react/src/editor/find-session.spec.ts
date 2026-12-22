@@ -15,6 +15,7 @@ import {
   findMatches,
   selectedText,
 } from './find-session.js';
+import { withTableView } from './table-view.js';
 import { TabsView } from './tabs.js';
 import { Y_SYNC } from './y-keys.js';
 
@@ -84,13 +85,16 @@ describe('find', () => {
     vi.restoreAllMocks();
   });
 
-  /** A note's sections, tabs and find, and a find bar's search in it, listened to. */
+  /** A note's sections, tabs, tables and find, and a find bar's search in it, listened to. */
   const create = (...content: JSONContent[]) => {
     editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),
       extensions: [
         ...createSchemaExtensions({
-          extend: { details: (details) => withDetailsToggle(details, () => ({ show: 'Show', hide: 'Hide' })) },
+          extend: {
+            details: (details) => withDetailsToggle(details, () => ({ show: 'Show', hide: 'Hide' })),
+            table: (table) => withTableView(table),
+          },
         }),
         TabsView.configure({ names: () => ({ tab: 'Tab {{ number }}' }) }),
         Find,
@@ -467,6 +471,44 @@ describe('find', () => {
     expect(strip.scrollLeft).toBe(308);
   });
 
+  it("leaves a carousel's strip where it snaps to the match's slide, with no room made beside the match", () => {
+    create(p('Mở đầu'), { type: 'carousel', content: [p('Một'), p('Hai hai')] });
+    // The strip scrolls sideways and snaps to its slides: it shows 300px of
+    // its 608px, its second slide 308px in.
+    const strip = editor.view.dom.querySelector<HTMLElement>('div[data-type="carousel"]')!;
+    const [first, second] = [...strip.children];
+    strip.style.overflowX = 'auto';
+    strip.style.scrollSnapType = 'x mandatory';
+    Object.defineProperty(strip, 'clientWidth', { value: 300 });
+    Object.defineProperty(strip, 'scrollWidth', { value: 608 });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const at = (left: number) => new DOMRect(left - strip.scrollLeft, 0, 300, 100);
+
+      return this === strip
+        ? new DOMRect(0, 0, 300, 100)
+        : this === first
+          ? at(0)
+          : this === second
+            ? at(308)
+            : new DOMRect();
+    });
+    // The match at its slide's start, each of its characters 10px wide.
+    const [match] = findMatches(editor.state.doc, query('hai'));
+    vi.spyOn(editor.view, 'coordsAtPos').mockImplementation((pos) => {
+      const left = 308 + (pos - match!.from) * 10 - strip.scrollLeft;
+
+      return { top: 20, bottom: 40, left, right: left };
+    });
+
+    session.search(query('hai'));
+    session.next();
+    // Its slide shown whole: room made beside the match would leave the
+    // strip between two slides, to snap back to one of them.
+    expect(selected()).toBe('Hai');
+    expect(strip.scrollLeft).toBe(308);
+    expect(session.reveal()).toBe(false);
+  });
+
   it('scrolls a match into the part of a box that shows, where the box ends above the screen', () => {
     create(p('Mở đầu'), p('Hai'));
     // A dialog's body: it scrolls, and shows 300px of its content from 100px down the screen.
@@ -528,6 +570,62 @@ describe('find', () => {
     } finally {
       Reflect.deleteProperty(document, 'scrollingElement');
     }
+  });
+
+  /**
+   * A table wider than the screen: its wrapper scrolls sideways and shows
+   * 300px of its 800px, 100px down the screen. The match is 600px into it,
+   * each of its characters `width` wide.
+   */
+  const wideTable = (width: number) => {
+    create(p('Mở đầu'), table([p('Một')], [p('Hai')]));
+    const wrapper = editor.view.dom.querySelector<HTMLElement>('.tableWrapper')!;
+    wrapper.style.overflowX = 'auto';
+    Object.defineProperty(wrapper, 'clientWidth', { value: 300 });
+    Object.defineProperty(wrapper, 'scrollWidth', { value: 800 });
+    vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 60));
+    const [match] = findMatches(editor.state.doc, query('hai'));
+    vi.spyOn(editor.view, 'coordsAtPos').mockImplementation((pos) => {
+      const left = 600 + (pos - match!.from) * width - wrapper.scrollLeft;
+
+      return { top: 120, bottom: 140, left, right: left };
+    });
+
+    return wrapper;
+  };
+
+  it("scrolls a match sideways into a wide table's view, and has Replace show it again once scrolled away", () => {
+    const wrapper = wideTable(10);
+
+    // Found: all of it in the table's view, with room beside it.
+    session.search(query('hai'));
+    expect(wrapper.scrollLeft).toBe(354);
+    expect(session.reveal()).toBe(false);
+
+    // The table swiped back: the match was gone to, but is not shown, so
+    // Replace's press only shows it again; the next one replaces it.
+    wrapper.scrollLeft = 0;
+    expect(session.reveal()).toBe(true);
+    expect(selected()).toBe('Hai');
+    expect(wrapper.scrollLeft).toBe(354);
+    expect(session.reveal()).toBe(false);
+
+    wrapper.scrollLeft = 0;
+    session.next();
+    expect(wrapper.scrollLeft).toBe(354);
+  });
+
+  it('shows the start of a match wider than its table, which then counts as shown', () => {
+    const wrapper = wideTable(120);
+
+    // 360px of it in 300px: its start at the table's left edge.
+    session.search(query('hai'));
+    expect(wrapper.scrollLeft).toBe(600);
+    expect(session.reveal()).toBe(false);
+    wrapper.scrollLeft = 0;
+    session.next();
+    expect(wrapper.scrollLeft).toBe(600);
+    expect(session.reveal()).toBe(false);
   });
 
   it('selects the current match as the bar closes, if it was gone to or could be seen', () => {
