@@ -8,6 +8,7 @@ import type { ReferenceKind } from '../models/reference-kind.model.js';
 import type { ReferenceProvider } from '../models/reference-provider.model.js';
 import type { ReferenceState } from '../models/reference-state.model.js';
 
+import { afterComposition } from './after-composition.js';
 import { chipFits } from './chip-fits.js';
 import { REFERENCE_KINDS } from './chip-view.js';
 import type { PastedLinksOptions } from './pasted-links.js';
@@ -274,32 +275,4 @@ export function chipPastedLink(editor: Editor, pasted: PastedWord, options: Past
   } else {
     stopWaiting = awaitReference(provider, kind, id, answered);
   }
-}
-
-/**
- * Runs `then` once the composition under way has ended and ProseMirror has
- * read its word in (a task later): at its compositionend, or at the first
- * change after it ended otherwise. The function returned stops waiting.
- */
-function afterComposition(editor: Editor, then: () => void): () => void {
-  const { dom } = editor.view;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const ended = () => {
-    if (editor.view.composing) {
-      return;
-    }
-    stop();
-    timer = setTimeout(then, 0);
-  };
-  const stop = () => {
-    dom.removeEventListener('compositionend', ended);
-    editor.off('transaction', ended);
-  };
-  dom.addEventListener('compositionend', ended);
-  editor.on('transaction', ended);
-
-  return () => {
-    stop();
-    clearTimeout(timer);
-  };
 }

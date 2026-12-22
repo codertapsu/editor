@@ -83,6 +83,7 @@ function loaders(wanted: readonly string[]): string[] {
 
 const LATER = [
   'chip-flows.tsx',
+  'editor/after-composition.ts',
   'editor/date-choices.ts',
   'editor/link-chips.ts',
   'editor/reference-states.ts',
