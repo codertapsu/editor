@@ -6,7 +6,7 @@ import type { ReferenceItem } from '../models/reference-item.model.js';
 import type { ReferenceProvider } from '../models/reference-provider.model.js';
 
 import { createReferenceSuggestion, readReferenceItems, referenceQuery } from './reference-suggestion.js';
-import { createSuggestionMenu } from './suggestion-menu.js';
+import { createSuggestionMenu, markSuggestionListDrawn } from './suggestion-menu.js';
 
 const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({
   type: 'text',
@@ -63,6 +63,8 @@ describe('the "#" and "[[" lists', () => {
 
   const create = (content: JSONContent[], options: { editable?: boolean; delay?: number } = {}) => {
     menu = createSuggestionMenu();
+    // The keys are a list's only while an editor draws it, as its root marks: this menu's, from the start.
+    markSuggestionListDrawn(menu, true);
     const delay = options.delay ?? 0;
     editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),

@@ -119,6 +119,12 @@ export default [
     'packages/react/dist/index.js',
   ),
   chunk(
+    '@codertapsu/editor-react, the suggestion list when an editor first takes focus',
+    'packages/react/dist/mobile/suggestion-list.js',
+    '7.15 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
     '@codertapsu/editor-react, chip states when the first chip needs them',
     'packages/react/dist/editor/reference-states.js',
     '1.15 kB',

@@ -4,7 +4,7 @@ import { Editor, type JSONContent } from '@tiptap/core';
 import type { MentionCandidate, MentionSource } from '../rich-editor.models.js';
 
 import { createMentionSuggestion } from './mention-suggestion.js';
-import { createSuggestionMenu } from './suggestion-menu.js';
+import { createSuggestionMenu, markSuggestionListDrawn } from './suggestion-menu.js';
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
 const p = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
@@ -48,6 +48,8 @@ describe('the "@" list', () => {
 
   const create = (content: JSONContent[], options: { days?: boolean } = {}) => {
     menu = createSuggestionMenu();
+    // The keys are a list's only while an editor draws it, as its root marks: this menu's, from the start.
+    markSuggestionListDrawn(menu, true);
     editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),
       extensions: [

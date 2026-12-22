@@ -3,6 +3,7 @@ import { type CSSProperties, useCallback, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom';
 
 import { type Store, useStore } from '../editor/store.js';
+import { suggestionOptionId } from '../editor/suggestion-menu.js';
 import type { SuggestionMenu } from '../models/suggestion-menu.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
@@ -16,9 +17,6 @@ function initialOf(name: string): string {
 
   return (words[words.length - 1] ?? '').charAt(0);
 }
-
-/** The DOM id of the list's `index`-th option, for the textbox's aria-activedescendant. */
-export const suggestionOptionId = (listId: string, index: number) => `${listId}-${index}`;
 
 interface SuggestionListProps {
   /** The listbox's DOM id: the editor's textbox points at it while it is open. */
@@ -37,7 +35,8 @@ interface SuggestionListProps {
  * touch it docks just above the keyboard dock instead of floating at the
  * caret, which jumps around while the keyboard animates. With a mouse it sits
  * at the caret: under the editor it could be a long note away. Inside a
- * dialog it opens under the editor, so it stays in the dialog.
+ * dialog it opens under the editor, so it stays in the dialog. A chunk of its
+ * own, with what places it at the caret (loadSuggestionList).
  *
  * Focus never leaves the editor: the textbox names the list (aria-controls)
  * and its active option (aria-activedescendant), and arrows and Enter work

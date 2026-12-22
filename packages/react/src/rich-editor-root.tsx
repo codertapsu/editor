@@ -63,7 +63,13 @@ import { placeholders } from './editor/placeholders.js';
 import { SHORTCUTS_KEY, ShortcutsKey } from './editor/shortcut-keys.js';
 import { TabKeys, TabsView } from './editor/tabs.js';
 import { createSlashSuggestion, type SlashLater } from './editor/slash-suggestion.js';
-import { createSuggestionMenu, SUGGESTION_CLOSED } from './editor/suggestion-menu.js';
+import {
+  createSuggestionMenu,
+  loadSuggestionList,
+  markSuggestionListDrawn,
+  SUGGESTION_CLOSED,
+  suggestionOptionId,
+} from './editor/suggestion-menu.js';
 import { addLastColumn, addLastRow, insertNewTable, tableStateAt } from './editor/table.js';
 import {
   cellToActOn,
@@ -101,7 +107,7 @@ import type { SliderViewOptions } from './models/slider-view-options.model.js';
 import type { TableAction } from './models/table-action.model.js';
 import type { TableViewOptions } from './models/table-view-options.model.js';
 import type { MediaSizeChoice } from './mobile/media-row.js';
-import { SuggestionList, suggestionOptionId } from './mobile/suggestion-list.js';
+import type { SuggestionList } from './mobile/suggestion-list.js';
 import { useViewportMetrics } from './mobile/use-viewport.js';
 import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
@@ -248,6 +254,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const listId = useId();
   const draftOfferId = useId();
   const [menu] = useState(createSuggestionMenu);
+  // The list that menu draws, once its code is in (loadSuggestionList).
+  const [List, setList] = useState<typeof SuggestionList | null>(null);
   const [focused, setFocused] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   // The "+" sheet opened by "/table": straight to the table's size.
@@ -605,35 +613,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     return () => latest.current.onReady(null);
   }, [editor, drafts]);
 
-  // The textbox names the open list and its highlighted option, so a screen
-  // reader follows the arrows while focus stays in the text. Set on the DOM
-  // directly: ProseMirror leaves the root's attributes it did not write alone,
-  // and a view update per highlighted name could cut into a composition.
-  useEffect(() => {
-    if (!editor) {
-      return undefined;
-    }
-    const dom = editor.view.dom;
-    const sync = () => {
-      const { open, index } = menu.get();
-      if (open) {
-        dom.setAttribute('aria-controls', listId);
-        dom.setAttribute('aria-activedescendant', suggestionOptionId(listId, index));
-      } else {
-        dom.removeAttribute('aria-controls');
-        dom.removeAttribute('aria-activedescendant');
-      }
-    };
-    sync();
-
-    return menu.subscribe(sync);
-  }, [editor, menu, listId]);
-
   // While a draft is offered above the text, the textbox's description is
   // the offer, so a screen reader says it on coming into the text. Set on
-  // the DOM as above, in the same commit as the offer: the description never
-  // names an offer that is gone, or misses one drawn. Drawn only while the
-  // editor takes edits, and so said.
+  // the DOM, as the suggestion list's names are (below), in the same commit
+  // as the offer: the description never names an offer that is gone, or
+  // misses one drawn. Drawn only while the editor takes edits, and so said.
   const describeOffer = Boolean(draftOffer) && !props.readOnly && props.ready !== false;
   useLayoutEffect(() => {
     if (!editor || !describeOffer) {
@@ -682,6 +666,39 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     coarse: metrics.coarsePointer,
   });
   openShortcuts.current = shortcuts.fromKey;
+
+  // The suggestion list's code, from the first focus of an editor that takes
+  // edits on, so it is here by the time a trigger is typed; one that failed
+  // is asked for again at the next focus, or as a list opens.
+  useEffect(() => {
+    if (List || !focused || !editable) {
+      return undefined;
+    }
+    let mounted = true;
+    const load = () => {
+      loadSuggestionList().then(
+        (code) => {
+          if (mounted) {
+            setList(() => code.SuggestionList);
+          }
+        },
+        () => undefined,
+      );
+    };
+    load();
+    let open = menu.get().open;
+    const stop = menu.subscribe(() => {
+      if (menu.get().open && !open) {
+        load();
+      }
+      open = menu.get().open;
+    });
+
+    return () => {
+      mounted = false;
+      stop();
+    };
+  }, [List, focused, editable, menu]);
 
   // autoFocus once the editor can be typed in: a note waits for its first
   // sync, so at creation it is not yet.
@@ -775,6 +792,44 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // Back closed the keyboard but left the editor focused: done typing. Not
   // when the editor sent it away (until the effect above forgets it was seen).
   const keyboardDismissed = placement === 'keyboard' && focused && keyboardSeen && !noKeyboard && !metrics.keyboardOpen;
+  // This editor draws its suggestion list while it has focus (and on a phone
+  // its keyboard), once the list's code is in: the code coming is not enough,
+  // as this editor draws the list in a render of its own after it (another
+  // editor's having it, even less).
+  const listDrawn = focused && !keyboardDismissed && List !== null;
+
+  // The textbox names the open list and its highlighted option, so a screen
+  // reader follows the arrows while focus stays in the text, and the keys a
+  // list takes are the list's (suggestionKeyDown): both from the commit that
+  // draws it, never while it is not drawn. Set on the DOM directly:
+  // ProseMirror leaves the root's attributes it did not write alone, and a
+  // view update per highlighted name could cut into a composition.
+  useLayoutEffect(() => {
+    if (!editor) {
+      return undefined;
+    }
+    const dom = editor.view.dom;
+    const sync = () => {
+      const { open, index } = menu.get();
+      const named = open && listDrawn;
+      if (named) {
+        dom.setAttribute('aria-controls', listId);
+        dom.setAttribute('aria-activedescendant', suggestionOptionId(listId, index));
+      } else {
+        dom.removeAttribute('aria-controls');
+        dom.removeAttribute('aria-activedescendant');
+      }
+      markSuggestionListDrawn(menu, named);
+    };
+    sync();
+    const stop = menu.subscribe(sync);
+
+    return () => {
+      stop();
+      markSuggestionListDrawn(menu, false);
+    };
+  }, [editor, menu, listId, listDrawn]);
+
   const dockShown =
     Boolean(editor) &&
     editable &&
@@ -1914,8 +1969,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           onUndo={runNoticeAction}
         />
       )}
-      {focused && !keyboardDismissed && (
-        <SuggestionList
+      {List && listDrawn && (
+        <List
           id={listId}
           menu={menu}
           // On desktop, at the caret: under the editor it could be a long note away.

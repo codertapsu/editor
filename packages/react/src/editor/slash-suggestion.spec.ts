@@ -5,7 +5,7 @@ import type { Mock } from 'vitest';
 
 import { slashItems } from './slash-items.js';
 import { createSlashSuggestion, type SlashLater } from './slash-suggestion.js';
-import { createSuggestionMenu, suggestionKeyDown } from './suggestion-menu.js';
+import { createSuggestionMenu, markSuggestionListDrawn, suggestionKeyDown } from './suggestion-menu.js';
 
 const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({
   type: 'text',
@@ -42,6 +42,8 @@ describe('the "/" menu', () => {
 
   const create = (content: JSONContent[], editable = true) => {
     menu = createSuggestionMenu();
+    // The keys are a list's only while an editor draws it, as its root marks: this menu's, from the start.
+    markSuggestionListDrawn(menu, true);
     editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),
       extensions: [
