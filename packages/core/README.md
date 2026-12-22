@@ -210,11 +210,12 @@ sees.
 
 - `chipAsText(attrs)` says a chip as text, the one way every reader says it: `docToText`, Markdown
   written with `chips: 'text'` (and a chip that `'link'` cannot write as a link), the read view's
-  plain text, and an editor's `getText()` and plain-text copy. A person (`kind: 'user'`, or no kind)
-  is `@` and the name, a task or a note its title alone, a day its label, else the day itself, and a
-  kind an app has of its own `@` and its label, as the editor draws it. With no label, a chip says
-  its id instead (`@` and the id for a person or a kind of the app's own), a date chip whose id is
-  no day says nothing, and a label's runs of whitespace are one space.
+  plain text, an editor's `getText()` and plain-text copy, and the words a repair keeps of a chip it
+  cannot keep. A person (`kind: 'user'`, or no kind) is `@` and the name, a task or a note its title
+  alone, a day its label, else the day itself, and a kind an app has of its own `@` and its label,
+  as the editor draws it. With no label, a chip says its id instead (`@` and the id for a person or
+  a kind of the app's own), a date chip whose id is no day says nothing, and a label's runs of
+  whitespace are one space.
 - `docMentions(doc)` lists every chip as `{ kind, id, label }`, each kind and id once, first
   occurrence first. A chip with no id is left out, and so is a date chip whose id is not a real
   day (`isIsoDate`). `label` is `''` when the chip has none, and a chip with no kind is a

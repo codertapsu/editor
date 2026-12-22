@@ -7,6 +7,7 @@ import {
   type Schema,
 } from '@tiptap/pm/model';
 
+import { chipAsText } from '../render/chip-text.js';
 import { getEditorSchema } from '../schema/extensions.js';
 
 /**
@@ -37,7 +38,7 @@ function isInlineJson(json: unknown): boolean {
   return isRecord(json) && (typeof json['text'] === 'string' || INLINE_TYPES.has(String(json['type'])));
 }
 
-/** The words of a JSON node holding none of its own: a text's, a break's space, a mention's name. */
+/** The words of a JSON node holding none of its own: a text's, a break's space, a chip's as chipAsText says them. */
 function ownText(json: Json): string | null {
   if (typeof json['text'] === 'string') {
     return json['text'];
@@ -46,8 +47,7 @@ function ownText(json: Json): string | null {
     return ' ';
   }
   if (json['type'] === 'mention') {
-    const label = isRecord(json['attrs']) ? json['attrs']['label'] : null;
-    return typeof label === 'string' && label ? `@${label}` : '';
+    return chipAsText(isRecord(json['attrs']) ? json['attrs'] : null);
   }
   return null;
 }
@@ -160,11 +160,10 @@ function paragraphOf(text: string, schema: Schema): ProseMirrorNode[] {
   return text ? [schema.node('paragraph', null, schema.text(text))] : [];
 }
 
-/** The words of an inline node `type` may not hold: a mention's name, a break's space. */
+/** The words of an inline node `type` may not hold: a chip's as chipAsText says them, a break's space. */
 function inlineText(node: ProseMirrorNode): string {
   if (node.type.name === 'mention') {
-    const label = node.attrs['label'];
-    return typeof label === 'string' && label ? `@${label}` : '';
+    return chipAsText(node.attrs);
   }
   return node.type.name === 'hardBreak' ? ' ' : node.textContent;
 }

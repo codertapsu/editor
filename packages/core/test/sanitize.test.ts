@@ -2,7 +2,7 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { describe, expect, it } from 'vitest';
 
-import { getEditorSchema, MAX_NESTING, toValidDoc } from '../src/index.js';
+import { chipAsText, getEditorSchema, MAX_NESTING, toValidDoc } from '../src/index.js';
 
 interface Json {
   type?: string;
@@ -27,6 +27,10 @@ function withoutDefaults(node: Json): Json {
 }
 
 const json = (input: unknown) => withoutDefaults(toValidDoc(input).doc.toJSON() as Json);
+const chip = (kind: string, id: string, label?: string): Json => ({
+  type: 'mention',
+  attrs: label === undefined ? { id, kind } : { id, label, kind },
+});
 
 describe('toValidDoc', () => {
   it('passes a valid document through untouched', () => {
@@ -392,6 +396,27 @@ describe('toValidDoc', () => {
       expect(result.doc.textContent).toBe('Hello there');
     });
 
+    it('keeps the words of a chip past MAX_NESTING as chipAsText says them', () => {
+      const result = repairedOnce({
+        type: 'doc',
+        content: [
+          quoted(3000, {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Ask ' },
+              chip('user', 'u-1', 'An'),
+              { type: 'text', text: ' about ' },
+              chip('task', 't-1', 'Fix the build'),
+              { type: 'text', text: ' by ' },
+              chip('date', '2026-12-15', ''),
+            ],
+          }),
+        ],
+      });
+
+      expect(result.doc.textContent).toBe('Ask @An about Fix the build by 2026-12-15');
+    });
+
     it.each([
       ['lists 64 deep', lists(64)],
       ['lists 80 deep', lists(80)],
@@ -477,6 +502,41 @@ describe('toValidDoc', () => {
       expect(result.doc.child(1).type.name).toBe('tabs');
       expect(result.doc.child(1).textBetween(0, result.doc.child(1).content.size, '|')).toBe('Tab|Panel');
       expect(result.doc.child(2).textContent).toBe('And me');
+    });
+
+    it('keeps the words of a chip a block cannot hold as chipAsText says them', () => {
+      const code = toValidDoc({
+        type: 'doc',
+        content: [
+          {
+            type: 'codeBlock',
+            content: [
+              { type: 'text', text: 'x ' },
+              chip('task', 't-1', 'Fix the build'),
+              { type: 'text', text: ' ' },
+              chip('user', 'u-1', ''),
+              { type: 'text', text: ' ' },
+              chip('date', '2026-12-15', ''),
+              { type: 'text', text: ' ' },
+              chip('user', 'u-2', 'An'),
+            ],
+          },
+        ],
+      });
+      // A paragraph in a paragraph is read as its words, its chips with them.
+      const nested = toValidDoc({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ask ' }, chip('note', 'n-1', 'Minutes')] }],
+          },
+        ],
+      });
+
+      expect(code.doc.child(0).type.name).toBe('codeBlock');
+      expect(code.doc.child(0).textContent).toBe('x Fix the build @u-1 2026-12-15 @An');
+      expect(nested.doc.textContent).toBe('Ask Minutes');
     });
 
     it('reads a stray title as a paragraph, its mention kept', () => {
@@ -772,7 +832,7 @@ function garbled(random: () => number): Json {
 
 const isInline = (node: Json) =>
   typeof node['text'] === 'string' || ['mention', 'hardBreak'].includes(String(node.type));
-const mentionText = (label: unknown) => (typeof label === 'string' && label ? `@${label}` : '');
+const mentionText = (attrs: Record<string, unknown> | undefined) => chipAsText(attrs);
 const wordsIn = (text: string) => text.split(/\s+/).filter((word) => word !== '');
 
 /**
@@ -786,7 +846,7 @@ function inputWords(json: Json): string[] {
       typeof node['text'] === 'string'
         ? node['text']
         : node.type === 'mention'
-          ? mentionText(node.attrs?.['label'])
+          ? mentionText(node.attrs)
           : node.type === 'hardBreak'
             ? ' '
             : '';
@@ -806,7 +866,7 @@ function inputWords(json: Json): string[] {
 
 function outputWords(doc: ReturnType<typeof toValidDoc>['doc']): string[] {
   const text = doc.textBetween(0, doc.content.size, ' ', (leaf) =>
-    leaf.type.name === 'mention' ? mentionText(leaf.attrs['label']) : leaf.type.name === 'hardBreak' ? ' ' : '',
+    leaf.type.name === 'mention' ? mentionText(leaf.attrs) : leaf.type.name === 'hardBreak' ? ' ' : '',
   );
   return wordsIn(text);
 }
