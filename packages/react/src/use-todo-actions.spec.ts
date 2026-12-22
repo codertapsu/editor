@@ -688,6 +688,9 @@ describe("the host's to-do actions", () => {
 
     it.each<[string, unknown]>([
       ['no id', { kind: 'task', id: ' ', label: 'Untitled' }],
+      ['no kind', { id: '901', label: 'Untitled' }],
+      ['an empty kind', { kind: '', id: '901', label: 'Untitled' }],
+      ['a kind of spaces alone', { kind: '  ', id: '901', label: 'Untitled' }],
       ['an id past 128 characters', { kind: 'task', id: '9'.repeat(129), label: 'Untitled' }],
       ['a kind past 32 characters', { kind: 'k'.repeat(33), id: '901', label: 'Untitled' }],
       ['no chip at all', 'task 901'],
@@ -702,8 +705,8 @@ describe("the host's to-do actions", () => {
       expect(editor().getJSON()).toEqual(before);
     });
 
-    it("keeps a chip's label to 512 characters, and takes a person's for one with no kind", async () => {
-      run.mockResolvedValue({ kind: '', id: ' an ', label: `${'a'.repeat(600)} ` });
+    it("keeps a chip's label to 512 characters, and a person's chip where the action names one", async () => {
+      run.mockResolvedValue({ kind: ' user ', id: ' an ', label: `${'a'.repeat(600)} ` });
       await mount();
       await caretIn('Call');
       dockButton()?.click();

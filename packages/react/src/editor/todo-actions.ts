@@ -34,20 +34,23 @@ const cancelled = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
 
 /**
- * The chip an action gave back, as editor-core keeps one: its kind (at most
- * 32 characters; none is a person's, 'user'), its whole id (at most 128
- * characters: one cut short would point elsewhere) and its label (cut at
- * 512). Null for anything else.
+ * The chip an action gave back, as editor-core keeps one: the kind it names
+ * (at most 32 characters; a person's, 'user', too, as an action that
+ * assigns the to-do may give back), its whole id (at most 128 characters:
+ * one cut short would point elsewhere) and its label (cut at 512). Null for
+ * anything else. A kind missing or empty is refused, never taken for a
+ * person's: a task's id would then show as a person, and a host might
+ * notify someone of it.
  */
 function chipOf(value: unknown): TodoChip | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
   const { kind, id, label } = value as Partial<Record<keyof TodoChip, unknown>>;
-  const name = typeof kind === 'string' ? kind.trim() || 'user' : null;
+  const name = typeof kind === 'string' ? kind.trim() : '';
   const key = typeof id === 'string' ? id.trim() : '';
 
-  return name !== null && name.length <= 32 && key !== '' && key.length <= 128
+  return name !== '' && name.length <= 32 && key !== '' && key.length <= 128
     ? { kind: name, id: key, label: typeof label === 'string' ? label.trim().slice(0, 512) : '' }
     : null;
 }
