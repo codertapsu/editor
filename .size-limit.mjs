@@ -122,10 +122,12 @@ export default [
   // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
   // find's fixes, with the count of files still on their way, take it to 188.51 kB: raised to 189.5 kB.
   entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '189.5 kB'),
+  // With the Vietnamese only version history says, which comes with it rather than in the first load:
+  // what it measures with them plus about 0.25 kB.
   chunk(
     '@codertapsu/editor-react, version history when it first opens',
     'packages/react/dist/mobile/history-sheet.js',
-    '3.5 kB',
+    '4 kB',
     'packages/react/dist/index.js',
   ),
   chunk(
@@ -134,10 +136,12 @@ export default [
     '2 kB',
     'packages/react/dist/index.js',
   ),
+  // With the Vietnamese only the shortcuts and the typing tips say, which comes with them rather
+  // than in the first load: what it measures with them plus about 0.25 kB.
   chunk(
     '@codertapsu/editor-react, the shortcuts when they first open',
     'packages/react/dist/shortcuts-chunk.js',
-    '2.75 kB',
+    '3.05 kB',
     'packages/react/dist/index.js',
   ),
   // With what reads typed days for "@" (editor-core's ./date-query, measured as that entry): what it
