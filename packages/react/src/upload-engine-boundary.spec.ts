@@ -1,13 +1,13 @@
 // What sends files (createUploadEngine), with what checks a file's type
 // (file-types.ts), tells a picture by its bytes (picture-type.ts), draws its
-// card (UploadCard) and makes a picture smaller (prepareImage), is a chunk
-// of its own, loaded with the first file that goes (loadUploadEngine), so
-// that the editor's first load stays small. A value imported from any of
-// them by a module of the first load would bring it back into that load,
-// which the first load's size budget, with room to spare, would not say at
-// once. So only the loader imports the engine, and only with a dynamic
-// import, and only the chunk's own modules import the others. A type
-// imported (`import type`) is no import once built.
+// card (UploadCard, upload-card-spots.ts) and makes a picture smaller
+// (prepareImage), is a chunk of its own, loaded with the first file that
+// goes (loadUploadEngine), so that the editor's first load stays small. A
+// value imported from any of them by a module of the first load would bring
+// it back into that load, which the first load's size budget, with room to
+// spare, would not say at once. So only the loader imports the engine, and
+// only with a dynamic import, and only the chunk's own modules import the
+// others. A type imported (`import type`) is no import once built.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
@@ -65,6 +65,10 @@ describe('where what sends files is imported', () => {
 
   it("a file's card: only by the engine", () => {
     expect(importers(/(?:^|\/)upload-card(?:\.js)?$/)).toEqual(['upload-engine.ts (static)']);
+  });
+
+  it('what draws the cards, and places them once a block went in: only by the engine', () => {
+    expect(importers(/(?:^|\/)upload-card-spots(?:\.js)?$/)).toEqual(['upload-engine.ts (static)']);
   });
 
   it("what tells a file's type: only by the engine, and what makes pictures smaller and cleans them", () => {

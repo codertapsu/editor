@@ -1566,6 +1566,37 @@ describe('uploads in the editor', () => {
     expect(blocks(handle.getJSON())).toEqual(['p:Đầu', 'p:Một', 'p:Hai', 'image:https://example.com/a.png', 'p:']);
   });
 
+  it('keeps the cards drawn, and the focus on one, while files pasted later hold their place', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Một'));
+    await pickFromSheet('image');
+    choose('image', [file('1.png', 'image/png')]);
+    await until(() => asked.length === 1);
+    // Reached with Tab.
+    const cancel = action(cards()[0]!, 'cancel');
+    cancel.focus();
+
+    // Their place is held at once, with nothing of its own to draw: the card
+    // drawn stays as it was, and the focus on it.
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('2.png', 'image/png')]) });
+    expect(document.activeElement).toBe(cancel);
+    await until(() => asked.length === 2);
+    expect(document.activeElement).toBe(cancel);
+    expect(shown()).toEqual(['p:Một', 'card:1.png', 'p:Hai', 'card:2.png']);
+
+    asked[0]!.resolve('https://example.com/1.png');
+    asked[1]!.resolve('https://example.com/2.png');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual([
+      'p:Một',
+      'image:https://example.com/1.png',
+      'p:Hai',
+      'image:https://example.com/2.png',
+      'p:',
+    ]);
+  });
+
   it('puts nothing in, and says so, when the editor takes no edits by the time what sends the files has loaded', async () => {
     let load!: () => void;
     loading.held = new Promise<void>((resolve) => {

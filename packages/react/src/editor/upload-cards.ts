@@ -1,48 +1,28 @@
 import { Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import type { DecorationSet } from '@tiptap/pm/view';
 
 import type { UploadCardPlace } from '../models/upload-card-place.model.js';
 
-import { blockInsertPoint } from './insert-block.js';
-
 /**
- * Where a block that went in for a card lies, in the document after the
- * transaction that put it in: the block, and the slide in it when it started
- * an image slider.
+ * The cards: their places, and what draws them (drawCards, in what sends
+ * files), given with the first cards that have something to draw: null
+ * until then, as only places held for files show nothing.
  */
-export interface LandedBlock {
-  from: number;
-  to: number;
-  slide?: { from: number; to: number };
+interface Cards {
+  places: readonly UploadCardPlace[];
+  draw: ((state: EditorState, places: readonly UploadCardPlace[]) => DecorationSet) | null;
 }
+
+/** Where the cards are once a block went in, worked out by what sends files (landCard), from the transaction that put it in. */
+type Land = (places: readonly UploadCardPlace[], tr: Transaction, before: ProseMirrorNode) => UploadCardPlace[];
 
 /** What a transaction asks of the cards, besides following its changes. */
 type CardsMeta =
-  { add: UploadCardPlace[]; replace?: number } | { remove: number } | { land: number; block: LandedBlock };
+  { add: UploadCardPlace[]; replace?: number; draw?: Cards['draw'] } | { remove: number } | { land: Land };
 
-const CARDS = new PluginKey<readonly UploadCardPlace[]>('zreUploadCards');
-
-// The events a card leaves to the editor: a file dragged over one, or dropped
-// on it, is the editor's to take. Every other (a press on its buttons, a key
-// on them) is the card's own.
-const DRAG_AND_DROP = /^(dragenter|dragover|dragleave|drop)$/;
-
-/**
- * Where a card shows: where its block would go in now (blockInsertPoint),
- * and never inside a line. After the line its place is in, where the block
- * goes; for an empty line, which the block takes the place of, after it too,
- * so typing there moves nothing.
- */
-function cardSpot(doc: ProseMirrorNode, card: UploadCardPlace): number {
-  const to = Math.min(card.to, doc.content.size);
-  const type = doc.type.schema.nodes[card.type];
-  const point = type ? blockInsertPoint(doc, to, type) : to;
-  const $point = doc.resolve(point);
-
-  return $point.parent.inlineContent ? $point.after() : point;
-}
+const CARDS = new PluginKey<Cards>('zreUploadCards');
 
 /**
  * A card's place after `tr`, typed or a collaborator's: followed as an
@@ -54,7 +34,7 @@ function cardSpot(doc: ProseMirrorNode, card: UploadCardPlace): number {
  * is now. Never where the selection is: that may be far away, and the
  * file was meant for here.
  */
-function mapCard(card: UploadCardPlace, tr: Transaction): UploadCardPlace {
+export function mapCard(card: UploadCardPlace, tr: Transaction): UploadCardPlace {
   const end = tr.mapping.mapResult(card.to, card.assoc);
   if (end.deletedAcross) {
     const to = tr.mapping.map(card.to, 1);
@@ -72,76 +52,18 @@ function mapCard(card: UploadCardPlace, tr: Transaction): UploadCardPlace {
 }
 
 /**
- * The cards once one has gone in. Those that showed where it did (the same
- * spot, before the change) keep their order around its block: the ones
- * before it go in just before it, the ones after it just after, however the
- * uploads finish, each staying with that block when something else is put
- * in beside it (the line the editor keeps after a last block). Pictures
- * picked with one that started an image slider join it, as its slides, in
- * their order. The others follow the change.
- */
-function landed(
-  cards: readonly UploadCardPlace[],
-  id: number,
-  block: LandedBlock,
-  tr: Transaction,
-  before: ProseMirrorNode,
-): UploadCardPlace[] {
-  const index = cards.findIndex((card) => card.id === id);
-  const done = cards[index];
-  if (!done) {
-    return cards.map((card) => mapCard(card, tr));
-  }
-  const spot = cardSpot(before, done);
-
-  return cards.flatMap((card, at) => {
-    if (card === done) {
-      return [];
-    }
-    if (cardSpot(before, card) !== spot) {
-      return [mapCard(card, tr)];
-    }
-    const joins = block.slide && card.group === done.group && card.type === 'carousel';
-    const around = joins && block.slide ? block.slide : block;
-    const ahead = at < index;
-    const pos = ahead ? around.from : around.to;
-
-    return [{ ...card, type: joins ? 'image' : card.type, from: pos, to: pos, assoc: ahead ? 1 : -1, text: '' }];
-  });
-}
-
-/**
- * The cards, each a widget at its spot, in their order where several share
- * one. A place held for files whose cards are not drawn yet shows nothing.
- */
-function decorate(state: EditorState): DecorationSet {
-  const widgets = (CARDS.getState(state) ?? []).flatMap((card) => {
-    const { dom } = card;
-
-    return dom
-      ? [
-          // Drawn by a function, so a card that only moves keeps its element
-          // in place, and the focus on its button.
-          Decoration.widget(cardSpot(state.doc, card), () => dom, {
-            key: `zre-upload:${card.id}`,
-            side: -1,
-            ignoreSelection: true,
-            stopEvent: (event: Event) => !DRAG_AND_DROP.test(event.type),
-          }),
-        ]
-      : [];
-  });
-
-  return widgets.length === 0 ? DecorationSet.empty : DecorationSet.create(state.doc, widgets);
-}
-
-/**
  * Shows cards: their places, in the document as it is now; in place of the
  * place held for them (`replace`), and in its order among the others, when
- * one was.
+ * one was. With what draws them (`draw`), from what sends files: a place
+ * held for files, with nothing to draw, comes without.
  */
-export function addCards(tr: Transaction, places: UploadCardPlace[], replace?: number): Transaction {
-  return tr.setMeta(CARDS, (replace === undefined ? { add: places } : { add: places, replace }) satisfies CardsMeta);
+export function addCards(
+  tr: Transaction,
+  places: UploadCardPlace[],
+  replace?: number,
+  draw?: Cards['draw'],
+): Transaction {
+  return tr.setMeta(CARDS, { add: places, replace, draw } satisfies CardsMeta);
 }
 
 /** Takes a card away: called off, removed, or its block put in elsewhere. */
@@ -149,14 +71,14 @@ export function removeCard(tr: Transaction, id: number): Transaction {
   return tr.setMeta(CARDS, { remove: id } satisfies CardsMeta);
 }
 
-/** Takes the card away in the transaction that put its block in, where `block` says. */
-export function landCard(tr: Transaction, id: number, block: LandedBlock): Transaction {
-  return tr.setMeta(CARDS, { land: id, block } satisfies CardsMeta);
+/** The cards where `land` puts them, in the transaction that put a block in (landCard). */
+export function landCards(tr: Transaction, land: Land): Transaction {
+  return tr.setMeta(CARDS, { land } satisfies CardsMeta);
 }
 
 /** A card's place now; null once it is gone. */
 export function cardPlace(state: EditorState, id: number): UploadCardPlace | null {
-  return CARDS.getState(state)?.find((card) => card.id === id) ?? null;
+  return CARDS.getState(state)?.places.find((card) => card.id === id) ?? null;
 }
 
 /**
@@ -179,35 +101,56 @@ export function cardPlace(state: EditorState, id: number): UploadCardPlace | nul
  * where it was (`mapCard`). Where several show at one spot, they keep the
  * order they were added in, and the block of one that finishes first goes
  * in between the ones before it and the ones after it (`landCard`).
+ *
+ * Only the places are here, in the editor's first load, with the plugin,
+ * which ProseMirror takes only as the editor is made: a plugin added later
+ * makes it take down and set up again every plugin's view, the one that
+ * binds a shared document included. A place is held at once, in the
+ * paste's or the drop's own event, and followed from then on, while what
+ * sends files loads; what draws the cards, and where the others go once a
+ * block went in, come with it (drawCards, landCard).
  */
 export const UploadCards = Extension.create({
   name: 'zreUploadCards',
 
   addProseMirrorPlugins() {
     return [
-      new Plugin<readonly UploadCardPlace[]>({
+      new Plugin<Cards>({
         key: CARDS,
         state: {
-          init: () => [],
+          init: () => ({ places: [], draw: null }),
           apply: (tr, cards, oldState) => {
             const meta = tr.getMeta(CARDS) as CardsMeta | undefined;
-            if (meta && 'land' in meta) {
-              return landed(cards, meta.land, meta.block, tr, oldState.doc);
+            if (!meta && !tr.docChanged) {
+              return cards;
             }
-            let next = tr.docChanged ? cards.map((card) => mapCard(card, tr)) : cards;
+            const { places, draw } = cards;
+            if (meta && 'land' in meta) {
+              return { places: meta.land(places, tr, oldState.doc), draw };
+            }
+            let next = tr.docChanged ? places.map((card) => mapCard(card, tr)) : places;
             if (meta && 'add' in meta) {
               const { add, replace } = meta;
               next = next.some((card) => card.id === replace)
                 ? next.flatMap((card) => (card.id === replace ? add : [card]))
                 : [...next, ...add];
-            } else if (meta && 'remove' in meta) {
+
+              return { places: next, draw: meta.draw ?? draw };
+            }
+            if (meta && 'remove' in meta) {
               next = next.filter((card) => card.id !== meta.remove);
             }
 
-            return next;
+            return { places: next, draw };
           },
         },
-        props: { decorations: decorate },
+        props: {
+          decorations: (state) => {
+            const cards = CARDS.getState(state);
+
+            return cards?.draw?.(state, cards.places) ?? null;
+          },
+        },
       }),
     ];
   },

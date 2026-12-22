@@ -11,8 +11,9 @@ import { insertBlock } from './editor/insert-block.js';
 import { pictureTypeOf } from './editor/picture-type.js';
 import { canPrepare, canShrink, prepareImage } from './editor/prepare-image.js';
 import { trackChanges, type TrackedChanges } from './editor/track-changes.js';
+import { drawCards, landCard } from './editor/upload-card-spots.js';
 import { UploadCard } from './editor/upload-card.js';
-import { addCards, cardPlace, landCard, removeCard } from './editor/upload-cards.js';
+import { addCards, cardPlace, removeCard } from './editor/upload-cards.js';
 import type { MediaKind } from './models/media-kind.model.js';
 import type { UploadCardPlace } from './models/upload-card-place.model.js';
 import type { UploadCardWords } from './models/upload-card-words.model.js';
@@ -778,7 +779,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     });
     // Their cards take the place held for them; none at all, and it goes.
     target.view.dispatch(
-      places.length > 0 ? addCards(target.state.tr, places, held) : removeCard(target.state.tr, held),
+      places.length > 0 ? addCards(target.state.tr, places, held, drawCards) : removeCard(target.state.tr, held),
     );
     for (const job of batch.jobs) {
       void start(job);
