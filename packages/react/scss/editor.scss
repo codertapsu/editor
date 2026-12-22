@@ -739,9 +739,12 @@ $host: ".zre-host" !default;
     }
 
     // A picture on its way to the slider, in its slide's place: its card,
-    // the words under the preview.
+    // the words under the preview, the buttons under them, in one column
+    // however narrow (so it needs no query of its width).
     > .zre-upload {
+      container: none;
       flex-direction: column;
+      flex-wrap: nowrap;
       justify-content: center;
       padding: 12px;
       border-radius: 8px;
@@ -1380,9 +1383,14 @@ $host: ".zre-host" !default;
   // block will go: a picture's preview, the file's name, how far it has got,
   // and Cancel; once the upload failed, why, with Retry and Remove. A widget,
   // never part of the document: the text goes around it. Its words wrap, as
-  // a block's do; none of it is selected with the text.
+  // a block's do; none of it is selected with the text. Its own width, not
+  // the screen's, says when its buttons go under its words (below): as the
+  // container that width is read from, it takes its width from where it is,
+  // never from its words.
   .zre-upload {
+    container: zre-upload / inline-size;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin: 0.5em 0;
@@ -1412,9 +1420,11 @@ $host: ".zre-host" !default;
     }
   }
 
+  // What is left of the row, whatever its words' width: a long name is cut
+  // short, never pushes the buttons under them.
   .zre-upload__body {
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     flex-direction: column;
     gap: 6px;
     min-width: 0;
@@ -1469,9 +1479,13 @@ $host: ".zre-host" !default;
     color: var(--ze-danger, #d1242f);
   }
 
+  // In a column narrower than both buttons, a table's, each goes on a line
+  // of its own, inside the card: the card reads its width from the column
+  // (container), so it no longer widens it to fit them.
   .zre-upload__actions {
     display: flex;
     flex: 0 0 auto;
+    flex-wrap: wrap;
     align-items: center;
   }
 
@@ -1497,6 +1511,19 @@ $host: ".zre-host" !default;
     &:focus-visible {
       outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
       outline-offset: -2px;
+    }
+  }
+
+  // On a narrow card (on a phone), a failed upload's Retry and Remove go on
+  // a line of their own, under its words, at its end: beside them, they left
+  // the words a sliver, the reason over three lines and the name cut to a
+  // few letters. A card still on its way keeps its one button beside its
+  // words, and stays low. A browser without container queries keeps the
+  // buttons beside the words, as before.
+  @container zre-upload (max-width: 28em) {
+    .zre-upload[data-phase="failed"] > .zre-upload__actions {
+      flex-basis: 100%;
+      justify-content: flex-end;
     }
   }
 

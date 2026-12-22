@@ -233,6 +233,107 @@ test('a file that did not upload says so, and Retry sends it again', async ({ pa
   await expect(editor.locator('img[alt="fail.png"]')).toHaveJSProperty('naturalWidth', 56);
 });
 
+test.describe('on a screen 360 pixels wide', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+
+  test('a file that did not upload keeps its words readable, its buttons under them', async ({ page, press }) => {
+    // In Vietnamese, whose reason and buttons take the most room.
+    await page.goto('./?lang=vi');
+    const editor = documentEditor(page);
+    await caretAtEnd(editor.locator('p').last(), press);
+    // The playground fails a file named so the first time it is sent.
+    const name = 'fail-báo-cáo-quý-4.png';
+    expect(await pasteScreenshot(editor, name, 40)).toBe(true);
+    const card = editor.getByRole('group', { name });
+    await expect(card.locator('.zre-upload__status')).toHaveText('Không tải lên được.');
+    await expect(card.getByRole('button', { name: 'Thử lại' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Bỏ' })).toBeVisible();
+
+    const layout = await card.evaluate((element) => {
+      const part = (selector: string) => element.querySelector<HTMLElement>(selector)!;
+      const status = part('.zre-upload__status');
+      const words = part('.zre-upload__body').getBoundingClientRect();
+      const buttons = Array.from(element.querySelectorAll<HTMLElement>('.zre-upload__action'))
+        .filter((button) => !button.hidden)
+        .map((button) => button.getBoundingClientRect());
+      return {
+        reasonLines: status.getBoundingClientRect().height / parseFloat(getComputedStyle(status).lineHeight),
+        nameCut: part('.zre-upload__name').scrollWidth > part('.zre-upload__name').clientWidth,
+        wordsBottom: words.bottom,
+        buttonTops: buttons.map((box) => box.top),
+        buttonHeights: buttons.map((box) => box.height),
+      };
+    });
+    // The reason on one line, and the whole name: beside the buttons, the reason took three
+    // lines, and the name was cut to a few letters.
+    expect(Math.round(layout.reasonLines)).toBe(1);
+    expect(layout.nameCut).toBe(false);
+    // Retry and Remove under the words, still 44 px targets.
+    expect(layout.buttonTops).toHaveLength(2);
+    for (const top of layout.buttonTops) {
+      expect(top).toBeGreaterThanOrEqual(layout.wordsBottom);
+    }
+    for (const height of layout.buttonHeights) {
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
+// Each column too narrow for both buttons side by side, and wide enough for the wider one alone, in any
+// font: the English pair is about 25 pixels wider than the Vietnamese one.
+for (const [lang, width, buttons] of [
+  ['en', 120, ['Retry', 'Remove']],
+  ['vi', 98, ['Thử lại', 'Bỏ']],
+] as const) {
+  test(`a file that did not upload in a narrow table column keeps its buttons in the column (${lang})`, async ({
+    page,
+    press,
+  }) => {
+    // A table of two columns `width` pixels wide, kept as the playground's document.
+    const cell = (text: string) => `<td colwidth="${width}"><p>${text}</p></td>`;
+    await page.evaluate(
+      (html) => localStorage.setItem('playground.document', html),
+      `<table><tbody><tr>${cell('Ảnh')}${cell('Ghi chú')}</tr></tbody></table><p>Hết bảng</p>`,
+    );
+    await page.goto(`./?lang=${lang}`);
+    const editor = documentEditor(page);
+    const column = editor.locator('td').first();
+    await caretAtEnd(column.locator('p'), press);
+    // The playground fails a file named so the first time it is sent.
+    expect(await pasteScreenshot(editor, 'fail-ảnh.png', 40)).toBe(true);
+    const card = column.getByRole('group', { name: 'fail-ảnh.png' });
+    for (const name of buttons) {
+      await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+
+    const layout = await column.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      return {
+        // The column's room: inside its border and its padding.
+        from: box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+        to: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+        buttons: Array.from(element.querySelectorAll<HTMLElement>('.zre-upload__action'))
+          .filter((button) => !button.hidden)
+          .map((button) => {
+            const own = getComputedStyle(button);
+            const { left, right, height } = button.getBoundingClientRect();
+            // Its words: inside its padding.
+            return { left: left + parseFloat(own.paddingLeft), right: right - parseFloat(own.paddingRight), height };
+          }),
+      };
+    });
+    // Each button's words in the column, each button on a line of its own if need be, and still a 44 px
+    // target: beside each other, Remove's words went past the column, over the next one.
+    expect(layout.buttons).toHaveLength(2);
+    for (const { left, right, height } of layout.buttons) {
+      expect(left).toBeGreaterThanOrEqual(layout.from - 1);
+      expect(right).toBeLessThanOrEqual(layout.to + 1);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
+
 test('a photo goes with nothing of where it was taken, as it is or encoded again', async ({ page, press }) => {
   const editor = documentEditor(page);
   // Under 100 KB: sent as it is, its location taken out in place. Over it,
