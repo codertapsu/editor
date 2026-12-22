@@ -1829,6 +1829,11 @@ describe('uploads in the editor', () => {
     await pickFromSheet('image');
     choose('image', [file('1.png', 'image/png')]);
     await until(() => asked.length === 1);
+    // The sheet's pick gives the text its focus back in an animation frame,
+    // which the editor's focus command waits for. Under load that frame can
+    // come after the focus moved on to Cancel, and take it away, so the focus
+    // goes on only once the text has it.
+    await until(() => tiptap().view.hasFocus());
     // Reached with Tab.
     const cancel = action(cards()[0]!, 'cancel');
     cancel.focus();
