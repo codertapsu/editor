@@ -66,13 +66,25 @@ export interface UploadEngine {
    * once its file is. Only while the editor takes edits: otherwise the
    * place goes, and a notice says why. `since` is the selection as they
    * came, taken then by the hook: the last is selected once in only while
-   * the selection is still that one.
+   * the selection is still that one. `done` counts each file, in their
+   * order, off those on their way (useUploads), once it is in, called off,
+   * removed or refused.
    */
-  insert: (files: readonly File[], target: UploadTarget, held: number, since: Selection) => void;
+  insert: (
+    files: readonly File[],
+    target: UploadTarget,
+    held: number,
+    since: Selection,
+    done: readonly (() => void)[],
+  ) => void;
   /** One file uploaded behind the notice under the editor (Uploads.send). */
   send: (file: File, kind: MediaKind) => Promise<SentFile>;
-  /** A carousel's new slides, each uploaded in turn (Uploads.slides). */
-  slides: (files: readonly File[], target: SlideTarget) => Promise<void>;
+  /**
+   * A carousel's new slides, each uploaded in turn (Uploads.slides), and
+   * counted off those on their way by `done`, in their order, as it goes
+   * in, or not.
+   */
+  slides: (files: readonly File[], target: SlideTarget, done: readonly (() => void)[]) => Promise<void>;
   /** Once the editor is taken out: every card goes, its preview's URL with it. */
   destroy: () => void;
 }
@@ -109,6 +121,12 @@ interface Job {
    * refused.
    */
   state: 'live' | 'failed' | 'in' | 'gone';
+  /**
+   * Counts it off the files on their way (useUploads), once it is in or
+   * gone: a failed one is still on its way, as it waits for Retry or
+   * Remove. Called again, it does nothing.
+   */
+  done: () => void;
 }
 
 /**
@@ -371,10 +389,11 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     remove: t('rich-editor.upload-remove', 'Remove'),
   });
 
-  // The card goes, its preview's URL with it; the editor takes the focus
-  // back if the card had it.
+  // The card goes, its preview's URL with it, and its file is no longer on
+  // its way; the editor takes the focus back if the card had it.
   const takeAway = (job: Job) => {
     jobs.delete(job.id);
+    job.done();
     job.card.release();
     const target = editorNow();
     if (target && cardPlace(target.state, job.id)) {
@@ -418,6 +437,9 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       return;
     }
     job.state = 'in';
+    // Off the files on their way before its block goes in: whoever reads
+    // the count as the document changes finds the two agree.
+    job.done();
     if (!target.isEditable) {
       takeAway(job);
       notify(t('rich-editor.not-editable-now', "This can't be edited right now."));
@@ -651,7 +673,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
    * own where it was, still in their order. What did not go in, and how
    * many went in on their own, is said once they are all done.
    */
-  const slides = async (picked: readonly File[], target: SlideTarget) => {
+  const slides = async (picked: readonly File[], target: SlideTarget, done: readonly (() => void)[]) => {
     const files = picked.map(withFileType);
     const said: string[] = [];
     let next = { carouselPos: target.carouselPos, index: target.index, anchor: target.anchor };
@@ -661,8 +683,10 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     // How many went in on their own.
     let apart = 0;
     try {
-      for (const file of files) {
+      for (const [index, file] of files.entries()) {
         const sent = await send(file, 'image');
+        // Its upload is over: it goes in now, or not at all.
+        done[index]();
         const editor = editorNow();
         if (sent === null || !editor) {
           return;
@@ -726,20 +750,30 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     }
   };
 
-  const insert = (picked: readonly File[], at: UploadTarget, held: number, since: Selection) => {
+  const insert = (
+    picked: readonly File[],
+    at: UploadTarget,
+    held: number,
+    since: Selection,
+    done: readonly (() => void)[],
+  ) => {
     const target = editorNow();
     const place = target ? cardPlace(target.state, held) : null;
-    if (!target || !place) {
-      return;
-    }
-    if (!target.isEditable) {
-      target.view.dispatch(removeCard(target.state.tr, held));
-      notify(t('rich-editor.not-editable-now', "This can't be edited right now."));
+    if (!target || !place || !target.isEditable) {
+      // None of them shows as a card: none is on its way any more.
+      for (const one of done) {
+        one();
+      }
+      // The editor takes no edits now: the place goes, and a notice says why.
+      if (target && place) {
+        target.view.dispatch(removeCard(target.state.tr, held));
+        notify(t('rich-editor.not-editable-now', "This can't be edited right now."));
+      }
 
       return;
     }
     const said: string[] = [];
-    const going = picked.map(withFileType).flatMap((file) => {
+    const going = picked.map(withFileType).flatMap((file, index) => {
       const media = at.media ?? kindOf(file);
       // A picture made ready first is measured once it was (prepare); at
       // once too, unless it may come out smaller, and then only against the
@@ -748,15 +782,16 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       const refused = refusedType(file, media) ?? refusedSizeNow(file, media);
       if (refused) {
         said.push(refused);
+        done[index]();
       }
 
-      return refused ? [] : [{ file, media, prepared }];
+      return refused ? [] : [{ file, media, prepared, counted: done[index] }];
     });
     if (said.length > 0) {
       notify(said.join(' '));
     }
     const batch: Batch = { jobs: [], said, since };
-    const places: UploadCardPlace[] = going.map(({ file, media, prepared }) => {
+    const places: UploadCardPlace[] = going.map(({ file, media, prepared, counted }) => {
       const job: Job = {
         id: nextId(),
         batch,
@@ -765,6 +800,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
         media,
         controller: null,
         state: 'live',
+        done: counted,
         card: new UploadCard(
           target.view,
           file,

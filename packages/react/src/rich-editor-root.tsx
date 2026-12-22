@@ -125,7 +125,7 @@ import { useOutline } from './use-outline.js';
 import { prepareChipFlows, useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
 import { useCounts } from './use-counts.js';
-import { useUploads } from './use-uploads.js';
+import { type SentFile, useUploads } from './use-uploads.js';
 
 export interface RichEditorRootProps {
   /** The stored value to start from: any shape readEditorValue accepts. */
@@ -186,6 +186,11 @@ export interface RichEditorRootProps {
    * while it is not given.
    */
   onCharacterCountChange?: (count: number) => void;
+  /**
+   * The host follows the files on their way (RichEditorProps.onPendingUploadsChange):
+   * told each time the number changes.
+   */
+  onPendingUploadsChange?: (count: number) => void;
   /** The document did not fit the schema (a newer app wrote it): the editor must stop writing. */
   onContentError?: (disableCollaboration: () => void) => void;
   /**
@@ -628,7 +633,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   });
   // Files on their way to the host's upload service, and how far they have
   // got: an insert's as cards in the text (UploadCards), until each is in.
-  const uploads = useUploads(editor, { host, notify: setNoticeState, translate });
+  const uploads = useUploads(editor, {
+    host,
+    notify: setNoticeState,
+    translate,
+    onPendingUploadsChange: props.onPendingUploadsChange,
+  });
   // Each as its own type makes it: a picture, a video, else a file block.
   takeFiles.current = (files, pos) => uploads.insert(files, { media: null, from: pos, to: pos, text: '' });
 
@@ -691,10 +701,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       clearDraft: () => drafts.clear(),
       openHistory: () => openVersionHistory.current(),
       characterCount: counts.characterCount,
+      pendingUploads: uploads.pending,
     });
 
     return () => latest.current.onReady(null);
-  }, [editor, drafts, counts.characterCount]);
+  }, [editor, drafts, counts.characterCount, uploads]);
 
   // While a draft is offered above the text, the textbox's description is
   // the offer, so a screen reader says it on coming into the text. Set on
@@ -1786,59 +1797,62 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // Written only once the upload is in, to the same block, while the editor
   // still takes edits: every change while the file travels (typed or a
   // collaborator's) moves the block, and one that replaced or removed it
-  // meanwhile leaves the document as it is.
+  // meanwhile leaves the document as it is. Put in as the file is counted
+  // off those on its way (Uploads.send), so the host hears of it once it is in.
   const replaceMedia = async (media: Media, file: File, target: Extract<PickTarget, { kind: 'replace' }>) => {
     const changes = trackChanges(editor);
-    const sent = await uploads.send(file, media).finally(() => changes.stop());
-    if (sent === null || editor.isDestroyed) {
-      return;
-    }
-    if ('error' in sent) {
-      setNotice(sent.error);
+    const put = (sent: SentFile) => {
+      if (sent === null || editor.isDestroyed) {
+        return;
+      }
+      if ('error' in sent) {
+        setNotice(sent.error);
 
-      return;
-    }
-    const { src, file: went } = sent;
-    if (!editor.isEditable) {
-      setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
+        return;
+      }
+      const { src, file: went } = sent;
+      if (!editor.isEditable) {
+        setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
 
-      return;
-    }
-    // Where it was, else the one block of its kind with its address, after a
-    // collaborator's edit rewrote the table, list or callout around it.
-    const pos = findAgain(
-      editor.state.doc,
-      changes,
-      target.pos,
-      (child) => child.type.name === media && child.attrs['src'] === target.src,
-    );
-    const node = pos === null ? null : editor.state.doc.nodeAt(pos);
-    if (pos === null || !node) {
-      setNotice(
-        t('rich-editor.media-replace-changed', 'It changed while the new file uploaded, so it was left as it was.'),
+        return;
+      }
+      // Where it was, else the one block of its kind with its address, after a
+      // collaborator's edit rewrote the table, list or callout around it.
+      const pos = findAgain(
+        editor.state.doc,
+        changes,
+        target.pos,
+        (child) => child.type.name === media && child.attrs['src'] === target.src,
       );
+      const node = pos === null ? null : editor.state.doc.nodeAt(pos);
+      if (pos === null || !node) {
+        setNotice(
+          t('rich-editor.media-replace-changed', 'It changed while the new file uploaded, so it was left as it was.'),
+        );
 
-      return;
-    }
-    // The block keeps its place and width; its height follows the new file's
-    // own ratio. A picture's description and title were the old picture's.
-    // A file's name, size and format are those of the file that went: a
-    // picture sent as a file goes cleaned, and may be smaller.
-    const replaced =
-      media === 'file'
-        ? { src, name: went.name, size: went.size, format: went.name.split('.').pop() ?? '' }
-        : media === 'video'
-          ? { src, poster: null, height: null }
-          : { src, height: null, alt: null, title: null };
-    editor
-      .chain()
-      .command(({ tr }) => {
-        tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...replaced });
+        return;
+      }
+      // The block keeps its place and width; its height follows the new file's
+      // own ratio. A picture's description and title were the old picture's.
+      // A file's name, size and format are those of the file that went: a
+      // picture sent as a file goes cleaned, and may be smaller.
+      const replaced =
+        media === 'file'
+          ? { src, name: went.name, size: went.size, format: went.name.split('.').pop() ?? '' }
+          : media === 'video'
+            ? { src, poster: null, height: null }
+            : { src, height: null, alt: null, title: null };
+      editor
+        .chain()
+        .command(({ tr }) => {
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...replaced });
 
-        return true;
-      })
-      .run();
-    setNotice(sent.done);
+          return true;
+        })
+        .run();
+      setNotice(sent.done);
+    };
+    await uploads.send(file, media, put).finally(() => changes.stop());
   };
   // The selected picture full screen, with every picture of the document.
   const viewSelectedPicture = () => {

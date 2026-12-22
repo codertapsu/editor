@@ -2117,4 +2117,346 @@ describe('uploads in the editor', () => {
 
     expect(asked).toEqual([]);
   });
+
+  it('counts the files on their way for the host, a failed one too, until each is in, called off or removed', async () => {
+    const told = vi.fn();
+    // The count as each change comes out: the document and the count agree.
+    const changes: [pictures: number, pending: number][] = [];
+    const handle = await mount({
+      host: { upload },
+      defaultValue: TWO_LINES,
+      onPendingUploadsChange: told,
+      onChange: (doc) =>
+        changes.push([
+          blocks(doc).filter((block) => block.startsWith('image:')).length,
+          mounted!.handle!.pendingUploads(),
+        ]),
+    });
+    expect(handle.pendingUploads()).toBe(0);
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose(
+      'image',
+      ['1', '2', '3', '4'].map((name) => file(`${name}.png`, 'image/png')),
+    );
+
+    // Picked together: on their way at once, and the host told once.
+    expect(handle.pendingUploads()).toBe(4);
+    await until(() => asked.length === 4);
+    expect(told.mock.calls).toEqual([[4]]);
+
+    // A failed one waits for Retry or Remove: still on its way.
+    askedFor('1.png').reject(new Error('offline'));
+    askedFor('4.png').reject(new Error('offline'));
+    await until(() => cards().filter((card) => card.dataset['phase'] === 'failed').length === 2);
+    expect(handle.pendingUploads()).toBe(4);
+
+    // Called off, then one in.
+    action(cards()[1]!, 'cancel').click();
+    expect(handle.pendingUploads()).toBe(3);
+    await until(() => told.mock.calls.length === 2);
+    askedFor('3.png').resolve('https://example.com/3.png');
+    await until(() => cards().length === 2);
+    expect(handle.pendingUploads()).toBe(2);
+    await until(() => told.mock.calls.length === 3);
+
+    // Sent again, it is still on its way until it is in; the other one removed.
+    action(cards()[0]!, 'retry').click();
+    await until(() => asked.length === 5);
+    expect(handle.pendingUploads()).toBe(2);
+    asked[4]!.resolve('https://example.com/1.png');
+    await until(() => cards().length === 1);
+    expect(handle.pendingUploads()).toBe(1);
+    await until(() => told.mock.calls.length === 4);
+    action(cards()[0]!, 'remove').click();
+    expect(handle.pendingUploads()).toBe(0);
+    await until(() => told.mock.calls.length === 5);
+    await pause(20);
+
+    expect(told.mock.calls).toEqual([[4], [3], [2], [1], [0]]);
+    expect(blocks(handle.getJSON())).toEqual([
+      'p:Một',
+      'p:Hai',
+      'image:https://example.com/1.png',
+      'image:https://example.com/3.png',
+      'p:',
+    ]);
+    // As each picture went in, it was counted off already.
+    expect(changes).toEqual([
+      [1, 2],
+      [2, 1],
+    ]);
+  });
+
+  it('counts files from the moment their place is held, while what sends them loads', async () => {
+    let load!: () => void;
+    loading.held = new Promise<void>((resolve) => {
+      load = resolve;
+    });
+    const told = vi.fn();
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES, onPendingUploadsChange: told });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    fire(tiptap().view.dom, 'paste', {
+      clipboardData: transfer([file('1.png', 'image/png'), file('2.png', 'image/png')]),
+    });
+    // No card yet, and no upload asked for: on their way all the same.
+    expect(handle.pendingUploads()).toBe(2);
+    await until(() => told.mock.calls.length === 1);
+    expect([cards(), asked, told.mock.calls]).toEqual([[], [], [[2]]]);
+
+    load();
+    await until(() => asked.length === 2);
+    expect(handle.pendingUploads()).toBe(2);
+    askedFor('1.png').resolve('https://example.com/1.png');
+    await until(() => cards().length === 1);
+    expect(handle.pendingUploads()).toBe(1);
+    await until(() => told.mock.calls.length === 2);
+    askedFor('2.png').resolve('https://example.com/2.png');
+    await until(() => cards().length === 0);
+    await until(() => told.mock.calls.length === 3);
+
+    expect(told.mock.calls).toEqual([[2], [1], [0]]);
+    expect(handle.pendingUploads()).toBe(0);
+  });
+
+  it('stops counting files that never show as cards: what sends them did not load, or the editor took no edits by then', async () => {
+    const told = vi.fn();
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES, onPendingUploadsChange: told });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    loading.failures = 1;
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('1.png', 'image/png')]) });
+    expect(handle.pendingUploads()).toBe(1);
+    await noticeSays('Could not upload 1.png. Try again.');
+    expect(handle.pendingUploads()).toBe(0);
+    await until(() => told.mock.calls.length === 2);
+
+    let load!: () => void;
+    loading.held = new Promise<void>((resolve) => {
+      load = resolve;
+    });
+    fire(tiptap().view.dom, 'paste', {
+      clipboardData: transfer([file('2.png', 'image/png'), file('3.png', 'image/png')]),
+    });
+    expect(handle.pendingUploads()).toBe(2);
+    await until(() => told.mock.calls.length === 3);
+    tiptap().setEditable(false);
+    load();
+    await noticeSays("This can't be edited right now.");
+    expect(handle.pendingUploads()).toBe(0);
+    await until(() => told.mock.calls.length === 4);
+
+    expect(told.mock.calls).toEqual([[1], [0], [2], [0]]);
+    expect([cards(), asked]).toEqual([[], []]);
+  });
+
+  it('stops counting a file refused at once, by its type or its size, or once it was made ready', async () => {
+    stubPictures({ 'chụp.png': [1200, 800] });
+    const told = vi.fn();
+    const handle = await mount({
+      host: { upload, maxFileSize: () => 2 * MB },
+      defaultValue: TWO_LINES,
+      onPendingUploadsChange: told,
+    });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [
+      file('a.png', 'image/png'),
+      file('b.pdf', 'application/pdf'),
+      file('quay.gif', 'image/gif', 3 * MB),
+      file('chụp.png', 'image/png', 3 * MB),
+    ]);
+    expect(handle.pendingUploads()).toBe(4);
+
+    // The PDF and the GIF are refused as they are checked; the screenshot, which comes out no smaller, once
+    // it was made ready.
+    await noticeSays(
+      "b.pdf can't be added: this type of file isn't accepted. quay.gif is larger than 2.0 MB. chụp.png is larger than 2.0 MB.",
+    );
+    await until(() => asked.length === 1);
+    expect(handle.pendingUploads()).toBe(1);
+    await until(() => told.mock.lastCall?.[0] === 1);
+    asked[0]!.resolve('https://example.com/a.png');
+    await until(() => cards().length === 0);
+    await until(() => told.mock.lastCall?.[0] === 0);
+
+    expect(told.mock.calls).toEqual([[4], [2], [1], [0]]);
+  });
+
+  it('counts a replacement until it is in, or not', async () => {
+    const told = vi.fn();
+    const handle = await mount({ host: { upload }, defaultValue: IMAGE_DOC, onPendingUploadsChange: told });
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+
+    button('Replace image')!.click();
+    choose('image', [file('mới.png', 'image/png')]);
+    expect(handle.pendingUploads()).toBe(1);
+    await until(() => asked.length === 1);
+    await until(() => told.mock.calls.length === 1);
+    asked[0]!.resolve('https://example.com/new.png');
+    await until(() => notice() === 'mới.png is in.');
+    expect(handle.pendingUploads()).toBe(0);
+    await until(() => told.mock.calls.length === 2);
+
+    // One that fails is over too: nothing waits for it.
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+    button('Replace image')!.click();
+    choose('image', [file('khác.png', 'image/png')]);
+    expect(handle.pendingUploads()).toBe(1);
+    await until(() => asked.length === 2);
+    asked[1]!.reject(new Error('offline'));
+    await until(() => notice() === 'Could not upload khác.png. Try again.');
+    expect(handle.pendingUploads()).toBe(0);
+    await until(() => told.mock.calls.length === 4);
+
+    expect(told.mock.calls).toEqual([[1], [0], [1], [0]]);
+    expect(blocks(handle.getJSON()).filter((block) => block !== 'p:')).toEqual(['image:https://example.com/new.png']);
+  });
+
+  it("counts an image slider's new pictures, each until it is in, or not", async () => {
+    const told = vi.fn();
+    const handle = await mount({ host: { upload }, defaultValue: CAROUSEL_DOC, onPendingUploadsChange: told });
+    tiptap().commands.setNodeSelection(endOf('Trước') + 2);
+    await until(() => button('Add picture slide') !== null);
+
+    // What sends them did not load: none of them is on its way any more.
+    loading.failures = 1;
+    button('Add picture slide')!.click();
+    choose('image', [file('1.png', 'image/png'), file('2.png', 'image/png')]);
+    expect(handle.pendingUploads()).toBe(2);
+    await noticeSays('Could not upload 1.png. Try again. Could not upload 2.png. Try again.');
+    expect(handle.pendingUploads()).toBe(0);
+    await until(() => told.mock.calls.length === 2);
+
+    // Each on its way until it is in, or failed, as nothing waits for it.
+    tiptap().commands.setNodeSelection(endOf('Trước') + 2);
+    await until(() => button('Add picture slide') !== null);
+    button('Add picture slide')!.click();
+    choose('image', [file('3.png', 'image/png'), file('4.png', 'image/png'), file('5.png', 'image/png')]);
+    expect(handle.pendingUploads()).toBe(3);
+    await until(() => asked.length === 1);
+    asked[0]!.resolve('https://example.com/3.png');
+    await until(() => asked.length === 2);
+    expect(handle.pendingUploads()).toBe(2);
+    await until(() => told.mock.lastCall?.[0] === 2);
+    asked[1]!.reject(new Error('offline'));
+    await until(() => asked.length === 3);
+    expect(handle.pendingUploads()).toBe(1);
+    await until(() => told.mock.lastCall?.[0] === 1);
+    asked[2]!.resolve('https://example.com/5.png');
+    await until(() => handle.pendingUploads() === 0);
+    await until(() => told.mock.lastCall?.[0] === 0);
+
+    expect(told.mock.calls).toEqual([[2], [0], [3], [2], [1], [0]]);
+    expect(blocks(handle.getJSON())).toEqual([
+      'p:Trước',
+      'carousel',
+      'image:https://example.com/old.png',
+      'image:https://example.com/3.png',
+      'image:https://example.com/5.png',
+      'p:',
+    ]);
+  });
+
+  /**
+   * What the host is told, each with the pictures the document holds then:
+   * a page that saves on 0 saves what was uploaded.
+   */
+  const toldWithPictures = () => {
+    const told: [count: number, pictures: string[]][] = [];
+    const pictures = () => blocks(mounted!.handle!.getJSON()).filter((block) => block.startsWith('image:'));
+
+    return { told, pictures, tell: (count: number) => told.push([count, pictures()]) };
+  };
+
+  it('tells the host 0 only once a picture put in is in the document', async () => {
+    const { told, tell } = toldWithPictures();
+    await mount({ host: { upload }, defaultValue: TWO_LINES, onPendingUploadsChange: tell });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [file('1.png', 'image/png')]);
+    await until(() => asked.length === 1);
+    asked[0]!.resolve('https://example.com/1.png');
+    await until(() => told.length === 2);
+
+    expect(told).toEqual([
+      [1, []],
+      [0, ['image:https://example.com/1.png']],
+    ]);
+  });
+
+  it('tells the host 0 only once a replacement is in the document, and counts it off as it goes in', async () => {
+    const { told, pictures, tell } = toldWithPictures();
+    // The count as each change comes out.
+    const changes: [pictures: string[], pending: number][] = [];
+    await mount({
+      host: { upload },
+      defaultValue: IMAGE_DOC,
+      onPendingUploadsChange: tell,
+      onChange: () => changes.push([pictures(), mounted!.handle!.pendingUploads()]),
+    });
+    tiptap().commands.setNodeSelection(0);
+    await until(() => button('Replace image') !== null);
+    button('Replace image')!.click();
+    choose('image', [file('mới.png', 'image/png')]);
+    await until(() => asked.length === 1);
+    asked[0]!.resolve('https://example.com/new.png');
+    await until(() => told.length === 2);
+
+    expect(told).toEqual([
+      [1, ['image:https://example.com/old.png']],
+      [0, ['image:https://example.com/new.png']],
+    ]);
+    // As the new picture went in, it was counted off already.
+    expect(changes.filter(([now]) => now.includes('image:https://example.com/new.png'))).toEqual([
+      [['image:https://example.com/new.png'], 0],
+    ]);
+  });
+
+  it("tells the host 0 only once an image slider's new picture is in the document", async () => {
+    const { told, tell } = toldWithPictures();
+    await mount({ host: { upload }, defaultValue: CAROUSEL_DOC, onPendingUploadsChange: tell });
+    tiptap().commands.setNodeSelection(endOf('Trước') + 2);
+    await until(() => button('Add picture slide') !== null);
+    button('Add picture slide')!.click();
+    choose('image', [file('3.png', 'image/png')]);
+    await until(() => asked.length === 1);
+    asked[0]!.resolve('https://example.com/3.png');
+    await until(() => told.length === 2);
+
+    expect(told).toEqual([
+      [1, ['image:https://example.com/old.png']],
+      [0, ['image:https://example.com/old.png', 'image:https://example.com/3.png']],
+    ]);
+  });
+
+  it('ends the count once the editor is taken out, and tells nothing when none was on its way', async () => {
+    const told = vi.fn();
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES, onPendingUploadsChange: told });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    fire(tiptap().view.dom, 'paste', {
+      clipboardData: transfer([file('1.png', 'image/png'), file('2.png', 'image/png')]),
+    });
+    await until(() => asked.length === 2);
+    askedFor('1.png').reject(new Error('offline'));
+    await until(() => cards()[0]?.dataset['phase'] === 'failed');
+    expect(handle.pendingUploads()).toBe(2);
+
+    mounted!.destroy();
+    mounted = null;
+    expect(handle.pendingUploads()).toBe(0);
+    await until(() => told.mock.calls.length === 2);
+    expect(told.mock.calls).toEqual([[2], [0]]);
+
+    // An editor nothing was uploaded in, taken out: nothing to tell.
+    const quiet = vi.fn();
+    await mount({ host: { upload }, defaultValue: TWO_LINES, onPendingUploadsChange: quiet });
+    mounted!.destroy();
+    mounted = null;
+    await pause(20);
+    expect(quiet).not.toHaveBeenCalled();
+  });
 });

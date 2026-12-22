@@ -19,6 +19,8 @@ export interface UploadsOptions {
   notify: Dispatch<SetStateAction<EditorNotice | null>>;
   /** The editor's words in its language now. */
   translate: RefObject<EditorTranslate>;
+  /** The host follows the files on their way (RichEditorProps.onPendingUploadsChange), or undefined. */
+  onPendingUploadsChange?: (count: number) => void;
 }
 
 /**
@@ -63,13 +65,16 @@ export interface SlideTarget {
 interface Uploads {
   /**
    * Uploads one file behind the notice under the editor ("Đang tải lên
-   * ảnh.jpg… 45%"), as `kind`, and resolves once it is in, or not. Never
-   * rejects. For a replacement, which keeps its notice. A picture is made
-   * smaller first (prepareImage). A file of a type the editor does not take
-   * as `kind`, or larger than the host's limit as it would go, is not sent;
-   * nor is any file without the host's `upload`.
+   * ảnh.jpg… 45%"), as `kind`, and hands what came of it (SentFile) to
+   * `put`, which puts it in, or says why not, at once: so the file is
+   * counted off those on their way only as it goes in. Resolves then; never
+   * rejects unless `put` does. Nothing is handed on if the editor was taken
+   * out before what sends files loaded. For a replacement, which keeps its
+   * notice. A picture is made smaller first (prepareImage). A file of a type
+   * the editor does not take as `kind`, or larger than the host's limit as
+   * it would go, is not sent; nor is any file without the host's `upload`.
    */
-  send: (file: File, kind: MediaKind) => Promise<SentFile>;
+  send: (file: File, kind: MediaKind, put: (sent: SentFile) => void) => Promise<void>;
   /**
    * Puts files in as blocks, in their order, at `target`: each shown as a
    * card while it is made ready (a picture made smaller) and uploads
@@ -84,6 +89,52 @@ interface Uploads {
    * behind the notice, as `send` does.
    */
   slides: (files: readonly File[], target: SlideTarget) => Promise<void>;
+  /** How many files are on their way now (pendingFiles), for the handle's pendingUploads(). */
+  pending: () => number;
+}
+
+/**
+ * The files on their way into the document, each from the moment its place
+ * is held, before what sends it has loaded, until it is in, called off,
+ * removed or refused: a failed one too, as it waits for Retry or Remove.
+ * `hold` counts files in, and gives each a function that counts it off,
+ * once. `tell` hears the number once the change that moved it is over, so
+ * that files counted in or off together move it once, and only when it
+ * moved.
+ */
+function pendingFiles(tell: (count: number) => void) {
+  const files = new Set<object>();
+  let told = 0;
+  // Read once the change is over: the first to run says where it ended.
+  const changed = () =>
+    queueMicrotask(() => {
+      if (files.size !== told) {
+        told = files.size;
+        tell(told);
+      }
+    });
+
+  return {
+    count: () => files.size,
+    hold: (count: number): (() => void)[] => {
+      const held = Array.from({ length: count }, () => ({}));
+      for (const file of held) {
+        files.add(file);
+      }
+      changed();
+
+      return held.map((file) => () => {
+        if (files.delete(file)) {
+          changed();
+        }
+      });
+    },
+    // The editor is taken out: none of them is on its way any more.
+    clear: () => {
+      files.clear();
+      changed();
+    },
+  };
 }
 
 /**
@@ -103,6 +154,10 @@ interface Uploads {
  * Every upload still on its way, and every file still waiting for what
  * sends it, is called off when the editor is taken out: nothing is left to
  * put it in.
+ *
+ * The host is told how many files are on their way (pendingFiles), from the
+ * moment their place is held until each is in, or not, so that it can hold
+ * its Save back while what it would save misses them.
  */
 export function useUploads(editor: Editor | null, options: UploadsOptions): Uploads {
   const latest = useRef(options);
@@ -113,6 +168,8 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
   const [live] = useState(() => new Set<AbortController>());
   // What sends files, once it has loaded, made for this editor.
   const engine = useRef<UploadEngine | null>(null);
+  // The files on their way, for the host.
+  const [pending] = useState(() => pendingFiles((count) => latest.current.onPendingUploadsChange?.(count)));
 
   const [uploads] = useState<Uploads>(() => {
     // Each card's id, and each held place's, in this editor.
@@ -150,23 +207,41 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
       t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: file.name });
 
     return {
-      send: async (file, kind) => {
-        const loaded = await senderFor();
-        if (loaded === false) {
-          return null;
+      send: async (file, kind, put) => {
+        // On its way until it is in, or not.
+        const [done] = pending.hold(1);
+        try {
+          const loaded = await senderFor();
+          if (loaded === false) {
+            return;
+          }
+          const sent = loaded ? await loaded.send(file, kind) : { error: failed(file) };
+          // Counted off, then put in, in one go, as an insert's block is: the
+          // host hears of it once it is in.
+          done();
+          put(sent);
+        } finally {
+          done();
         }
-
-        return loaded ? loaded.send(file, kind) : { error: failed(file) };
       },
       slides: async (files, target) => {
-        const loaded = await senderFor();
-        if (loaded === false) {
-          return;
-        }
-        if (loaded) {
-          await loaded.slides(files, target);
-        } else {
-          notify(files.map(failed).join(' '));
+        // Each on its way until it is in, or not: the engine counts each
+        // off as it goes in, or not, and those left go here.
+        const done = pending.hold(files.length);
+        try {
+          const loaded = await senderFor();
+          if (loaded === false) {
+            return;
+          }
+          if (loaded) {
+            await loaded.slides(files, target, done);
+          } else {
+            notify(files.map(failed).join(' '));
+          }
+        } finally {
+          for (const one of done) {
+            one();
+          }
         }
       },
       insert: (files, at) => {
@@ -194,11 +269,17 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
             },
           ]),
         );
+        // On their way from their held place on: the engine counts each off
+        // once it is in, called off, removed or refused.
+        const done = pending.hold(files.length);
         void senderFor().then((loaded) => {
           if (loaded) {
-            loaded.insert(files, at, held, since);
+            loaded.insert(files, at, held, since, done);
 
             return;
+          }
+          for (const one of done) {
+            one();
           }
           const now = editorNow();
           if (now && cardPlace(now.state, held)) {
@@ -209,6 +290,7 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
           }
         });
       },
+      pending: pending.count,
     };
   });
 
@@ -219,8 +301,9 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
       }
       live.clear();
       engine.current?.destroy();
+      pending.clear();
     },
-    [live],
+    [live, pending],
   );
 
   return uploads;

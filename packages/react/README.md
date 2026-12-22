@@ -82,14 +82,16 @@ alone, as with Next.js's `dynamic(..., { ssr: false })`. Importing the package o
 | `characterLimit`                                     | A soft limit on the characters, shown from 80% of it, which cuts nothing: see Counts below                                                                                          |
 | `onReady(handle)`                                    | The handle once the editor is built; null once it is gone                                                                                                                           |
 | `onCharacterCountChange(count)`                      | The characters as `characterLimit` counts them, as the editor opens and whenever the number changes: see Counts below                                                               |
+| `onPendingUploadsChange(count)`                      | How many files are on their way into the document, whenever the number changes: see Counts below                                                                                    |
 | `onFocusChange`, `onEditingChange`, `onLocalEdit`    | Focus; whether the page's bottom bar should make way for the dock; a change made by this person                                                                                     |
 | `onError(error, info)`, `onContentError(stop)`       | The editor broke while drawing; a shared document did not fit the schema                                                                                                            |
 
 The handle: `setContent(value)` replaces the document without reporting a change, `getJSON()`,
 `focus()`, `blur()`, `insertContent(content)` inserts at the caret, `clearDraft()` drops the draft once
 what was typed is sent, `openHistory()` opens Version history from the host's own menu (below),
-`characterCount()` counts the characters as `characterLimit` does, and `changesReached(timeout)` tells
-whether a shared document's changes reached the server.
+`characterCount()` counts the characters as `characterLimit` does, `pendingUploads()` says how many
+files are on their way, and `changesReached(timeout)` tells whether a shared document's changes reached
+the server.
 
 ## mountEditor
 
@@ -535,6 +537,14 @@ later never finds what was said of an old crossing beside the counter as it is n
 loads once the text reaches 60% of the limit, as the editor opens if it opens past that (a draft that
 comes back too), so it is in by the time the counter shows; if it cannot load, no counter shows, and
 the next threshold the text crosses tries again. The host's count needs none of it.
+
+A page can also tell when a file is still on its way into the document, to hold its Save back
+meanwhile, or to ask before it closes: `onPendingUploadsChange(count)` tells it how many files are on
+their way each time the number changes, and `handle.pendingUploads()` gives the number at once. Each
+file counts from the moment its place is held, before its card shows (Uploads above), until it is in,
+called off, removed or refused; a failed one still counts, as it waits for Retry or Remove. A
+replacement and a slider's new pictures count too, each until it is in, or not. Taking the editor
+out ends them all, and the count goes back to 0.
 
 ## Values
 

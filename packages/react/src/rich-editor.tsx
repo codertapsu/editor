@@ -38,6 +38,7 @@ export function RichEditor(props: RichEditorProps) {
   const onEditingChange = useCallback((editing: boolean) => latest.current.onEditingChange?.(editing), []);
   const onLocalEdit = useCallback(() => latest.current.onLocalEdit?.(), []);
   const onCharacterCountChange = useCallback((count: number) => latest.current.onCharacterCountChange?.(count), []);
+  const onPendingUploadsChange = useCallback((count: number) => latest.current.onPendingUploadsChange?.(count), []);
   const onContentError = useCallback(
     (disableCollaboration: () => void) => latest.current.onContentError?.(disableCollaboration),
     [],
@@ -68,6 +69,7 @@ export function RichEditor(props: RichEditorProps) {
         characterLimit={props.characterLimit}
         // Only while the host follows the count: else nothing counts for it.
         onCharacterCountChange={props.onCharacterCountChange ? onCharacterCountChange : undefined}
+        onPendingUploadsChange={onPendingUploadsChange}
         onContentError={onContentError}
         allowedSchema={allowedSchema}
       />

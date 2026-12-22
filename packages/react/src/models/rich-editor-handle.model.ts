@@ -34,6 +34,12 @@ export interface RichEditorHandle {
    */
   characterCount(): number;
   /**
+   * How many files are on their way into the document now, as
+   * RichEditorProps.onPendingUploadsChange counts them: what is saved now
+   * misses them.
+   */
+  pendingUploads(): number;
+  /**
    * A live note's editor only: whether every change made in it has reached
    * the server. True at once when nothing waits; else the server is asked,
    * and its answer awaited for up to `timeout` ms. False while changes wait

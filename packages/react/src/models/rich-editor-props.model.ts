@@ -118,6 +118,17 @@ export interface RichEditorProps {
    * characterCount() gives the number at once, for the moment of sending.
    */
   onCharacterCountChange?: (count: number) => void;
+  /**
+   * How many files are on their way into the document, each counted from
+   * the moment its place is held, before its card shows, until it is in,
+   * called off, removed or refused: a failed one too, as it waits for Retry
+   * or Remove; and a replacement, and an image slider's new pictures, each
+   * until it is in, or not. Told each time the number changes, so that a
+   * host can hold its Save back meanwhile, since what it would save misses
+   * them; the handle's pendingUploads() gives the number at once. Taking
+   * the editor out ends them all: told 0 if it was more.
+   */
+  onPendingUploadsChange?: (count: number) => void;
   /** A shared document did not fit the schema (a newer app wrote it): stop writing to it. */
   onContentError?: (disableCollaboration: () => void) => void;
   /**
