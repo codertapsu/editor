@@ -150,14 +150,16 @@ editor takes edits. If the upload fails, the card says so, with Retry, which sen
 and Remove. The notice under the editor, which screen readers read out, names each file as it goes in,
 fails, or cannot be put in where it was to go, after any refusal of the files that came with it; the
 card's own words are shown, not read out, and its buttons are described by the file's name. Files that
-came together go in in their order, however their uploads finish, and only the last is selected; at
-most two pictures are made ready at a time, the others saying "Preparing…" until their turn. A
-carousel's new slides and a replacement say how far they have got in the notice under the editor
-instead. The code that sends files (the checks below, the cards, and what makes pictures smaller and
-takes their location out) is a chunk of its own, loaded with the first file that goes, not with the
-editor. A paste or a drop is taken at once, and the place the files go to is held from then on, through
-every edit; the first time, their cards, and any refusal, show a moment later. If that chunk cannot be
-loaded, the notice under the editor says the files did not upload, and the next file loads it again.
+came together go in in their order, however their uploads finish, and only the last is selected, unless
+the selection moved while they uploaded (someone typed on, or went elsewhere): then it stays where it
+is, so that a sentence typed meanwhile is not cut in two. At most two pictures are made ready at a
+time, the others saying "Preparing…" until their turn. A carousel's new slides and a replacement say
+how far they have got in the notice under the editor instead. The code that sends files (the checks
+below, the cards, and what makes pictures smaller and takes their location out) is a chunk of its own,
+loaded with the first file that goes, not with the editor. A paste or a drop is taken at once, and the
+place the files go to is held from then on, through every edit; the first time, their cards, and any
+refusal, show a moment later. If that chunk cannot be loaded, the notice under the editor says the
+files did not upload, and the next file loads it again.
 
 Files come from the pickers, several at a time for pictures and files (one video at a time), from a
 paste and from a drop, where they go in where they were dropped. A paste takes the files on the

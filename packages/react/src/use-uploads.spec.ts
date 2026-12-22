@@ -704,6 +704,92 @@ describe('uploads in the editor', () => {
     expect(selection instanceof NodeSelection && selection.node.attrs['src']).toBe('https://example.com/3.png');
   });
 
+  it('leaves the selection where someone typed on while a picture pasted there uploaded: the sentence stays whole', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('chụp.png', 'image/png')]) });
+    await until(() => asked.length === 1);
+
+    tiptap().commands.insertContent(' ba bốn');
+    asked[0]!.resolve('https://example.com/chup.png');
+    await until(() => cards().length === 0);
+    expect(tiptap().state.selection).toBeInstanceOf(TextSelection);
+    expect(tiptap().state.selection.from).toBe(endOf('Hai ba bốn'));
+    tiptap().commands.insertContent(' năm');
+
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai ba bốn năm', 'image:https://example.com/chup.png', 'p:']);
+  });
+
+  it('leaves the selection in the line someone went to and typed in while a picture uploaded', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('chụp.png', 'image/png')]) });
+    await until(() => asked.length === 1);
+
+    tiptap().commands.setTextSelection(endOf('Một'));
+    tiptap().commands.insertContent(' và');
+    asked[0]!.resolve('https://example.com/chup.png');
+    await until(() => cards().length === 0);
+    expect(tiptap().state.selection).toBeInstanceOf(TextSelection);
+    expect(tiptap().state.selection.from).toBe(endOf('Một và'));
+    tiptap().commands.insertContent(' nữa');
+
+    expect(blocks(handle.getJSON())).toEqual(['p:Một và nữa', 'p:Hai', 'image:https://example.com/chup.png', 'p:']);
+  });
+
+  it('takes the selection pictures came with as they came, not once what sends them has loaded', async () => {
+    let loaded: () => void = () => undefined;
+    loading.held = new Promise<void>((resolve) => {
+      loaded = resolve;
+    });
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('chụp.png', 'image/png')]) });
+
+    // Typed on while what sends files loads, the first time one goes: no upload asked for yet.
+    tiptap().commands.insertContent(' ba');
+    await pause(20);
+    expect(asked).toEqual([]);
+    loaded();
+    await until(() => asked.length === 1);
+    asked[0]!.resolve('https://example.com/chup.png');
+    await until(() => cards().length === 0);
+
+    expect(tiptap().state.selection).toBeInstanceOf(TextSelection);
+    expect(tiptap().state.selection.from).toBe(endOf('Hai ba'));
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai ba', 'image:https://example.com/chup.png', 'p:']);
+  });
+
+  it('selects the last of the pictures dropped before the selection, left as they came while their blocks moved it', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    const { view } = tiptap();
+    // jsdom lays nothing out: the point dropped at is in "Một", the selection at the end of "Hai".
+    view.posAtCoords = () => ({ pos: 2, inside: -1, affinity: 0 });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    fire(view.dom, 'drop', {
+      dataTransfer: transfer([file('1.png', 'image/png'), file('2.png', 'image/png')]),
+      clientX: 10,
+      clientY: 10,
+    });
+    await until(() => asked.length === 2);
+
+    askedFor('1.png').resolve('https://example.com/1.png');
+    await until(() => cards().length === 1);
+    // Not the last: the selection stays at the end of "Hai", one block further on.
+    expect(tiptap().state.selection.from).toBe(endOf('Hai'));
+    askedFor('2.png').resolve('https://example.com/2.png');
+    await until(() => cards().length === 0);
+
+    expect(blocks(handle.getJSON())).toEqual([
+      'p:Một',
+      'image:https://example.com/1.png',
+      'image:https://example.com/2.png',
+      'p:Hai',
+    ]);
+    const { selection } = tiptap().state;
+    expect(selection instanceof NodeSelection && selection.node.attrs['src']).toBe('https://example.com/2.png');
+  });
+
   it('puts pictures picked for a new image slider in one slider, in their order', async () => {
     const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
     tiptap().commands.setTextSelection(endOf('Hai'));

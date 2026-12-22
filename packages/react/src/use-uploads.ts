@@ -176,8 +176,10 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
           return;
         }
         // Their place, held from now on, and followed as a card's is, until
-        // their cards take it.
+        // their cards take it; and the selection as they came, now, since
+        // the person may type on while what sends them loads.
         const held = nextId();
+        const since = target.state.selection;
         target.view.dispatch(
           addCards(target.state.tr, [
             {
@@ -194,7 +196,7 @@ export function useUploads(editor: Editor | null, options: UploadsOptions): Uplo
         );
         void senderFor().then((loaded) => {
           if (loaded) {
-            loaded.insert(files, at, held);
+            loaded.insert(files, at, held, since);
 
             return;
           }

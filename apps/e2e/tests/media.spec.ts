@@ -114,14 +114,12 @@ test('two pictures picked at once show as cards, then go in in their order', asy
   await expect(page.getByTestId('stored-value')).toContainText('/editor/uploads/');
 });
 
-test('a picture pasted with no text goes in as a picture', async ({ page, press }) => {
-  const editor = documentEditor(page);
-  await caretAtEnd(editor.locator('p').last(), press);
-  // A screenshot on the clipboard: a file, and no text.
-  const pasted = await editor.evaluate(
-    (element, bytes) => {
+/** Pastes a screenshot into `editor` where its caret is: a file named `name`, `width` × 24, and no text. Whether the editor took it. */
+const pasteScreenshot = (editor: Locator, name: string, width: number): Promise<boolean> =>
+  editor.evaluate(
+    (element, [fileName, bytes]) => {
       const transfer = new DataTransfer();
-      transfer.items.add(new File([new Uint8Array(bytes)], 'chụp.png', { type: 'image/png' }));
+      transfer.items.add(new File([new Uint8Array(bytes)], fileName, { type: 'image/png' }));
       const event = new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true });
       if (event.clipboardData !== transfer) {
         // An engine that takes no clipboard into a made event.
@@ -130,13 +128,38 @@ test('a picture pasted with no text goes in as a picture', async ({ page, press 
       element.dispatchEvent(event);
       return event.defaultPrevented;
     },
-    Array.from(png(40, 24, [22, 163, 74])),
+    [name, Array.from(png(width, 24, [22, 163, 74]))] as const,
   );
 
-  expect(pasted).toBe(true);
+test('a picture pasted with no text goes in as a picture', async ({ page, press }) => {
+  const editor = documentEditor(page);
+  await caretAtEnd(editor.locator('p').last(), press);
+
+  expect(await pasteScreenshot(editor, 'chụp.png', 40)).toBe(true);
   await expect(editor.getByRole('group', { name: 'chụp.png' })).toBeVisible();
   await expect(editor.locator('img[alt="chụp.png"]')).toHaveJSProperty('naturalWidth', 40);
   await expect(editor.locator('.zre-upload')).toHaveCount(0);
+});
+
+test('typing on while a pasted picture uploads keeps the sentence whole', async ({ page, press }) => {
+  const editor = documentEditor(page);
+  const line = editor.locator('p').last();
+  await caretAtEnd(line, press);
+  const start = (await line.textContent()) ?? '';
+
+  expect(await pasteScreenshot(editor, 'chụp.png', 40)).toBe(true);
+  await expect(editor.getByRole('group', { name: 'chụp.png' })).toBeVisible();
+  // Typed on while it uploads, and once it is in: the caret stays in the line.
+  await page.keyboard.type(' một hai ba');
+  await expect(editor.locator('img[alt="chụp.png"]')).toHaveJSProperty('naturalWidth', 40);
+  await page.keyboard.type(' bốn năm');
+
+  const typed = editor.locator('p', { hasText: 'một hai ba' });
+  await expect(typed).toHaveText(`${start} một hai ba bốn năm`);
+  // The picture after the line, as it went in where the caret was.
+  expect(await typed.evaluate((element) => element.nextElementSibling?.querySelector('img')?.getAttribute('alt'))).toBe(
+    'chụp.png',
+  );
 });
 
 test('a file dropped on the editor goes in where it was dropped', async ({ page }) => {

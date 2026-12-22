@@ -1,6 +1,6 @@
 import type { Editor, JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import type { RefObject } from 'react';
 
 import { DEFAULT_MAX_FILE_SIZE } from './editor-host.js';
@@ -64,9 +64,11 @@ export interface UploadEngine {
    * where the hook held their place (`held`, in UploadCards), in its order
    * among the cards there, then made ready and uploaded, each block in
    * once its file is. Only while the editor takes edits: otherwise the
-   * place goes, and a notice says why.
+   * place goes, and a notice says why. `since` is the selection as they
+   * came, taken then by the hook: the last is selected once in only while
+   * the selection is still that one.
    */
-  insert: (files: readonly File[], target: UploadTarget, held: number) => void;
+  insert: (files: readonly File[], target: UploadTarget, held: number, since: Selection) => void;
   /** One file uploaded behind the notice under the editor (Uploads.send). */
   send: (file: File, kind: MediaKind) => Promise<SentFile>;
   /** A carousel's new slides, each uploaded in turn (Uploads.slides). */
@@ -119,6 +121,12 @@ interface Batch {
   jobs: Job[];
   /** Why those refused were, as the notice said it. */
   said: string[];
+  /**
+   * The selection as they came, followed through the blocks of theirs that
+   * went in since: another once someone typed on, or went elsewhere, and
+   * then none of them takes it.
+   */
+  since: Selection;
 }
 
 /** Nothing else has focus: the page has none, or this editor (its own controls too) has it. */
@@ -399,9 +407,11 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
    * at the card's place now (were the card gone, where the selection is),
    * as the "+" sheet's blocks go in (insertBlock), the "/query" typed for
    * it replaced if it is still there. Selected if it is the last of those
-   * that came with it; otherwise the selection stays where it was. Only
-   * while the editor takes edits: otherwise the card goes, and a notice
-   * says why.
+   * that came with it, and the selection is still the one they came with
+   * (Batch.since): one that moved since, as someone typed on, or went
+   * elsewhere, stays where it is, so that a sentence typed while the file
+   * uploaded is not cut in two. Only while the editor takes edits:
+   * otherwise the card goes, and a notice says why.
    */
   const land = (job: Job, src: string) => {
     const target = editorNow();
@@ -426,8 +436,9 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     // the file uploaded (another field): then nothing scrolls or moves
     // focus.
     const free = focusFree(target.view.dom);
-    const select = isLast(job);
     const before = state.selection;
+    const still = before.eq(job.batch.since);
+    const select = still && isLast(job);
     const put = (tr: Transaction, pos: number) => {
       const block = tr.doc.nodeAt(pos);
       const slide = carousel ? block?.firstChild : null;
@@ -450,6 +461,10 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       range.from,
     ).run();
     jobs.delete(job.id);
+    if (still) {
+      // Where this block left it, for the next of theirs to find.
+      job.batch.since = target.state.selection;
+    }
     const name = job.file.name;
     if (cardPlace(target.state, job.id)) {
       // Refused (the schema the editor may write is older now): nothing went in.
@@ -712,7 +727,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     }
   };
 
-  const insert = (picked: readonly File[], at: UploadTarget, held: number) => {
+  const insert = (picked: readonly File[], at: UploadTarget, held: number, since: Selection) => {
     const target = editorNow();
     const place = target ? cardPlace(target.state, held) : null;
     if (!target || !place) {
@@ -741,7 +756,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     if (said.length > 0) {
       notify(said.join(' '));
     }
-    const batch: Batch = { jobs: [], said };
+    const batch: Batch = { jobs: [], said, since };
     const places: UploadCardPlace[] = going.map(({ file, media, prepared }) => {
       const job: Job = {
         id: nextId(),
