@@ -113,8 +113,10 @@ export default [
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
   // The counts and find and replace, together, take the first load past 68 kB, to 68.29 kB: raised by
-  // the second of them to land, find and replace, to what it measures with both plus about 1 kB.
-  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '69.3 kB', { entry: ['index'] }),
+  // the second of them to land, find and replace, to what it measures with both plus about 1 kB. What
+  // must answer a paste or a drop of files at once, and hold their place while what sends them loads,
+  // takes it to 69.73 kB: raised by the media pipeline to what it measures plus about 1 kB.
+  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '70.7 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
   // chunks below: raised with each, to what it measures with them plus about 1 kB.
