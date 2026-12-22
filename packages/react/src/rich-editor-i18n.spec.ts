@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 import { EditorHostProvider } from './editor-host.js';
 import type { EditorHost } from './models/editor-host.model.js';
-import { editorWord, interpolate, useEditorI18n } from './rich-editor-i18n.js';
+import { addEditorWords, editorWord, type EditorTranslate, interpolate, useEditorI18n } from './rich-editor-i18n.js';
 
 /** Waits on real timers: React schedules its commits. */
 async function until(check: () => boolean, timeoutMs = 2000): Promise<void> {
@@ -44,6 +44,20 @@ describe('editorWord', () => {
   it('gives nothing for a key it has no word for', () => {
     expect(editorWord('vi', 'rich-editor.no-such-word')).toBeUndefined();
     expect(editorWord('en', 'labels.retry')).toBeUndefined();
+  });
+});
+
+describe('addEditorWords', () => {
+  it("adds a chunk's Vietnamese, which every word asked for after it finds, and no English", () => {
+    expect(editorWord('vi', 'rich-editor.spec-later')).toBeUndefined();
+
+    addEditorWords({ 'rich-editor.spec-later': 'Để sau' });
+
+    expect(editorWord('vi', 'rich-editor.spec-later')).toBe('Để sau');
+    expect(editorWord('en', 'rich-editor.spec-later')).toBeUndefined();
+    // The first load's words, and the read view's, are as they were.
+    expect(editorWord('vi', 'rich-editor.code-plain')).toBe('Văn bản thuần');
+    expect(editorWord('vi', 'rich-content.contents')).toBe('Mục lục');
   });
 });
 
@@ -126,5 +140,25 @@ describe('useEditorI18n', () => {
 
     render(languageHost('vi').host, 'rich-editor.no-such-word', 'Pick {{ language }}');
     await until(() => element.textContent === 'Pick Go');
+  });
+
+  it("gives a chunk's words, once it has added them, to a translator made before, and to what draws after", async () => {
+    // The translator of an editor drawn before the chunk came, kept as its root keeps it.
+    const kept: { t: EditorTranslate | null } = { t: null };
+    function Keep() {
+      kept.t = useEditorI18n();
+
+      return null;
+    }
+    root.render(createElement(EditorHostProvider, { host: languageHost('vi').host }, createElement(Keep)));
+    await until(() => kept.t?.('rich-content.contents', 'Contents') === 'Mục lục');
+    const before = kept.t!;
+    expect(before('rich-editor.spec-sheet', 'Sheet: {{ language }}', { language: 'Go' })).toBe('Sheet: Go');
+
+    addEditorWords({ 'rich-editor.spec-sheet': 'Trang: {{ language }}' });
+
+    expect(before('rich-editor.spec-sheet', 'Sheet: {{ language }}', { language: 'Go' })).toBe('Trang: Go');
+    render(languageHost('vi').host, 'rich-editor.spec-sheet', 'Sheet: {{ language }}');
+    await until(() => element.textContent === 'Trang: Go');
   });
 });

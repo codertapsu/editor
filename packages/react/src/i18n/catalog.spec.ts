@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, posix, relative, sep } from 'node:path';
 
 import { CALLOUT_VARIANTS, PALETTE } from '@codertapsu/editor-core';
 
@@ -17,6 +17,13 @@ import { VI } from './vi.js';
 // rich-content-texts.ts. This keeps them whole: the same keys in both
 // languages with the same placeholders, a word for every key the code asks
 // for and none it never asks for, and beside each key the catalog's English.
+//
+// The Vietnamese is split as the code loads. vi.ts, in the first load, has
+// every word the first load asks for; a chunk that loads later may bring the
+// words only its own modules ask for, in a catalog of its own, which its
+// entry module exports and the code that loads it adds to the editor's as it
+// comes (addEditorWords). Which modules load when is read from their
+// imports, as a bundler reads them.
 
 /** The packages folder: the editor's sources are in react/src, the read view's in render/src. */
 const PACKAGES = join(__dirname, '../../..');
@@ -30,9 +37,31 @@ const byKey = (texts: RichContentTexts): Record<string, string> =>
     ]),
   );
 
+/** A catalog a chunk brings: its words, and the chunk that brings them. */
+interface ChunkCatalog {
+  /** The module the chunk's import() loads, under react/src: it exports the table, which its loader adds. */
+  entry: string;
+  /** The catalog's module, under react/src, and the name it exports its table under. */
+  catalog: string;
+  table: string;
+  words: Readonly<Record<string, string>>;
+}
+
+/** Each chunk's catalog, by the chunk entry that exports it: the code that loads the entry adds it. */
+const CHUNK_CATALOGS: readonly ChunkCatalog[] = [];
+
+/** The Vietnamese catalogs, the first load's and each chunk's: between them, each key of en.ts once. */
+const VIETNAMESE_CATALOGS: readonly Readonly<Record<string, string>>[] = [
+  VI,
+  ...CHUNK_CATALOGS.map(({ words }) => words),
+];
+
 const CATALOGS: Readonly<Record<'vi' | 'en', Readonly<Record<string, string>>>> = {
   en: { ...EN, ...byKey(ENGLISH_TEXTS) },
-  vi: { ...VI, ...byKey(VIETNAMESE_TEXTS) },
+  vi: {
+    ...Object.fromEntries(VIETNAMESE_CATALOGS.flatMap((words) => Object.entries(words))),
+    ...byKey(VIETNAMESE_TEXTS),
+  },
 };
 
 /** The keys the code builds from a value, each with the values it builds them from. */
@@ -88,19 +117,98 @@ const unquote = (literal: string): string => literal.slice(1, -1).replace(/\\(.)
 const placeholders = (text: string): string[] =>
   Array.from(text.matchAll(/\{\{\s*([^{}\s]+)\s*\}\}/g), ([, name]) => name ?? '').sort();
 
+const walk = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : [path];
+  });
+
+/** The editor's catalogs: every module in react/src/i18n but the specs. */
+const CATALOG = /[/\\]react[/\\]src[/\\]i18n[/\\]/;
+
 /** Each of the editor's and the read view's own modules: not a spec or a catalog. */
 function sources(): { file: string; text: string }[] {
-  const walk = (dir: string): string[] =>
-    readdirSync(dir).flatMap((name) => {
-      const path = join(dir, name);
-      return statSync(path).isDirectory() ? walk(path) : [path];
-    });
-
   return ['react/src', 'render/src']
     .flatMap((folder) => walk(join(PACKAGES, folder)))
     .filter((path) => /\.(ts|tsx|html)$/.test(path) && !/\.spec\.tsx?$/.test(path))
-    .filter((path) => !/[/\\]i18n[/\\](en|vi)\.ts$/.test(path))
+    .filter((path) => !CATALOG.test(path))
     .map((path) => ({ file: relative(PACKAGES, path), text: readFileSync(path, 'utf8') }));
+}
+
+/** The keys a module asks for: each written out, and each it builds from a value (TEMPLATES). */
+function asksFor(text: string): string[] {
+  const keys = Array.from(text.matchAll(new RegExp(KEY, 'g')), ([, key]) => key ?? '');
+  for (const [, template = ''] of text.matchAll(TEMPLATE)) {
+    keys.push(...(TEMPLATES[template] ?? []).map((value) => template.replace(/\$\{[^}]+\}/, value)));
+  }
+
+  return keys;
+}
+
+/** The editor's modules, the catalogs among them and the specs aside, each by its path under react/src. */
+const REACT = join(PACKAGES, 'react/src');
+const MODULES: ReadonlyMap<string, string> = new Map(
+  walk(REACT)
+    .filter((path) => /\.tsx?$/.test(path) && !/\.spec\.tsx?$/.test(path))
+    .map((path) => [relative(REACT, path).split(sep).join('/'), readFileSync(path, 'utf8')]),
+);
+
+/** The package's entries, as package.json exports them, each by its source: ./dist/index.js is index.ts. */
+const { exports: EXPORTS } = JSON.parse(readFileSync(join(PACKAGES, 'react/package.json'), 'utf8')) as {
+  exports: Record<string, string | { default: string }>;
+};
+const ENTRIES: readonly string[] = Object.values(EXPORTS).flatMap((target) =>
+  typeof target === 'string' ? [] : [target.default.replace(/^\.\/dist\//, '').replace(/\.js$/, '.ts')],
+);
+
+/** Each import or export from a specifier, `type` when it is erased; and a bare import. */
+const STATICS =
+  /(?:^|[\s;])(?:import|export)(\s+type)?\s[^'";]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|[\s;])import\s*['"]([^'"]+)['"]/g;
+/** Each import(), `typeof` when it only names a type. */
+const DYNAMICS = /(typeof\s+)?\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)?['"]([^'"]+)['"]/g;
+
+/** The editor's module a relative specifier names from `from`: './x.js' is x.ts or x.tsx, as tsc builds it. */
+function moduleOf(from: string, specifier: string): string {
+  const base = posix.join(posix.dirname(from), specifier).replace(/\.js$/, '');
+  return MODULES.has(`${base}.tsx`) ? `${base}.tsx` : `${base}.ts`;
+}
+
+/** The editor's modules `module` imports in the way `pattern` reads: none that only names a type. */
+function importsOf(module: string, pattern: RegExp): string[] {
+  return Array.from(MODULES.get(module)?.matchAll(pattern) ?? [], ([, erased, specifier, bare]) =>
+    !erased && (specifier ?? bare ?? '').startsWith('.') ? [moduleOf(module, specifier ?? bare ?? '')] : [],
+  ).flat();
+}
+
+/**
+ * When the editor's modules load, as a bundler splits them: the first load
+ * is what the entries reach by static imports alone, since an import()
+ * starts a chunk, which an app loads only when it runs, and a type import
+ * is erased. A chunk is what its import()'s module reaches the same way,
+ * less the first load, which the app has by then.
+ */
+function loading(): { first: ReadonlySet<string>; chunks: ReadonlyMap<string, ReadonlySet<string>> } {
+  const reach = (from: readonly string[], loaded: ReadonlySet<string>): Set<string> => {
+    const found = new Set<string>();
+    const visit = (module: string) => {
+      if (!found.has(module) && !loaded.has(module)) {
+        found.add(module);
+        importsOf(module, STATICS).forEach(visit);
+      }
+    };
+    from.forEach(visit);
+
+    return found;
+  };
+  const first = reach(ENTRIES, new Set());
+  const chunks = new Map(
+    [...MODULES.keys()]
+      .flatMap((module) => importsOf(module, DYNAMICS))
+      .filter((entry) => !first.has(entry))
+      .map((entry) => [entry, reach([entry], first)] as const),
+  );
+
+  return { first, chunks };
 }
 
 describe("the editor's own words", () => {
@@ -122,23 +230,12 @@ describe("the editor's own words", () => {
   });
 
   it('has a word for every key its code asks for, and none it never asks for', () => {
-    const asked = new Set<string>();
-    const unknownTemplates: string[] = [];
-    for (const { file, text } of files) {
-      for (const [, key] of text.matchAll(new RegExp(KEY, 'g'))) {
-        asked.add(key ?? '');
-      }
-      for (const [, template] of text.matchAll(TEMPLATE)) {
-        const values = TEMPLATES[template ?? ''];
-        if (!values) {
-          unknownTemplates.push(`${file}: ${template}`);
-          continue;
-        }
-        for (const value of values) {
-          asked.add((template ?? '').replace(/\$\{[^}]+\}/, value));
-        }
-      }
-    }
+    const asked = new Set(files.flatMap(({ text }) => asksFor(text)));
+    const unknownTemplates = files.flatMap(({ file, text }) =>
+      Array.from(text.matchAll(TEMPLATE), ([, template = '']) => template)
+        .filter((template) => !TEMPLATES[template])
+        .map((template) => `${file}: ${template}`),
+    );
     const catalog = Object.keys(CATALOGS.en);
 
     expect({
@@ -204,5 +301,95 @@ describe("the editor's own words", () => {
     const takes = /\bimport\s+(?!type\b)[^;]*?\bfrom\s*['"][^'"]*\/en(?:\.js)?['"]/;
 
     expect(files.filter(({ text }) => takes.test(text)).map(({ file }) => file)).toEqual([]);
+  });
+});
+
+describe('the Vietnamese, split as the code loads', () => {
+  const { first, chunks } = loading();
+  /** The modules that ask for words, by their paths under react/src: every one but the catalogs. */
+  const askers = [...MODULES].filter(([module]) => !module.startsWith('i18n/'));
+
+  it('reads the first load from the entries, and each chunk from its import()', () => {
+    // The graph covers the editor, not a few of its modules.
+    expect(ENTRIES).toEqual(expect.arrayContaining(['index.ts', 'collab.ts', 'prettier.ts']));
+    expect(first.has('rich-editor-root.tsx')).toBe(true);
+    expect(first.has('i18n/vi.ts')).toBe(true);
+    expect(chunks.get('mobile/history-sheet.tsx')?.has('editor/history-list.ts')).toBe(true);
+    expect(chunks.get('shortcuts-chunk.ts')?.has('editor/shortcuts.ts')).toBe(true);
+  });
+
+  it('has in the first load every word a module of the first load asks for, so none waits for a chunk', () => {
+    const main = new Set([...Object.keys(VI), ...Object.keys(byKey(VIETNAMESE_TEXTS))]);
+    const missing = askers
+      .filter(([module]) => first.has(module))
+      .flatMap(([module, text]) =>
+        asksFor(text)
+          .filter((key) => !main.has(key))
+          .map((key) => `${module}: ${key}`),
+      );
+    // The host's words, which its page asks for through useEditorI18n whenever it likes.
+    const host = Object.keys(EN).filter((key) => FOR_THE_HOST.test(key) && !main.has(key));
+
+    expect({ missing, host }).toEqual({ missing: [], host: [] });
+  });
+
+  it("has each chunk's words asked for only by modules that load with them", () => {
+    // A module loads with a chunk's words when it is in that chunk, and in no
+    // chunk that loads without the chunk's entry, whose coming brings them.
+    const withWords = (module: string, entry: string) =>
+      Boolean(chunks.get(entry)?.has(module)) &&
+      [...chunks.values()].every((loaded) => !loaded.has(module) || loaded.has(entry));
+    const elsewhere = CHUNK_CATALOGS.flatMap(({ entry, words }) =>
+      askers
+        .filter(([module]) => !withWords(module, entry))
+        .flatMap(([module, text]) =>
+          asksFor(text)
+            .filter((key) => Object.hasOwn(words, key))
+            .map((key) => `${module}: ${key}`),
+        ),
+    );
+
+    expect(elsewhere).toEqual([]);
+  });
+
+  it('has no word in two catalogs', () => {
+    const keys = VIETNAMESE_CATALOGS.flatMap((words) => Object.keys(words));
+
+    expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
+  });
+
+  it("has in its catalogs together exactly en.ts's keys", () => {
+    const keys = VIETNAMESE_CATALOGS.flatMap((words) => Object.keys(words));
+
+    expect([...new Set(keys)].sort()).toEqual(Object.keys(EN).sort());
+  });
+
+  it("has each chunk's catalog exported by the chunk's entry, and added by each module that loads it", () => {
+    // The words go by a value the app takes from the chunk: a bare import
+    // that added them, or a call at the top of an entry that only re-exports,
+    // would be dropped by a production build (addEditorWords in
+    // rich-editor-i18n.ts says why); and a static import anywhere else would
+    // put them in another load.
+    const EXPORTED = /\bexport\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
+    const wrong = CHUNK_CATALOGS.flatMap(({ entry, catalog, table }) => {
+      const exported = Array.from((MODULES.get(entry) ?? '').matchAll(EXPORTED)).some(
+        ([, names = '', specifier = '']) =>
+          moduleOf(entry, specifier) === catalog && names.split(',').some((name) => name.trim() === table),
+      );
+      const adds = new RegExp(String.raw`\baddEditorWords\(\s*\w+\.${table}\s*\)`);
+      const loaders = [...MODULES.keys()].filter((module) => importsOf(module, DYNAMICS).includes(entry));
+      const importers = [...MODULES.keys()].filter((module) => importsOf(module, STATICS).includes(catalog));
+
+      return [
+        ...(chunks.has(entry) ? [] : [`${entry}: no chunk's import()`]),
+        ...(exported ? [] : [`${entry}: no export of ${table} from ${catalog}`]),
+        ...loaders
+          .filter((module) => !adds.test(MODULES.get(module) ?? ''))
+          .map((module) => `${module}: no addEditorWords(….${table})`),
+        ...importers.filter((module) => module !== entry).map((module) => `${module} imports ${catalog}`),
+      ];
+    });
+
+    expect(wrong).toEqual([]);
   });
 });

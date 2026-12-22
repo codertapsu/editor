@@ -55,6 +55,9 @@ though Safari on an iPhone does.
 - **Themeable.** Colors, radii and layers use `--ze-*` custom properties, each with a default where
   it is used.
 - **Both languages.** Every string goes in the Vietnamese and the English catalog, Vietnamese first.
+  A string that only a part loaded later says (a sheet in a chunk of its own) goes in that part's own
+  Vietnamese table, which its loader adds as the chunk arrives (`addEditorWords`), so that the first
+  load does not carry it; `catalog.spec.ts` says which table each string belongs in.
 
 ## Releases
 
