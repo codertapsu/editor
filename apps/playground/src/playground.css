@@ -178,6 +178,15 @@ body {
   color: var(--ze-text, #1f2328);
 }
 
+/* A select too wide for the row beside its name (the next AI answer's, on a phone) goes under it. */
+.pg-controls label {
+  flex-wrap: wrap;
+}
+
+.pg-controls select {
+  max-width: 100%;
+}
+
 .pg-check input {
   width: 20px;
   height: 20px;

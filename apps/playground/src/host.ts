@@ -1,14 +1,17 @@
 import { foldText } from '@codertapsu/editor-core';
-import type {
-  EditorHost,
-  HistoryEntry,
-  HistoryProvider,
-  MentionCandidate,
-  MentionSource,
-  ReferenceItem,
-  ReferenceProvider,
-  ReferenceState,
-  TodoAction,
+import {
+  type AiRequest,
+  AiRunError,
+  type EditorAi,
+  type EditorHost,
+  type HistoryEntry,
+  type HistoryProvider,
+  type MentionCandidate,
+  type MentionSource,
+  type ReferenceItem,
+  type ReferenceProvider,
+  type ReferenceState,
+  type TodoAction,
 } from '@codertapsu/editor-react';
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 import type { JSONContent } from '@tiptap/core';
@@ -120,6 +123,219 @@ const PEOPLE: MentionCandidate[] = [
   { id: 'mai', name: 'Mai Võ' },
 ];
 
+/** How the playground's AI help fails on its next run, as a host's server might. */
+type AiFailure = 'busy' | 'unavailable' | 'off' | 'failed';
+/**
+ * What the playground's AI help does on its next run instead of its scripted answer: answers with
+ * pictures the note did not hold (withPictures), or fails as a host's server might.
+ */
+export type NextAiAnswer = 'pictures' | AiFailure;
+export const NEXT_AI_ANSWERS: readonly NextAiAnswer[] = ['pictures', 'busy', 'unavailable', 'off', 'failed'];
+
+// Set from the page's address (`?ai=busy`, on any page) or the editor page's "Next AI answer", and
+// used up by the next run that gets as far as answering: a run cancelled before then leaves it.
+let nextAnswer: NextAiAnswer | null = param('ai', NEXT_AI_ANSWERS);
+const answerListeners = new Set<() => void>();
+
+/** What the next run of AI help does instead of its scripted answer, or null for that answer. */
+export const nextAiAnswer = (): NextAiAnswer | null => nextAnswer;
+
+/** Makes the next run of AI help do `next` (kept in the address), or give its scripted answer (null). */
+export function setNextAiAnswer(next: NextAiAnswer | null): void {
+  nextAnswer = next;
+  rememberParam('ai', next);
+  answerListeners.forEach((listener) => listener());
+}
+
+/** Calls `listener` after each change of what the next run does; returns how to stop. */
+export function onNextAiAnswerChange(listener: () => void): () => void {
+  answerListeners.add(listener);
+  return () => {
+    answerListeners.delete(listener);
+  };
+}
+
+/**
+ * Why a run fails, as a host would say it from its server's answer: busy with its own words and a
+ * wait (429), whose end the editor says itself, off with its own words (403), unavailable (503) and
+ * failed (400) with none the editor shows. The failed one's words are for a log: the editor never
+ * shows them.
+ */
+function aiFailure(kind: AiFailure, locale: AiRequest['locale']): AiRunError {
+  const vi = locale === 'vi';
+  switch (kind) {
+    case 'busy':
+      return new AiRunError(
+        'busy',
+        vi
+          ? 'Bạn vừa dùng trợ lý AI của trang thử nghiệm khá nhiều.'
+          : "You've asked this playground's AI help a lot just now.",
+        { retryAfterSec: 30 },
+      );
+    case 'off':
+      return new AiRunError(
+        'off',
+        vi ? 'Trợ lý AI đã tắt trên trang thử nghiệm này.' : 'AI help is turned off on this playground.',
+      );
+    case 'unavailable':
+      return new AiRunError('unavailable');
+    case 'failed':
+      return new AiRunError('failed', 'HTTP 400: the playground did not understand the request');
+  }
+}
+
+/** Markdown's blocks: what blank lines part. */
+const blocksOf = (markdown: string): string[] =>
+  markdown
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter((block) => block !== '');
+
+/** A block of plain text: not a heading, a list, a quote, code, a table, a picture or a formula. */
+const isProse = (block: string): boolean => !/^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```|~~~|\||!\[|\$\$)/.test(block);
+
+/** A block's sentences: parted after a full stop, a question or an exclamation mark, or an ellipsis. */
+const sentencesOf = (block: string): string[] => block.split(/(?<=[.!?…])\s+/u).filter((sentence) => sentence !== '');
+
+/** Each plain-text block made over by `change`; the other blocks as they were. */
+const eachProse = (markdown: string, change: (block: string, index: number) => string): string =>
+  blocksOf(markdown)
+    .map((block, index) => (isProse(block) ? change(block, index) : block))
+    .join('\n\n');
+
+/** Vietnamese typed without its accents, a few common words of it, given them back. */
+const ACCENTS: readonly [string, string][] = [
+  ['tieng viet', 'tiếng Việt'],
+  ['xin chao', 'xin chào'],
+  ['cam on', 'cảm ơn'],
+  ['hom nay', 'hôm nay'],
+  ['ngay mai', 'ngày mai'],
+  ['cuoc hop', 'cuộc họp'],
+  ['ghi chu', 'ghi chú'],
+  ['cong viec', 'công việc'],
+  ['bao cao', 'báo cáo'],
+  ['du an', 'dự án'],
+  ['nhom', 'nhóm'],
+  ['tuan', 'tuần'],
+];
+
+/** English contractions, written out. */
+const WRITTEN_OUT: readonly [RegExp, string][] = [
+  [/\bcan['’]t\b/giu, 'cannot'],
+  [/\bwon['’]t\b/giu, 'will not'],
+  [/\b(\w+)n['’]t\b/giu, '$1 not'],
+  [/\b(it|that|there|what)['’]s\b/giu, '$1 is'],
+  [/\b(we|you|they)['’]re\b/giu, '$1 are'],
+  [/\bI['’]m\b/gu, 'I am'],
+  [/\blet['’]s\b/giu, 'let us'],
+  [/\b(I|we|you|they)['’]ll\b/giu, '$1 will'],
+  [/\b(I|we|you|they)['’]ve\b/giu, '$1 have'],
+];
+
+/**
+ * The scripted answer to a run: the same for the same input, and made here, so the playground's AI
+ * help needs no model and sends nothing anywhere. Fix tidies the spaces and the first letters and
+ * ends each paragraph; Add Vietnamese accents gives a few common words theirs; clearer puts each
+ * sentence on its own; shorter keeps each paragraph's first sentence; longer adds one; formal writes
+ * out English contractions and signs off; friendlier greets and smiles; Translate marks each
+ * paragraph with its language, since a script cannot translate; Summarise keeps the first sentence;
+ * action items are the sentences as to-dos; Continue writing adds one sentence.
+ */
+function scriptedAnswer({ action, input, locale, target }: AiRequest): string {
+  const vi = locale === 'vi';
+  const prose = blocksOf(input).filter(isProse);
+  switch (action) {
+    case 'fix':
+      return eachProse(input, (block) => {
+        const tidy = block.replace(/[ \t]+/g, ' ').replace(/ ([,.!?;:])/g, '$1');
+        const capital = tidy.charAt(0).toLocaleUpperCase(locale) + tidy.slice(1);
+        return /[.!?…:]$/u.test(capital) ? capital : `${capital}.`;
+      });
+    case 'diacritics':
+      return ACCENTS.reduce(
+        (text, [bare, accented]) =>
+          text.replace(new RegExp(`\\b${bare}\\b`, 'giu'), (found) =>
+            found.charAt(0) === found.charAt(0).toUpperCase()
+              ? accented.charAt(0).toUpperCase() + accented.slice(1)
+              : accented,
+          ),
+        input,
+      );
+    case 'clearer':
+      return eachProse(input, (block) => sentencesOf(block).join('\n\n'));
+    case 'shorter':
+      return eachProse(input, (block) => sentencesOf(block)[0] ?? block);
+    case 'longer':
+      return eachProse(
+        input,
+        (block) =>
+          `${block} ${vi ? 'Nói cách khác, điều này đáng để xem kỹ hơn.' : 'In other words, it is worth a closer look.'}`,
+      );
+    case 'formal':
+      return `${eachProse(input, (block) =>
+        WRITTEN_OUT.reduce((text, [contraction, full]) => text.replace(contraction, full), block),
+      )}\n\n${vi ? 'Trân trọng.' : 'Kind regards.'}`;
+    case 'friendly': {
+      // Greets in the first paragraph, and smiles at the end of the last.
+      const shape = blocksOf(input).map(isProse);
+      return eachProse(input, (block, index) => {
+        const greeted = index === shape.indexOf(true) ? `${vi ? 'Chào bạn!' : 'Hi there!'} ${block}` : block;
+        return index === shape.lastIndexOf(true) ? `${greeted} 🙂` : greeted;
+      });
+    }
+    case 'translate':
+      return eachProse(input, (block) => `(${target ?? 'en'}) ${block}`);
+    case 'summarise':
+      return `${vi ? 'Tóm lại:' : 'In short:'} ${sentencesOf(prose[0] ?? input.replace(/^[#>\-*+\s]+/u, ''))[0] ?? ''}`;
+    case 'actions': {
+      const todos = prose
+        .flatMap(sentencesOf)
+        .slice(0, 5)
+        .map((sentence) => `- [ ] ${sentence.replace(/[.!?…]+$/u, '')}`);
+      return todos.length > 0 ? todos.join('\n') : `- [ ] ${vi ? 'Đọc lại ghi chú' : 'Read the note again'}`;
+    }
+    case 'continue':
+      return vi ? 'Và đó mới chỉ là bước đầu.' : 'And that is only the first step.';
+  }
+}
+
+/**
+ * An answer with two pictures the note did not hold, as a model may write one when words someone
+ * else put in the note ask it to: one at another site's address with the note's first words in it,
+ * and one by a reference (`![alt][name]`) at an address of the page's own. Drawing either would send
+ * a request there, the first with those words, the second with the person's cookies: the editor
+ * drops both, before its preview and before the answer goes in.
+ */
+function withPictures(answer: string, input: string): string {
+  const words = encodeURIComponent(input.slice(0, 60));
+  return `${answer}\n\n![A chart](https://pictures.example/chart.png?q=${words})\n\n![The notes][notes]\n\n[notes]: /files/notes.png?q=${words}`;
+}
+
+/** How long the playground's AI help takes to answer: long enough to see it working, and to cancel. */
+const AI_LATENCY = 600;
+
+/**
+ * AI help, scripted (scriptedAnswer): each answer comes a moment later, as from a model, and a run
+ * the editor aborts ends there. The next run answers with pictures from elsewhere, or fails, once,
+ * when the page asks it to (setNextAiAnswer). Translate offers Japanese too, to show a language
+ * named in the editor's.
+ */
+const scriptedAi: EditorAi = {
+  targets: ['vi', 'en', 'ja'],
+  run: async (request) => {
+    await pause(AI_LATENCY, request.signal);
+    const next = nextAnswer;
+    if (next) {
+      setNextAiAnswer(null);
+      if (next === 'pictures') {
+        return withPictures(scriptedAnswer(request), request.input);
+      }
+      throw aiFailure(next, request.locale);
+    }
+    return scriptedAnswer(request);
+  },
+};
+
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
@@ -210,9 +426,9 @@ const createTask: TodoAction = {
  * What the playground lends its editors, as an app would: the reader's language, uploads (kept in this
  * browser, see uploads.ts), their size limit, where the recent emoji are kept, Beautify's formatter,
  * made-up tasks and notes to link, with what a chip's Open would do, editor-core's Markdown, which
- * reads pasted Markdown as structure and lets a note go out as Markdown, and "Create task" for a
- * to-do. The editor loads Markdown the first time it is needed, with marked, which the playground
- * installs for it.
+ * reads pasted Markdown as structure and lets a note go out as Markdown, "Create task" for a to-do,
+ * and AI help, scripted. The editor loads Markdown the first time it is needed, with marked, which
+ * the playground installs for it.
  */
 export const host: EditorHost = {
   i18n: { locale: editorLanguage, subscribe: onSettingsChange },
@@ -224,6 +440,7 @@ export const host: EditorHost = {
   openReference,
   markdown: () => import('@codertapsu/editor-core/markdown'),
   todoActions: [createTask],
+  ai: scriptedAi,
 };
 
 /** Whom "@" lists: made-up people. */

@@ -1,7 +1,7 @@
 import { SCHEMA_VERSION } from '@codertapsu/editor-core';
 import { RichEditor, type RichEditorProfile, readEditorValue, writeEditorValue } from '@codertapsu/editor-react';
 import type { JSONContent } from '@tiptap/core';
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '@codertapsu/editor-react/editor.css';
@@ -11,8 +11,12 @@ import './playground.css';
 import { wireChrome } from './chrome';
 import {
   editorPageHost,
+  NEXT_AI_ANSWERS,
+  nextAiAnswer,
+  onNextAiAnswerChange,
   people,
   placeholderIn,
+  setNextAiAnswer,
   setTodoActionOutcome,
   TODO_OUTCOMES,
   todoActionOutcome,
@@ -51,6 +55,8 @@ function EditorPage() {
   const [readOnly, setReadOnly] = useState(() => param('readonly', ['1']) === '1');
   const [todoOutcome, setTodoOutcome] = useState(todoActionOutcome);
   const [doc, setDoc] = useState(keptDocument);
+  // What the next run of AI help does: back to its scripted answer once used up.
+  const aiNext = useSyncExternalStore(onNextAiAnswerChange, nextAiAnswer);
   // A new editor after Start over; a new profile builds one too.
   const [build, setBuild] = useState(0);
 
@@ -79,8 +85,9 @@ function EditorPage() {
         <p>
           One surface for the mouse and for the on-screen keyboard. On a phone, the toolbar docks on the keyboard; with
           a mouse it sits above the editor, and notes add a &ldquo;/&rdquo; menu and a toolbar over selected text. Find,
-          in More options (&#8943;) or with Ctrl+F (&#8984;F on a Mac), finds and replaces in a note. Uploads stay in
-          this browser. The document is kept here between visits.
+          in More options (&#8943;) or with Ctrl+F (&#8984;F on a Mac), finds and replaces in a note. AI help (✨)
+          answers from a script here, and sends nothing anywhere. Uploads stay in this browser. The document is kept
+          here between visits.
         </p>
       </section>
 
@@ -135,6 +142,19 @@ function EditorPage() {
             <option value="succeed">Makes the task</option>
             <option value="fail">Fails</option>
             <option value="cancel">Is cancelled</option>
+          </select>
+        </label>
+        <label>
+          Next AI answer
+          <select
+            value={aiNext ?? ''}
+            onChange={(event) => setNextAiAnswer(NEXT_AI_ANSWERS.find((kind) => kind === event.target.value) ?? null)}>
+            <option value="">An answer</option>
+            <option value="pictures">An answer with pictures from elsewhere</option>
+            <option value="busy">Busy, with a wait</option>
+            <option value="unavailable">Unavailable</option>
+            <option value="off">Off here</option>
+            <option value="failed">Failed</option>
           </select>
         </label>
         <button type="button" onClick={startOver}>
