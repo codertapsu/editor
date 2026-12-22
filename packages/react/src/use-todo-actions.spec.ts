@@ -801,6 +801,30 @@ describe("the host's to-do actions", () => {
       await until(() => !busy(dockButton()));
     });
 
+    it('waits again where the keyboard starts on the next word before the chip goes in', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Call');
+      dockButton()?.click();
+      const { dom } = editor().view;
+      dom.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+      ending.resolve(MADE);
+      await settled();
+      // One word ends, and the next begins before the task the chip waited for.
+      dom.dispatchEvent(new CompositionEvent('compositionend', { data: '' }));
+      dom.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+      await settled();
+      expect(editor().view.composing).toBe(true);
+      expect(has('901')).toBe(false);
+      expect(busy(dockButton())).toBe(true);
+
+      dom.dispatchEvent(new CompositionEvent('compositionend', { data: '' }));
+      await until(() => has('901'));
+      expect(lineOf('Call')).toEqual([...LINE, t(' '), MADE_CHIP]);
+      await until(() => !busy(dockButton()));
+    });
+
     it('adds nothing once the editor is gone: nothing dispatched, its document as it was', async () => {
       const ending = deferred<TodoChip | void>();
       run.mockReturnValue(ending.promise);
