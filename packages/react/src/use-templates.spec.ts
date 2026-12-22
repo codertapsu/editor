@@ -1,4 +1,4 @@
-import { requiredSchema } from '@codertapsu/editor-core';
+import { createEnvelope, requiredSchema, SCHEMA_VERSION } from '@codertapsu/editor-core';
 import { seedYDoc } from '@codertapsu/editor-core/collab';
 import * as markdown from '@codertapsu/editor-core/markdown';
 import { SCHEMA_2_SAMPLES } from '@testing/schema-2-samples';
@@ -429,16 +429,18 @@ describe('templates, from "+" and "/"', () => {
       expect(document.activeElement).toBe(row('meeting'));
     });
 
-    it('says one that holds nothing cannot be used, and offers no Insert', async () => {
+    it('says one that holds nothing to put in, or is written for a newer editor, cannot be used; no Insert', async () => {
       const empty: EditorTemplate[] = [
         { id: 'blank', name: 'Blank', content: doc(p(), p('   ')) },
         { id: 'odd', name: 'Odd', content: { type: 'chart', points: [1, 2] } },
+        // This build would put in only what it can read of it.
+        { id: 'newer', name: 'Newer', content: createEnvelope(WEEKLY, SCHEMA_VERSION + 1) },
       ];
       const { provider } = templatesOf(() => Promise.resolve(empty));
       await mount([p('Hello')], { templates: provider });
       await openTemplates();
 
-      for (const id of ['blank', 'odd']) {
+      for (const id of ['blank', 'odd', 'newer']) {
         await pick(id);
         expect(templateSheet()?.querySelector('.zre-templates__unusable')?.textContent).toBe(
           "This template can't be used.",
@@ -446,7 +448,7 @@ describe('templates, from "+" and "/"', () => {
         expect(preview()).toBeNull();
         expect(insertButton()).toBeNull();
         templateSheet()?.querySelector<HTMLButtonElement>('.zre-sheet__back')?.click();
-        await until(() => rows().length === 2);
+        await until(() => rows().length === 3);
       }
     });
 

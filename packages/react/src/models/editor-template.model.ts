@@ -16,7 +16,9 @@ export interface EditorTemplate {
    * What goes in. An object is a stored value: a document's JSON or an
    * envelope, read as readEditorValue reads one, so a node the editor does
    * not know, or one nested too deep, is dealt with as in any stored
-   * document. A string is Markdown, read through the host's Markdown
+   * document. One in an envelope written for a newer schema than this
+   * build's cannot be used, since only what this build reads of it would go
+   * in. A string is Markdown, read through the host's Markdown
    * (EditorHost.markdown) with its chips kept, `[An Nguyễn](user:an)` say:
    * without the host's Markdown, a template written in it is left out of the
    * list. A string is never HTML, as a stored value is (defaultValue,

@@ -1,4 +1,4 @@
-import { createEnvelope, createSchemaExtensions } from '@codertapsu/editor-core';
+import { createEnvelope, createSchemaExtensions, SCHEMA_VERSION } from '@codertapsu/editor-core';
 import * as markdown from '@codertapsu/editor-core/markdown';
 import { Editor, Extension, type JSONContent } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
@@ -72,6 +72,15 @@ describe('what a template puts in', () => {
       doc(heading('Plan'), p('Monday')),
     );
     expect(templateDoc(editor, template(createEnvelope(doc(p('Kept')))), 2, null)).toMatchObject(doc(p('Kept')));
+  });
+
+  it('is nothing for one written for a newer schema than this build reads, which it would put in only in part', () => {
+    const newer = createEnvelope(doc(heading('Plan'), p('Monday')), SCHEMA_VERSION + 1);
+
+    expect(templateDoc(editor, template(newer), 2, null)).toBeNull();
+    // This build's own schema, and an older one, are read.
+    expect(templateDoc(editor, template({ ...newer, schema: SCHEMA_VERSION }), 2, null)).not.toBeNull();
+    expect(templateDoc(editor, template({ ...newer, schema: 1 }), 2, null)).not.toBeNull();
   });
 
   it('is nothing for what holds no blocks to put in: empty lines alone, or what is no document', () => {

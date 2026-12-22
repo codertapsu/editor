@@ -10,7 +10,7 @@ import type { Editor } from '@tiptap/react';
 
 import type { EditorMarkdown } from '../models/editor-markdown.model.js';
 import type { EditorTemplate } from '../models/editor-template.model.js';
-import { atSchema, isBlankDoc, readEditorValue } from '../rich-editor-value.js';
+import { atSchema, isBlankDoc, readEditorContent } from '../rich-editor-value.js';
 
 import { afterWhole } from './after-whole.js';
 import { insertPoint } from './insert-block.js';
@@ -109,7 +109,8 @@ function asPasted(editor: Editor, doc: JSONContent): JSONContent {
  * nested too deep), then lowered; Markdown read through the host's
  * Markdown, chips and all, since the host wrote them. Null for a template
  * that holds nothing to put in (nothing the editor could read, or empty
- * lines alone, once cleaned), or Markdown without the host's Markdown.
+ * lines alone, once cleaned), one written for a newer schema than this
+ * build's, or Markdown without the host's Markdown.
  */
 export function templateDoc(
   editor: Editor,
@@ -121,7 +122,11 @@ export function templateDoc(
   let doc: JSONContent | null = null;
   try {
     if (typeof content !== 'string') {
-      doc = atSchema(readEditorValue(content), allowed);
+      const stored = readEditorContent(content);
+      // Written for a newer schema than this build's, which would put in what
+      // it can read of it, losing the rest: not a template here, as version
+      // history will not restore such a version (isRestorable).
+      doc = stored.newer ? null : atSchema(stored.doc, allowed);
     } else if (markdown) {
       doc = markdown.markdownToDoc(content, { chips: () => true, ceiling: allowed });
     }
