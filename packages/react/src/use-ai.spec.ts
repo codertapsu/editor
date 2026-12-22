@@ -397,6 +397,36 @@ describe('AI help', () => {
       expect(run).toHaveBeenCalledTimes(2);
     });
 
+    it.each<[string, () => EditorHost]>([
+      ['AI help', () => ({ markdown: () => Promise.resolve(markdown) })],
+      ['its Markdown', () => ({ ai: { run } })],
+    ])(
+      'closes when the host takes %s back, aborting the run, and opens nothing by itself when it comes back',
+      async (_, without) => {
+        run.mockImplementation(untilAborted);
+        await mount();
+        await open();
+        await choose('Make it shorter');
+        const { signal } = run.mock.calls[0]?.[0] ?? {};
+
+        mounted?.update({ host: without() });
+        await until(() => sheet() === null);
+        // Its run is aborted as the sheet's effects are cleaned up, just after the commit that took it away.
+        await until(() => signal?.aborted === true);
+        // Edits meanwhile: nothing follows them any more.
+        editor().commands.insertContentAt(at('Book'), 'Then ');
+
+        mounted?.update({ host: lend() });
+        await until(() => dockAi() !== null);
+        await settled();
+        expect(sheet()).toBeNull();
+        expect(run).toHaveBeenCalledOnce();
+        // And it opens again, on the text as it is now.
+        await open();
+        expect(sheet()?.querySelector('.zre-ai__input')?.textContent).toContain('Then Book the room.');
+      },
+    );
+
     it('aborts the run when the sheet closes, and drops an answer that comes after', async () => {
       let answer: (text: string) => void = () => undefined;
       run.mockImplementation(

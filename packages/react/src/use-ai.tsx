@@ -105,6 +105,18 @@ export function useAi(editor: Editor | null, options: AiOptions): AiHelp {
   );
 
   const { ai, markdown } = options;
+  const gone = !editor || !ai || !markdown;
+  // The host took AI help back, or its Markdown, or the editor went: the sheet goes with them (its
+  // run aborted as it goes), what it worked on is no longer followed, and nothing of it comes back
+  // by itself when they do.
+  useEffect(() => {
+    if (gone) {
+      following.current?.changes.stop();
+      following.current = null;
+      setTarget(null);
+    }
+  }, [gone]);
+
   if (!editor || !ai || !markdown) {
     return { open: null, sheetOpen: false, view: null };
   }
