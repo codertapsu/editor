@@ -61,6 +61,15 @@ export const NEAR_LIMIT = 0.8;
  */
 export const LOAD_LIMIT = 0.6;
 
+/**
+ * How long the live region keeps what it said of a crossing: long enough to
+ * be read after the pause a polite region waits for, and short enough that
+ * someone who browses the page later never finds the words of an old
+ * crossing ("5 characters over the limit") beside the counter as it is now
+ * ("−25").
+ */
+export const SAID_FOR_MS = 5000;
+
 /** Where the text stands against a limit: under NEAR_LIMIT of it, from there up to it, or over it. */
 export type LimitLevel = 'under' | 'near' | 'over';
 
@@ -101,8 +110,9 @@ interface CountsFooterProps {
  * Never on each character, and never for a document that comes in, such as
  * the host's value or a draft coming back as the editor opens, nor for
  * another person's change: those move the threshold it speaks from, and say
- * nothing. The limit is soft: nothing is cut or blocked, the host decides
- * what follows (its Send button, say).
+ * nothing. What it said goes again SAID_FOR_MS later. The limit is soft:
+ * nothing is cut or blocked, the host decides what follows (its Send
+ * button, say).
  *
  * A press on the foot never takes focus from the text, as a press on the
  * dock's buttons never does (keepFocus): it sits right under the last line,
@@ -176,6 +186,18 @@ export function CountsFooter({ counts, line, limit, translate: t }: CountsFooter
     crossing && limit !== null && limitLoaded
       ? limitLoaded.limitWords(crossing.level, crossing.characters, limit, language, t)
       : '';
+  // What was said goes SAID_FOR_MS later, so that the region never holds an
+  // old crossing's words while the counter moves on. Not at once: a polite
+  // message taken away before it is read may never be read. A crossing
+  // meanwhile says its words in their place, and the wait starts again.
+  useEffect(() => {
+    if (said === '') {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setCrossing(null), SAID_FOR_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [said]);
   const shown =
     (line && (Line !== undefined || !lineFailed)) ||
     ((level === 'near' || level === 'over') && (Counter !== undefined || !limitFailed));

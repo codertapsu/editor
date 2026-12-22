@@ -1,13 +1,18 @@
-import { docStats, textStats } from '@codertapsu/editor-core';
+import { docStats, type TextStats, textStats } from '@codertapsu/editor-core';
 import type { Editor, JSONContent } from '@tiptap/core';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 
+import { CountsFooter, SAID_FOR_MS } from './counts-footer.js';
 import { COUNTS_DELAY_MS } from './editor/counts.js';
 import { writeDraft } from './editor/drafts.js';
+import type { EditorCounts } from './models/editor-counts.model.js';
 import type { EditorHost } from './models/editor-host.model.js';
 import type { EditorStorage } from './models/editor-storage.model.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import { mountEditor } from './mount-editor.js';
+import { interpolate } from './rich-editor-i18n.js';
 
 // The counts are editor-core's, a text block at a time: this spy only tells when one is counted.
 vi.mock('@codertapsu/editor-core', async (importOriginal) => {
@@ -432,5 +437,112 @@ describe('counts under the text', () => {
     await mount({ profile: 'comment', characterLimit: 10, defaultValue: '<p>abcdefghi</p>' });
     await until(() => shown() === '9/10');
     expect(pressed(counter()!)).toEqual([true, true]);
+  });
+});
+
+describe("a limit's live region, as time goes by", () => {
+  let root: Root | null;
+  let container: HTMLElement;
+
+  // act() flushes React's renders and effects in place, here only.
+  beforeAll(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterAll(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  });
+
+  beforeEach(() => {
+    container = document.body.appendChild(document.createElement('div'));
+    root = null;
+  });
+
+  afterEach(() => {
+    if (root) {
+      act(() => root?.unmount());
+    }
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  /** The counts as this person's typing takes them, at once: the store's own wait is the store's spec's. */
+  const typed = (characters: number) => {
+    let stats: TextStats = { words: 1, characters, readingMinutes: 1 };
+    const listeners = new Set<() => void>();
+    const counts: EditorCounts = {
+      get: () => stats,
+      subscribe: (listener) => {
+        listeners.add(listener);
+
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      byEdit: () => true,
+    };
+    const type = (next: number) =>
+      act(() => {
+        stats = { ...stats, characters: next };
+        listeners.forEach((listener) => listener());
+      });
+
+    return { counts, type };
+  };
+  const spoken = () => container.querySelector('[aria-live="polite"]')?.textContent ?? null;
+  const shown = () => container.querySelector('.zre-counts__limit [aria-hidden="true"]')?.textContent ?? null;
+  const elapse = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+
+  it('forgets what it said of a crossing a few seconds later, and waits again from a new one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { counts, type } = typed(8);
+    root = createRoot(container);
+    await act(async () =>
+      root?.render(
+        createElement(CountsFooter, {
+          counts,
+          line: false,
+          limit: 10,
+          translate: (_key, english, params) => (params ? interpolate(english, params) : english),
+        }),
+      ),
+    );
+    // The counter's code in, if no spec before this one brought it: nothing said of where the text started.
+    await vi.waitFor(() => expect(shown()).toBe('8/10'));
+    expect(spoken()).toBe('');
+
+    // Over the limit: said, and kept long enough to be read after a polite region's pause.
+    type(11);
+    expect(spoken()).toBe('1 character over the limit');
+    elapse(SAID_FOR_MS - 1);
+    expect(spoken()).toBe('1 character over the limit');
+    // Then gone, while the counter goes on showing where the text is.
+    elapse(1);
+    expect(spoken()).toBe('');
+    expect(shown()).toBe('−1');
+    type(15);
+    expect(spoken()).toBe('');
+
+    // A crossing before the wait is over says its words in place of the last, and waits again.
+    type(9);
+    expect(spoken()).toBe('9 of 10 characters');
+    elapse(SAID_FOR_MS - 1000);
+    type(12);
+    expect(spoken()).toBe('2 characters over the limit');
+    elapse(SAID_FOR_MS - 1000);
+    expect(spoken()).toBe('2 characters over the limit');
+    elapse(1000);
+    expect(spoken()).toBe('');
+
+    // Gone from the page while it waits: the wait goes with it.
+    type(9);
+    expect(spoken()).toBe('9 of 10 characters');
+    expect(vi.getTimerCount()).toBe(1);
+    act(() => root?.unmount());
+    root = null;
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

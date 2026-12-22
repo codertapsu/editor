@@ -521,10 +521,11 @@ limit; `handle.characterCount()` gives the count at once, for the moment it send
 editor's own count, so the host never counts the text again. A screen reader hears "1,950 of 2,000
 characters", or how far over the text went, only when this person's edit takes the text across 80% of
 the limit, the limit, or back under it: not for a draft that comes back, a value the host loads, or
-another person's change. The counter's code loads once the text reaches 60% of the limit, as the editor
-opens if it opens past that (a draft that comes back too), so it is in by the time the counter shows;
-if it cannot load, no counter shows, and the next threshold the text crosses tries again. The host's
-count needs none of it.
+another person's change. The words go again five seconds later, so that someone who browses the page
+later never finds what was said of an old crossing beside the counter as it is now. The counter's code
+loads once the text reaches 60% of the limit, as the editor opens if it opens past that (a draft that
+comes back too), so it is in by the time the counter shows; if it cannot load, no counter shows, and
+the next threshold the text crosses tries again. The host's count needs none of it.
 
 ## Values
 
