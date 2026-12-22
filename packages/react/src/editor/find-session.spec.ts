@@ -356,7 +356,7 @@ describe('find', () => {
     expect(drawn()).toEqual(['hai', '[hai]']);
   });
 
-  it('opens a closed section to go to a match in it, as a press on its toggle does', () => {
+  it('opens a closed section to go to a match in it: stored, as a press on its toggle is, but no step of Undo', () => {
     create(p('Mở đầu'), section(false, 'Tiêu đề', p('Chỉ hiện khi mở')), p('Hiện ra sau'));
     session.search(query('hiện'));
     // Found, not revealed: a search only shows what can already be seen.
@@ -369,6 +369,19 @@ describe('find', () => {
     expect(editor.state.doc.child(1).attrs['open']).toBe(true);
     expect(selected()).toBe('hiện');
     expect(editor.view.dom.querySelector('.zre-details__toggle')?.getAttribute('aria-expanded')).toBe('true');
+    editor.commands.undo();
+    expect(editor.state.doc.child(1).attrs['open']).toBe(true);
+  });
+
+  it('opens a closed section on this screen only in a note that takes no edits', () => {
+    create(p('Mở đầu'), section(false, 'Tiêu đề', p('Chỉ hiện khi mở')));
+    editor.setEditable(false);
+    session.search(query('hiện'));
+
+    session.next();
+    expect(selected()).toBe('hiện');
+    expect(editor.view.dom.querySelector('.zre-details__toggle')?.getAttribute('aria-expanded')).toBe('true');
+    expect(editor.state.doc.child(1).attrs['open']).toBe(false);
   });
 
   it('shows the tab a match is in, and a match in a tab title where it is', () => {

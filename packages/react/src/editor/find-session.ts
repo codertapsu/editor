@@ -176,18 +176,30 @@ function hiddenAt(view: EditorView, pos: number): boolean {
 }
 
 /**
- * Opens the closed sections around `pos`, outermost first, as a press on
- * each one's toggle does: in an editor that takes edits, stored and shared,
- * as the person's own press would be.
+ * Opens the closed sections around `pos`. In an editor that takes edits, as
+ * one change of their `open`, stored and shared as a press on a toggle is, so
+ * a collaborator sees them open too; but as no step of anyone's Undo, which
+ * after a Replace takes back the replacement first. In one that takes none,
+ * as a press on each toggle there does, outermost first: on this screen only.
  */
 function openSectionsAround(view: EditorView, pos: number): void {
   const $pos = view.state.doc.resolve(pos);
+  const { tr } = view.state;
   for (let depth = 1; depth < $pos.depth; depth += 1) {
     // Looked up again each time: a section opened above may draw anew.
     const toggle = sectionToggle(view, $pos, depth);
-    if (closed(toggle)) {
+    if (!closed(toggle)) {
+      continue;
+    }
+    if (view.editable) {
+      tr.setNodeMarkup($pos.before(depth), undefined, { ...$pos.node(depth).attrs, open: true });
+    } else {
       toggle.click();
     }
+  }
+  if (tr.docChanged) {
+    // Yjs's undo manager (y-tiptap) leaves it out too.
+    view.dispatch(tr.setMeta('addToHistory', false));
   }
 }
 
@@ -311,11 +323,11 @@ export interface FindSession {
  * changes those of the blocks it made differ.
  *
  * Going to a match (next, previous) reveals it first: its closed sections
- * open (stored, as a press on their toggles is), and it is selected, so the
- * tab it is in shows and its slide scrolls into the carousel's view
- * (TabsView, showSlide). Then it scrolls into `band`. A search only shows the
- * current match where it can already be seen: what it takes to reveal one
- * waits for the person to go to it.
+ * open (stored, as a press on their toggles is, but no step of Undo), and it
+ * is selected, so the tab it is in shows and its slide scrolls into the
+ * carousel's view (TabsView, showSlide). Then it scrolls into `band`. A
+ * search only shows the current match where it can already be seen: what it
+ * takes to reveal one waits for the person to go to it.
  */
 export function createFindSession(editor: Editor, band: () => FindBand): FindSession {
   const listeners = new Set<() => void>();

@@ -1,12 +1,25 @@
-import { createSchemaExtensions } from '@codertapsu/editor-core';
-import { Editor, type JSONContent } from '@tiptap/core';
+import * as Y from 'yjs';
 
+import { createSchemaExtensions } from '@codertapsu/editor-core';
+import { seedYDoc } from '@codertapsu/editor-core/collab';
+import { Editor, type JSONContent } from '@tiptap/core';
+import { Collaboration } from '@tiptap/extension-collaboration';
+
+import { withDetailsToggle } from './details-view.js';
 import { Find } from './find.js';
 import { replaceAll, replaceCurrent } from './find-replace.js';
 import { createFindSession, type FindSession } from './find-session.js';
 
 const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({ type: 'text', text: value, marks });
 const p = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+const section = (open: boolean, title: string, ...body: JSONContent[]): JSONContent => ({
+  type: 'details',
+  attrs: { open },
+  content: [
+    { type: 'detailsSummary', content: [text(title)] },
+    { type: 'detailsContent', content: body },
+  ],
+});
 const bold = [{ type: 'bold' }];
 const link = [{ type: 'link', attrs: { href: 'https://example.com' } }];
 
@@ -30,17 +43,38 @@ describe('replace', () => {
     vi.restoreAllMocks();
   });
 
-  /** A note with its history, and a find bar's search for `value` in it, from the start. */
-  const create = (value: string, ...content: JSONContent[]) => {
-    editor = new Editor({
-      element: document.body.appendChild(document.createElement('div')),
-      extensions: [...createSchemaExtensions(), Find],
-      content: { type: 'doc', content },
+  const details = { details: withDetailsToggle, words: () => ({ show: 'Show', hide: 'Hide' }) };
+  const schema = (options: { undoRedo?: false } = {}) =>
+    createSchemaExtensions({
+      ...options,
+      extend: { details: (extension) => details.details(extension, details.words) },
     });
+  /** A find bar's search for `value` in `editor`, from the start. */
+  const search = (value: string) => {
     session = createFindSession(editor, () => ({ top: 0, bottom: 800 }));
     stop = session.subscribe(() => undefined);
     session.search({ text: value, matchCase: false, matchAccents: false });
   };
+  /** A note with its history, and a find bar's search for `value` in it. */
+  const create = (value: string, ...content: JSONContent[]) => {
+    editor = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: [...schema(), Find],
+      content: { type: 'doc', content },
+    });
+    search(value);
+  };
+  /** The same on a live note, as its editor is built: Yjs keeps the undo steps. */
+  const createLive = (value: string, ...content: JSONContent[]) => {
+    const ydoc = new Y.Doc();
+    seedYDoc(ydoc, { type: 'doc', content });
+    editor = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: [...schema({ undoRedo: false }), Collaboration.configure({ document: ydoc, field: 'zdoc' }), Find],
+    });
+    search(value);
+  };
+  const lines = () => editor.getText({ blockSeparator: '|' });
   /** Each run of text in the first paragraph, with its marks. */
   const runs = () =>
     (editor.getJSON() as JSONContent).content?.[0]?.content?.map((node) => [
@@ -110,6 +144,44 @@ describe('replace', () => {
     expect(from).toBe(7);
     expect(replaceAll(editor, session, '2')).toBe(2);
     expect(editor.getText()).toBe('x2 ba 2 bốn 2');
+  });
+
+  it('opens a section to show the next match as no step of Undo, which takes back the replacement first', () => {
+    create('hai', p(text('một hai')), section(false, 'Mục', p(text('hai ba'))));
+
+    expect(replaceCurrent(editor, session, '2')).toBe(true);
+    expect(editor.state.doc.child(1).attrs['open']).toBe(true);
+    editor.commands.undo();
+    expect(editor.state.doc.child(0).textContent).toBe('một hai');
+    expect(editor.state.doc.child(1).attrs['open']).toBe(true);
+  });
+
+  describe('on a live note, where Yjs keeps the undo steps', () => {
+    it('replaces every match as an undo step of its own, apart from the typing just before and after it', () => {
+      createLive('hai', p(text('một hai')), p(text('hai ba')));
+      // Typed a moment before and after: Yjs's undo manager would take them as one step with it.
+      editor.commands.insertContentAt(1, 'X');
+      expect(replaceAll(editor, session, '2')).toBe(2);
+      editor.commands.insertContentAt(1, 'Y');
+      expect(lines()).toBe('YXmột 2|2 ba');
+
+      editor.commands.undo();
+      expect(lines()).toBe('Xmột 2|2 ba');
+      editor.commands.undo();
+      expect(lines()).toBe('Xmột hai|hai ba');
+      editor.commands.undo();
+      expect(lines()).toBe('một hai|hai ba');
+    });
+
+    it('opens a section to show the next match as no step of Undo', () => {
+      createLive('hai', p(text('một hai')), section(false, 'Mục', p(text('hai ba'))));
+
+      expect(replaceCurrent(editor, session, '2')).toBe(true);
+      expect(editor.state.doc.child(1).attrs['open']).toBe(true);
+      editor.commands.undo();
+      expect(editor.state.doc.child(0).textContent).toBe('một hai');
+      expect(editor.state.doc.child(1).attrs['open']).toBe(true);
+    });
   });
 
   it('takes a match away when the replacement is empty', () => {
