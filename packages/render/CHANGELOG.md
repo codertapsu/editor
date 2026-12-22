@@ -1,5 +1,23 @@
 # @codertapsu/editor-render
 
+## 0.6.0
+
+### Minor Changes
+
+- 6959329: References: chips that link a task, a note or a day. `EditorHost.references` lends a provider for tasks and one for notes (`search`, and an optional `resolve`), and `EditorHost.openReference` opens what a chip points at. `#` lists tasks (`# `, `## ` and `### ` still make headings), `[[` lists notes, and `@` lists days after people; "Link a task", "Link a note" and "Date" in the "+" sheet and the "/" menu do the same without a trigger, a day through the browser's own date picker. A chip is editor-core's `mention` of kind `task`, `note` or `date`, so stored HTML and text are unchanged; a day stores its date with its year. With `resolve`, a chip shows its title and status now (done, closed, "No access"), batched, cached and never written into the document. A tap or a click on a chip brings up its row: Open, Change and Remove. The read view draws each chip by its kind, with its icon and its stored label (`zdoc-mention--task`, `--note`, `--date`), and its plain text reads a chip without "@".
+- 80f8790: An audio file plays in the read view, in a player under its card that loads nothing until it is played. A format the file states, a MIME type or an extension, decides whether it is audio; without one, its name's extension does.
+- fc902a7: The read view's pictures, a carousel's slides among them, open in a full-screen picture viewer with zoom, swipes and keys between pictures, and Back to close it. A screen reader hears each picture's count and description as it turns, a long caption scrolls with the wheel, and the click that opens the viewer is marked handled (`defaultPrevented`). Its code loads on the first picture opened, as a chunk named `image-viewer` for webpack, so that a page with the editor too loads it once, and `@codertapsu/editor-render/image-viewer` opens it directly. `RichContentTexts` gains seven words for the viewer, so a host that writes its own texts adds them.
+- 7426fc1: The read view prints black on white, with every tab, slide and folded section shown and no controls.
+
+### Patch Changes
+
+- 5ac4b85: `chipAsText(attrs)` says a chip as text, the one way every reader now says it: a person as `@` and the name, a task or a note as its title alone, a day as its label, else the day itself, and a kind an app has of its own as `@` and its label. A chip with no label says its id. `docToText` and `docTodos`, Markdown written with `chips: 'text'` (and a chip that `'link'` cannot write as a link), the read view's `plainText` and its table of contents, an editor's `getText()` and plain-text copy, the words a repair keeps of a chip it cannot keep, and the editor's own table of contents, outline and Markdown file names all use it. A task or a note is no longer written with an "@", and a chip with no label no longer comes out as a lone "@", or as nothing. The editor draws a person's chip with no label by its id. Stored HTML is unchanged.
+- Updated dependencies [5ac4b85]
+- Updated dependencies [bbaa8e3]
+- Updated dependencies [a63b0ba]
+- Updated dependencies [9266515]
+  - @codertapsu/editor-core@0.6.0
+
 ## 0.5.1
 
 ### Patch Changes

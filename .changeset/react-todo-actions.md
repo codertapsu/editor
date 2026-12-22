@@ -1,5 +1,0 @@
----
-'@codertapsu/editor-react': minor
----
-
-To-do actions: a host's `todoActions` (`TodoAction`: `id`, `label`, `icon?`, `run(todo)`) are buttons with their own labels in a to-do item, right after Italic in the toolbar (Bold and Italic stay on a 360px screen) and, on a note with a mouse, over a selection within one. `run` is called inside the tap, so a host may open its own sheet there, with the to-do's own line as editor-core's `docTodos` reads it (chips said as `chipAsText` says them), its chips as stored and whether it is ticked. A chip it resolves to, such as the task it made, goes at the end of the to-do's line as one undo step, wherever the to-do went meanwhile, a collaborator's change to its list included; where the to-do is gone, the editor no longer takes edits or the chip has no kind, a notice says the chip could not be added. An `AbortError` says nothing, and any other failure says the action failed, by its label alone. What runs an action loads as the buttons first show in a to-do, to be in by the time of a tap: a tap before then runs nothing and says to try again in a moment, until a tap runs the action, and one where it cannot load says so.

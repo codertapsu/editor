@@ -1,5 +1,0 @@
----
-'@codertapsu/editor-react': minor
----
-
-Version history for notes. A host that keeps versions lends them as `EditorHost.history`, a `HistoryProvider` (`list`, `load`, and an optional `checkpoint`), and a note's More options then offers Version history: the versions by day, each with its time, author and reason or name, a version read-only as the read view draws it (so the page loads editor-render's `content.css`), Copy text, "Save this version" with an optional name, and "Restore this version", which asks the host to keep the document first, restores nothing if that fails, and goes in as one undo step with Undo in its notice. A version saved for a newer schema than the editor may write shows with Copy text and no Restore, with a line that says why. `handle.openHistory()` opens it from the host's own menu, also while the editor takes no edits (to look and copy only), and gives focus back to what had it once the sheet closes. Comments and descriptions never offer it, and without `history` nothing shows. The sheet's code is a chunk of its own, loaded the first time it opens. `HistoryEntry`, `HistoryProvider` and `HistoryReason` are exported.
