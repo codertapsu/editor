@@ -7,8 +7,8 @@ const WHOLE = new Set(['bulletList', 'orderedList', 'taskList', 'table', 'carous
  * Where blocks go from `pos` in a list, a table or an image slider: after
  * the outermost of them, where what holds that takes `content` (a callout,
  * a tab's panel), else further out. Null outside them. For what puts a run
- * of blocks in, in a chunk of its own (AI help's Insert below), so none of
- * it is part of the editor's first load.
+ * of blocks in, in chunks of their own (AI help's Insert below, a
+ * template), so none of it is part of the editor's first load.
  */
 export function afterWhole(doc: ProseMirrorNode, pos: number, content: Fragment): number | null {
   const $pos = doc.resolve(pos);
