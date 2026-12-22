@@ -81,7 +81,8 @@ interface FindBarProps {
  *
  * Escape or Close closes it: its highlights go, and the editor takes focus
  * back at the current match, inside the press, so a phone's keyboard comes
- * back with it. The bar's buttons never take focus from its field.
+ * back with it. The bar's buttons never take focus from its field, which
+ * takes it back as the replace row goes.
  */
 export function FindBar({ editor, asked, placement, editable, notify, onCover, onClose, translate: t }: FindBarProps) {
   const onKeyboard = placement === 'keyboard';
@@ -174,12 +175,20 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   }, [replacing]);
 
   // The replace row came, and the bar grew over the text (on the keyboard)
-  // or pushed it down (above it): the current match is shown clear of it again.
+  // or pushed it down (above it): the current match is shown clear of it
+  // again. It went (Replace pressed again, or the editor stopped taking
+  // edits): if its field had focus, which falls to the page with it, where
+  // Escape and Enter do nothing and a phone's keyboard goes, the find field
+  // takes it.
   const replaceShown = replacing && editable && replaceLoaded !== null;
+  const rowShown = useRef(false);
   useLayoutEffect(() => {
     if (replaceShown) {
       session.show();
+    } else if (rowShown.current && (document.activeElement === null || document.activeElement === document.body)) {
+      field.current?.focus({ preventScroll: true });
     }
+    rowShown.current = replaceShown;
   }, [session, replaceShown]);
 
   const attach = useCallback(

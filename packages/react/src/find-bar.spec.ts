@@ -333,6 +333,34 @@ describe('the find bar', () => {
     await until(() => tiptap().getText({ blockSeparator: '|' }) === 'hai mươi ba hai mươi|hai');
   });
 
+  it('gives the find field focus back as the replace row goes, with Replace or as edits stop', async () => {
+    await open('hai ba hai');
+    await find('hai', '1/2');
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+    expect(document.activeElement).toBe(replaceField());
+
+    // Replace again: the row goes, its field with it, and the find field has focus, not the page.
+    replaceToggle()!.click();
+    await until(() => replaceField() === null);
+    expect(document.activeElement).toBe(field());
+
+    // Pressed from the keyboard, the toggle has focus, and keeps it.
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+    replaceToggle()!.focus();
+    replaceToggle()!.click();
+    await until(() => replaceField() === null);
+    expect(document.activeElement).toBe(replaceToggle());
+
+    // The editor stops taking edits while the row's field has focus.
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+    mounted!.update({ readOnly: true });
+    await until(() => replaceField() === null);
+    expect(document.activeElement).toBe(field());
+  });
+
   it('finds in a note that takes no edits, and offers no Replace there', async () => {
     await open('hai ba hai');
     await find('hai', '1/2');
