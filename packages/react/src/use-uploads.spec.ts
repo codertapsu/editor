@@ -4,6 +4,7 @@ import { bytesOf, exifSegment, gpsExif, heic, jpeg, locationIn, plainPicture } f
 import { Editor, type JSONContent } from '@tiptap/core';
 import { Collaboration } from '@tiptap/extension-collaboration';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { ReplaceStep } from '@tiptap/pm/transform';
 import { Awareness } from 'y-protocols/awareness';
 import { applyUpdate, Doc } from 'yjs';
 
@@ -376,7 +377,7 @@ describe('uploads in the editor', () => {
     expect(handle.getJSON()).toEqual(before);
   });
 
-  it('keeps a card where it was through edits before it, and goes where the selection is once its place is deleted', async () => {
+  it('keeps a card where it was through edits before it, and where its line was once that line is deleted', async () => {
     const handle = await mount({
       host: { upload },
       defaultValue: { type: 'doc', content: [p('Một'), p('Hai'), p('Ba')] },
@@ -391,16 +392,16 @@ describe('uploads in the editor', () => {
     tiptap().commands.setTextSelection(1);
     expect(shown()).toEqual(['p:Đầu Một', 'p:Hai', 'card:ảnh.png', 'p:Ba']);
 
-    // "Hai" deleted with the selection at the end of "Ba": the card goes
-    // there, not where "Hai" was.
+    // "Hai" deleted with the selection at the end of "Ba": the card stays
+    // where "Hai" was, not where the selection is.
     tiptap().commands.setTextSelection(endOf('Ba'));
     const hai = endOf('Đầu Một') + 1;
     tiptap().commands.deleteRange({ from: hai, to: hai + 5 });
-    expect(shown()).toEqual(['p:Đầu Một', 'p:Ba', 'card:ảnh.png']);
+    expect(shown()).toEqual(['p:Đầu Một', 'card:ảnh.png', 'p:Ba']);
 
     asked[0]!.resolve('https://example.com/a.png');
     await until(() => cards().length === 0);
-    expect(blocks(handle.getJSON())).toEqual(['p:Đầu Một', 'p:Ba', 'image:https://example.com/a.png', 'p:']);
+    expect(blocks(handle.getJSON())).toEqual(['p:Đầu Một', 'image:https://example.com/a.png', 'p:Ba']);
   });
 
   it("keeps a card where it was through a collaborator's edit before it", async () => {
@@ -450,6 +451,65 @@ describe('uploads in the editor', () => {
     await until(() => cards().length === 0);
     expect(blocks(handle.getJSON())).toEqual(['p:Trước', 'p:Một!', 'p:Hai', 'image:https://example.com/a.png', 'p:']);
     // They see the picture, never the card.
+    await until(() => blocks(other.getJSON()).includes('image:https://example.com/a.png'));
+  });
+
+  it('keeps a card after its line when a collaborator types in that line, which comes as the line written again whole', async () => {
+    const mine = new Doc();
+    const theirs = new Doc();
+    const relay = {};
+    for (const [from, to] of [
+      [mine, theirs],
+      [theirs, mine],
+    ] as const) {
+      from.on('update', (update: Uint8Array, origin: unknown) => {
+        if (origin !== relay) {
+          applyUpdate(to, update, relay);
+        }
+      });
+    }
+    seedYDoc(mine, { type: 'doc', content: [p('Một'), p('Hai'), p('Ba')] });
+    const collaboration = collaborationExtensions({
+      doc: mine,
+      field: 'zdoc',
+      provider: { awareness: new Awareness(mine) },
+      user: { id: 'u1', name: 'An', color: '#0a7cff' },
+    });
+    const handle = await mount({ host: { upload }, collaboration });
+    const other = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: [
+        ...createSchemaExtensions({ undoRedo: false }),
+        Collaboration.configure({ document: theirs, field: 'zdoc' }),
+      ],
+    });
+    others.push(other);
+    await until(() => endOf('Hai') > 0);
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [file('ảnh.png', 'image/png')]);
+    await until(() => asked.length === 1);
+    // The caret in another line.
+    tiptap().commands.setTextSelection(1);
+    const place = endOf('Hai');
+    const steps: [from: number, to: number][] = [];
+    tiptap().on('transaction', ({ transaction }) => {
+      for (const step of transaction.steps) {
+        if (step instanceof ReplaceStep) {
+          steps.push([step.from, step.to]);
+        }
+      }
+    });
+
+    // They type at the end of "Hai": it comes as "Hai" written again whole, across the card's place.
+    other.commands.insertContentAt(endOf('Hai', other), '!');
+    await until(() => shown().includes('p:Hai!'));
+    expect(steps.some(([from, to]) => from < place && to > place)).toBe(true);
+    expect(shown()).toEqual(['p:Một', 'p:Hai!', 'card:ảnh.png', 'p:Ba']);
+
+    asked[0]!.resolve('https://example.com/a.png');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai!', 'image:https://example.com/a.png', 'p:Ba']);
     await until(() => blocks(other.getJSON()).includes('image:https://example.com/a.png'));
   });
 

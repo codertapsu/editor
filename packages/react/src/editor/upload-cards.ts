@@ -47,13 +47,17 @@ function cardSpot(doc: ProseMirrorNode, card: UploadCardPlace): number {
 /**
  * A card's place after `tr`, typed or a collaborator's: followed as an
  * insert's place is (insertRange), its "/query" with it while that is there.
- * Once the place itself is gone (deleted across), the card goes where the
- * selection is, and replaces nothing.
+ * Once the place itself is gone (deleted across), the card stays where it
+ * was: just after what took the place of what held it, and replaces
+ * nothing. Its line deleted, where that line was; written again whole, as
+ * y-tiptap writes each line a collaborator typed in, after the line as it
+ * is now. Never where the selection is: that may be far away, and the
+ * file was meant for here.
  */
 function mapCard(card: UploadCardPlace, tr: Transaction): UploadCardPlace {
   const end = tr.mapping.mapResult(card.to, card.assoc);
   if (end.deletedAcross) {
-    const to = tr.selection.to;
+    const to = tr.mapping.map(card.to, 1);
 
     return { ...card, from: to, to, assoc: 1, text: '' };
   }
@@ -171,8 +175,8 @@ export function cardPlace(state: EditorState, id: number): UploadCardPlace | nul
  *
  * Each card's place follows every transaction, typed or a collaborator's
  * (y-tiptap's, appended ones too), as an insert's place does: the plugin's
- * state is worked out again for each. One whose place is deleted goes
- * where the selection is. Where several show at one spot, they keep the
+ * state is worked out again for each. One whose place is deleted stays
+ * where it was (`mapCard`). Where several show at one spot, they keep the
  * order they were added in, and the block of one that finishes first goes
  * in between the ones before it and the ones after it (`landCard`).
  */
