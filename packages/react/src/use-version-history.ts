@@ -5,6 +5,7 @@ import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, 
 import { undoOffer } from './editor/deleted.js';
 import { SCHEMA_LOAD } from './editor/schema-ceiling.js';
 import { closeUndoStep } from './editor/undo-step.js';
+import { focusFree } from './focus-free.js';
 import type { HistoryRestoreResult } from './mobile/history-sheet.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { HistoryProvider } from './models/history-provider.model.js';
@@ -289,7 +290,10 @@ export function useVersionHistory(editor: Editor | null, options: VersionHistory
   };
 
   // Open at once, the dock out of the way; the sheet shows once its code is
-  // in. If it cannot load, the notice says so, and the next press asks again.
+  // in. If it cannot load, the notice says so, and the next press asks again;
+  // focus goes back to what had it as it opened only if nothing else took it
+  // while the code was on its way (focusFree): someone who went on to the
+  // page's title, or into the text, stays there, and what they type with it.
   const show = (from: Opener | null): boolean => {
     if (editor.isDestroyed) {
       return false;
@@ -314,7 +318,11 @@ export function useVersionHistory(editor: Editor | null, options: VersionHistory
         ),
         undo: false,
       });
-      giveFocusBack();
+      if (opener.current && focusFree(opener.current.element)) {
+        giveFocusBack();
+      } else {
+        opener.current = null;
+      }
     });
 
     return true;

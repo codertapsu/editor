@@ -262,13 +262,37 @@ describe('the counts as the editor opens, and the Info sheet when it first opens
     expect(element.querySelector('.zre-counts')).toBeNull();
   });
 
+  // Before the next one, which loads the sheet's code for the rest of the file.
+  it("leaves focus where someone took it while the Info sheet's code failed to load", async () => {
+    touchScreen();
+    await mount({ defaultValue: '<p>Một hai ba</p>' });
+    const title = document.body.appendChild(document.createElement('input'));
+    try {
+      hold(chunks.info);
+      chunks.info.failures = 1;
+      await openInfo();
+      await until(() => chunks.info.asked === 1);
+      // The page's title, say, while the code is on its way: what is typed there stays there.
+      title.focus();
+      chunks.info.release();
+      await until(() => notice() === "Couldn't load Info. Check your connection and try again.");
+      await pause(50);
+      expect(document.activeElement).toBe(title);
+      expect(tiptap().view.hasFocus()).toBe(false);
+    } finally {
+      title.remove();
+    }
+  });
+
   it('loads the Info sheet as it first opens, says so when it cannot, and asks again after a failure', async () => {
     touchScreen();
     await mount({ defaultValue: '<p>Một hai ba</p>' });
     await pause(50);
-    expect(chunks.info.asked).toBe(0);
+    // As the page opens: the spec before this one asked once.
+    chunks.info.asked = 0;
 
-    // Offline: the sheet never shows, the notice says why, and the editor has its dock back.
+    // Offline: the sheet never shows, the notice says why, and with nothing
+    // else focused the editor has focus back, and its dock.
     hold(chunks.info);
     chunks.info.failures = 1;
     await openInfo();
@@ -279,6 +303,7 @@ describe('the counts as the editor opens, and the Info sheet when it first opens
     chunks.info.release();
     await until(() => button('More options') !== null);
     expect(sheet()).toBeNull();
+    expect(tiptap().view.hasFocus()).toBe(true);
     await until(() => notice() === "Couldn't load Info. Check your connection and try again.");
 
     // Online again: the next Info asks for it again, and it opens.

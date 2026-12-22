@@ -49,8 +49,11 @@ interface CountsOptions {
   info: boolean;
   /** Where the Info sheet goes: the dialog the editor sits in, so it stays inside it, else <body>. */
   container: HTMLElement;
-  /** The Info sheet closed, or its code could not load: it shows no more, and the next Info asks for it again. */
-  onInfoClose: () => void;
+  /**
+   * The Info sheet closed (`failed` false), or its code could not load
+   * (`failed` true): it shows no more, and the next Info asks for it again.
+   */
+  onInfoClose: (failed: boolean) => void;
   /** The editor's notice: says so when the Info sheet's code cannot load. */
   notify: (notice: EditorNotice) => void;
   translate: EditorTranslate;
@@ -78,7 +81,8 @@ interface Counts {
  * it as their code comes (CountsFooter); the sheet's code loads the first
  * time Info opens. A sheet whose code cannot load closes again, and the
  * notice says so, as version history's does: the next Info asks for it
- * again. The host's characterCount counts at once (docCounts), whether
+ * again, and the root gives the editor focus back only if nothing else took
+ * it meanwhile (onInfoClose). The host's characterCount counts at once (docCounts), whether
  * anything shows the counts or not.
  */
 export function useCounts(editor: Editor | null, options: CountsOptions): Counts {
@@ -103,7 +107,7 @@ export function useCounts(editor: Editor | null, options: CountsOptions): Counts
         if (!live) {
           return;
         }
-        latest.current.onInfoClose();
+        latest.current.onInfoClose(true);
         latest.current.notify({
           text: latest.current.translate(
             'rich-editor.counts-info-unavailable',
@@ -120,6 +124,8 @@ export function useCounts(editor: Editor | null, options: CountsOptions): Counts
   }, [options.info]);
 
   const store = useMemo(() => (editor ? createCounts(editor, locale) : null), [editor, locale]);
+  // Close, Escape or a tap outside the sheet.
+  const closeSheet = useCallback(() => latest.current.onInfoClose(false), []);
 
   // The host follows the characters: a listener of the store, as what shows the counts is.
   const following = options.onCharacterCount !== undefined;
@@ -154,7 +160,7 @@ export function useCounts(editor: Editor | null, options: CountsOptions): Counts
   const Sheet = infoLoaded?.CountsSheet;
   const sheet =
     options.info && store && Sheet ? (
-      <Sheet counts={store} container={options.container} onClose={options.onInfoClose} translate={options.translate} />
+      <Sheet counts={store} container={options.container} onClose={closeSheet} translate={options.translate} />
     ) : null;
 
   return { footer, sheet, characterCount };

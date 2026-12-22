@@ -1,7 +1,7 @@
 // Version history's sheet loads the first time it opens (use-version-history.ts).
-// Here its chunk fails to load once, as it would offline: the editor says so
-// in its notice and gives focus back, and the next press loads it, the dock
-// out of the way while it comes.
+// Here its chunk fails to load, as it would offline: the editor says so in its
+// notice and gives focus back, unless something else took it meanwhile, and the
+// next press loads it, the dock out of the way while it comes.
 import type { JSONContent } from '@tiptap/core';
 
 import type { HistoryProvider } from './models/history-provider.model.js';
@@ -13,14 +13,27 @@ const chunk = vi.hoisted(() => ({ failures: 0, held: null as Promise<void> | nul
 
 vi.mock('./mobile/history-sheet.js', async (importOriginal) => {
   chunk.asked += 1;
+  await chunk.held;
   if (chunk.failures > 0) {
     chunk.failures -= 1;
     throw new Error('offline');
   }
-  await chunk.held;
 
   return importOriginal();
 });
+
+/** Holds the next load back until the spec lets it go. */
+function hold(): () => void {
+  let letGo: () => void = () => undefined;
+  chunk.held = new Promise((resolve) => (letGo = resolve));
+
+  return () => {
+    chunk.held = null;
+    letGo();
+  };
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Waits on real timers: React schedules its commits. */
 async function until(check: () => boolean, timeoutMs = 2000): Promise<void> {
@@ -76,7 +89,48 @@ describe("version history's sheet, loaded the first time it opens", () => {
     document.body.querySelectorAll('.zre-sheet').forEach((left) => left.remove());
   });
 
+  // These two first: the last one loads the sheet's code for the rest of the file.
+  it('leaves focus in a field someone went on to while the code failed to load', async () => {
+    mounted = mountEditor(element, { defaultValue: doc('Current words'), host: { history } });
+    const title = document.body.appendChild(document.createElement('input'));
+    try {
+      const letGo = hold();
+      chunk.failures = 1;
+      await chooseHistory();
+      await until(() => button('More options') === null);
+      // The page's title, say, while the code is on its way: what is typed there stays there.
+      title.focus();
+      letGo();
+      await until(() => notice() === UNAVAILABLE);
+      await pause(50);
+      expect(document.activeElement).toBe(title);
+    } finally {
+      title.remove();
+    }
+  });
+
+  it('leaves focus in the text if someone went into it, though the More button opened the sheet', async () => {
+    mounted = mountEditor(element, { defaultValue: doc('Current words'), host: { history } });
+    await until(() => button('More options') !== null);
+    // Reached with the keyboard: focus would go back to it.
+    button('More options')!.focus();
+    const letGo = hold();
+    chunk.failures = 1;
+    await chooseHistory();
+    await until(() => button('More options') === null);
+    const text = element.querySelector<HTMLElement>('.ProseMirror')!;
+    text.focus();
+    letGo();
+    await until(() => notice() === UNAVAILABLE);
+    await until(() => button('More options') !== null);
+    await pause(50);
+    // Not pulled out of the text to the More button, where a space typed would open it.
+    expect(document.activeElement).toBe(text);
+  });
+
   it('says so when it cannot load, and loads it on the next press, the dock out of the way meanwhile', async () => {
+    // As the page opens: the specs before this one asked twice.
+    chunk.asked = 0;
     chunk.failures = 1;
     mounted = mountEditor(element, { defaultValue: doc('Current words'), host: { history } });
 
@@ -86,8 +140,7 @@ describe("version history's sheet, loaded the first time it opens", () => {
     expect(button('More options')).not.toBeNull();
     await until(() => document.activeElement === element.querySelector('.ProseMirror'));
 
-    let letGo: () => void = () => undefined;
-    chunk.held = new Promise((resolve) => (letGo = resolve));
+    const letGo = hold();
     await chooseHistory();
     await until(() => button('More options') === null);
     expect(sheet('.zre-history__body')).toBeNull();

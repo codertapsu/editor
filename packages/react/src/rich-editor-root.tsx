@@ -117,6 +117,7 @@ import { useEditorI18n } from './rich-editor-i18n.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
+import { focusFree } from './focus-free.js';
 import { useFind } from './use-find.js';
 import { useDraft } from './use-draft.js';
 import { useMarkdown } from './use-markdown.js';
@@ -605,10 +606,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // its Info sheet on touch, and a limit's counter on any surface.
   const tools = PROFILE_TOOLS[props.profile];
   const countsLine = tools.counts && !metrics.coarsePointer;
-  // As the "⋯" sheet it came from: closed, the editor takes focus back, inside the tap.
-  const closeInfo = () => {
+  // As the "⋯" sheet it came from: closed, the editor takes focus back, inside
+  // the tap. If its code could not load, only if nothing else took focus
+  // while it was on its way: someone who went on to the page's title, say,
+  // stays there.
+  const closeInfo = (failed: boolean) => {
     setInfoSheet(false);
-    editor?.commands.focus();
+    if (editor && (!failed || focusFree(editor.view.dom))) {
+      editor.commands.focus();
+    }
   };
   const counts = useCounts(editor, {
     line: countsLine,

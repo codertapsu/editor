@@ -431,7 +431,9 @@ editor takes edits, "Save this version" keeps the document under an optional nam
 version" puts a version back as one undo step, with Undo in the notice that says so. On a shared
 document the restore reaches everyone as one change of this person's. The sheet's code is a chunk of
 its own, which an app loads the first time the sheet opens; if it cannot load, offline say, the
-editor's notice says so, and the next press tries again.
+editor's notice says so, and the next press tries again. Focus then goes back to what had it as the
+sheet opened, unless something else took it while the code was on its way: the page's title, say, or
+the text, which keep it.
 
 ```ts
 const versions: HistoryProvider = {
@@ -505,7 +507,8 @@ is not a live region: a screen reader reads it when asked. Comments and descript
 status line's code loads as the note opens, and its row is there from the start, so the frame keeps its
 size as the line comes; if the code cannot load, the row goes, and the next note to open tries again.
 The Info sheet's code loads the first time Info opens, and if it cannot load, the notice under the
-editor says so and the next Info tries again.
+editor says so and the next Info tries again; the text takes focus back, unless something else took it
+while the code was on its way, the page's title say, which keeps it.
 
 `characterLimit` sets a soft limit, on any profile. From 80% of it a counter at the end of the frame
 says "1,950/2,000", and over it "−35", in the error colour (`--ze-danger`). A press on the counter's
