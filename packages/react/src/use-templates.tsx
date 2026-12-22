@@ -5,22 +5,28 @@ import { giveUpPlace } from './editor/insert-place.js';
 import type { EditorMarkdown } from './models/editor-markdown.model.js';
 import type { EditorTemplates } from './models/editor-templates.model.js';
 import type { InsertPlace } from './models/insert-place.model.js';
-import type { EditorTranslate } from './rich-editor-i18n.js';
+import { addEditorWords, type EditorTranslate } from './rich-editor-i18n.js';
 
 type SheetCode = typeof import('./mobile/template-sheet.js');
 
 /**
  * The sheet's code, with what reads a template and what puts it in, loaded
  * the first time the sheet opens, since most visits to a note never open
- * it: a chunk of its own, off the editor's first load. One request, which
- * every editor on the page shares; one that fails is forgotten, so the next
- * press asks again.
+ * it: a chunk of its own, off the editor's first load, with the sheet's own
+ * Vietnamese, which is added to the editor's words as it comes
+ * (addEditorWords). One request, which every editor on the page shares; one
+ * that fails is forgotten, so the next press asks again.
  */
 let sheetCode: Promise<SheetCode> | null = null;
 
 export function loadTemplateSheet(): Promise<SheetCode> {
   // Named for webpack, as the code highlighter's chunk is.
-  sheetCode ??= import(/* webpackChunkName: "editor-templates" */ './mobile/template-sheet.js').catch(
+  sheetCode ??= import(/* webpackChunkName: "editor-templates" */ './mobile/template-sheet.js').then(
+    (code) => {
+      addEditorWords(code.TEMPLATES_VI);
+
+      return code;
+    },
     (error: unknown) => {
       sheetCode = null;
       throw error;

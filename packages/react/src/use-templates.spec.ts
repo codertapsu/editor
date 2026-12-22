@@ -350,6 +350,23 @@ describe('templates, from "+" and "/"', () => {
       expect(rows()).toEqual([]);
     });
 
+    it("says the sheet's own words in Vietnamese, which come with its code", async () => {
+      let answer: (templates: readonly EditorTemplate[]) => void = () => undefined;
+      const { provider, list } = templatesOf(() => new Promise((resolve) => (answer = resolve)));
+      await mount([p('Xem')], { templates: provider, i18n: { locale: () => 'vi', subscribe: () => () => undefined } });
+      dockButton('Chèn')?.click();
+      await until(() => insertItem('templates') !== null);
+      insertItem('templates')?.click();
+      // The sheet asks for the list once it is drawn: answered only once asked.
+      await until(() => sheet('Mẫu') !== null && list.mock.calls.length > 0);
+
+      // Its title, in the first load's words; what it says of the list, in the chunk's.
+      const said = () => sheet('Mẫu')?.querySelector('.zre-templates__message')?.textContent;
+      expect(said()).toBe('Đang tải các mẫu…');
+      answer([]);
+      await until(() => said() === 'Chưa có mẫu nào.');
+    });
+
     it("says it failed, without the error's words, and asks again on Retry", async () => {
       let fail = true;
       const { provider, list } = templatesOf(() =>

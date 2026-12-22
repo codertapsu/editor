@@ -32,16 +32,17 @@ assert.equal(prettier.length, 1, "Prettier's core, in one chunk");
 assert.notEqual(prettier[0], entry, 'Prettier, outside the first load');
 
 // A word only version history's table holds, one only the shortcuts', one only
-// the to-do actions' and one only AI help's: each comes with its own chunk,
-// which the editor adds to its words as the chunk comes (addEditorWords). A
-// build that dropped the table, as a bundler drops a module nothing takes a
-// value from, or the code of a chunk's entry that only re-exports, would have
-// none.
+// the to-do actions', one only AI help's and one only the template sheet's:
+// each comes with its own chunk, which the editor adds to its words as the
+// chunk comes (addEditorWords). A build that dropped the table, as a bundler
+// drops a module nothing takes a value from, or the code of a chunk's entry
+// that only re-exports, would have none.
 for (const word of [
   'Chưa có phiên bản nào.',
   'Không có phím tắt nào khớp.',
   'Không thực hiện được: {{ label }}',
   'Chưa có gì được gửi đi cho đến khi bạn chọn một thao tác.',
+  'Chưa có mẫu nào.',
 ]) {
   const holding = files.filter(
     (file) => file.endsWith('.js') && readFileSync(`${assets}/${file}`, 'utf8').includes(word),

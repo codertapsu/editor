@@ -13,6 +13,7 @@ import { AI_VI } from './ai-vi.js';
 import { EN } from './en.js';
 import { HISTORY_VI } from './history-vi.js';
 import { SHORTCUTS_VI } from './shortcuts-vi.js';
+import { TEMPLATES_VI } from './templates-vi.js';
 import { TODO_ACTIONS_VI } from './todo-actions-vi.js';
 import { VI } from './vi.js';
 
@@ -66,6 +67,8 @@ const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
   },
   // AI help's sheet, which use-ai.tsx loads.
   { entry: 'mobile/ai-sheet.tsx', catalog: 'i18n/ai-vi.ts', table: 'AI_VI', words: AI_VI },
+  // The template sheet, which use-templates.tsx loads.
+  { entry: 'mobile/template-sheet.tsx', catalog: 'i18n/templates-vi.ts', table: 'TEMPLATES_VI', words: TEMPLATES_VI },
 ];
 
 /** The Vietnamese catalogs, the first load's and each chunk's: between them, each key of en.ts once. */
@@ -336,6 +339,7 @@ describe('the Vietnamese, split as the code loads', () => {
     expect(chunks.get('shortcuts-chunk.ts')?.has('editor/shortcuts.ts')).toBe(true);
     expect(chunks.get('editor/todo-actions.ts')?.has('editor/todo-line.ts')).toBe(true);
     expect(chunks.get('mobile/ai-sheet.tsx')?.has('editor/ai-apply.ts')).toBe(true);
+    expect(chunks.get('mobile/template-sheet.tsx')?.has('editor/templates.ts')).toBe(true);
   });
 
   it('has in the first load every word a module of the first load asks for, so none waits for a chunk', () => {

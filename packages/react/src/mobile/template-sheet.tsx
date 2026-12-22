@@ -13,6 +13,14 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 import { SheetShell } from './sheet-shell.js';
 
 /**
+ * The template sheet's own Vietnamese, which comes with this chunk: the code
+ * that loads it (use-templates.tsx) adds it to the editor's words as it
+ * comes, before the sheet draws. Exported, so that it goes by a value the
+ * app takes from the chunk, which no build drops (addEditorWords says why).
+ */
+export { TEMPLATES_VI } from '../i18n/templates-vi.js';
+
+/**
  * The list's request: under way, failed, or answered, with the host's
  * Markdown where a template listed is written in it.
  */

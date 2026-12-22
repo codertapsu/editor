@@ -2,16 +2,23 @@ import type { AI_VI } from './ai-vi.js';
 import type { EN } from './en.js';
 import type { HISTORY_VI } from './history-vi.js';
 import type { SHORTCUTS_VI } from './shortcuts-vi.js';
+import type { TEMPLATES_VI } from './templates-vi.js';
 import type { TODO_ACTIONS_VI } from './todo-actions-vi.js';
 
 /**
  * The keys a later chunk brings in its own table, with its code: those of
  * version history (history-vi.ts), of the shortcuts and the typing tips
- * (shortcuts-vi.ts), of what runs a to-do action (todo-actions-vi.ts), and
- * of AI help (ai-vi.ts). Each key of en.ts is in exactly one table, this one
- * or a chunk's, so VI below holds every key but these.
+ * (shortcuts-vi.ts), of what runs a to-do action (todo-actions-vi.ts), of
+ * AI help (ai-vi.ts), and of the template sheet (templates-vi.ts). Each key
+ * of en.ts is in exactly one table, this one or a chunk's, so VI below holds
+ * every key but these.
  */
-type ChunkKey = keyof typeof HISTORY_VI | keyof typeof SHORTCUTS_VI | keyof typeof TODO_ACTIONS_VI | keyof typeof AI_VI;
+type ChunkKey =
+  | keyof typeof HISTORY_VI
+  | keyof typeof SHORTCUTS_VI
+  | keyof typeof TODO_ACTIONS_VI
+  | keyof typeof AI_VI
+  | keyof typeof TEMPLATES_VI;
 
 /**
  * The editor's own words in Vietnamese, by key: the keys of en.ts, each with
@@ -128,10 +135,6 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.template-title': 'Mẫu',
   'rich-editor.template-hint': 'Nội dung soạn sẵn để bắt đầu',
   'rich-editor.template-unavailable': 'Không mở được các mẫu. Hãy kiểm tra kết nối rồi thử lại.',
-  'rich-editor.template-loading': 'Đang tải các mẫu…',
-  'rich-editor.template-empty': 'Chưa có mẫu nào.',
-  'rich-editor.template-failed': 'Không tải được các mẫu.',
-  'rich-editor.template-unusable': 'Không dùng được mẫu này.',
   'rich-editor.markdown-file-name': 'ghi chú',
   'rich-editor.markdown-unavailable': 'Không tải được Markdown. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.markdown-preparing': 'Đang chuẩn bị Markdown… Hãy thử lại sau giây lát.',
