@@ -1,17 +1,26 @@
 import type { Editor } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { addEditorWords } from './rich-editor-i18n.js';
+
 /** The shortcuts once opened: the table, the keyboard's list and the typing tips. */
 type ShortcutsViews = typeof import('./shortcuts-chunk.js');
 
 /**
  * The shortcuts' chunk (shortcuts-chunk.ts), loaded the first time they
  * open, since most people never open them, and shared by every editor on the
- * page. One that fails to load is asked for again on the next press.
+ * page, with the Vietnamese only they say, which is added to the editor's
+ * words as it comes (addEditorWords). One that fails to load is asked for
+ * again on the next press.
  */
 let shortcutsChunk: Promise<ShortcutsViews> | null = null;
 function loadShortcuts(): Promise<ShortcutsViews> {
-  shortcutsChunk ??= import(/* webpackChunkName: "editor-shortcuts" */ './shortcuts-chunk.js').catch(
+  shortcutsChunk ??= import(/* webpackChunkName: "editor-shortcuts" */ './shortcuts-chunk.js').then(
+    (views) => {
+      addEditorWords(views.SHORTCUTS_VI);
+
+      return views;
+    },
     (error: unknown) => {
       shortcutsChunk = null;
       throw error;

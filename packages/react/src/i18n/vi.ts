@@ -1,12 +1,14 @@
 import type { EN } from './en.js';
 import type { HISTORY_VI } from './history-vi.js';
+import type { SHORTCUTS_VI } from './shortcuts-vi.js';
 
 /**
  * The keys a later sheet brings in its own table, with its code: those of
- * version history (history-vi.ts). Each key of en.ts is in exactly one table,
- * this one or a sheet's, so VI below holds every key but these.
+ * version history (history-vi.ts) and of the shortcuts and the typing tips
+ * (shortcuts-vi.ts). Each key of en.ts is in exactly one table, this one or
+ * a sheet's, so VI below holds every key but these.
  */
-type ChunkKey = keyof typeof HISTORY_VI;
+type ChunkKey = keyof typeof HISTORY_VI | keyof typeof SHORTCUTS_VI;
 
 /**
  * The editor's own words in Vietnamese, by key: the keys of en.ts, each with
@@ -106,21 +108,7 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.outline-untitled': 'Tiêu đề chưa đặt tên',
   'rich-editor.outline-close': 'Đóng dàn ý',
   'rich-editor.shortcuts': 'Phím tắt',
-  'rich-editor.shortcuts-search': 'Tìm phím tắt',
-  'rich-editor.shortcuts-none': 'Không có phím tắt nào khớp.',
-  'rich-editor.shortcuts-text': 'Văn bản',
-  'rich-editor.shortcuts-blocks': 'Khối',
-  'rich-editor.shortcuts-lists': 'Danh sách',
-  'rich-editor.shortcuts-moving': 'Di chuyển',
-  'rich-editor.shortcuts-links': 'Liên kết',
-  'rich-editor.shortcuts-tables': 'Bảng',
-  'rich-editor.shortcut-line-break': 'Ngắt dòng',
-  'rich-editor.shortcut-leave-block': 'Ra khỏi khối',
-  'rich-editor.shortcut-next-cell': 'Ô tiếp theo',
-  'rich-editor.shortcut-previous-cell': 'Ô trước đó',
-  'rich-editor.key-space': 'Dấu cách',
   'rich-editor.typing-tips': 'Mẹo gõ nhanh',
-  'rich-editor.typing-tips-hint': 'Gõ theo mẫu khi viết: ở đầu dòng để tạo khối, quanh chữ để định dạng chữ.',
   'rich-editor.back': 'Quay lại',
   'rich-editor.history-title': 'Lịch sử phiên bản',
   'rich-editor.history-unavailable': 'Không tải được lịch sử phiên bản. Hãy kiểm tra kết nối rồi thử lại.',

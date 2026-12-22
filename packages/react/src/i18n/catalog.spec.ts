@@ -11,6 +11,7 @@ import { ENGLISH_TEXTS, RICH_CONTENT_TEXT_KEYS, VIETNAMESE_TEXTS } from '@codert
 
 import { EN } from './en.js';
 import { HISTORY_VI } from './history-vi.js';
+import { SHORTCUTS_VI } from './shortcuts-vi.js';
 import { VI } from './vi.js';
 
 // The editor and the read view say their own words from their own catalogs:
@@ -52,6 +53,8 @@ interface ChunkCatalog {
 const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
   // Version history's sheet, which use-version-history.ts loads.
   { entry: 'mobile/history-sheet.tsx', catalog: 'i18n/history-vi.ts', table: 'HISTORY_VI', words: HISTORY_VI },
+  // The shortcuts and the typing tips, which use-shortcuts.ts loads.
+  { entry: 'shortcuts-chunk.ts', catalog: 'i18n/shortcuts-vi.ts', table: 'SHORTCUTS_VI', words: SHORTCUTS_VI },
 ];
 
 /** The Vietnamese catalogs, the first load's and each chunk's: between them, each key of en.ts once. */
