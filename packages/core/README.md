@@ -221,7 +221,7 @@ sees.
   wherever it sits: a list, a quote, a callout, a section, a table, a tab, a step. An item nested
   under another is an entry of its own. Each is read from its own line, the item's first text
   block; what is nested under it, or follows that line, is not part of it. `text` reads the line
-  as `docToText` does (chips as `@Label`, hard breaks as line breaks, trimmed), `checked` is
+  as `docToText` does (chips as `chipAsText` says them, hard breaks as line breaks, trimmed), `checked` is
   `attrs.checked === true`, `dates` holds the days of the line's date chips in order, each once,
   and `mentions` the line's other chips, each kind and id once.
 

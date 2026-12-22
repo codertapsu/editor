@@ -116,7 +116,7 @@ it('imports the entries and runs every helper of the text kit with no DOM', asyn
   expect(atCall).toEqual([]);
   expect(results).toEqual({
     textStats: { words: 4, characters: 17, readingMinutes: 1 },
-    docStats: { words: 10, characters: 39, readingMinutes: 1 },
+    docStats: { words: 10, characters: 38, readingMinutes: 1 },
     foldText: 'viet',
     findAll: [{ from: 6, to: 10 }],
     parseDateQuery: [{ iso: '2026-12-22', label: 'Ngày mai' }],
@@ -130,7 +130,7 @@ it('imports the entries and runs every helper of the text kit with no DOM', asyn
     ],
     docTodos: [
       {
-        text: 'Gọi @An @Thứ 6, 25/12',
+        text: 'Gọi @An Thứ 6, 25/12',
         checked: false,
         dates: ['2026-12-25'],
         mentions: [{ kind: 'user', id: 'u-1', label: 'An' }],

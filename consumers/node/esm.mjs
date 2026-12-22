@@ -133,7 +133,7 @@ assert.deepEqual(docMentions(task), [
   { kind: 'date', id: '2026-12-25', label: 'Thứ 6, 25/12' },
 ]);
 assert.deepEqual(docTodos(task), [
-  { text: 'Gọi @An @Thứ 6, 25/12', checked: true, dates: ['2026-12-25'], mentions: [docMentions(task)[0]] },
+  { text: 'Gọi @An Thứ 6, 25/12', checked: true, dates: ['2026-12-25'], mentions: [docMentions(task)[0]] },
 ]);
 
 const markdown = docToMarkdown(doc);

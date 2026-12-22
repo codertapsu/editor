@@ -171,7 +171,7 @@ describe('docTodos', () => {
     for (const input of shapes(value)) {
       expect(docTodos(input)).toEqual([
         {
-          text: 'Gọi @An trước @Thứ 6, 25/12\nrồi gửi báo cáo',
+          text: 'Gọi @An trước Thứ 6, 25/12\nrồi gửi báo cáo',
           checked: false,
           dates: ['2026-12-25'],
           mentions: [{ kind: 'user', id: 'u-1', label: 'An' }],
@@ -197,7 +197,7 @@ describe('docTodos', () => {
 
     expect(docTodos(value)).toEqual([
       { text: 'Parent @An', checked: true, dates: [], mentions: [{ kind: 'user', id: 'u-1', label: 'An' }] },
-      { text: 'First child', checked: false, dates: ['2026-12-22'], mentions: [] },
+      { text: 'First child 2026-12-22', checked: false, dates: ['2026-12-22'], mentions: [] },
       { text: 'Second child', checked: true, dates: [], mentions: [] },
       { text: 'Grandchild @Bình', checked: false, dates: [], mentions: [{ kind: 'user', id: 'u-2', label: 'Bình' }] },
       { text: 'Sibling', checked: false, dates: [], mentions: [] },
@@ -272,7 +272,7 @@ describe('docTodos', () => {
 
     expect(docTodos(value)).toEqual([
       {
-        text: '@Thứ 6@An@Bad day@Tomorrow@Thứ 5@An again@Again@Kế hoạch@No id',
+        text: 'Thứ 6@AnBad dayTomorrowThứ 5@An againAgain@Kế hoạch@No id',
         checked: false,
         dates: ['2026-12-25', '2026-12-24'],
         mentions: [

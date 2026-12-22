@@ -3,11 +3,55 @@ import type { JSONContent } from '@tiptap/core';
 import { describe, expect, it } from 'vitest';
 
 import { createEnvelope, docMentionIds, docToHtml, docToText, getEditorSchema } from '../src/index.js';
+import { lineText } from '../src/render/text.js';
 
 const doc = (...content: JSONContent[]): JSONContent => ({ type: 'doc', content });
 const p = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
 const t = (text: string, marks?: JSONContent['marks']): JSONContent =>
   marks ? { type: 'text', text, marks } : { type: 'text', text };
+const chip = (kind: string | null, id: string, label?: string): JSONContent => ({
+  type: 'mention',
+  attrs: label === undefined ? { id, kind } : { id, label, kind },
+});
+
+/** A chip of each kind, then each kind with no label, as one line each. */
+const everyKind = doc(
+  p(
+    t('Ask '),
+    chip('user', 'u-1', 'An'),
+    t(' about '),
+    chip('task', 't-1', 'Fix the build'),
+    t(' in '),
+    chip('note', 'n-1', 'Minutes'),
+    t(' by '),
+    chip('date', '2026-12-15', '15 Dec'),
+    t(' with '),
+    chip('team', 'g-1', 'Design'),
+    t(' and '),
+    chip(null, 'u-2', 'Bình'),
+  ),
+  p(
+    chip('user', 'u-1', ''),
+    t(' '),
+    chip('task', 't-1', ''),
+    t(' '),
+    chip('note', 'n-1'),
+    t(' '),
+    chip('date', '2026-12-15', ''),
+    t(' '),
+    chip('team', 'g-1', ''),
+    t(' '),
+    chip('date', '2026-02-30', ''),
+  ),
+);
+
+/** everyKind's lines, each a text block read by lineText. */
+const everyKindLines = () => {
+  const node = getEditorSchema().nodeFromJSON(everyKind);
+  const lines: string[] = [];
+  node.forEach((block) => lines.push(lineText(block)));
+  return lines;
+};
 const html = (input: JSONContent) => docToHtml(input, { wrap: false });
 
 describe('docToHtml', () => {
@@ -215,6 +259,25 @@ describe('docToText', () => {
         ),
       ),
     ).toBe('Title\nping @An\nnext line\nitem');
+  });
+
+  it('says each chip as chipAsText does: a person with "@", a task or a note by its title, a day by its label', () => {
+    expect(docToText(everyKind).split('\n')[0]).toBe(
+      'Ask @An about Fix the build in Minutes by 15 Dec with @Design and @Bình',
+    );
+  });
+
+  it('says a chip with no label by its id, a day with none by the day, and a day that is none not at all', () => {
+    expect(docToText(everyKind).split('\n')[1]).toBe('@u-1 t-1 n-1 2026-12-15 @g-1');
+  });
+});
+
+describe('lineText', () => {
+  it('reads each kind of chip as docToText does, a block at a time', () => {
+    const [first, second] = everyKindLines();
+
+    expect(first).toBe('Ask @An about Fix the build in Minutes by 15 Dec with @Design and @Bình');
+    expect(second).toBe('@u-1 t-1 n-1 2026-12-15 @g-1');
   });
 });
 
