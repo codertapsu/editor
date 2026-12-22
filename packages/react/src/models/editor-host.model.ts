@@ -1,4 +1,5 @@
 import type { CodeFormatter } from './code-formatter.model.js';
+import type { EditorAi } from './editor-ai.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
 import type { EditorMarkdown } from './editor-markdown.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
@@ -86,6 +87,15 @@ export interface EditorHost {
    * an app without Markdown would otherwise need to build.
    */
   markdown?: () => Promise<EditorMarkdown>;
+  /**
+   * AI help (EditorAi): with it, and with `markdown`, since the input and the
+   * answer are Markdown, the editor offers AI help on the selection, or on
+   * the whole note: a ✨ button in the toolbar's text row, on every surface,
+   * and on a note with a mouse in the toolbar over the selection and in the
+   * "/" menu. Its sheet shows what would be sent and sends nothing before an
+   * action is chosen. Without either, nothing of AI help shows.
+   */
+  ai?: EditorAi;
   /**
    * Saves or shares a file the editor made (a note as Markdown, from More
    * options), the way the app does: for a shell that cannot save a file a

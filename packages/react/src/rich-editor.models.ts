@@ -1,6 +1,10 @@
 // The rich editor's types, one per file, re-exported from here so callers keep
 // a single import. Not EditorCollaboration: it names yjs's types, and yjs is an
 // optional peer, so it stays in the collab entry's declarations alone.
+export type { AiAction } from './models/ai-action.model.js';
+export type { AiErrorKind } from './models/ai-error-kind.model.js';
+export type { AiRequest } from './models/ai-request.model.js';
+export type { EditorAi } from './models/editor-ai.model.js';
 export type { EditorHost } from './models/editor-host.model.js';
 export type { EditorI18n } from './models/editor-i18n.model.js';
 export type { EditorMarkdown } from './models/editor-markdown.model.js';

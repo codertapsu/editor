@@ -4,6 +4,8 @@
  * document holds and how it shows are the same on every surface.
  */
 export interface ProfileTools {
+  /** AI help, where the host lends it and its Markdown (EditorHost.ai, EditorHost.markdown). */
+  ai: boolean;
   /** Version history, where the host keeps versions (EditorHost.history). */
   history: boolean;
   /** Copy, and Download or Share, as Markdown, where the host lends Markdown (EditorHost.markdown). */

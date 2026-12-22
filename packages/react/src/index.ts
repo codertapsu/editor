@@ -1,7 +1,12 @@
+export { AiRunError } from './ai-run-error.js';
 export { discardDraft, discardDrafts } from './editor/drafts.js';
 export { DEFAULT_MAX_FILE_SIZE, EditorHostProvider, useEditorHost } from './editor-host.js';
+export type { AiAction } from './models/ai-action.model.js';
+export type { AiErrorKind } from './models/ai-error-kind.model.js';
+export type { AiRequest } from './models/ai-request.model.js';
 export type { CodeFormatResult } from './models/code-format-result.model.js';
 export type { CodeFormatter } from './models/code-formatter.model.js';
+export type { EditorAi } from './models/editor-ai.model.js';
 export type { EditorDraft } from './models/editor-draft.model.js';
 export type { EditorHost } from './models/editor-host.model.js';
 export type { EditorI18n } from './models/editor-i18n.model.js';
