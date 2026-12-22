@@ -124,15 +124,26 @@ describe('docToMarkdown: text', () => {
     );
   });
 
-  it('writes mentions as links to `kind:id`, and one it cannot as its text', () => {
+  it('writes mentions as links to `kind:id`, and one it cannot as chipAsText says it', () => {
     expect(
       write(
-        p(t('Hi '), mention('user', '42', 'Ann'), t(' '), mention('user', 'bad id', 'Bob'), t(' '), {
-          ...mention('date', '2026-12-15', '15 Dec'),
-          marks: [{ type: 'bold' }],
-        }),
+        p(
+          t('Hi '),
+          mention('user', '42', 'Ann'),
+          t(' '),
+          mention('user', 'bad id', 'Bob'),
+          t(' '),
+          mention('task', 'bad id', 'Fix the build'),
+          t(' '),
+          mention('date', 'someday', ''),
+          t(' '),
+          {
+            ...mention('date', '2026-12-15', '15 Dec'),
+            marks: [{ type: 'bold' }],
+          },
+        ),
       ),
-    ).toBe('Hi [Ann](user:42) @Bob **[15 Dec](date:2026-12-15)**');
+    ).toBe('Hi [Ann](user:42) @Bob Fix the build  **[15 Dec](date:2026-12-15)**');
   });
 
   it('escapes text that would read as Markdown, and only that', () => {
@@ -332,22 +343,39 @@ describe('docToMarkdown: chips as text', () => {
   it("writes them as links unless asked, and as a reader sees them with `chips: 'text'`", () => {
     expect(docToMarkdown(chips)).toBe('Hi [Ann](user:42), see [Fix the build](task:7) by [15 Dec](date:2026-12-15)');
     expect(docToMarkdown(chips, { chips: 'link' })).toBe(docToMarkdown(chips));
-    expect(docToMarkdown(chips, { chips: 'text' })).toBe('Hi @Ann, see @Fix the build by 15 Dec');
+    expect(docToMarkdown(chips, { chips: 'text' })).toBe('Hi @Ann, see Fix the build by 15 Dec');
   });
 
-  it('writes a date chip without a label as its day, and any other chip without one as nothing', () => {
+  it('writes a chip without a label as chipAsText does: a person by its id, a day by its day, a day that is none as nothing', () => {
     expect(
       docToMarkdown(
         doc(
-          p(t('a'), unlabelled('user', '42'), t(' b '), unlabelled('date', '2026-12-15'), t(' c'), {
+          p(t('a '), unlabelled('user', '42'), t(' b '), unlabelled('date', '2026-12-15'), t(' c'), {
             type: 'mention',
             attrs: { kind: 'date', id: 'tomorrow', label: null },
           }),
         ),
         { chips: 'text' },
       ),
-    ).toBe('a b 2026-12-15 c');
-    expect(docToMarkdown(doc(p(unlabelled('user', '42'))), { chips: 'text' })).toBe('');
+    ).toBe('a @42 b 2026-12-15 c');
+    expect(docToMarkdown(doc(p(unlabelled('user', '42'))), { chips: 'text' })).toBe('@42');
+    expect(docToMarkdown(doc(p(unlabelled('task', '7'), t(' '), unlabelled('note', 'n-1'))), { chips: 'text' })).toBe(
+      '7 n-1',
+    );
+  });
+
+  it('writes each kind as chipAsText says it: a person and a kind of the app\'s own with "@", a task or a note by its title', () => {
+    expect(
+      docToMarkdown(
+        doc(
+          p(mention('note', 'n-1', 'Minutes'), t(' '), mention('team', 'g-1', 'Design'), t(' '), {
+            type: 'mention',
+            attrs: { id: 'u-2', label: 'Bình' },
+          }),
+        ),
+        { chips: 'text' },
+      ),
+    ).toBe('Minutes @Design @Bình');
   });
 
   it('escapes the text as any text, keeps the marks, and joins whitespace in a label', () => {
@@ -393,7 +421,7 @@ describe('docToMarkdown: chips as text', () => {
     const back = markdownToDoc(docToMarkdown(chips, { chips: 'text' }), EVERY_CHIP);
 
     expect(JSON.stringify(back)).not.toContain('"mention"');
-    expect(back).toEqual(valid(doc(p(t('Hi @Ann, see @Fix the build by 15 Dec')))));
+    expect(back).toEqual(valid(doc(p(t('Hi @Ann, see Fix the build by 15 Dec')))));
   });
 });
 

@@ -156,9 +156,10 @@ document wherever Markdown can say it.
   trip needs it; a model's answer, only the chips that were in what it was sent.
 - **Chips on the way out.** `docToMarkdown` writes each chip as a link to `kind:id`, which reads
   back as the chip. For Markdown that leaves the app (a copy, a file), where such a link leads
-  nowhere, `docToMarkdown(value, { chips: 'text' })` writes what a reader sees instead: a date chip
-  as its label, or its day when it has none, and any other chip as `@` and its label, or nothing
-  when it has none. That text is escaped as any text is.
+  nowhere, `docToMarkdown(value, { chips: 'text' })` writes what a reader sees instead, as
+  `chipAsText` says it: a person as `@` and the name, a task or a note as its title, a day as its
+  label, or its day when it has none, and a chip with no label as its id. That text is escaped as
+  any text is.
 - **Line ends.** A line end inside a paragraph reads as a space, as CommonMark has it.
   `markdownToDoc(text, { breaks: true })` reads each one as a line break instead, for text whose
   lines were laid out to be read as they are (a chat message, a pasted email), which would
@@ -208,11 +209,12 @@ read the document as it renders, after `toValidDoc`'s repairs, so they list only
 sees.
 
 - `chipAsText(attrs)` says a chip as text, the one way every reader says it: `docToText`, Markdown
-  written with `chips: 'text'`, and the read view's plain text. A person (`kind: 'user'`, or no
-  kind) is `@` and the name, a task or a note its title alone, a day its label, else the day
-  itself, and a kind an app has of its own `@` and its label, as the editor draws it. With no
-  label, a chip says its id instead (`@` and the id for a person or a kind of the app's own), a
-  date chip whose id is no day says nothing, and a label's runs of whitespace are one space.
+  written with `chips: 'text'` (and a chip that `'link'` cannot write as a link), and the read
+  view's plain text. A person (`kind: 'user'`, or no kind) is `@` and the name, a task or a note its
+  title alone, a day its label, else the day itself, and a kind an app has of its own `@` and its
+  label, as the editor draws it. With no label, a chip says its id instead (`@` and the id for a
+  person or a kind of the app's own), a date chip whose id is no day says nothing, and a label's
+  runs of whitespace are one space.
 - `docMentions(doc)` lists every chip as `{ kind, id, label }`, each kind and id once, first
   occurrence first. A chip with no id is left out, and so is a date chip whose id is not a real
   day (`isIsoDate`). `label` is `''` when the chip has none, and a chip with no kind is a

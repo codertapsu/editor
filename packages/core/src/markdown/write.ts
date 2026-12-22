@@ -4,6 +4,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { lowerDoc } from '../convert/lower.js';
 import { toValidDoc } from '../convert/sanitize.js';
 import { isZdocEnvelope } from '../envelope.js';
+import { chipAsText } from '../render/chip-text.js';
 import type { RenderableDoc } from '../render/html.js';
 import { safeHref, safeMediaSrc, shortString } from '../safety.js';
 import { embedSrc } from '../schema/embeds.js';
@@ -14,7 +15,6 @@ import {
   charBefore,
   codeLanguage,
   delimiterSides,
-  isCalendarDate,
   isPunctuation,
   isWhitespace,
   mentionTarget,
@@ -28,10 +28,12 @@ export interface MarkdownExportOptions {
    * reads back as the chip where its `chips` option lets it in: for
    * Markdown that comes back to the app. `'text'` writes each as a reader
    * sees it, for Markdown that leaves the app (a copy, a file), where a link
-   * to `kind:id` leads nowhere: a date chip as its label, or as its day
-   * (`YYYY-MM-DD`) when it has none; any other chip as `@` and its label,
-   * or as nothing when it has none, as the sanitiser writes a chip as text.
+   * to `kind:id` leads nowhere: as chipAsText says it, a person as `@` and
+   * the name, a task or a note as its title, a day as its label, or as its
+   * day (`YYYY-MM-DD`) when it has none, and a chip with no label as its id.
    * That text is escaped as any other text is, and keeps the chip's marks.
+   * With `'link'`, a chip whose `kind:id` cannot be written as a link is
+   * written as `'text'` writes it.
    */
   chips?: 'link' | 'text';
 }
@@ -129,23 +131,10 @@ function chipLabel(node: JSONContent): string | null {
 }
 
 /**
- * A chip as a reader sees it (MarkdownExportOptions.chips): a date chip as
- * its label, else its day; any other as `@` and its label. Empty when it
- * says nothing: a chip with no label, a date chip whose id is no day.
- */
-function chipText(node: JSONContent): string {
-  const label = chipLabel(node);
-  if (node.attrs?.['kind'] === 'date') {
-    const day = node.attrs['id'];
-    return label ?? (typeof day === 'string' && isCalendarDate(day) ? day : '');
-  }
-  return label ? `@${label}` : '';
-}
-
-/**
- * The content with every chip as its text (chipText), a text node with the
- * chip's marks, so that the writer escapes it as it escapes any text. A chip
- * whose text is empty leaves nothing.
+ * The content with every chip as its text, as a reader sees it (chipAsText,
+ * for MarkdownExportOptions.chips), a text node with the chip's marks, so
+ * that the writer escapes it as it escapes any text. A chip whose text is
+ * empty leaves nothing.
  */
 function withChipsAsText(node: JSONContent): JSONContent {
   if (!node.content) {
@@ -157,7 +146,7 @@ function withChipsAsText(node: JSONContent): JSONContent {
       if (child.type !== 'mention') {
         return [withChipsAsText(child)];
       }
-      const text = chipText(child);
+      const text = chipAsText(child.attrs);
       return text ? [{ type: 'text', text, ...(child.marks ? { marks: child.marks } : {}) }] : [];
     }),
   };
@@ -204,7 +193,10 @@ function piecesOf(content: readonly JSONContent[]): Piece[] {
       if (target) {
         pieces.push({ kind: 'mention', text: label ?? id, marks: unlinked, target });
       } else {
-        pieces.push({ kind: 'text', text: `@${label ?? ''}`, marks });
+        const text = chipAsText(node.attrs);
+        if (text) {
+          pieces.push({ kind: 'text', text, marks });
+        }
       }
     }
   }
