@@ -8,6 +8,7 @@ import type { Editor } from '@tiptap/react';
 import type { AiTarget } from '../models/ai-target.model.js';
 import type { EditorMarkdown } from '../models/editor-markdown.model.js';
 
+import { afterWhole } from './after-whole.js';
 import { type AiInput, chipKey, heldRange } from './ai-input.js';
 import { closeUndoStep } from './undo-step.js';
 import { undoState } from './y-keys.js';
@@ -60,24 +61,19 @@ export function readAnswer(answer: string, markdown: EditorMarkdown, input: AiIn
   return allowedIn(json, input);
 }
 
-/** Lists, tables and image sliders: an answer goes after the whole of one, never into it as an item, a cell or a slide. */
-const AROUND = new Set(['bulletList', 'orderedList', 'taskList', 'table', 'carousel']);
-
 /**
  * Where blocks go after the block holding `end`: after its textblock, where
  * what holds that takes them (a callout, a tab's panel), else further out;
- * after a whole list, table or image slider it is in. Between blocks, there.
+ * after a whole list, table or image slider it is in (afterWhole). Between
+ * blocks, there.
  */
 export function belowPoint(doc: ProseMirrorNode, end: number, content: Fragment): number {
-  const $end = doc.resolve(end);
-  let depth = $end.depth;
-  for (let level = 1; level <= $end.depth; level += 1) {
-    if (AROUND.has($end.node(level).type.name)) {
-      depth = level;
-      break;
-    }
+  const whole = afterWhole(doc, end, content);
+  if (whole !== null) {
+    return whole;
   }
-  for (let level = depth; level > 0; level -= 1) {
+  const $end = doc.resolve(end);
+  for (let level = $end.depth; level > 0; level -= 1) {
     const after = $end.index(level - 1) + 1;
     if ($end.node(level - 1).canReplace(after, after, content)) {
       return $end.after(level);
