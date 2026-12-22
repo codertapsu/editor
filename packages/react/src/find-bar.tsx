@@ -58,7 +58,7 @@ interface FindBarProps {
   placement: DockPlacement;
   /** The editor takes edits: Replace is offered. */
   editable: boolean;
-  /** Says what Replace all did, with Undo: the editor's notice. */
+  /** The editor's notice: what Replace all did, with Undo, or that the replace row could not load. */
   notify: (notice: EditorNotice) => void;
   /** How much of the bottom of the screen the bar covers on the keyboard; none above the text. */
   onCover: (height: number) => void;
@@ -77,7 +77,8 @@ interface FindBarProps {
  * and Shift+Enter to the one before, as the arrows do; Mod-F again selects
  * the field's text. "Aa" makes case count and "Áá" accents, both off at
  * first, so that "viet" finds "Việt" and "VIỆT". Replace, while the editor
- * takes edits, shows the replace row (find-replace-row.tsx).
+ * takes edits, shows the replace row (find-replace-row.tsx); if its code
+ * cannot load, the editor's notice says so.
  *
  * Escape or Close closes it: its highlights go, and the editor takes focus
  * back at the current match, inside the press, so a phone's keyboard comes
@@ -117,6 +118,8 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   const [said, setSaid] = useState('');
   const typing = useRef(0);
   const fieldComposing = useRef(false);
+  const latest = useRef({ notify, t });
+  latest.current = { notify, t };
   const language = textLanguage(useEditorHost().i18n?.locale());
   const replaceId = useId();
 
@@ -165,8 +168,19 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
     let live = true;
     loadReplace().then(
       () => live && arrived((count) => count + 1),
-      // Not loaded (offline, say): the toggle is off again, for the next press to ask again.
-      () => live && setReplacing(false),
+      // Not loaded (offline, say): said, and the toggle is off again, for the next press to ask again.
+      () => {
+        if (live) {
+          setReplacing(false);
+          latest.current.notify({
+            text: latest.current.t(
+              'rich-editor.find-replace-unavailable',
+              "Couldn't load Replace. Check your connection and try again.",
+            ),
+            undo: false,
+          });
+        }
+      },
     );
 
     return () => {

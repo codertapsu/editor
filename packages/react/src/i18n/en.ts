@@ -199,6 +199,8 @@ export const EN = {
   'rich-editor.find-replace-field': 'Replace with',
   'rich-editor.find-replace-all': 'Replace all',
   'rich-editor.find-replaced': 'Replaced {{ count }}',
+  'rich-editor.find-unavailable': "Couldn't load Find. Check your connection and try again.",
+  'rich-editor.find-replace-unavailable': "Couldn't load Replace. Check your connection and try again.",
   'rich-editor.insert-image': 'Image',
   'rich-editor.insert-image-hint': 'From your photos or camera',
   'rich-editor.insert-video': 'Video',

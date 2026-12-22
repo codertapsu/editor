@@ -115,6 +115,7 @@ describe('the find bar loads when it is first needed', () => {
   const tiptap = () => (element.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
   const bar = () => document.querySelector<HTMLElement>('[role="search"]');
   const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+  const notice = () => element.querySelector('.zre__notice')?.textContent ?? null;
   const modF = () =>
     tiptap().view.dom.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }),
@@ -139,22 +140,23 @@ describe('the find bar loads when it is first needed', () => {
     expect(chunks.bar.asked).toBe(0);
   });
 
-  it('loads it as More options opens on touch, and asks again on the next press after a failure', async () => {
+  it('loads it as More options opens on touch, says when it cannot, and asks again on the next press', async () => {
     touchScreen();
     await mount({ defaultValue: doc('Một hai') });
 
-    // Offline as More options opens: nothing shows the failure.
+    // Offline as More options opens: nothing asked for yet, so nothing said.
     hold(chunks.bar);
     chunks.bar.failures = 2;
     await openMore();
     expect(chunks.bar.asked).toBe(1);
     chunks.bar.release();
     await pause(20);
+    expect(notice()).toBe('');
 
-    // Still offline as Find is pressed: the bar stays closed.
+    // Still offline as Find is pressed: the bar stays closed, and the notice says why.
     document.querySelector<HTMLElement>('[data-item="find"]')!.click();
     await until(() => chunks.bar.asked === 2);
-    await pause(20);
+    await until(() => notice() === "Couldn't load Find. Check your connection and try again.");
     expect(bar()).toBeNull();
 
     // Online again: the next press asks for it again (Mod-F, a tablet's keyboard), and the bar opens.
@@ -164,7 +166,7 @@ describe('the find bar loads when it is first needed', () => {
     expect(chunks.replace.asked).toBe(0);
   });
 
-  it('loads the replace row the first time Replace is pressed, and asks again after a failure', async () => {
+  it('loads the replace row the first time Replace is pressed, says when it cannot, and asks again', async () => {
     await mount({ defaultValue: doc('Một hai') });
     modF();
     await until(() => bar() !== null);
@@ -180,6 +182,7 @@ describe('the find bar loads when it is first needed', () => {
     chunks.replace.release();
     await until(() => toggle().getAttribute('aria-expanded') === 'false');
     expect(row()).toBeNull();
+    await until(() => notice() === "Couldn't load Replace. Check your connection and try again.");
 
     toggle().click();
     await until(() => row() !== null);

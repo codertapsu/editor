@@ -41,7 +41,7 @@ interface FindOptions {
    * the keyboard comes up, only inside that tap.
    */
   near: boolean;
-  /** Says what Replace all did, with Undo: the editor's notice. */
+  /** The editor's notice: what Replace all did, with Undo, or that the bar's code could not load. */
   notify: (notice: EditorNotice) => void;
   translate: EditorTranslate;
 }
@@ -58,8 +58,9 @@ interface Find {
 /**
  * The find bar of `editor` (FindBar), opened by Mod-F or Find in More
  * options. Its code loads the first time it opens, or as More options
- * opens; a bar whose code cannot load stays closed, and the next press asks
- * for it again. Closed, it gives the editor focus back itself.
+ * opens; a bar whose code cannot load as it opens stays closed, the editor's
+ * notice says so, and the next press asks for it again. Closed, it gives the
+ * editor focus back itself.
  */
 export function useFind(editor: Editor | null, options: FindOptions): Find {
   const [open, setOpen] = useState(false);
@@ -70,6 +71,8 @@ export function useFind(editor: Editor | null, options: FindOptions): Find {
   const [, arrived] = useState(0);
   const enabled = useRef(options.enabled);
   enabled.current = options.enabled;
+  const latest = useRef(options);
+  latest.current = options;
 
   useEffect(() => {
     if (options.near && options.enabled && !findLoaded) {
@@ -84,7 +87,19 @@ export function useFind(editor: Editor | null, options: FindOptions): Find {
     let live = true;
     loadFind().then(
       () => live && arrived((count) => count + 1),
-      () => live && setOpen(false),
+      // Offline, say, or an old page after an update: Mod-F was the editor's, so the person is told.
+      () => {
+        if (live) {
+          setOpen(false);
+          latest.current.notify({
+            text: latest.current.translate(
+              'rich-editor.find-unavailable',
+              "Couldn't load Find. Check your connection and try again.",
+            ),
+            undo: false,
+          });
+        }
+      },
     );
 
     return () => {

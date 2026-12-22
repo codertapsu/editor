@@ -196,6 +196,8 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.find-replace-field': 'Thay thế bằng',
   'rich-editor.find-replace-all': 'Thay tất cả',
   'rich-editor.find-replaced': 'Đã thay {{ count }} chỗ',
+  'rich-editor.find-unavailable': 'Không tải được công cụ tìm kiếm. Hãy kiểm tra kết nối rồi thử lại.',
+  'rich-editor.find-replace-unavailable': 'Không tải được công cụ thay thế. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.insert-image': 'Ảnh',
   'rich-editor.insert-image-hint': 'Từ thư viện ảnh hoặc máy ảnh',
   'rich-editor.insert-video': 'Video',
