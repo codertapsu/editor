@@ -16,7 +16,7 @@ import type { AiTarget } from './models/ai-target.model.js';
 import type { EditorAi } from './models/editor-ai.model.js';
 import type { EditorMarkdown } from './models/editor-markdown.model.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
-import type { EditorTranslate } from './rich-editor-i18n.js';
+import { addEditorWords, type EditorTranslate } from './rich-editor-i18n.js';
 
 type MarkdownLoader = () => Promise<EditorMarkdown>;
 /** The host's Markdown, and AI help's sheet: what AI help needs once it opens. */
@@ -25,10 +25,12 @@ type Loaded = [EditorMarkdown, typeof import('./mobile/ai-sheet.js')];
 /**
  * The host's Markdown, by the loader it lends (EditorHost.markdown), and AI
  * help's sheet, a chunk of its own off the editor's first load (with what
- * writes the input, reads the answer and puts it in): both loaded the first
- * time AI help opens, since most visits to a note never open it. One request
- * per loader, shared by every editor it is lent to, and forgotten if it
- * fails, so that the next press asks again.
+ * writes the input, reads the answer and puts it in, and the sheet's own
+ * Vietnamese, which is added to the editor's words as the chunk comes:
+ * addEditorWords): both loaded the first time AI help opens, since most
+ * visits to a note never open it. One request per loader, shared by every
+ * editor it is lent to, and forgotten if it fails, so that the next press
+ * asks again.
  */
 const loading = new WeakMap<MarkdownLoader, Promise<Loaded>>();
 
@@ -38,8 +40,13 @@ function load(loader: MarkdownLoader): Promise<Loaded> {
     both = Promise.all([
       // A loader that throws, rather than rejects, fails the same way.
       Promise.resolve().then(loader),
-      // Named for webpack, as the code highlighter's chunk is.
-      import(/* webpackChunkName: "editor-ai" */ './mobile/ai-sheet.js'),
+      // Named for webpack, as the code highlighter's chunk is. Its words are added as it comes,
+      // whether or not the host's Markdown is in yet: before the sheet draws, which waits for both.
+      import(/* webpackChunkName: "editor-ai" */ './mobile/ai-sheet.js').then((sheet) => {
+        addEditorWords(sheet.AI_VI);
+
+        return sheet;
+      }),
     ]).catch((error: unknown) => {
       loading.delete(loader);
       throw error;

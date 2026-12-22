@@ -9,6 +9,7 @@ import { CALLOUT_VARIANTS, PALETTE } from '@codertapsu/editor-core';
 import type { RichContentTexts } from '@codertapsu/editor-render';
 import { ENGLISH_TEXTS, RICH_CONTENT_TEXT_KEYS, VIETNAMESE_TEXTS } from '@codertapsu/editor-render';
 
+import { AI_VI } from './ai-vi.js';
 import { EN } from './en.js';
 import { HISTORY_VI } from './history-vi.js';
 import { SHORTCUTS_VI } from './shortcuts-vi.js';
@@ -63,6 +64,8 @@ const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
     table: 'TODO_ACTIONS_VI',
     words: TODO_ACTIONS_VI,
   },
+  // AI help's sheet, which use-ai.tsx loads.
+  { entry: 'mobile/ai-sheet.tsx', catalog: 'i18n/ai-vi.ts', table: 'AI_VI', words: AI_VI },
 ];
 
 /** The Vietnamese catalogs, the first load's and each chunk's: between them, each key of en.ts once. */
@@ -332,6 +335,7 @@ describe('the Vietnamese, split as the code loads', () => {
     expect(chunks.get('mobile/history-sheet.tsx')?.has('editor/history-list.ts')).toBe(true);
     expect(chunks.get('shortcuts-chunk.ts')?.has('editor/shortcuts.ts')).toBe(true);
     expect(chunks.get('editor/todo-actions.ts')?.has('editor/todo-line.ts')).toBe(true);
+    expect(chunks.get('mobile/ai-sheet.tsx')?.has('editor/ai-apply.ts')).toBe(true);
   });
 
   it('has in the first load every word a module of the first load asks for, so none waits for a chunk', () => {

@@ -60,8 +60,8 @@ function reached(entry: string): Set<string> {
   return new Set([...loaded].map(name));
 }
 
-/** AI help's own modules: its chunk. */
-const CHUNK = ['editor/ai-apply.ts', 'editor/ai-input.ts', 'mobile/ai-sheet.tsx'];
+/** AI help's own modules, its Vietnamese among them: its chunk. */
+const CHUNK = ['editor/ai-apply.ts', 'editor/ai-input.ts', 'i18n/ai-vi.ts', 'mobile/ai-sheet.tsx'];
 
 describe('AI help', () => {
   it('is in its chunk, all but its entries and what loads it: none of it is in the first load', () => {

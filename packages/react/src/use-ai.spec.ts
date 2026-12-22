@@ -189,6 +189,17 @@ describe('AI help', () => {
       expect(options().at(-1)).toContain('AI help');
     });
 
+    it("with the sheet's own words in Vietnamese, which come with its code", async () => {
+      await mount({ host: lend({}, { i18n: { locale: () => 'vi-VN', subscribe: () => () => undefined } }) });
+      await open(() => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Trợ lý AI"]'));
+
+      // Its title, in the first load's words; what it would send, its actions and its hint, in the chunk's.
+      expect(sheet()?.getAttribute('aria-label')).toBe('Trợ lý AI');
+      expect(sheet()?.textContent).toContain('Toàn bộ văn bản: ');
+      expect(inSheet('Viết ngắn hơn')).not.toBeNull();
+      expect(sheet()?.textContent).toContain('Chưa có gì được gửi đi cho đến khi bạn chọn một thao tác.');
+    });
+
     it.each<RichEditorProps['profile']>(['comment', 'description'])(
       'in the toolbar of a %s, on every surface',
       async (profile) => {

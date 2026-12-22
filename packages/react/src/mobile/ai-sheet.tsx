@@ -19,6 +19,14 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { SheetShell } from './sheet-shell.js';
 
+/**
+ * AI help's own Vietnamese, which comes with this chunk: the code that loads
+ * it (use-ai.tsx) adds it to the editor's words as it comes, before the sheet
+ * draws. Exported, so that it goes by a value the app takes from the chunk,
+ * which no build drops (addEditorWords says why).
+ */
+export { AI_VI } from '../i18n/ai-vi.js';
+
 /** The longest input, where the host says none (EditorAi.maxInput). */
 const MAX_INPUT = 8000;
 /** Translate's languages, where the host says none (EditorAi.targets). */
