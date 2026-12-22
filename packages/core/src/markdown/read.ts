@@ -36,6 +36,13 @@ export interface MarkdownImportOptions {
    * model's answer, only the chips that were in what it was sent.
    */
   chips?: (chip: DocMention) => boolean;
+  /**
+   * Whether a line end inside a paragraph is a line break (a hard break),
+   * rather than the space CommonMark reads it as. For text whose lines were
+   * laid out to be read as they are, as a chat message's or a pasted
+   * email's: read with spaces, its lines would run together.
+   */
+  breaks?: boolean;
 }
 
 /** Whether a chip is read as one: only when the host says so. */
@@ -269,6 +276,8 @@ function trimLines(text: string): string {
 interface Reader {
   readonly definitions: LinkDefinitions;
   readonly chips: ChipFilter;
+  /** Whether a line end inside a paragraph is a line break (MarkdownImportOptions.breaks). */
+  readonly breaks: boolean;
   /** How many collapsible sections the blocks being read are in. */
   readonly depth: number;
 }
@@ -279,13 +288,13 @@ function readParagraph(text: string, reader: Reader): JSONContent[] {
   if (trimmed === '&nbsp;' || trimmed === '\u00a0') {
     return [{ type: 'paragraph' }];
   }
-  return liftImages(inlineContent(parseInline(text, reader.definitions), reader.chips), paragraph);
+  return liftImages(inlineContent(parseInline(text, reader.definitions, reader.breaks), reader.chips), paragraph);
 }
 
 function readHeading(token: Token, reader: Reader): JSONContent[] {
   // The schema has three levels: h4 to h6 read as h3.
   const level = Math.min(Math.max(token.depth ?? 1, 1), 3);
-  const content = inlineContent(parseInline(token.text ?? '', reader.definitions), reader.chips);
+  const content = inlineContent(parseInline(token.text ?? '', reader.definitions, reader.breaks), reader.chips);
   const text = content.filter((node) => node.type !== 'image');
   const heading: JSONContent = { type: 'heading', attrs: { level } };
   if (text.length > 0) {
@@ -394,7 +403,10 @@ function readTable(token: Token, reader: Reader): JSONContent {
     type: 'tableRow',
     content: cells.map((cell, index) => {
       const alignment = align[index];
-      const content = liftImages(inlineContent(parseInline(cell.text, reader.definitions), reader.chips), paragraph);
+      const content = liftImages(
+        inlineContent(parseInline(cell.text, reader.definitions, reader.breaks), reader.chips),
+        paragraph,
+      );
       return {
         type,
         ...(alignment && ALIGNMENTS.has(alignment) ? { attrs: { align: alignment } } : {}),
@@ -652,13 +664,13 @@ function deepestNesting(source: string): number {
 }
 
 /** The blocks of a document, or, where Markdown is too deep to read, its lines as paragraphs. */
-function readDocument(source: string, chips: ChipFilter): JSONContent {
+function readDocument(source: string, chips: ChipFilter, breaks: boolean): JSONContent {
   if (deepestNesting(source) > MAX_DEPTH) {
     return textToDoc(source);
   }
   try {
     const { tokens, definitions } = lexBlocks(source);
-    const content = readBlocks(tokens, { definitions, chips, depth: 0 });
+    const content = readBlocks(tokens, { definitions, chips, breaks, depth: 0 });
     return { type: 'doc', content: content.length > 0 ? content : [paragraph([])] };
   } catch {
     // marked and this reader recurse once per level of nesting, and a stack
@@ -700,7 +712,9 @@ function chipFilter(chips: MarkdownImportOptions['chips']): ChipFilter {
 export function markdownToDoc(markdown: string, options: MarkdownImportOptions = {}): JSONContent {
   // CommonMark replaces NUL; a byte order mark is not content.
   const source = (typeof markdown === 'string' ? markdown : '').replace(/^\ufeff/, '').replace(/\0/g, '\ufffd');
-  const doc = toValidDoc(readDocument(source, chipFilter(options.chips))).doc.toJSON() as JSONContent;
+  const doc = toValidDoc(
+    readDocument(source, chipFilter(options.chips), options.breaks === true),
+  ).doc.toJSON() as JSONContent;
   const ceiling = options.ceiling;
   if (typeof ceiling !== 'number' || Number.isNaN(ceiling)) {
     return doc;

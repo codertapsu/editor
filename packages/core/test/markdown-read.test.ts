@@ -67,6 +67,23 @@ describe('markdownToDoc: text', () => {
     reads('a  \nb\\\nc', p(t('a'), br(), t('b'), br(), t('c')));
   });
 
+  it('reads every line end inside a paragraph as a line break with breaks, wherever the paragraph is', () => {
+    const breaks = (markdown: string, ...content: JSONContent[]) =>
+      expect(markdownToDoc(markdown, { breaks: true })).toEqual(valid(doc(...content)));
+
+    breaks('One\ntwo\n\nThree', p(t('One'), br(), t('two')), p(t('Three')));
+    // The spaces around it go, as around a space; one already hard is still one break.
+    breaks('a \n b  \nc\\\nd', p(t('a'), br(), t('b'), br(), t('c'), br(), t('d')));
+    breaks('**a**\nb', p(t('a', 'bold'), br(), t('b')));
+    breaks('> a\n> b', { type: 'blockquote', content: [p(t('a'), br(), t('b'))] });
+    breaks('- a\n  b', bullets(item(p(t('a'), br(), t('b')))));
+    // A heading underlined across two lines keeps them as two, as a paragraph would.
+    breaks('Line one\nLine two\n===', heading(1, t('Line one'), br(), t('Line two')));
+    // Code in a line keeps a line end as a space, as CommonMark has it.
+    breaks('`a\nb`', p(t('a b', 'code')));
+    expect(markdownToDoc('One\ntwo', { breaks: false })).toEqual(markdownToDoc('One\ntwo'));
+  });
+
   it('reads bold, italic, strike, code and highlight', () => {
     reads(
       '**b** __b__ *i* _i_ ~~s~~ ~s~ `c` ==h==',

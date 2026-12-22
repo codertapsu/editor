@@ -36,10 +36,10 @@ agree on, and nothing that needs a browser:
 `@codertapsu/editor-core/markdown`, a separate entry so that only an app that reads or writes
 Markdown loads a Markdown parser:
 
-| Export          | What it does                                                                                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `markdownToDoc` | Markdown as a valid document, with unsafe links and media left out; `{ chips }` says which links to `kind:id` read as chips, `{ ceiling }` lowers it for a client on an older schema |
-| `docToMarkdown` | Whatever `docToHtml` takes (a document, an envelope, a ProseMirror node), validated first, as Markdown                                                                               |
+| Export          | What it does                                                                                                                                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `markdownToDoc` | Markdown as a valid document, with unsafe links and media left out; `{ chips }` says which links to `kind:id` read as chips, `{ breaks }` keeps line ends as line breaks, `{ ceiling }` lowers it for a client on an older schema |
+| `docToMarkdown` | Whatever `docToHtml` takes (a document, an envelope, a ProseMirror node), validated first, as Markdown                                                                                                                            |
 
 `marked` 17.0 (`~17.0.1`) is an optional peer, needed only by `./markdown`. See [Markdown](#markdown).
 
@@ -152,6 +152,10 @@ document wherever Markdown can say it.
   nowhere, `docToMarkdown(value, { chips: 'text' })` writes what a reader sees instead: a date chip
   as its label, or its day when it has none, and any other chip as `@` and its label, or nothing
   when it has none. That text is escaped as any text is.
+- **Line ends.** A line end inside a paragraph reads as a space, as CommonMark has it.
+  `markdownToDoc(text, { breaks: true })` reads each one as a line break instead, for text whose
+  lines were laid out to be read as they are (a chat message, a pasted email), which would
+  otherwise run together.
 - **Blocks.** Headings 1 to 3 (4 to 6 read as 3), quotes, bulleted, numbered and to-do lists (a
   list that mixes to-dos and other items is split into lists of one kind), code with its language,
   dividers, tables (each cell on one line; the first row is the header when it holds header

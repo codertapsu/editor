@@ -194,6 +194,7 @@ class InlineParser {
   constructor(
     private readonly src: string,
     private readonly definitions: LinkDefinitions,
+    private readonly breaks: boolean,
   ) {}
 
   parse(): Inline[] {
@@ -265,12 +266,13 @@ class InlineParser {
   }
 
   /**
-   * A line end inside the block: a hard break after two spaces, else a
-   * soft one, which a document holds as a space. Spaces around it go.
+   * A line end inside the block: a hard break after two spaces, or any
+   * line end where they are all kept (`breaks`); else a soft one, which a
+   * document holds as a space. Spaces around it go.
    */
   private lineEnd(): void {
     const last = this.root.last;
-    let hard = false;
+    let hard = this.breaks;
     if (last?.type === 'text' && !last.literal) {
       const value = last.text;
       let end = value.length;
@@ -278,7 +280,7 @@ class InlineParser {
         end -= 1;
       }
       // Two spaces right before the line end make it hard.
-      hard = value.endsWith('  ');
+      hard ||= value.endsWith('  ');
       last.text = value.slice(0, end);
     }
     this.pos += 1;
@@ -993,7 +995,7 @@ function trimSpaces(text: string): string {
 
 const NO_DEFINITIONS: LinkDefinitions = new Map();
 
-/** A block's inline Markdown as a tree. */
-export function parseInline(source: string, definitions: LinkDefinitions = NO_DEFINITIONS): Inline[] {
-  return new InlineParser(trimSpaces(source), definitions).parse();
+/** A block's inline Markdown as a tree; `breaks` keeps each line end in it as a line break. */
+export function parseInline(source: string, definitions: LinkDefinitions = NO_DEFINITIONS, breaks = false): Inline[] {
+  return new InlineParser(trimSpaces(source), definitions, breaks).parse();
 }
