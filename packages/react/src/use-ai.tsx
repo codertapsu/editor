@@ -1,7 +1,17 @@
 import type { Editor } from '@tiptap/react';
-import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { trackChanges } from './editor/track-changes.js';
+import { SheetShell } from './mobile/sheet-shell.js';
 import type { AiTarget } from './models/ai-target.model.js';
 import type { EditorAi } from './models/editor-ai.model.js';
 import type { EditorMarkdown } from './models/editor-markdown.model.js';
@@ -67,8 +77,38 @@ interface AiHelp {
   open: ((whole: boolean) => void) | null;
   /** Whether its sheet is open, or its code on the way: the dock makes way meanwhile, as for every sheet. */
   sheetOpen: boolean;
-  /** The sheet, once its code is in. */
+  /** The sheet: its frame while its code is on the way (AiLoading), then the sheet itself. */
   view: ReactNode;
+}
+
+interface AiLoadingProps {
+  container: HTMLElement;
+  /** Close, Escape or a tap outside: what is on the way then opens nothing. */
+  onClose: () => void;
+  translate: EditorTranslate;
+}
+
+/**
+ * AI help's sheet while its code and the host's Markdown are on the way:
+ * its frame at once, with Close and a line that says it is loading, so that
+ * a slow load neither seems to do nothing nor leaves no way out. Focus goes
+ * into it, as it does into each of the sheet's views (AiSheet), which takes
+ * its place once they are in.
+ */
+function AiLoading({ container, onClose, translate: t }: AiLoadingProps) {
+  const body = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    body.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <SheetShell title={t('rich-editor.ai', 'AI help')} container={container} onClose={onClose} translate={t}>
+      <div ref={body} className="zre-ai__body" tabIndex={-1} aria-busy="true">
+        <p className="zre-ai__meta">{t('rich-editor.ai-loading', 'Loading AI help…')}</p>
+      </div>
+    </SheetShell>
+  );
 }
 
 /**
@@ -81,10 +121,12 @@ interface AiHelp {
  * What it works on is taken as its button is pressed, and followed through
  * every change from then on (trackChanges), until the sheet closes. The
  * sheet opens at once, the dock out of the way (by touch the keyboard goes
- * down, and the sheet takes its place); it shows once its code and the
- * host's Markdown are in. If they cannot load, the notice says so, and the
- * next press asks again. Everything else is the sheet's (AiSheet), in its
- * chunk: nothing is sent before an action is chosen there.
+ * down, and the sheet takes its place): its frame, with Close and a line
+ * that says it is loading (AiLoading), until its code and the host's
+ * Markdown are in. Closed meanwhile, nothing opens when they come. If they
+ * cannot load, the notice says so, and the next press asks again.
+ * Everything else is the sheet's (AiSheet), in its chunk: nothing is sent
+ * before an action is chosen there.
  */
 export function useAi(editor: Editor | null, options: AiOptions): AiHelp {
   const latest = useRef(options);
@@ -163,24 +205,44 @@ export function useAi(editor: Editor | null, options: AiOptions): AiHelp {
   };
 
   const Sheet = loaded?.[1].AiSheet;
+  const view = () => {
+    if (!target) {
+      return null;
+    }
+    if (!loaded || !Sheet) {
+      return (
+        <AiLoading
+          container={options.container}
+          onClose={() => {
+            close();
+            if (!editor.isDestroyed) {
+              editor.commands.focus();
+            }
+          }}
+          translate={options.translate.current}
+        />
+      );
+    }
+
+    return (
+      <Sheet
+        editor={editor}
+        target={target}
+        ai={ai}
+        markdown={loaded[0]}
+        allowed={() => latest.current.allowedSchema()}
+        touch={options.touch}
+        container={options.container}
+        notify={(notice) => latest.current.notify(notice)}
+        onClose={close}
+        translate={options.translate.current}
+      />
+    );
+  };
 
   return {
     open: options.editable ? open : null,
     sheetOpen: target !== null,
-    view:
-      target && loaded && Sheet ? (
-        <Sheet
-          editor={editor}
-          target={target}
-          ai={ai}
-          markdown={loaded[0]}
-          allowed={() => latest.current.allowedSchema()}
-          touch={options.touch}
-          container={options.container}
-          notify={(notice) => latest.current.notify(notice)}
-          onClose={close}
-          translate={options.translate.current}
-        />
-      ) : null,
+    view: view(),
   };
 }

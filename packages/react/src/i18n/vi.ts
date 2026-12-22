@@ -163,6 +163,7 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.ai-unavailable': 'Trợ lý AI tạm thời không hoạt động. Hãy thử lại.',
   'rich-editor.ai-off': 'Trợ lý AI không khả dụng ở đây.',
   'rich-editor.ai-failed': 'Trợ lý AI chưa trả lời được lần này. Hãy thử lại.',
+  'rich-editor.ai-loading': 'Đang tải trợ lý AI…',
   'rich-editor.ai-load-failed': 'Không tải được trợ lý AI. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.ai-replaced': 'Đã thay thế văn bản.',
   'rich-editor.ai-inserted': 'Đã chèn văn bản.',

@@ -191,6 +191,7 @@ export const EN = {
   'rich-editor.ai-unavailable': "AI help isn't working right now. Try again.",
   'rich-editor.ai-off': "AI help isn't available here.",
   'rich-editor.ai-failed': "AI help couldn't answer this time. Try again.",
+  'rich-editor.ai-loading': 'Loading AI help…',
   'rich-editor.ai-load-failed': "Couldn't load AI help. Check your connection and try again.",
   'rich-editor.ai-replaced': 'Text replaced.',
   'rich-editor.ai-inserted': 'Text inserted.',

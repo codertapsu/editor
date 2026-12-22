@@ -3,8 +3,9 @@
 // when it fails. Here its chunk fails to load once, as it would offline, and
 // then the host's Markdown does: each time the editor says so in its notice,
 // gives focus back and leaves nothing open or waiting, and the next press
-// asks again, the dock out of the way while it comes. The first spec must
-// run first: once the chunk is in, it stays in.
+// asks again, the dock out of the way while it comes, and the sheet's frame
+// in its place, with Close. The first spec must run first: once the chunk is
+// in, it stays in.
 import * as markdown from '@codertapsu/editor-core/markdown';
 import type { JSONContent } from '@tiptap/core';
 
@@ -41,6 +42,7 @@ const NOTE: JSONContent = {
   content: [{ type: 'paragraph', content: [{ type: 'text', text: 'We chose the hall.' }] }],
 };
 const UNAVAILABLE = "Couldn't load AI help. Check your connection and try again.";
+const LOADING = 'Loading AI help…';
 
 describe("AI help's sheet, loaded the first time it opens", () => {
   let element: HTMLElement;
@@ -48,6 +50,8 @@ describe("AI help's sheet, loaded the first time it opens", () => {
 
   const ai = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
   const sheet = () => document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="AI help"]');
+  /** The sheet itself, its code in: its actions show, past its frame. */
+  const actions = () => sheet()?.querySelector('.zre-sheet__item') != null;
   const notice = () => element.querySelector('.zre__notice')?.textContent;
 
   beforeAll(() => {
@@ -90,15 +94,66 @@ describe("AI help's sheet, loaded the first time it opens", () => {
       release = resolve;
     });
     ai()?.click();
-    // While it comes, the dock makes way, as for every sheet.
+    // While it comes, the dock makes way, as for every sheet, and the sheet's frame shows at once,
+    // with focus in it: a line that says it is loading, and Close.
     await until(() => element.querySelector('.zre-dock') === null);
-    expect(sheet()).toBeNull();
+    expect(sheet()?.textContent).toContain(LOADING);
+    expect(sheet()?.contains(document.activeElement)).toBe(true);
+    expect(sheet()?.querySelector('.zre-sheet__close')).not.toBeNull();
+    expect(sheet()?.querySelector('.zre-sheet__item')).toBeNull();
 
     release();
-    await until(() => sheet() !== null);
+    await until(actions);
+    expect(sheet()?.textContent).not.toContain(LOADING);
+    expect(sheet()?.contains(document.activeElement)).toBe(true);
     expect(chunk.asked).toBe(2);
     expect(loader).toHaveBeenCalledTimes(2);
   });
+
+  it.each<[string, string, () => void, (loaded: { resolve: () => void; reject: () => void }) => void]>([
+    [
+      'Close',
+      'comes',
+      () => sheet()?.querySelector<HTMLButtonElement>('.zre-sheet__close')?.click(),
+      (l) => l.resolve(),
+    ],
+    [
+      'Escape',
+      'fails',
+      () => sheet()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+      (l) => l.reject(),
+    ],
+  ])(
+    'lets the person out while it loads (%s): focus goes back to the text, and nothing opens, nor says anything, when the load then %s',
+    async (_, __, leave, settle) => {
+      const loaded = { resolve: () => undefined, reject: () => undefined } as {
+        resolve: () => void;
+        reject: () => void;
+      };
+      const loader = vi.fn(
+        () =>
+          new Promise<typeof markdown>((resolve, reject) => {
+            loaded.resolve = () => resolve(markdown);
+            loaded.reject = () => reject(new Error('offline'));
+          }),
+      );
+      mounted = mountEditor(element, { defaultValue: NOTE, host: { ai: { run: vi.fn() }, markdown: loader } });
+      await until(() => ai() !== null);
+
+      ai()?.click();
+      await until(() => sheet()?.textContent?.includes(LOADING) === true);
+      leave();
+      await until(() => sheet() === null);
+      expect(ai()).not.toBeNull();
+      await until(() => document.activeElement === element.querySelector('.ProseMirror'));
+
+      settle(loaded);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(sheet()).toBeNull();
+      expect(notice()).toBeFalsy();
+      expect(ai()).not.toBeNull();
+    },
+  );
 
   it("asks for the host's Markdown once, for every opening and every editor it is lent to", async () => {
     const loader = vi.fn(() => Promise.resolve(markdown));
@@ -111,11 +166,11 @@ describe("AI help's sheet, loaded the first time it opens", () => {
       await until(() => ai() !== null && secondAi() !== null);
 
       ai()?.click();
-      await until(() => sheet() !== null);
+      await until(actions);
       sheet()?.querySelector<HTMLButtonElement>('.zre-sheet__close')?.click();
       await until(() => sheet() === null);
       secondAi()?.click();
-      await until(() => sheet() !== null);
+      await until(actions);
       expect(loader).toHaveBeenCalledOnce();
     } finally {
       second.destroy();
@@ -136,7 +191,7 @@ describe("AI help's sheet, loaded the first time it opens", () => {
     expect(loader).toHaveBeenCalledOnce();
 
     ai()?.click();
-    await until(() => sheet() !== null);
+    await until(actions);
     expect(loader).toHaveBeenCalledTimes(2);
   });
 });
