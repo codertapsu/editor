@@ -60,7 +60,7 @@ describe('replace', () => {
       ['việt nam', ['link']],
     ]);
     // On to the next match: the link, to its very end, keeps it.
-    expect(session.get()).toEqual({ count: 1, current: 0 });
+    expect(session.get()).toMatchObject({ count: 1, current: 0 });
     replaceCurrent(editor, session, 'Việt Nam');
     expect(runs()).toEqual([
       ['VN', ['bold']],
@@ -88,7 +88,7 @@ describe('replace', () => {
     expect(replaceAll(editor, session, '2')).toBe(3);
     expect(editor.getText({ blockSeparator: '|' })).toBe('một 2|2 ba 2X');
     // Said at once: nothing is left to find.
-    expect(session.get()).toEqual({ count: 0, current: -1 });
+    expect(session.get()).toMatchObject({ count: 0, current: -1 });
 
     editor.commands.undo();
     expect(editor.getText({ blockSeparator: '|' })).toBe('một hai|hai ba haiX');
@@ -126,6 +126,6 @@ describe('replace', () => {
     expect(replaceCurrent(editor, session, 'x')).toBe(false);
     expect(replaceAll(editor, session, 'x')).toBe(0);
     expect(editor.getText()).toBe('một hai');
-    expect(session.get()).toEqual({ count: 1, current: 0 });
+    expect(session.get()).toMatchObject({ count: 1, current: 0 });
   });
 });

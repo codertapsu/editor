@@ -143,7 +143,7 @@ describe('find', () => {
     session.search(query('một'));
 
     // From the caret on: the second one is current.
-    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.get()).toMatchObject({ count: 3, current: 1 });
     expect(drawn()).toEqual(['một', '[một]', 'một']);
     expect(transactions).not.toHaveBeenCalled();
 
@@ -188,13 +188,13 @@ describe('find', () => {
     editor.commands.setTextSelection(1);
     session.restart();
     session.search(query('a'));
-    expect(session.get()).toEqual({ count: all, current: 0 });
+    expect(session.get()).toMatchObject({ count: all, current: 0 });
     expect(drawn()).toHaveLength(FIND_DRAWN);
     expect(drawn()[0]).toBe('[a]');
 
     // Round to the last one: the highlights move on with it.
     session.previous();
-    expect(session.get()).toEqual({ count: all, current: all - 1 });
+    expect(session.get()).toMatchObject({ count: all, current: all - 1 });
     expect(drawn()).toHaveLength(FIND_DRAWN);
     expect(drawn()[FIND_DRAWN - 1]).toBe('[a]');
     session.next();
@@ -238,7 +238,7 @@ describe('find', () => {
     session.restart();
     session.search(query('hai'));
     // From the caret on: the second one, at the start of the second block.
-    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.get()).toMatchObject({ count: 3, current: 1 });
     expect(session.current()).toEqual({ from: 10, to: 13 });
     const searched = vi.mocked(findAll).mock.calls.length;
 
@@ -251,24 +251,24 @@ describe('find', () => {
     vi.advanceTimersByTime(1);
     // One search for both changes, of the one block that changed.
     expect(vi.mocked(findAll).mock.calls.length).toBe(searched + 1);
-    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.get()).toMatchObject({ count: 3, current: 1 });
     expect(session.current()).toEqual({ from: 12, to: 15 });
 
     // Deleted before it: back with the text, past where it was.
     editor.commands.deleteRange({ from: 1, to: 7 });
     vi.advanceTimersByTime(FIND_DELAY_MS);
-    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.get()).toMatchObject({ count: 3, current: 1 });
     expect(session.current()).toEqual({ from: 6, to: 9 });
 
     // A collaborator's change comes as the whole document replaced: one
     // before it moves it all the same, and one after it leaves it in place.
     replaceDocument(p('một hai'), p('hai ba hai'));
     vi.advanceTimersByTime(FIND_DELAY_MS);
-    expect(session.get()).toEqual({ count: 3, current: 1 });
+    expect(session.get()).toMatchObject({ count: 3, current: 1 });
     expect(session.current()).toEqual({ from: 10, to: 13 });
     replaceDocument(p('một hai'), p('hai ba hai bốn hai'));
     vi.advanceTimersByTime(FIND_DELAY_MS);
-    expect(session.get()).toEqual({ count: 4, current: 1 });
+    expect(session.get()).toMatchObject({ count: 4, current: 1 });
     expect(session.current()).toEqual({ from: 10, to: 13 });
 
     // Still the one that could be seen: Next goes on from it.
@@ -285,7 +285,7 @@ describe('find', () => {
 
     editor.commands.deleteRange({ from: 1, to: 4 });
     expect(session.current()).toEqual({ from: 5, to: 8 });
-    expect(session.get()).toEqual({ count: 1, current: 0 });
+    expect(session.get()).toMatchObject({ count: 1, current: 0 });
 
     // Never gone to, nor shown: the bar closes with the caret where it is.
     editor.commands.setTextSelection(2);
@@ -326,7 +326,7 @@ describe('find', () => {
     session.next();
     expect(selected()).toBe('hai');
     expect(editor.state.selection.from).toBe(10);
-    expect(session.get()).toEqual({ count: 2, current: 1 });
+    expect(session.get()).toMatchObject({ count: 2, current: 1 });
     // The highlights wait for the word: they moved with the text meanwhile.
     expect(drawn()).toEqual(['[hai]', 'hai']);
     composing.mockReturnValue(false);
@@ -339,7 +339,7 @@ describe('find', () => {
     create(p('Mở đầu'), section(false, 'Tiêu đề', p('Chỉ hiện khi mở')), p('Hiện ra sau'));
     session.search(query('hiện'));
     // Found, not revealed: a search only shows what can already be seen.
-    expect(session.get()).toEqual({ count: 2, current: 0 });
+    expect(session.get()).toMatchObject({ count: 2, current: 0 });
     expect(editor.state.doc.child(1).attrs['open']).toBe(false);
 
     // Never seen, so Next goes to it, not past it.
@@ -358,14 +358,14 @@ describe('find', () => {
     // Only in the tab not shown: found, and neither shown nor selected as the bar closes.
     const caret = editor.state.selection.from;
     session.search(query('add'));
-    expect(session.get()).toEqual({ count: 1, current: 0 });
+    expect(session.get()).toMatchObject({ count: 1, current: 0 });
     session.finish();
     expect(active()).toBe('npmnpm install');
     expect(editor.state.selection.from).toBe(caret);
 
     session.search(query('pnpm'));
     // The second tab's title, which shows beside the first tab's panel.
-    expect(session.get()).toEqual({ count: 2, current: 0 });
+    expect(session.get()).toMatchObject({ count: 2, current: 0 });
     expect(active()).toBe('npmnpm install');
 
     session.next();
@@ -394,7 +394,7 @@ describe('find', () => {
 
     session.search(query('hai'));
     // Found, not shown: Next goes to it, not past it, and shows it.
-    expect(session.get()).toEqual({ count: 2, current: 0 });
+    expect(session.get()).toMatchObject({ count: 2, current: 0 });
     expect(strip.scrollLeft).toBe(0);
     session.next();
     expect(selected()).toBe('Hai');

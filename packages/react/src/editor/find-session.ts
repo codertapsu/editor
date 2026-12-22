@@ -40,8 +40,9 @@ export interface FindMatch {
   to: number;
 }
 
-/** What the find bar shows: how many matches, and which one is current (-1: none). */
+/** What the find bar shows: the text looked for, how many matches, and which one is current (-1: none). */
 export interface FindResult {
+  text: string;
   count: number;
   current: number;
 }
@@ -317,14 +318,14 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
   let seen = false;
   // The first match highlighted: FIND_DRAWN of them at most, from this one on.
   let first = 0;
-  let result: FindResult = { count: 0, current: -1 };
+  let result: FindResult = { text: '', count: 0, current: -1 };
   let timer = 0;
   // A keyboard composed a word in the text while the highlights were to change: its end draws them.
   let undrawn = false;
 
   const publish = () => {
-    if (result.count !== matches.length || result.current !== current) {
-      result = { count: matches.length, current };
+    if (result.text !== query.text || result.count !== matches.length || result.current !== current) {
+      result = { text: query.text, count: matches.length, current };
       for (const listener of [...listeners]) {
         listener();
       }

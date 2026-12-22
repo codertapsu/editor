@@ -1,6 +1,7 @@
 import { textLanguage } from '@codertapsu/editor-render';
 import { type Editor, isMacOS } from '@tiptap/core';
 import {
+  type ChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
@@ -12,7 +13,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { createFindSession, type FindBand } from './editor/find-session.js';
+import { createFindSession, FIND_DELAY_MS, type FindBand } from './editor/find-session.js';
 import { useEditorHost } from './editor-host.js';
 import { DockButton, Icon, keepFocus } from './mobile/dock-button.js';
 import { swallowEscapeKeyup } from './mobile/insert-sheet.js';
@@ -65,9 +66,10 @@ interface FindBarProps {
 
 /**
  * The find bar, in the dock's place while it is open: above the text with a
- * mouse, on the keyboard on a phone. Its field finds as it is typed in, in
- * every text block of the note (createFindSession): "3/12" says which match
- * is current, "No results" that there is none. Enter goes to the next match
+ * mouse, on the keyboard on a phone. Its field finds what is typed in it, in
+ * every text block of the note (createFindSession), once typing pauses or a
+ * keyboard has composed the word: "3/12" says which match is current, "No
+ * results" that there is none. Enter goes to the next match
  * and Shift+Enter to the one before, as the arrows do; Mod-F again selects
  * the field's text. "Aa" makes case count and "Áá" accents, both off at
  * first, so that "viet" finds "Việt" and "VIỆT". Replace, while the editor
@@ -99,17 +101,33 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   );
   const result = useSyncExternalStore(session.subscribe, session.get);
   const [text, setText] = useState('');
+  // What is looked for: the field's text once typing pauses, or a composed word is done.
+  const [query, setQuery] = useState('');
   const [matchCase, setMatchCase] = useState(false);
   const [matchAccents, setMatchAccents] = useState(false);
   const [replacing, setReplacing] = useState(false);
   // The replace row's code came in: drawn again, with it.
   const [, arrived] = useState(0);
+  const typing = useRef(0);
+  const fieldComposing = useRef(false);
   const language = textLanguage(useEditorHost().i18n?.locale());
   const replaceId = useId();
 
   useEffect(() => {
-    session.search({ text, matchCase, matchAccents });
-  }, [session, text, matchCase, matchAccents]);
+    session.search({ text: query, matchCase, matchAccents });
+  }, [session, query, matchCase, matchAccents]);
+
+  // Each letter typed waits for the next: a long note is searched once a word, not once a letter.
+  const searchSoon = (value: string) => {
+    window.clearTimeout(typing.current);
+    typing.current = window.setTimeout(() => setQuery(value), FIND_DELAY_MS);
+  };
+  const searchNow = useCallback((value: string) => {
+    window.clearTimeout(typing.current);
+    typing.current = 0;
+    setQuery(value);
+  }, []);
+  useEffect(() => () => window.clearTimeout(typing.current), []);
 
   // Asked for: from the caret, with the selection's text if it is some, and
   // the field's text selected to type over. Inside the press that asked, so
@@ -119,13 +137,14 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
     const input = field.current;
     if (seed !== null) {
       setText(seed);
+      searchNow(seed);
       if (input) {
         input.value = seed;
       }
     }
     input?.focus({ preventScroll: true });
     input?.select();
-  }, [session, asked]);
+  }, [session, asked, searchNow]);
 
   const rows = onKeyboard ? (replacing && editable ? 3 : 2) : 0;
   useEffect(() => {
@@ -185,6 +204,10 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   const onFieldKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' && !composing(event)) {
       event.preventDefault();
+      // What is typed is looked for first, if typing has not paused yet.
+      const { value } = event.currentTarget;
+      session.search({ text: value, matchCase, matchAccents });
+      searchNow(value);
       if (event.shiftKey) {
         session.previous();
       } else {
@@ -202,11 +225,19 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
     }
   };
 
+  // Looked for once typing pauses, or a keyboard has composed the word.
+  const onFieldChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setText(event.target.value);
+    if (!fieldComposing.current) {
+      searchSoon(event.target.value);
+    }
+  };
+
   const number = new Intl.NumberFormat(language);
   const count =
     result.current !== -1
       ? `${number.format(result.current + 1)}/${number.format(result.count)}`
-      : text !== ''
+      : result.text !== ''
         ? t('rich-editor.find-none', 'No results')
         : '';
   const fieldLabel = t('rich-editor.find-field', 'Find in note');
@@ -226,7 +257,15 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
         autoCorrect="off"
         autoCapitalize="off"
         spellCheck={false}
-        onChange={(event) => setText(event.target.value)}
+        onChange={onFieldChange}
+        onCompositionStart={() => {
+          fieldComposing.current = true;
+          window.clearTimeout(typing.current);
+        }}
+        onCompositionEnd={(event) => {
+          fieldComposing.current = false;
+          searchNow(event.currentTarget.value);
+        }}
         onKeyDown={onFieldKeyDown}
       />
       <span className="zre-find__count" role="status">

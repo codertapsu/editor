@@ -1,8 +1,17 @@
+import { findAll } from '@codertapsu/editor-core';
 import type { Editor, JSONContent } from '@tiptap/core';
 
+import { FIND_DELAY_MS } from './editor/find-session.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import { mountEditor } from './mount-editor.js';
+
+// The matching is editor-core's: this spy only tells what was looked for, and how often.
+vi.mock('@codertapsu/editor-core', async (importOriginal) => {
+  const core = await importOriginal<typeof import('@codertapsu/editor-core')>();
+
+  return { ...core, findAll: vi.fn(core.findAll) };
+});
 
 /** Waits on real timers: React schedules its commits, the bar's code comes when it comes, and the search its wait. */
 async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
@@ -167,6 +176,41 @@ describe('the find bar', () => {
     await until(() => count() === '1/3');
     button('Previous match')!.click();
     await until(() => count() === '3/3');
+  });
+
+  it('looks for what is typed once typing pauses, or a keyboard has composed the word, and on Enter at once', async () => {
+    await open('hai ba hai bốn hai');
+    const looked = () => vi.mocked(findAll).mock.calls.map(([, query]) => query);
+    vi.mocked(findAll).mockClear();
+
+    // Typed in quick succession: looked for once, and nothing said meanwhile.
+    typeInto(field()!, 'h');
+    typeInto(field()!, 'ha');
+    typeInto(field()!, 'hai');
+    expect(count()).toBe('');
+    await until(() => count() === '1/3');
+    expect(looked()).toEqual(['hai']);
+
+    // Enter before typing pauses: what is typed is looked for first, then gone to.
+    vi.mocked(findAll).mockClear();
+    typeInto(field()!, 'ba');
+    press(field()!, 'Enter');
+    expect(selected()).toEqual([5, 'ba']);
+    await until(() => count() === '1/1');
+    await pause(FIND_DELAY_MS + 50);
+    expect(looked()).toEqual(['ba']);
+
+    // A keyboard composing a word: nothing looked for until it is done.
+    vi.mocked(findAll).mockClear();
+    field()!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    typeInto(field()!, 'b');
+    typeInto(field()!, 'bố');
+    await pause(FIND_DELAY_MS + 50);
+    expect(looked()).toEqual([]);
+    typeInto(field()!, 'bốn');
+    field()!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    await until(() => highlights()[0] === 'bốn');
+    expect(looked()).toEqual(['bốn']);
   });
 
   it('says when nothing matches, and counts case and accents only when asked', async () => {
