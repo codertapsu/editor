@@ -172,6 +172,19 @@ describe('chips in the editor', () => {
     expect(shown()).toEqual(['@u-1', '@Design team', '@u-2']);
   });
 
+  it('draws a person, or a kind it does not know, with neither label nor id as "@", as editor-core writes it', () => {
+    create([
+      p(text('Hỏi '), chip('user', '', ''), text(' và '), chip('team', '', '   '), text(' '), {
+        type: 'mention',
+        attrs: {},
+      }),
+    ]);
+
+    // Never an empty chip, which could be neither seen nor picked out: "@" alone, as the stored HTML says it.
+    expect(shown()).toEqual(['@', '@', '@']);
+    expect(editor.getHTML().match(/>@<\/span>/g)).toHaveLength(3);
+  });
+
   it('draws a task and a note by their icon and label, without "@"', () => {
     create([p(chip('task', 't-1', 'Plan the launch'), text(' '), chip('note', 'n-1', 'Meeting notes'))]);
     const [task, note] = chips();

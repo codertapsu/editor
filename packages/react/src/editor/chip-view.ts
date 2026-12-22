@@ -161,7 +161,9 @@ export const storedChip = (attrs: Readonly<Record<string, unknown>>): StoredChip
  * (`state`), else its stored label, else its id; "No access" where the
  * reader has none. A day: as it reads at `now` ("Ngày mai"). A person, or a
  * kind the editor does not know: as editor-core's chipAsText says it, "@"
- * and the stored label, else "@" and its id.
+ * and the stored label, else "@" and its id. With neither, where chipAsText
+ * says nothing, "@" alone, as editor-core's HTML writes it: an empty chip
+ * could be neither seen nor picked out.
  */
 export function chipText(
   chip: StoredChip,
@@ -175,7 +177,7 @@ export function chipText(
     return isIsoDate(chip.id) ? formatDateLabel(chip.id, { locale, now }) : chip.label || chip.id;
   }
 
-  return chipAsText(chip);
+  return chipAsText(chip) || '@';
 }
 
 /** What a chip shows, compared before it is drawn again: a live region hears every change. */
