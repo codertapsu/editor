@@ -259,6 +259,37 @@ describe('counts under the text', () => {
     expect(docStats(handle.getJSON(), 'en')).toEqual({ words: 17, characters: 50, readingMinutes: 1 });
   });
 
+  it('tells a host that follows the count as the editor opens, and once a pause comes after a change', async () => {
+    const told = vi.fn();
+    await mount({ profile: 'description', defaultValue: '<p>Một hai</p>', onCharacterCountChange: told });
+    await until(() => told.mock.calls.length === 1);
+    expect(told).toHaveBeenLastCalledWith(7);
+    // Nothing shows the counts on a description: the host follows them all the same.
+    expect(element.querySelector('.zre-counts')).toBeNull();
+
+    // Two changes, one pause: told once.
+    type(' ba');
+    type(' bốn');
+    expect(told).toHaveBeenCalledTimes(1);
+    await until(() => told.mock.calls.length === 2);
+    expect(told).toHaveBeenLastCalledWith(14);
+
+    // "hai" for "bay" leaves the number, and a selection that moves changes nothing: not told.
+    tiptap().commands.insertContentAt({ from: 5, to: 8 }, 'bay');
+    tiptap().commands.selectAll();
+    await pause(COUNTS_DELAY_MS * 2);
+    expect(told).toHaveBeenCalledTimes(2);
+    // "ba bốn" as "baxbốn": a word less, as many characters, and nothing to tell.
+    tiptap().commands.insertContentAt({ from: 11, to: 12 }, 'x');
+    expect(tiptap().getText()).toBe('Một bay baxbốn');
+    await pause(COUNTS_DELAY_MS * 2);
+    expect(told).toHaveBeenCalledTimes(2);
+
+    tiptap().commands.clearContent();
+    await until(() => told.mock.calls.length === 3);
+    expect(told).toHaveBeenLastCalledWith(0);
+  });
+
   it('gives the host the count as it is now, before the counts shown catch up', async () => {
     const handle = await mount({ defaultValue: '<p>Một <strong>hai</strong></p>' });
     await until(() => line() !== null);

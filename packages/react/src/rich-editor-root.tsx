@@ -181,6 +181,13 @@ export interface RichEditorRootProps {
    * unless it is a positive number.
    */
   characterLimit?: number;
+  /**
+   * The host follows the characters (RichEditorProps.onCharacterCountChange):
+   * told as the editor opens, then each time the number changes, at most
+   * every COUNTS_DELAY_MS while the text changes. Nothing is counted for it
+   * while it is not given.
+   */
+  onCharacterCountChange?: (count: number) => void;
   /** The document did not fit the schema (a newer app wrote it): the editor must stop writing. */
   onContentError?: (disableCollaboration: () => void) => void;
   /**
@@ -582,6 +589,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const counts = useCounts(editor, {
     line: countsLine,
     limit: props.characterLimit,
+    onCharacterCount: props.onCharacterCountChange,
     info: infoSheet,
     container: dialog ?? document.body,
     onInfoClose: closeInfo,

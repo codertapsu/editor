@@ -42,6 +42,8 @@ interface CountsOptions {
   line: boolean;
   /** RichEditorProps.characterLimit as the host gave it: ignored unless a positive number. */
   limit: number | undefined;
+  /** The host follows the characters (RichEditorProps.onCharacterCountChange), or undefined. */
+  onCharacterCount?: (count: number) => void;
   /** Info was chosen: its sheet shows until it closes. */
   info: boolean;
   /** Where the Info sheet goes: the dialog the editor sits in, so it stays inside it, else <body>. */
@@ -67,11 +69,15 @@ interface Counts {
  * the foot of the frame, with the status line or a limit's counter, and the
  * Info sheet while it is open. One store counts for both (createCounts), in
  * the editor's language as the host gives it when they are counted, and
- * only while one of them shows. The foot is drawn with the editor; the
- * sheet's code loads the first time Info opens. A sheet whose code cannot
- * load closes again, and the notice says so, as version history's does:
- * the next Info asks for it again. The host's characterCount counts at once
- * (docCounts), whether anything shows the counts or not.
+ * only while one of them shows or the host follows the characters, which it
+ * is told as the editor opens, then each time the number changes, as the
+ * counts shown are: at most every COUNTS_DELAY_MS.
+ *
+ * The foot is drawn with the editor; the sheet's code loads the first time
+ * Info opens. A sheet whose code cannot load closes again, and the notice
+ * says so, as version history's does: the next Info asks for it again. The
+ * host's characterCount counts at once (docCounts), whether anything shows
+ * the counts or not.
  */
 export function useCounts(editor: Editor | null, options: CountsOptions): Counts {
   // Read when counting: the language the host gives then.
@@ -112,6 +118,27 @@ export function useCounts(editor: Editor | null, options: CountsOptions): Counts
   }, [options.info]);
 
   const store = useMemo(() => (editor ? createCounts(editor, locale) : null), [editor, locale]);
+
+  // The host follows the characters: a listener of the store, as what shows the counts is.
+  const following = options.onCharacterCount !== undefined;
+  const told = useRef<number | null>(null);
+  useEffect(() => {
+    if (!store || !following) {
+      return undefined;
+    }
+    const tell = () => {
+      const { characters } = store.get();
+      if (told.current !== characters) {
+        told.current = characters;
+        latest.current.onCharacterCount?.(characters);
+      }
+    };
+    const stop = store.subscribe(tell);
+    tell();
+
+    return stop;
+  }, [store, following]);
+
   const characterCount = useCallback(
     () => (editor ? docCounts(editor.state.doc, locale()).characters : 0),
     [editor, locale],

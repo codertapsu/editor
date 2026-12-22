@@ -89,8 +89,9 @@ export interface RichEditorProps {
    * From 80% of it a counter shows at the foot of the editor's frame,
    * "1,950/2,000"; over it, how far over, "−35", in the error colour. It
    * never cuts or blocks typing: the host decides what follows (it may hold
-   * its Send button back), and reads the count with the handle's
-   * characterCount(). Ignored unless a positive number.
+   * its Send button back), following the count with onCharacterCountChange
+   * and reading it at once with the handle's characterCount(). Ignored
+   * unless a positive number.
    */
   characterLimit?: number;
   placeholder?: string;
@@ -109,6 +110,14 @@ export interface RichEditorProps {
   onEditingChange?: (editing: boolean) => void;
   /** This person changed the document here; never for another person's change. */
   onLocalEdit?: () => void;
+  /**
+   * The characters as characterLimit counts them: once as the editor opens,
+   * then each time the number changes, at most every 250 ms while the text
+   * changes, so that following it costs typing nothing. On any profile, with
+   * or without a limit: to hold a Send button back, say. The handle's
+   * characterCount() gives the number at once, for the moment of sending.
+   */
+  onCharacterCountChange?: (count: number) => void;
   /** A shared document did not fit the schema (a newer app wrote it): stop writing to it. */
   onContentError?: (disableCollaboration: () => void) => void;
   /**
