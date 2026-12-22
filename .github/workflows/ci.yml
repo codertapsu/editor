@@ -122,7 +122,28 @@ jobs:
       - name: Build
         run: pnpm run build
 
+      - name: Read the Playwright version
+        id: playwright
+        working-directory: apps/e2e
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the browsers between runs, by Playwright version
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-webkit-shell
+
+      # A download that stalls fails in five minutes and is tried once more,
+      # rather than holding the job until its six-hour limit.
       - name: Install the browsers
+        id: browsers
+        continue-on-error: true
+        timeout-minutes: 5
+        run: pnpm --filter e2e exec playwright install --with-deps --only-shell chromium webkit
+
+      - name: Install the browsers, once more
+        if: steps.browsers.outcome != 'success'
+        timeout-minutes: 5
         run: pnpm --filter e2e exec playwright install --with-deps --only-shell chromium webkit
 
       - name: Test the playground's pages in the browsers
