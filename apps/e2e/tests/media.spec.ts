@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { exifSegment, gpsExif, locationIn, PHOTOSHOP, segment, xmpSegment } from '../../../testing/picture-metadata';
 import { caretAtEnd, documentEditor, expect, png, type Press, test } from './support';
 
 test.beforeEach(async ({ page }) => {
@@ -18,6 +19,72 @@ const uploadedAlts = (editor: Locator): Promise<string[]> =>
   editor.evaluate((element) =>
     Array.from(element.querySelectorAll<HTMLImageElement>('img[src*="/editor/uploads/"]'), (image) => image.alt),
   );
+
+/**
+ * A photo as a phone's camera writes one, `width` × `height`, made by this
+ * browser's own JPEG encoder (a gradient with grain, so that a large one
+ * weighs what a photo does), with where it was taken put in after its start
+ * as the fixtures have it (testing/picture-metadata.ts: a made-up place):
+ * Exif with a GPS directory, its latitude and longitude held apart from it,
+ * and the Orientation of a phone held upright (6); XMP with `exif:GPS`; and
+ * Photoshop's IPTC, with the place's name.
+ */
+async function locatedPhoto(page: Page, name: string, width: number, height: number) {
+  const encoded = await page.evaluate(
+    async ({ width, height }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d')!;
+      const gradient = context.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, '#2563eb');
+      gradient.addColorStop(1, '#16a34a');
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, width, height);
+      // The same grain each run: a small linear congruential generator.
+      const pixels = context.getImageData(0, 0, width, height);
+      let seed = 7;
+      for (let at = 0; at < pixels.data.length; at += 1) {
+        seed = (seed * 1103515245 + 12345) >>> 0;
+        if (at % 4 !== 3) {
+          pixels.data[at] = pixels.data[at]! + ((seed >>> 24) % 48) - 24;
+        }
+      }
+      context.putImageData(pixels, 0, 0);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+      const bytes = new Uint8Array(await blob!.arrayBuffer());
+      let binary = '';
+      for (let at = 0; at < bytes.length; at += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+      }
+      return btoa(binary);
+    },
+    { width, height },
+  );
+  const made = Buffer.from(encoded, 'base64');
+  const metadata = [...exifSegment(gpsExif('MM')), ...xmpSegment(), ...segment(0xed, PHOTOSHOP)];
+  return {
+    name,
+    mimeType: 'image/jpeg',
+    buffer: Buffer.concat([made.subarray(0, 2), Buffer.from(metadata), made.subarray(2)]),
+  };
+}
+
+/**
+ * The start of the JPEG in `bytes`, up to and with its first scan's header
+ * (SOS): its metadata, before the compressed picture, whose bytes may hold
+ * any two in a row, 0x88 0x25 too.
+ */
+function jpegHead(bytes: Uint8Array): Uint8Array {
+  for (let at = 2; at + 4 <= bytes.length;) {
+    const length = (bytes[at + 2]! << 8) | bytes[at + 3]!;
+    if (bytes[at + 1] === 0xda) {
+      return bytes.subarray(0, at + 2 + length);
+    }
+    at += 2 + length;
+  }
+  return bytes;
+}
 
 /** Opens the "+" sheet at the end of the last line and picks `files` with its Image item. */
 async function pickPictures(page: Page, press: Press, files: ReturnType<typeof picture>[]): Promise<void> {
@@ -141,4 +208,54 @@ test('a file that did not upload says so, and Retry sends it again', async ({ pa
   await expect(card).toBeHidden();
   await expect.poll(() => uploadedAlts(editor)).toEqual(['fail.png']);
   await expect(editor.locator('img[alt="fail.png"]')).toHaveJSProperty('naturalWidth', 56);
+});
+
+test('a photo goes with nothing of where it was taken, as it is or encoded again', async ({ page, press }) => {
+  const editor = documentEditor(page);
+  // Under 100 KB: sent as it is, its location taken out in place. Over it,
+  // and larger than 2048 pixels: decoded and encoded again by the browser.
+  const small = await locatedPhoto(page, 'nhỏ.jpg', 64, 48);
+  const large = await locatedPhoto(page, 'lớn.jpg', 2400, 1800);
+  expect([small.buffer.length < 100 * 1024, large.buffer.length > 100 * 1024]).toEqual([true, true]);
+  for (const photo of [small, large]) {
+    expect(locationIn(photo.buffer), photo.name).toEqual(
+      expect.arrayContaining(['the GPS tag, high byte first', 'the latitude (MM)', 'the longitude (MM)', 'exif:GPS']),
+    );
+  }
+
+  await pickPictures(page, press, [small, large]);
+  await expect.poll(() => uploadedAlts(editor)).toEqual(['nhỏ.jpg', 'lớn.jpg']);
+
+  // Each as the document shows it: fetched from its address.
+  const stored = await editor.evaluate((element) =>
+    Promise.all(
+      Array.from(element.querySelectorAll<HTMLImageElement>('img[src*="/editor/uploads/"]'), async (image) => ({
+        name: image.alt,
+        size: [image.naturalWidth, image.naturalHeight],
+        bytes: Array.from(new Uint8Array(await (await fetch(image.src)).arrayBuffer())),
+      })),
+    ),
+  );
+  // What each still holds of where it was taken: a GPS tag in its metadata,
+  // or anywhere in it the latitude's and the longitude's exact bytes,
+  // exif:GPS, Photoshop's resources, the place's name.
+  const evidence = Object.fromEntries(
+    stored.map(({ name, bytes }) => {
+      const file = Uint8Array.from(bytes);
+      const anywhere = locationIn(file).filter((one) => !one.startsWith('the GPS tag'));
+
+      return [name, [...new Set([...locationIn(jpegHead(file)), ...anywhere])]];
+    }),
+  );
+  expect(evidence['nhỏ.jpg']).toEqual([]);
+  // WebKit's encoder writes Photoshop's resources into every JPEG it makes,
+  // with an empty IPTC record and its digest: no place, as the place's name
+  // missing shows, and nothing of the photo's. Chromium's writes none.
+  expect(evidence['lớn.jpg']?.filter((one) => one !== 'Photoshop 3.0')).toEqual([]);
+  // The small one shows upright, as its Orientation, kept, says; the large
+  // one was made smaller, so the browser's encoder wrote it.
+  expect(stored.map(({ size }) => size)).toEqual([
+    [48, 64],
+    [1536, 2048],
+  ]);
 });
