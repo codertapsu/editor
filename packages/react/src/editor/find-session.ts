@@ -392,8 +392,12 @@ function follow(match: FindMatch, tr: Transaction): FindMatch {
 export interface FindSession {
   subscribe(listener: () => void): () => void;
   get(): FindResult;
-  /** Looks for `query` from the current match on (or from the caret): it becomes current, and is shown if it can be seen. */
-  search(query: FindQuery): void;
+  /**
+   * Looks for `query` from the current match on (or from the caret): it
+   * becomes current, and is shown if it can be seen. With `show` false, not
+   * yet: Next then goes to it, not past it (Enter before typing paused).
+   */
+  search(query: FindQuery, show?: boolean): void;
   /** Looks from the caret again (the bar asked for again): the selection's text, to look for, or null. */
   restart(): string | null;
   /** Goes to the next match: revealed, selected and scrolled into view. The current one first, if it was not gone to. */
@@ -665,14 +669,16 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
       };
     },
     get: () => result,
-    search: (next) => {
+    search: (next, show = true) => {
       if (keyOf(next) === key) {
         return;
       }
       query = next;
       key = keyOf(next);
       search();
-      glance();
+      if (show) {
+        glance();
+      }
     },
     restart: () => {
       const { state } = editor;

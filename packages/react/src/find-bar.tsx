@@ -80,11 +80,12 @@ interface FindBarProps {
  * screen reader is told "3 of 12" once typing pauses, and at once after Next
  * or Previous. Enter goes to the next match and Shift+Enter to the one
  * before, as the arrows do, but never while a keyboard composes a word;
- * Mod-F again, anywhere in the bar, selects the field's text. "Aa" makes
- * case count and "Áá" accents, both off at first, so that "viet" finds
- * "Việt" and "VIỆT". Replace, while the editor takes edits, shows the
- * replace row (find-replace-row.tsx); if its code cannot load, the editor's
- * notice says so.
+ * pressed before typing pauses, Enter goes to the first match of what is
+ * typed. Mod-F again, anywhere in the bar, selects the field's text. "Aa"
+ * makes case count and "Áá" accents, both off at first, so that "viet" finds
+ * "Việt" and "VIỆT". Replace, while the editor takes edits, shows the replace
+ * row (find-replace-row.tsx); if its code cannot load, the editor's notice
+ * says so.
  *
  * Escape or Close closes it: its highlights go, and the editor takes focus
  * back at the current match, inside the press, so a phone's keyboard comes
@@ -273,9 +274,11 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   const onFieldKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' && !composing(event)) {
       event.preventDefault();
-      // What is typed is looked for first, if typing has not paused yet.
+      // What is typed is looked for first, if typing has not paused yet, and
+      // not shown yet: Enter goes to the first match it finds, not past it,
+      // and Shift+Enter to the one before.
       const { value } = event.currentTarget;
-      session.search({ text: value, matchCase, matchAccents });
+      session.search({ text: value, matchCase, matchAccents }, false);
       searchNow(value);
       move(event.shiftKey);
     }

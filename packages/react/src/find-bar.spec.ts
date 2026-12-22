@@ -203,6 +203,31 @@ describe('the find bar', () => {
     await until(() => count() === '3/3');
   });
 
+  it('goes to the first match from the caret on Enter before typing pauses, and to the one before on Shift+Enter', async () => {
+    await open('hai ba hai bốn hai');
+
+    // Typed, and Enter pressed at once: the first match of the three, not the second.
+    typeInto(field()!, 'hai');
+    press(field()!, 'Enter');
+    expect(selected()).toEqual([1, 'hai']);
+    await until(() => count() === '1/3');
+    press(field()!, 'Enter');
+    await until(() => count() === '2/3');
+    expect(selected()).toEqual([8, 'hai']);
+
+    // Opened again with the caret before the second "hai": Shift+Enter at
+    // once goes to the one before it.
+    press(field()!, 'Escape');
+    await until(() => bar() === null);
+    tiptap().commands.setTextSelection(8);
+    modF();
+    await until(() => field() !== null);
+    typeInto(field()!, 'hai');
+    press(field()!, 'Enter', { shiftKey: true });
+    expect(selected()).toEqual([1, 'hai']);
+    await until(() => count() === '1/3');
+  });
+
   it('looks for what is typed once typing pauses, a word still composed or not, and on Enter at once', async () => {
     await open('hai ba hai bốn hai');
     const looked = () => vi.mocked(findAll).mock.calls.map(([, query]) => query);

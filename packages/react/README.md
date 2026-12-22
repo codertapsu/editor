@@ -366,9 +366,10 @@ keyboards do until a space, and at once as the word is done: each match is highl
 more strongly, and "3/12" says which one is current, or "No results" that nothing matches. A screen
 reader is told "3 of 12" once typing pauses, and at once after Next or Previous. Enter goes to the next
 match and Shift+Enter to the one before, as the arrows do, but not while a keyboard is composing a
-word, and Mod-F again, anywhere in the bar, selects the field's text. Escape or Close closes the bar
-and takes the highlights away, and the text has focus again, with the current match selected if it was
-gone to or could be seen.
+word; pressed before typing pauses, Enter goes to the first match of what is typed, from the caret, not
+past it. Mod-F again, anywhere in the bar, selects the field's text. Escape or Close closes the bar and
+takes the highlights away, and the text has focus again, with the current match selected if it was gone
+to or could be seen.
 
 Each block is searched on its own, so no match runs from one block into the next, and a mention or a
 line break reads as one character that no query holds. Case and accents count only while Match case
