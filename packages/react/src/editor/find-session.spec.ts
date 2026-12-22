@@ -2,12 +2,14 @@ import { createSchemaExtensions, findAll } from '@codertapsu/editor-core';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 import { withDetailsToggle } from './details-view.js';
 import { Find } from './find.js';
 import {
   createFindSession,
   FIND_DELAY_MS,
+  FIND_DRAWN,
   type FindQuery,
   type FindSession,
   findMatches,
@@ -149,6 +151,65 @@ describe('find', () => {
     expect(drawn()).toEqual([]);
     stop = session.subscribe(() => undefined);
     expect(drawn()).toEqual(['một', '[một]', 'một']);
+  });
+
+  it("draws anew only the highlights that differ: two as Next goes on, a block's as it changes", () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    create(p('hai ba hai'), p('bốn hai'), p('năm'));
+    editor.commands.setTextSelection(1);
+    session.restart();
+    session.search(query('hai'));
+    expect(drawn()).toEqual(['[hai]', 'hai', 'hai']);
+    // Sets built with something in them: the other plugins here build only empty ones.
+    const sets = vi.spyOn(DecorationSet, 'create');
+    const built = () => sets.mock.calls.filter(([, decorations]) => decorations.length > 0);
+    const highlighted = vi.spyOn(Decoration, 'inline');
+
+    // The current match's own highlight moves: one made for each step, and no set built anew.
+    session.next();
+    session.next();
+    expect(drawn()).toEqual(['hai', 'hai', '[hai]']);
+    expect(highlighted).toHaveBeenCalledTimes(2);
+    expect(built()).toEqual([]);
+
+    // Typed in the last block: its one match drawn, the others kept as they were.
+    highlighted.mockClear();
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' hai');
+    vi.advanceTimersByTime(FIND_DELAY_MS);
+    expect(drawn()).toEqual(['hai', 'hai', '[hai]', 'hai']);
+    expect(highlighted).toHaveBeenCalledTimes(1);
+    expect(built()).toEqual([]);
+  });
+
+  it(`highlights at most ${FIND_DRAWN} matches, around the current one, and still counts them all`, () => {
+    const line = Array.from({ length: 100 }, () => 'a').join(' ');
+    create(...Array.from({ length: FIND_DRAWN / 100 + 1 }, () => p(line)));
+    const all = FIND_DRAWN + 100;
+    editor.commands.setTextSelection(1);
+    session.restart();
+    session.search(query('a'));
+    expect(session.get()).toEqual({ count: all, current: 0 });
+    expect(drawn()).toHaveLength(FIND_DRAWN);
+    expect(drawn()[0]).toBe('[a]');
+
+    // Round to the last one: the highlights move on with it.
+    session.previous();
+    expect(session.get()).toEqual({ count: all, current: all - 1 });
+    expect(drawn()).toHaveLength(FIND_DRAWN);
+    expect(drawn()[FIND_DRAWN - 1]).toBe('[a]');
+    session.next();
+    expect(session.get().current).toBe(0);
+    expect(drawn()).toHaveLength(FIND_DRAWN);
+    expect(drawn()[0]).toBe('[a]');
+
+    // Well inside them, Next moves only the current match's highlight, as with fewer matches.
+    editor.commands.setTextSelection(findMatches(editor.state.doc, query('a'))[300]!.from);
+    session.restart();
+    expect(session.get().current).toBe(300);
+    const highlighted = vi.spyOn(Decoration, 'inline');
+    session.next();
+    expect(session.get().current).toBe(301);
+    expect(highlighted).toHaveBeenCalledTimes(1);
   });
 
   it('goes to the next match and the one before, round from the last to the first', () => {

@@ -5,7 +5,7 @@ import { type EditorState, TextSelection, type Transaction } from '@tiptap/pm/st
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 import { offSlide, showSlide } from './carousel.js';
-import { drawFindHighlights } from './find.js';
+import { drawFindHighlights, findHighlights } from './find.js';
 import { shownTab } from './tabs.js';
 
 /**
@@ -15,6 +15,15 @@ import { shownTab } from './tabs.js';
  * acts on the matches finds them again first if the document changed since.
  */
 export const FIND_DELAY_MS = 150;
+
+/**
+ * At most this many matches are highlighted at once: those around the
+ * current one. Each one drawn costs as much again as the note is long, so a
+ * word found ten thousand times in a long note would hold the page for
+ * seconds. The count still counts every match, and Next and Previous go
+ * through them all, the highlights moving on with the current one.
+ */
+export const FIND_DRAWN = 500;
 
 /** What is looked for: the text, and how strictly (editor-core's findAll). */
 export interface FindQuery {
@@ -47,6 +56,13 @@ export interface FindBand {
 const ATOM = '\uFFFC';
 const MATCH = 'zre-find-match';
 const CURRENT = 'zre-find-match zre-find-match--current';
+
+/** A match's highlight. */
+const highlightOf = (match: FindMatch): Decoration => Decoration.inline(match.from, match.to, { class: MATCH });
+
+/** The current match's highlight, over its other one: only these two change as Next goes on. */
+const currentOf = (match: FindMatch): Decoration =>
+  Decoration.inline(match.from, match.to, { class: CURRENT }, { current: true });
 
 /**
  * A text block's text as find reads it: its text nodes' text, and any other
@@ -265,15 +281,20 @@ export interface FindSession {
 }
 
 /**
- * The search a find bar runs in `editor`: every match drawn
- * (drawFindHighlights) while something listens, and found again at most every
- * FIND_DELAY_MS while the document changes, by this person or a collaborator.
+ * The search a find bar runs in `editor`: the matches drawn
+ * (drawFindHighlights) while something listens, FIND_DRAWN at most around the
+ * current one, and found again at most every FIND_DELAY_MS while the
+ * document changes, by this person or a collaborator.
  * The current match stays current while it still matches, wherever the change
  * moved it; if it went, the next one after where it was is current. Whatever
  * acts on the matches (Next, a replace) finds them again first if the
  * document changed since, also while a keyboard composes a word in the text;
  * only the drawing waits for the word's end, as a highlight drawn under it
  * would break the word.
+ *
+ * Only what differs is drawn anew: the current match has a highlight of its
+ * own, so Next changes two highlights and not all of them, and a change
+ * changes those of the blocks it made differ.
  *
  * Going to a match (next, previous) reveals it first: its closed sections
  * open (stored, as a press on their toggles is), and it is selected, so the
@@ -294,6 +315,8 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
   let at: FindMatch = { from: editor.state.selection.from, to: editor.state.selection.from };
   // The current match was gone to, or could be seen when it became current.
   let seen = false;
+  // The first match highlighted: FIND_DRAWN of them at most, from this one on.
+  let first = 0;
   let result: FindResult = { count: 0, current: -1 };
   let timer = 0;
   // A keyboard composed a word in the text while the highlights were to change: its end draws them.
@@ -312,23 +335,60 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     if (editor.isDestroyed) {
       return;
     }
-    if (editor.view.composing) {
+    const { view } = editor;
+    if (view.composing) {
       undrawn = true;
 
       return;
     }
     undrawn = false;
-    const { doc } = editor.state;
+    // The highlights move on only once the current match nears one of their ends.
+    if (matches.length <= FIND_DRAWN) {
+      first = 0;
+    } else if (current < first + FIND_DRAWN / 5 || current >= first + FIND_DRAWN - FIND_DRAWN / 5) {
+      first = Math.max(current - FIND_DRAWN / 2, 0);
+    }
+    first = Math.min(first, Math.max(matches.length - FIND_DRAWN, 0));
+    const wanted = current === -1 ? [] : matches.slice(first, first + FIND_DRAWN);
+    // What is drawn now, moved with each change since, and what of it differs.
+    const drawn = findHighlights(view.state);
+    const kept = new Map<string, Decoration>();
+    const gone: Decoration[] = [];
+    let currentKept = false;
+    for (const highlight of drawn.find()) {
+      const spot = `${highlight.from}:${highlight.to}`;
+      if ((highlight.spec as { current?: boolean }).current === true) {
+        if (current !== -1 && !currentKept && highlight.from === at.from && highlight.to === at.to) {
+          currentKept = true;
+        } else {
+          gone.push(highlight);
+        }
+      } else if (kept.has(spot)) {
+        gone.push(highlight);
+      } else {
+        kept.set(spot, highlight);
+      }
+    }
+    const added: Decoration[] = [];
+    for (const match of wanted) {
+      if (!kept.delete(`${match.from}:${match.to}`)) {
+        added.push(highlightOf(match));
+      }
+    }
+    gone.push(...kept.values());
+    if (current !== -1 && !currentKept) {
+      added.push(currentOf(at));
+    }
+    if (gone.length === 0 && added.length === 0) {
+      return;
+    }
+    const { doc } = view.state;
+    // Changed in place; or drawn anew where most of it changes, which costs no more.
     drawFindHighlights(
-      editor.view,
-      matches.length === 0
-        ? DecorationSet.empty
-        : DecorationSet.create(
-            doc,
-            matches.map((match, index) =>
-              Decoration.inline(match.from, match.to, { class: index === current ? CURRENT : MATCH }),
-            ),
-          ),
+      view,
+      gone.length + added.length < wanted.length
+        ? drawn.remove(gone).add(doc, added)
+        : DecorationSet.create(doc, [...wanted.map(highlightOf), ...(current === -1 ? [] : [currentOf(at)])]),
     );
   };
 

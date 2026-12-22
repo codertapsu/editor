@@ -15,7 +15,9 @@ export const FIND_KEY = 'Mod-f';
  */
 const drawn = new WeakMap<ProseMirrorNode, DecorationSet>();
 
-const highlightsOf = (state: EditorState): DecorationSet | undefined => drawn.get(state.doc) ?? key.getState(state);
+/** The matches drawn over `state`'s document: as the bar drew them, moved with each change since. */
+export const findHighlights = (state: EditorState): DecorationSet =>
+  drawn.get(state.doc) ?? key.getState(state) ?? DecorationSet.empty;
 
 /**
  * Draws `highlights` over the document as it is now, in place of the ones
@@ -23,7 +25,7 @@ const highlightsOf = (state: EditorState): DecorationSet | undefined => drawn.ge
  * the view reads the decorations anew, and nothing is dispatched.
  */
 export function drawFindHighlights(view: EditorView, highlights: DecorationSet): void {
-  if (view.isDestroyed || highlightsOf(view.state) === highlights) {
+  if (view.isDestroyed || findHighlights(view.state) === highlights) {
     return;
   }
   drawn.set(view.state.doc, highlights);
@@ -70,7 +72,7 @@ export const Find = Extension.create<FindOptions>({
             tr.docChanged ? (drawn.get(previous.doc) ?? value).map(tr.mapping, tr.doc) : value,
         },
         props: {
-          decorations: highlightsOf,
+          decorations: findHighlights,
         },
       }),
     ];
