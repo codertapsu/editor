@@ -2052,8 +2052,21 @@ $host: ".zre-host" !default;
   text-align: center;
 }
 
+// The second row's free space, on the keyboard, between "Áá" and Replace:
+// where the count shows there, so that the field above keeps its width.
 .zre-find__gap {
+  display: flex;
   flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  padding-inline: 8px;
+
+  .zre-find__count {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 // Replace, while its row shows: lit as a pressed toggle is.

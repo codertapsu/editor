@@ -471,6 +471,22 @@ describe('the find bar', () => {
     expect(selected()).toEqual([5, 'hai']);
   });
 
+  it('shows the count beside the field with a mouse, and in the second row on the keyboard, the field kept wide', async () => {
+    await open('một hai');
+    await find('ba', 'No results');
+    expect(field()!.parentElement!.querySelector('.zre-find__count')?.textContent).toBe('No results');
+    mounted?.destroy();
+
+    // On a phone: the field's row holds nothing beside it but the buttons.
+    touchScreen();
+    await open('một hai');
+    expect(bar()!.classList.contains('zre-find--keyboard')).toBe(true);
+    await find('ba', 'No results');
+    const [first, second] = bar()!.querySelectorAll('.zre-find__row');
+    expect(first!.querySelector('.zre-find__count')).toBeNull();
+    expect(second!.querySelector('.zre-find__gap > .zre-find__count')?.textContent).toBe('No results');
+  });
+
   it('offers Find in More options with its chord with a mouse, and only where there is find', async () => {
     await mount({ defaultValue: doc('một hai') });
     // The focus command waits a frame: in, before More opens.

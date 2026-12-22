@@ -303,6 +303,15 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   const fieldLabel = t('rich-editor.find-field', 'Find in note');
   const ReplaceRow = replaceLoaded?.ReplaceRow;
 
+  // "3/12", or "No results": beside the field with a mouse. On the keyboard,
+  // in the second row's free space, between "Áá" and Replace: beside the
+  // field on a narrow phone it took the field's width, and "Không có kết
+  // quả" left 55px of 360 for what was typed.
+  const counted = (
+    <span className="zre-find__count" aria-hidden="true">
+      {count}
+    </span>
+  );
   const search = (
     <div className="zre-find__field">
       <input
@@ -322,9 +331,7 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
         onCompositionEnd={(event) => searchNow(event.currentTarget.value)}
         onKeyDown={onFieldKeyDown}
       />
-      <span className="zre-find__count" aria-hidden="true">
-        {count}
-      </span>
+      {!onKeyboard && counted}
       <span className="zre-visually-hidden" role="status">
         {said}
       </span>
@@ -397,7 +404,7 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
           </div>
           <div className="zre-find__row">
             {options}
-            <span className="zre-find__gap" />
+            <span className="zre-find__gap">{counted}</span>
             {replaceToggle}
           </div>
         </>
