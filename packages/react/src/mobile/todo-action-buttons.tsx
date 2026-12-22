@@ -16,8 +16,8 @@ const iconOf = (name: string | undefined): IconName =>
 /**
  * The host's to-do actions (EditorHost.todoActions), a button each with its
  * label beside its icon, while the selection lies within one to-do item: in
- * the dock's text row, after the list buttons, and in the selection toolbar
- * (`divided` from the buttons before). The action running for that to-do
+ * the dock's text row, right after Italic, and last in the selection
+ * toolbar (`divided` from the buttons before). The action running for that to-do
  * shows it is working, and every action of that to-do is unavailable until
  * it ends: a second tap starts nothing. As they first show, what runs an
  * action starts loading (loadTodoCode), to be in by the time of a tap.

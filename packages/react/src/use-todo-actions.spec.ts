@@ -169,7 +169,7 @@ describe("the host's to-do actions", () => {
       expect(offered).toEqual({ comment: true, description: true, note: true });
     });
 
-    it("in the dock's text row while the caret is in a to-do, a button each with its label, after the list buttons", async () => {
+    it("in the dock's text row while the caret is in a to-do, a button each with its label, right after Italic", async () => {
       // An icon name of no icon of the editor's, though every object has it.
       const remind: TodoAction = {
         id: 'remind',
@@ -185,11 +185,14 @@ describe("the host's to-do actions", () => {
       const row = Array.from(document.querySelectorAll<HTMLButtonElement>('.zre-dock button')).map(
         (button) => button.getAttribute('aria-label') ?? '',
       );
-      expect(row.slice(row.indexOf('To-do list'), row.indexOf('To-do list') + 4)).toEqual([
+      // Bold and Italic first, which stay on a 360px screen: the actions, labelled, would push them off.
+      expect(row.slice(row.indexOf('To-do list'), row.indexOf('To-do list') + 6)).toEqual([
         'To-do list',
+        'Bold',
+        'Italic',
         LABEL,
         'Remind me',
-        'Bold',
+        'Underline',
       ]);
       expect(dockButton()?.textContent).toBe(LABEL);
       // The host's icon where it is one of the editor's, else a to-do's own.

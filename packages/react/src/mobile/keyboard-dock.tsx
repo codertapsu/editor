@@ -175,7 +175,7 @@ interface DockProps {
   pendingRow: 'table' | 'carousel' | 'chip' | null;
   /** The pending row is up: it is not asked for again. */
   onPendingRowShown: () => void;
-  /** The host's to-do actions, after the list buttons while the caret is in a to-do; null for none. */
+  /** The host's to-do actions, right after Italic while the caret is in a to-do; null for none. */
   todoActions: TodoActions | null;
   translate: EditorTranslate;
 }
@@ -600,9 +600,12 @@ export function KeyboardDock({
   ];
 
   // The block's buttons; then what adds or turns a block ("+", Aa, the lists,
-  // in common use, and in a to-do the host's actions for it), then the marks.
-  // No divider between the two: B and I then stay on screen at 360px in a
-  // composer, a bottom sheet's (326px) included.
+  // in common use), then the marks. No divider between the two: B and I then
+  // stay on screen at 360px in a composer, a bottom sheet's (326px) included.
+  // In a to-do, the host's actions for it come right after I, with their
+  // labels: one before B would push B and I off a 360px screen, and after I
+  // the first one's edge shows at the screen's, which tells that the row
+  // scrolls.
   const textRow = (
     <>
       {blockButtons}
@@ -618,7 +621,6 @@ export function KeyboardDock({
         </DockButton>
       )}
       {lists}
-      {todoActions && <TodoActionButtons editor={editor} todo={todoActions} translate={t} />}
       <DockButton
         label={t('rich-editor.bold', 'Bold')}
         keys={chordsFor('bold')}
@@ -633,6 +635,7 @@ export function KeyboardDock({
         onPress={() => run((c) => c.toggleItalic())}>
         <Icon name="format_italic" />
       </DockButton>
+      {todoActions && <TodoActionButtons editor={editor} todo={todoActions} translate={t} />}
       <DockButton
         label={t('rich-editor.underline', 'Underline')}
         keys={chordsFor('underline')}
