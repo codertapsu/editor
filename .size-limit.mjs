@@ -119,8 +119,9 @@ export default [
   entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '70.7 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
-  // chunks below: raised with each, to what it measures with them plus about 1 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '188.4 kB'),
+  // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
+  // find's fixes, with the count of files still on their way, take it to 188.51 kB: raised to 189.5 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '189.5 kB'),
   chunk(
     '@codertapsu/editor-react, version history when it first opens',
     'packages/react/dist/mobile/history-sheet.js',
@@ -195,10 +196,13 @@ export default [
     '0.75 kB',
     'packages/react/dist/index.js',
   ),
+  // The find bar measured 4.39 kB as it landed. Finding while a word is still composed, showing a match
+  // in a wide table and scrolling at once in a box that scrolls smoothly take it to 4.83 kB: raised to
+  // that plus about a quarter of a kilobyte.
   chunk(
     '@codertapsu/editor-react, the find bar when it first opens',
     'packages/react/dist/find-bar.js',
-    '4.65 kB',
+    '5.1 kB',
     'packages/react/dist/index.js',
     { entry: ['index'] },
   ),
