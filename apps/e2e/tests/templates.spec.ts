@@ -58,6 +58,8 @@ test('a template goes in where "/" or "+" was opened, and one Undo takes all of 
   // In place of the new line (with a mouse, of the "/temp" typed on it), after the last heading.
   const inserted = editor.getByRole('heading', { level: 2, name: 'Meeting notes', exact: true });
   await expect(inserted).toBeVisible();
+  // Right where it was opened: the block after the last heading is the template's own heading.
+  await expect(lastHeading(page).locator('xpath=following-sibling::*[1][self::h2]')).toHaveText('Meeting notes');
   await expect(editor.locator('table')).toHaveCount(tables + 1);
   await expect(editor.locator('li', { hasText: 'Share these notes with everyone' })).toHaveCount(1);
   await expect(editor).not.toContainText('/temp');
