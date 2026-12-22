@@ -355,6 +355,46 @@ describe('drafts in the editor', () => {
     }
   });
 
+  it('takes edits in the same change that draws the offer, and stops in the one that takes it off', async () => {
+    keep('as-one', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'as-one' }, defaultValue: '<p>Đã lưu</p>' });
+    await until(() => offerBar() !== null);
+    const editable = () => element.querySelector('.ProseMirror')?.getAttribute('contenteditable');
+    // Each batch a MutationObserver is given holds the changes of one turn of the page.
+    const batches: MutationRecord[][] = [];
+    const observer = new MutationObserver((records) => batches.push(records));
+    observer.observe(element, { subtree: true, childList: true, attributeFilter: ['contenteditable'] });
+    const offerIn = (records: MutationRecord[]) =>
+      records.some((record) =>
+        [...record.addedNodes, ...record.removedNodes].some(
+          (node) =>
+            node instanceof Element && (node.matches('.zre-draft-offer') || node.querySelector('.zre-draft-offer')),
+        ),
+      );
+    const editableIn = (records: MutationRecord[]) =>
+      records.some((record) => record.type === 'attributes' && record.attributeName === 'contenteditable');
+    try {
+      // The host loading its value again, then the reader's view.
+      for (const [props, shown] of [
+        [{ ready: false }, false],
+        [{ ready: true }, true],
+        [{ readOnly: true }, false],
+        [{ readOnly: false }, true],
+      ] as const) {
+        mounted.update(props);
+        await until(() => (offerBar() !== null) === shown && editable() === String(shown));
+      }
+      await pause(20);
+
+      const marks = batches
+        .map((records) => [offerIn(records) ? 'offer' : '', editableIn(records) ? 'editable' : ''].join(' ').trim())
+        .filter(Boolean);
+      expect(marks).toEqual(['offer editable', 'offer editable', 'offer editable', 'offer editable']);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
   it('warns once when the key changes after the editor is built, and keeps the first', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {

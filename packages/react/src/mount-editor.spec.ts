@@ -67,6 +67,53 @@ describe('mountEditor', () => {
     expect(doc()).toBe(built);
   });
 
+  it('takes edits, and stops, in the same change of the page that draws it read-only or not', async () => {
+    mounted = mountEditor(element, { defaultValue: '<p>Một</p>' });
+    await until(() => mounted?.handle != null);
+    // Each batch a MutationObserver is given holds the changes of one turn of
+    // the page. A key pressed between two would edit an editor drawn read-only.
+    const batches: string[][] = [];
+    const observer = new MutationObserver((records) =>
+      batches.push(records.map((record) => record.attributeName ?? '').sort()),
+    );
+    observer.observe(element, { subtree: true, attributeFilter: ['contenteditable', 'data-readonly'] });
+    try {
+      mounted.update({ readOnly: true });
+      await until(() => doc()?.getAttribute('contenteditable') === 'false');
+      mounted.update({ readOnly: false });
+      await until(() => doc()?.getAttribute('contenteditable') === 'true');
+      // Whatever would follow in a turn of its own.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(batches).toEqual([
+        ['contenteditable', 'data-readonly'],
+        ['contenteditable', 'data-readonly'],
+      ]);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it('reports no change as it starts or stops taking edits, which is no edit', async () => {
+    const onChange = vi.fn();
+    mounted = mountEditor(element, { defaultValue: '<p>Một</p>', onChange });
+    await until(() => mounted?.handle != null);
+    onChange.mockClear();
+
+    for (const [props, editable] of [
+      [{ readOnly: true }, 'false'],
+      [{ readOnly: false }, 'true'],
+      [{ ready: false }, 'false'],
+      [{ ready: true }, 'true'],
+    ] as const) {
+      mounted.update(props);
+      await until(() => doc()?.getAttribute('contenteditable') === editable);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('takes the editor out on destroy, says so through onReady, and then ignores every call', async () => {
     const onReady = vi.fn();
     mounted = mountEditor(element, { onReady });

@@ -510,7 +510,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     translate,
   });
 
-  useEffect(() => {
+  // Takes edits, or stops, in the same commit as what is drawn for it (the
+  // draft's offer, data-readonly), as the offer's description does: a key
+  // pressed as the editor turns read-only, a held key's repeat say, never
+  // edits it in between, nor sends that edit on a live note. Taking edits or
+  // not is no edit, so no update event (`false`): onChange, the draft and the
+  // contents block, which listen to updates, see none.
+  useLayoutEffect(() => {
     editor?.setEditable(!props.readOnly && props.ready !== false, false);
   }, [editor, props.readOnly, props.ready]);
 
