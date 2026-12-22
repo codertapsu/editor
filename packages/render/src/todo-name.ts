@@ -1,11 +1,11 @@
+import { chipAsText } from '@codertapsu/editor-core';
 import type { JSONContent } from '@tiptap/core';
-
-import { chipIcon } from './chip-icon.js';
 
 /**
  * Inline content as plain text, as a table of contents lists a heading: a
- * mention as its name, as the read view draws it: "@" before a person's, and
- * a task's, a note's or a day's chip as its label alone.
+ * chip as every reader says it (editor-core's chipAsText), as the read view
+ * draws it: "@" before a person's name, a task's, a note's or a day's chip
+ * as its label alone, and one with no label as its id.
  */
 export function plainText(content: JSONContent[] | undefined): string {
   return (content ?? [])
@@ -15,12 +15,8 @@ export function plainText(content: JSONContent[] | undefined): string {
           return node.text ?? '';
         case 'hardBreak':
           return ' ';
-        case 'mention': {
-          const label: unknown = node.attrs?.['label'];
-          const id: unknown = node.attrs?.['id'];
-          // A chip without a label reads as its id, as it is drawn.
-          return chipIcon(node.attrs?.['kind']) ? String(label || id || '') : `@${String(label ?? id ?? '')}`;
-        }
+        case 'mention':
+          return chipAsText(node.attrs);
         default:
           return plainText(node.content);
       }

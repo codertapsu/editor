@@ -32,7 +32,8 @@ A mention is drawn by its kind, as the editor draws it. A person's stays "@Name"
 task's, a note's or a day's chip is its icon and its label (`zdoc-mention zdoc-mention--task`, `--note`
 or `--date`): the label stored with it, a day's with its year ("Fri 25 Dec 2026"), since what a host
 says of a task now, and whether a day has passed, are the editor's to draw. `plainText` and `todoName`
-read a chip as its label too, without the "@" a person's name keeps.
+say a chip as editor-core's `chipAsText` does, as `docToText` reads it: a task's, a note's or a day's by
+its label alone, without the "@" a person's name keeps, and one with no label by its id.
 
 ## The interactive parts
 

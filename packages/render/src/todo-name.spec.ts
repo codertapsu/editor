@@ -4,6 +4,10 @@ import { plainText, todoName } from './todo-name.js';
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
 const line = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+const chip = (kind: string, id: string, label: string): JSONContent => ({
+  type: 'mention',
+  attrs: { id, label, kind },
+});
 const mention = (id: string, label?: string): JSONContent => ({
   type: 'mention',
   attrs: { id, ...(label ? { label } : {}), kind: 'user' },
@@ -45,11 +49,6 @@ describe("a to-do's name", () => {
   });
 
   it('reads a task’s, a note’s or a day’s chip as its label alone, without the "@" before a person', () => {
-    const chip = (kind: string, id: string, label: string): JSONContent => ({
-      type: 'mention',
-      attrs: { id, label, kind },
-    });
-
     expect(
       todoName(
         line(
@@ -62,6 +61,42 @@ describe("a to-do's name", () => {
     ).toBe('Xem Plan the launch trước Thứ 6, 25/12/2026');
     // One without a label reads as its id, as it is drawn; a kind the read view does not know keeps "@".
     expect(plainText([chip('note', 'n-1', ''), text(' '), chip('constructor', 'x-1', 'Odd one')])).toBe('n-1 @Odd one');
+  });
+
+  it("says each chip as editor-core's chipAsText does: the strings docToText reads", () => {
+    expect(
+      plainText([
+        text('Ask '),
+        chip('user', 'u-1', 'An'),
+        text(' about '),
+        chip('task', 't-1', 'Fix the build'),
+        text(' in '),
+        chip('note', 'n-1', 'Minutes'),
+        text(' by '),
+        chip('date', '2026-12-15', '15 Dec'),
+        text(' with '),
+        chip('team', 'g-1', 'Design'),
+        text(' and '),
+        { type: 'mention', attrs: { id: 'u-2', label: 'Bình' } },
+      ]),
+    ).toBe('Ask @An about Fix the build in Minutes by 15 Dec with @Design and @Bình');
+    // With no label: a person or a kind of the app's own by "@" and the id, a task or a note by its id,
+    // a day by the day, and a day that is none not at all.
+    expect(
+      plainText([
+        chip('user', 'u-1', ''),
+        text(' '),
+        chip('task', 't-1', ''),
+        text(' '),
+        chip('note', 'n-1', ''),
+        text(' '),
+        chip('date', '2026-12-15', ''),
+        text(' '),
+        chip('team', 'g-1', ''),
+        text(' '),
+        chip('date', '2026-02-30', ''),
+      ]),
+    ).toBe('@u-1 t-1 n-1 2026-12-15 @g-1 ');
   });
 
   it("reads inline content as the read view's table of contents does", () => {
