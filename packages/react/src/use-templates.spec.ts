@@ -324,6 +324,24 @@ describe('templates, from "+" and "/"', () => {
       ]);
     });
 
+    it('shows a description that is no string as none, and leaves out a template with a blank name', async () => {
+      const odd = [
+        { id: 'blank', name: '   ', content: WEEKLY },
+        { id: 'weekly', name: 'Weekly plan', description: { en: 'The week ahead', vi: 'Tuần tới' }, content: WEEKLY },
+      ] as unknown as readonly EditorTemplate[];
+      const { provider } = templatesOf(() => Promise.resolve(odd));
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await until(() => rows().length === 1);
+
+      expect(listed()).toEqual([['Weekly plan']]);
+      await pick('weekly');
+      expect(templateSheet()?.querySelector('.zre-templates__about')).toBeNull();
+      expect(preview()?.querySelector('h2')?.textContent).toBe('Weekly plan');
+      // The editor is still there, not the boundary's fallback.
+      expect(shown()).toBe('Hello');
+    });
+
     it('says when the host has none', async () => {
       const { provider } = templatesOf(() => Promise.resolve([]));
       await mount([p('Hello')], { templates: provider });

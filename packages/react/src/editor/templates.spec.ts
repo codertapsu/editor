@@ -38,6 +38,19 @@ describe('the templates the sheet lists', () => {
     // Without the host's Markdown, one written in it is left out.
     expect(listedTemplates(answer, false)?.map((each) => each.id)).toEqual(['a', 'f']);
   });
+
+  it('leave out one whose name is blank, and take a description that is no string as none', () => {
+    const answer = [
+      { id: 'a', name: '  ', content: object },
+      { id: 'b', name: 'B', description: { en: 'For the team', vi: 'Cho cả nhóm' }, content: object },
+      { id: 'c', name: 'C', description: 'For the team', content: object },
+    ];
+
+    expect(listedTemplates(answer, true)).toStrictEqual([
+      { id: 'b', name: 'B', content: object },
+      { id: 'c', name: 'C', description: 'For the team', content: object },
+    ]);
+  });
 });
 
 describe('what a template puts in', () => {
