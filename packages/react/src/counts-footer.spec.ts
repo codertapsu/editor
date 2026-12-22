@@ -412,4 +412,25 @@ describe('counts under the text', () => {
     expect(line()).toBe('2 words · 7 characters · 1 min read');
     await until(() => line() === '2 words · 9 characters · 1 min read');
   });
+
+  it("keeps the text's focus on a press on the foot: the status line, or a limit's counter", async () => {
+    // Pressed as a finger or the mouse presses, the default being to move focus to what is pressed, or the page.
+    const pressed = (target: Element) =>
+      ['pointerdown', 'mousedown'].map((type) => {
+        const press = new Event(type, { bubbles: true, cancelable: true });
+        target.dispatchEvent(press);
+
+        return press.defaultPrevented;
+      });
+    await mount({ defaultValue: '<p>Một hai ba</p>' });
+    await until(() => line() !== null);
+    // Right under the last line, where the caret goes to the end: the text keeps focus, and its keyboard.
+    expect(pressed(element.querySelector('.zre-counts__line')!)).toEqual([true, true]);
+    expect(pressed(element.querySelector('.zre-counts')!)).toEqual([true, true]);
+    mounted?.destroy();
+
+    await mount({ profile: 'comment', characterLimit: 10, defaultValue: '<p>abcdefghi</p>' });
+    await until(() => shown() === '9/10');
+    expect(pressed(counter()!)).toEqual([true, true]);
+  });
 });

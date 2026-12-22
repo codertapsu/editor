@@ -508,8 +508,10 @@ The Info sheet's code loads the first time Info opens, and if it cannot load, th
 editor says so and the next Info tries again.
 
 `characterLimit` sets a soft limit, on any profile. From 80% of it a counter at the end of the frame
-says "1,950/2,000", and over it "−35", in the error colour (`--ze-danger`). Nothing is ever cut or
-blocked, not even during an IME composition: the host decides what follows, holding back its Send
+says "1,950/2,000", and over it "−35", in the error colour (`--ze-danger`). A press on the counter's
+row, or on a note's status line, right under the last line where a finger goes to put the caret at the
+end, leaves the text focused and its caret where it was, and a phone's keyboard up. Nothing is ever cut
+or blocked, not even during an IME composition: the host decides what follows, holding back its Send
 button say. `onCharacterCountChange(count)` tells it the count as the editor opens and whenever the
 number changes, at most every 250 ms while the text changes, on any profile and with or without a
 limit; `handle.characterCount()` gives the count at once, for the moment it sends. Both share the

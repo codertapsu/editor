@@ -3,6 +3,7 @@ import { textLanguage } from '@codertapsu/editor-render';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useEditorHost } from './editor-host.js';
+import { keepFocus } from './mobile/dock-button.js';
 import type { EditorCounts } from './models/editor-counts.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
 
@@ -102,6 +103,12 @@ interface CountsFooterProps {
  * another person's change: those move the threshold it speaks from, and say
  * nothing. The limit is soft: nothing is cut or blocked, the host decides
  * what follows (its Send button, say).
+ *
+ * A press on the foot never takes focus from the text, as a press on the
+ * dock's buttons never does (keepFocus): it sits right under the last line,
+ * where a finger or the mouse goes to put the caret at the end, and a press
+ * there would blur the editor, and on a phone send the keyboard and the dock
+ * away. The caret stays where it was.
  */
 export function CountsFooter({ counts, line, limit, translate: t }: CountsFooterProps) {
   const language = textLanguage(useEditorHost().i18n?.locale());
@@ -174,7 +181,7 @@ export function CountsFooter({ counts, line, limit, translate: t }: CountsFooter
     ((level === 'near' || level === 'over') && (Counter !== undefined || !limitFailed));
 
   return (
-    <div className={shown ? 'zre-counts zre-counts--shown' : 'zre-counts'}>
+    <div className={shown ? 'zre-counts zre-counts--shown' : 'zre-counts'} {...keepFocus}>
       {Line && stats && <Line stats={stats} language={language} translate={t} />}
       {Counter && level && stats && limit !== null && (
         <Counter level={level} characters={stats.characters} limit={limit} language={language} translate={t} />
