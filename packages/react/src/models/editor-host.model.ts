@@ -33,8 +33,9 @@ export interface EditorHost {
   /**
    * How a picture is made smaller before it uploads, and the location saved
    * in it taken out (ImagePolicy): on by default, with ImagePolicy's
-   * defaults, for every picture put in as one; `false` sends each one as it
-   * was picked, its location included. Read as each picture goes.
+   * defaults, for every picture put in as one, and the location taken out
+   * of a picture sent as a file too; `false` sends each one as it was
+   * picked, its location included. Read as each picture goes.
    */
   imagePolicy?: ImagePolicy | false;
   /**

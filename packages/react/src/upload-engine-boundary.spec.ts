@@ -1,12 +1,13 @@
 // What sends files (createUploadEngine), with what checks a file's type
-// (file-types.ts), draws its card (UploadCard) and makes a picture smaller
-// (prepareImage), is a chunk of its own, loaded with the first file that
-// goes (loadUploadEngine), so that the editor's first load stays small. A
-// value imported from any of them by a module of the first load would bring
-// it back into that load, which the first load's size budget, with room to
-// spare, would not say at once. So only the loader imports the engine, and
-// only with a dynamic import, and only the chunk's own modules import the
-// others. A type imported (`import type`) is no import once built.
+// (file-types.ts), tells a picture by its bytes (picture-type.ts), draws its
+// card (UploadCard) and makes a picture smaller (prepareImage), is a chunk
+// of its own, loaded with the first file that goes (loadUploadEngine), so
+// that the editor's first load stays small. A value imported from any of
+// them by a module of the first load would bring it back into that load,
+// which the first load's size budget, with room to spare, would not say at
+// once. So only the loader imports the engine, and only with a dynamic
+// import, and only the chunk's own modules import the others. A type
+// imported (`import type`) is no import once built.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
@@ -72,6 +73,10 @@ describe('where what sends files is imported', () => {
       'editor/without-location.ts (static)',
       'upload-engine.ts (static)',
     ]);
+  });
+
+  it('what tells a picture by its bytes: only by the engine', () => {
+    expect(importers(/(?:^|\/)picture-type(?:\.js)?$/)).toEqual(['upload-engine.ts (static)']);
   });
 
   it('what takes out of a picture where it was taken: only by what makes pictures smaller', () => {

@@ -705,5 +705,74 @@ describe('prepareImage', () => {
       await expect(prepareImage(heicPhoto, { unreadable: 'send' })).resolves.toBe(heicPhoto);
       await expect(prepareImage(broken, { unreadable: 'send' })).resolves.toBe(broken);
     });
+
+    it('only cleans a picture sent as a file, of the type its bytes say, never making it smaller', async () => {
+      // As pictures, each would be scaled down and encoded again: a large
+      // photo, a large screenshot, and a photo with no type or extension.
+      const photo = picture(
+        'lớn.jpg',
+        'image/jpeg',
+        jpeg([exifSegment(gpsExif('II')), xmpSegment()], { entropy: 300 * KB }),
+      );
+      const screenshot = picture('màn-hình.png', 'image/png', pngWith([XMP_CHUNK], { size: 300 * KB }));
+      const scan = picture('scan', '', jpeg([exifSegment(gpsExif('MM'))], { entropy: 300 * KB }));
+      const cleaned: (string | number)[][] = [];
+      for (const [one, type, holds] of [
+        [photo, 'image/jpeg', ['the GPS tag, low byte first', 'exif:GPS']],
+        [screenshot, 'image/png', ['exif:GPS']],
+        [scan, 'image/jpeg', ['the GPS tag, high byte first']],
+      ] as const) {
+        sizes[one.name] = { width: 8000, height: 6000 };
+        expect(locationIn(await bytesOf(one)), one.name).toEqual(expect.arrayContaining([...holds]));
+        expect(canPrepare(one, undefined, type), one.name).toBe(true);
+        const ready = await prepareImage(one, undefined, { type, shrink: false });
+        expect(ready, one.name).not.toBeNull();
+        expect(locationIn(await bytesOf(ready!)), one.name).toEqual([]);
+        cleaned.push([ready!.name, ready!.type, one.size - ready!.size]);
+      }
+
+      // In place, under the same name and type, the XMP left behind making two of them smaller; never decoded.
+      expect(cleaned).toEqual([
+        ['lớn.jpg', 'image/jpeg', xmpSegment().length],
+        ['màn-hình.png', 'image/png', XMP_CHUNK.length],
+        ['scan', '', 0],
+      ]);
+      expect([decoded, painted]).toEqual([[], []]);
+    });
+
+    it('fails closed on a picture sent as a file as on any other, encoded again at its own size, or refused', async () => {
+      // IFD0 said to be far outside the structure: an Exif it cannot read.
+      const outside = tiff('MM', { fields: [[0x0112, 3, [6]]] });
+      outside.splice(4, 4, 0x7f, 0, 0, 0);
+      const broken = picture('hỏng', '', jpeg([segment(0xe1, [...ascii('Exif\0\0'), ...outside])]));
+      sizes[broken.name] = { width: 8000, height: 6000 };
+      encoder.size = 300 * KB;
+
+      const again = await prepareImage(broken, undefined, { type: 'image/jpeg', shrink: false });
+      expect([again?.name, again?.type, again?.size]).toEqual(['hỏng.jpg', 'image/jpeg', 300 * KB]);
+      expect(painted).toEqual([
+        {
+          width: 8000,
+          height: 6000,
+          filled: true,
+          drawn: { width: 8000, height: 6000 },
+          encoded: { type: 'image/jpeg', quality: 0.82 },
+        },
+      ]);
+
+      // Where the browser cannot decode it: refused; sent as it was if the host says so.
+      const heicPhoto = picture('lạ.hif', '', heic(gpsExif('MM'), { method: 2, size: 300 * KB }));
+      await expect(prepareImage(heicPhoto, undefined, { type: 'image/heic', shrink: false })).resolves.toBeNull();
+      await expect(
+        prepareImage(heicPhoto, { unreadable: 'send' }, { type: 'image/heic', shrink: false }),
+      ).resolves.toBe(heicPhoto);
+      // And none of it with the policy off, nor for what its bytes say is no picture, or a GIF.
+      expect(canPrepare(heicPhoto, false, 'image/heic')).toBe(false);
+      await expect(prepareImage(heicPhoto, false, { type: 'image/heic', shrink: false })).resolves.toBe(heicPhoto);
+      for (const type of ['', 'image/gif']) {
+        expect(canPrepare(broken, undefined, type)).toBe(false);
+        await expect(prepareImage(broken, undefined, { type, shrink: false })).resolves.toBe(broken);
+      }
+    });
   });
 });

@@ -6,8 +6,9 @@ import type { RefObject } from 'react';
 import { DEFAULT_MAX_FILE_SIZE } from './editor-host.js';
 import { insertImageSlide } from './editor/carousel.js';
 import { formatFileSize } from './editor/file-size.js';
-import { accepts, kindOf, withFileType } from './editor/file-types.js';
+import { accepts, fileType, kindOf, withFileType } from './editor/file-types.js';
 import { insertBlock } from './editor/insert-block.js';
+import { pictureTypeOf } from './editor/picture-type.js';
 import { canPrepare, canShrink, prepareImage } from './editor/prepare-image.js';
 import { trackChanges, type TrackedChanges } from './editor/track-changes.js';
 import { UploadCard } from './editor/upload-card.js';
@@ -89,8 +90,8 @@ interface Job {
   file: File;
   /**
    * The file that goes: `file` itself, or the picture made ready from it,
-   * smaller and without where it was taken; null until it was
-   * (prepareImage). Retry sends it again as it is.
+   * smaller and without where it was taken (only cleaned, sent as a file);
+   * null until it was (prepareImage). Retry sends it again as it is.
    */
   ready: File | null;
   /** What it goes in as. */
@@ -126,16 +127,21 @@ function focusFree(dom: HTMLElement): boolean {
   return !active || active === dom.ownerDocument.body || Boolean(dom.closest('.zre')?.contains(active));
 }
 
-/** The block a file goes in as, at the address it was given: a picture's description is its name. */
-function blockOf(media: MediaKind, file: File, src: string): JSONContent {
+/**
+ * The block a file goes in as, at the address it was given: a picture's
+ * description is the name it was picked with; a file's name, size and
+ * format are those of the file that went (`sent`), which, cleaned, may be
+ * smaller than the one picked.
+ */
+function blockOf(media: MediaKind, picked: File, sent: File, src: string): JSONContent {
   if (media === 'image') {
-    return { type: 'image', attrs: { src, alt: file.name } };
+    return { type: 'image', attrs: { src, alt: picked.name } };
   }
   if (media === 'video') {
     return { type: 'video', attrs: { src } };
   }
 
-  return { type: 'file', attrs: { src, name: file.name, size: file.size, format: file.name.split('.').pop() ?? '' } };
+  return { type: 'file', attrs: { src, name: sent.name, size: sent.size, format: sent.name.split('.').pop() ?? '' } };
 }
 
 /** Where `node` is in `doc`, by identity: a block just put in, which no step since rebuilt. */
@@ -280,14 +286,31 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
         name,
       },
     );
-  // Whether a file uploaded as `media` is made ready first (a picture
-  // prepareImage does something with), and whether it may come out smaller
-  // (canShrink): measured only once it was made ready, then, rather than at
-  // once too.
-  const prepares = (file: File, media: MediaKind) =>
-    media === 'image' && canPrepare(file, latest.current.host.imagePolicy);
+  // Whether a file uploaded as `media` may be made ready first: a picture
+  // prepareImage does something with, by its type; and, while the host's
+  // policy is on, any file sent as a file, which is only cleaned, once its
+  // bytes say it is a picture (typeOf), and goes as it is if not. And
+  // whether it may come out smaller (canShrink): measured only once it was
+  // made ready, then, rather than at once too.
+  const prepares = (file: File, media: MediaKind) => {
+    const policy = latest.current.host.imagePolicy;
+
+    return media === 'file' ? policy !== false : media === 'image' && canPrepare(file, policy);
+  };
   const shrinks = (file: File, media: MediaKind) =>
     media === 'image' && canShrink(file, latest.current.host.imagePolicy);
+  /**
+   * The type `file`, going in as `media`, is made ready as (prepareImage):
+   * a picture's own (fileType); a file's by its first bytes, its
+   * container's signature (pictureTypeOf), so that a photo sent as a file
+   * is cleaned whatever type it came with, or none, and whatever its name
+   * (a ".HIF" photo, a "scan" with no extension).
+   */
+  const typeOf = (file: File, media: MediaKind): Promise<string> =>
+    media === 'file' ? pictureTypeOf(file) : Promise.resolve(fileType(file));
+  /** `file`, going in as `media`, made ready as `type`: a file sent as a file is only cleaned, never made smaller. */
+  const made = (file: File, media: MediaKind, type: string) =>
+    prepareImage(file, latest.current.host.imagePolicy, { type, shrink: media !== 'file' });
   /**
    * Why `file`, going in as `media`, may not go by its size, known at once:
    * past the host's limit; or, for a picture that may come out smaller,
@@ -394,7 +417,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     const { state } = target;
     const place = cardPlace(state, job.id);
     const range = place ? placeRange(state.doc, place) : { from: state.selection.to, to: state.selection.to };
-    const node = blockOf(job.media, job.file, src);
+    const node = blockOf(job.media, job.file, job.ready ?? job.file, src);
     const carousel = place?.type === 'carousel';
     // Selected once in, so its row is there with no keyboard (a block
     // selected whole asks for none), and the editor focused again: on a
@@ -460,15 +483,27 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
    * The picture made ready (prepareImage), in its turn (`inTurn`): made
    * smaller, and without where it was taken, the card saying "Preparing…"
    * meanwhile, waiting included; and measured then, as it will go: a 12 MB
-   * photo that becomes 1.5 MB goes in under a 2 MB limit. Null if it may
-   * not go after all (its card goes, and the notice names it with the
-   * others refused), or if it was called off meanwhile.
+   * photo that becomes 1.5 MB goes in under a 2 MB limit. A file sent as a
+   * file only if its bytes say it is a picture (typeOf), and then only
+   * cleaned: anything else goes as it is, and is never said to be
+   * prepared. Null if it may not go after all (its card goes, and the
+   * notice names it with the others refused), or if it was called off
+   * meanwhile.
    */
   const prepare = async (job: Job): Promise<File | null> => {
+    const type = await typeOf(job.file, job.media);
+    if (job.state !== 'live') {
+      return null;
+    }
+    if (!canPrepare(job.file, latest.current.host.imagePolicy, type)) {
+      job.ready = job.file;
+
+      return job.file;
+    }
     job.card.setPhase('preparing');
     const ready = await inTurn(
       () => job.state === 'live',
-      () => prepareImage(job.file, latest.current.host.imagePolicy),
+      () => made(job.file, job.media, type),
     );
     if (job.state !== 'live') {
       return null;
@@ -552,13 +587,16 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     live.add(controller);
     const progress = progressNotice(file.name, latest);
     try {
-      // A picture made ready first, in its turn, and measured then, as it will go.
-      const ready = prepared
-        ? await inTurn(
-            () => !controller.signal.aborted,
-            () => prepareImage(file, latest.current.host.imagePolicy),
-          )
-        : file;
+      // A picture made ready first, in its turn, and measured then, as it
+      // will go; a file sent as a file only if its bytes say it is one.
+      const type = prepared ? await typeOf(file, kind) : '';
+      const ready =
+        prepared && canPrepare(file, latest.current.host.imagePolicy, type)
+          ? await inTurn(
+              () => !controller.signal.aborted,
+              () => made(file, kind, type),
+            )
+          : file;
       if (controller.signal.aborted) {
         return null;
       }
@@ -573,7 +611,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
 
       return controller.signal.aborted
         ? null
-        : { src, done: t('rich-editor.upload-done', '{{ name }} is in.', { name: file.name }) };
+        : { src, done: t('rich-editor.upload-done', '{{ name }} is in.', { name: file.name }), file: ready };
     } catch {
       // An upload called off may reject with anything: that is no failure.
       if (controller.signal.aborted) {

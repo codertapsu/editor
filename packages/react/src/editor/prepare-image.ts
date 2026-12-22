@@ -128,14 +128,14 @@ async function encode(
 
 /**
  * Whether `prepareImage` does anything with `file` under `policy`, known
- * without reading it: a policy at all (not `false`), and a picture (by
- * `fileType`, so a HEIC photo that came with no type too) other than a GIF
- * or an SVG, which are never touched. When it does not, the file goes as it
- * is, at once: nothing is shown as being prepared.
+ * without decoding it: a policy at all (not `false`), and a picture of
+ * `type` other than a GIF or an SVG, which are never touched. Its type is
+ * its `fileType` (so a HEIC photo that came with no type too) unless the
+ * caller read it from the file's first bytes (pictureTypeOf), as it does
+ * for a file sent as a file. When it does not, the file goes as it is, at
+ * once: nothing is shown as being prepared.
  */
-export function canPrepare(file: File, policy: ImagePolicy | false | undefined): boolean {
-  const type = fileType(file);
-
+export function canPrepare(file: File, policy: ImagePolicy | false | undefined, type = fileType(file)): boolean {
   return policy !== false && type.startsWith('image/') && !UNTOUCHED.has(type);
 }
 
@@ -307,7 +307,8 @@ async function encodeAgain(
  * DEFAULT_IMAGE_POLICY's fields for what it leaves out): made smaller where
  * there is something to gain, and without where it was taken whichever way
  * it goes. `file` itself when there is nothing to make of it; null when it
- * may not go at all (below). Never rejects.
+ * may not go at all (below). Never rejects. A picture of `type`: its
+ * `fileType` unless the caller read it from its bytes (pictureTypeOf).
  *
  * Loaded with what sends files (loadUploadEngine), in a chunk of its own:
  * what decodes, scales, encodes and cleans pictures is no part of the
@@ -338,15 +339,26 @@ async function encodeAgain(
  * host's upload never gets it. `unreadable: 'send'` sends it as it is
  * instead, location and all.
  *
+ * Only cleaned, never made smaller (`shrink: false`), as a picture sent as
+ * a file is, which the person chose to send as it is: it goes as it is,
+ * its location taken out in place; and where that cannot be, it fails
+ * closed as any picture does, encoded again at its own size, or not at
+ * all.
+ *
  * Never touched: a GIF (it may move), an SVG (it has no pixels), and any
  * picture with the policy off (`false`), where it was taken included.
  */
-export async function prepareImage(file: File, policy: ImagePolicy | false | undefined): Promise<File | null> {
-  if (!canPrepare(file, policy)) {
+export async function prepareImage(
+  file: File,
+  policy: ImagePolicy | false | undefined,
+  { type = fileType(file), shrink = true }: { type?: string; shrink?: boolean } = {},
+): Promise<File | null> {
+  if (!canPrepare(file, policy, type)) {
     return file;
   }
-  const settings = policyOf(policy || {});
-  const type = fileType(file);
+  const given = policyOf(policy || {});
+  // Only cleaned: were it encoded again, at its own size, whatever its edge.
+  const settings = shrink ? given : { ...given, maxEdge: Number.POSITIVE_INFINITY };
   const photo = PHOTOS.has(type);
   // Encoded again in its own type for its transparency (a PNG or a WebP
   // picture), else as a photo is: any other type only ever fails closed.
@@ -376,7 +388,7 @@ export async function prepareImage(file: File, policy: ImagePolicy | false | und
     // What its chunks say, known before anything is decoded: one that moves goes as it is.
     const chunks = await chunksOf(file, type);
     lossless = chunks.lossless;
-    if (canShrink(file, policy) && !chunks.moves) {
+    if (shrink && canShrink(file, policy) && !chunks.moves) {
       bitmap = await decode(file);
       const scaled = bitmap !== null && Math.max(bitmap.width, bitmap.height) > settings.maxEdge;
       if (bitmap && (photo || scaled)) {

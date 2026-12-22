@@ -1790,7 +1790,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
       return;
     }
-    const { src } = sent;
+    const { src, file: went } = sent;
     if (!editor.isEditable) {
       setNotice(t('rich-editor.not-editable-now', "This can't be edited right now."));
 
@@ -1814,9 +1814,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     }
     // The block keeps its place and width; its height follows the new file's
     // own ratio. A picture's description and title were the old picture's.
+    // A file's name, size and format are those of the file that went: a
+    // picture sent as a file goes cleaned, and may be smaller.
     const replaced =
       media === 'file'
-        ? { src, name: file.name, size: file.size, format: file.name.split('.').pop() ?? '' }
+        ? { src, name: went.name, size: went.size, format: went.name.split('.').pop() ?? '' }
         : media === 'video'
           ? { src, poster: null, height: null }
           : { src, height: null, alt: null, title: null };
