@@ -16,6 +16,7 @@ import {
   selectedText,
 } from './find-session.js';
 import { TabsView } from './tabs.js';
+import { Y_SYNC } from './y-keys.js';
 
 // The matching is editor-core's: this spy only tells when a block is searched.
 vi.mock('@codertapsu/editor-core', async (importOriginal) => {
@@ -274,6 +275,26 @@ describe('find', () => {
     // Still the one that could be seen: Next goes on from it.
     session.next();
     expect(session.get().current).toBe(2);
+  });
+
+  it("draws a collaborator's change at once: the block it replaced keeps its highlights", () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    create(p('một hai'), p('hai ba hai'));
+    editor.commands.setTextSelection(1);
+    session.restart();
+    session.search(query('hai'));
+    expect(drawn()).toEqual(['[hai]', 'hai', 'hai']);
+
+    // As y-tiptap applies a collaborator's typing: the block they typed in replaced whole.
+    const { doc } = editor.state;
+    const block = doc.type.schema.nodeFromJSON(p('hai ba hai bốn hai'));
+    const from = doc.child(0).nodeSize;
+    editor.view.dispatch(
+      editor.state.tr.replaceWith(from, from + doc.child(1).nodeSize, block).setMeta(Y_SYNC, { isChangeOrigin: true }),
+    );
+    // Not a moment later, which would blink at each of their changes.
+    expect(drawn()).toEqual(['[hai]', 'hai', 'hai', 'hai']);
+    expect(session.get()).toMatchObject({ count: 4, current: 0 });
   });
 
   it('makes the next match current once the current one is gone, which closing selects only once seen', () => {

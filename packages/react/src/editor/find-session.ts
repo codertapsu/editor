@@ -7,11 +7,12 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { offSlide, showSlide } from './carousel.js';
 import { drawFindHighlights, findHighlights } from './find.js';
 import { shownTab } from './tabs.js';
+import { isSyncChange } from './y-keys.js';
 
 /**
- * While the document changes, the matches are found again at most this
- * often, with every change made meanwhile: typing in a long note never waits
- * for it, and a collaborator's burst of changes costs one search. Whatever
+ * While this person changes the document, the matches are found again at
+ * most this often, with every change made meanwhile: typing in a long note
+ * never waits for it. A collaborator's change is looked at once. Whatever
  * acts on the matches finds them again first if the document changed since.
  */
 export const FIND_DELAY_MS = 150;
@@ -296,8 +297,8 @@ export interface FindSession {
 /**
  * The search a find bar runs in `editor`: the matches drawn
  * (drawFindHighlights) while something listens, FIND_DRAWN at most around the
- * current one, and found again at most every FIND_DELAY_MS while the
- * document changes, by this person or a collaborator.
+ * current one, and found again as the document changes: at most every
+ * FIND_DELAY_MS for this person's changes, at once for a collaborator's.
  * The current match stays current while it still matches, wherever the change
  * moved it; if it went, the next one after where it was is current. Whatever
  * acts on the matches (Next, a replace) finds them again first if the
@@ -482,13 +483,22 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     appendedTransactions: Transaction[];
   }) => {
     let any = false;
+    let synced = false;
     for (const tr of [transaction, ...appendedTransactions]) {
       if (tr.docChanged) {
         at = follow(at, tr);
         any = true;
+        synced ||= isSyncChange(tr);
       }
     }
-    if (any && query.text !== '' && timer === 0) {
+    if (!any || query.text === '') {
+      return;
+    }
+    // A collaborator's change replaces the blocks it touched whole, which
+    // takes their highlights away: drawn again at once, not a moment later.
+    if (synced) {
+      search();
+    } else if (timer === 0) {
       timer = window.setTimeout(search, FIND_DELAY_MS);
     }
   };
