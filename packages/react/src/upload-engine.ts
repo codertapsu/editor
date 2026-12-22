@@ -295,28 +295,27 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
         name,
       },
     );
-  // Whether a file uploaded as `media` may be made ready first: a picture
-  // prepareImage does something with, by its type; and, while the host's
-  // policy is on, any file sent as a file, which is only cleaned, once its
-  // bytes say it is a picture (typeOf), and goes as it is if not. And
-  // whether it may come out smaller (canShrink): measured only once it was
-  // made ready, then, rather than at once too.
-  const prepares = (file: File, media: MediaKind) => {
-    const policy = latest.current.host.imagePolicy;
-
-    return media === 'file' ? policy !== false : media === 'image' && canPrepare(file, policy);
-  };
+  // Whether a file uploaded as `media` may be made ready first: while the
+  // host's policy is on, a picture, or a file sent as a file (only cleaned),
+  // whose bytes then say what it is (typeOf), and which goes as it is if
+  // prepareImage does nothing with that (a GIF, an SVG, no picture at
+  // all); never a video. And whether it may come out smaller (canShrink):
+  // measured only once it was made ready, then, rather than at once too.
+  const prepares = (media: MediaKind) => media !== 'video' && latest.current.host.imagePolicy !== false;
   const shrinks = (file: File, media: MediaKind) =>
     media === 'image' && canShrink(file, latest.current.host.imagePolicy);
   /**
    * The type `file`, going in as `media`, is made ready as (prepareImage):
-   * a picture's own (fileType); a file's by its first bytes, its
-   * container's signature (pictureTypeOf), so that a photo sent as a file
-   * is cleaned whatever type it came with, or none, and whatever its name
-   * (a ".HIF" photo, a "scan" with no extension).
+   * what its first bytes say, its container's signature (pictureTypeOf),
+   * whatever type it came with, or none, and whatever its name. So a JPEG
+   * that came as a GIF or an SVG loses where it was taken as any JPEG does,
+   * a GIF named as a JPEG goes as it is, still moving, and a photo sent as
+   * a file is cleaned (a ".HIF" photo, a "scan" with no extension). Where
+   * its bytes say nothing, a picture's own type (fileType), so that one the
+   * editor cannot read fails closed, and a file's none: it goes as it is.
    */
-  const typeOf = (file: File, media: MediaKind): Promise<string> =>
-    media === 'file' ? pictureTypeOf(file) : Promise.resolve(fileType(file));
+  const typeOf = async (file: File, media: MediaKind): Promise<string> =>
+    (await pictureTypeOf(file)) || (media === 'image' ? fileType(file) : '');
   /** `file`, going in as `media`, made ready as `type`: a file sent as a file is only cleaned, never made smaller. */
   const made = (file: File, media: MediaKind, type: string) =>
     prepareImage(file, latest.current.host.imagePolicy, { type, shrink: media !== 'file' });
@@ -591,7 +590,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       // Nothing to send it to: the editor takes no files (EditorHost.upload).
       return null;
     }
-    const prepared = prepares(file, kind);
+    const prepared = prepares(kind);
     const refused = refusedType(file, kind) ?? refusedSizeNow(file, kind);
     if (refused) {
       return { error: refused };
@@ -745,7 +744,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       // A picture made ready first is measured once it was (prepare); at
       // once too, unless it may come out smaller, and then only against the
       // ceiling (refusedSizeNow).
-      const prepared = prepares(file, media);
+      const prepared = prepares(media);
       const refused = refusedType(file, media) ?? refusedSizeNow(file, media);
       if (refused) {
         said.push(refused);

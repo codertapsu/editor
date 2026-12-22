@@ -1595,6 +1595,53 @@ describe('uploads in the editor', () => {
     expect(asked[1]!.file).toBe(unreadable);
   });
 
+  it('tells a picture by its bytes: a JPEG that came as a GIF or an SVG goes without where it was taken', async () => {
+    const photo = Uint8Array.from(jpeg([exifSegment(gpsExif('II'))]));
+    const pictures = [
+      new File([photo], 'ảnh.gif', { type: 'image/gif' }),
+      new File([photo], 'ảnh.svg', { type: 'image/svg+xml' }),
+    ];
+    expect(locationIn(photo)).not.toEqual([]);
+    await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    await pickFromSheet('image');
+    choose('image', pictures);
+    await until(() => asked.length === 2);
+
+    for (const name of ['ảnh.gif', 'ảnh.svg']) {
+      expect(locationIn(await bytesOf(askedFor(name).file)), name).toEqual([]);
+    }
+  });
+
+  it('sends a GIF named as a JPEG as it is, told by its bytes, so that it still moves', async () => {
+    stubPictures({ 'động.jpg': [4032, 3024] });
+    // Larger than a photo made smaller here weighs (1.5 MB): made into one, it would go so.
+    const bytes = new Uint8Array(2 * MB);
+    bytes.set(ascii('GIF89a'));
+    const animation = new File([bytes], 'động.jpg', { type: 'image/jpeg' });
+    await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    await pickFromSheet('image');
+    choose('image', [animation]);
+    await until(() => asked.length === 1);
+
+    expect(asked[0]!.file).toBe(animation);
+  });
+
+  it('refuses a picture whose bytes say nothing of what it is, by the type it came with, as one it cannot read', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    await pickFromSheet('image');
+    choose('image', [new File([new Uint8Array(64)], 'lạ.png', { type: 'image/png' })]);
+
+    await noticeSays("lạ.png can't be added: the location saved in it couldn't be removed.");
+    expect([asked, cards()]).toEqual([[], []]);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai']);
+  });
+
   it('keeps the picture a refused one was to replace, and names it', async () => {
     vi.stubGlobal('createImageBitmap', () =>
       Promise.reject(new DOMException('The source image could not be decoded.', 'InvalidStateError')),

@@ -131,9 +131,9 @@ async function encode(
  * without decoding it: a policy at all (not `false`), and a picture of
  * `type` other than a GIF or an SVG, which are never touched. Its type is
  * its `fileType` (so a HEIC photo that came with no type too) unless the
- * caller read it from the file's first bytes (pictureTypeOf), as it does
- * for a file sent as a file. When it does not, the file goes as it is, at
- * once: nothing is shown as being prepared.
+ * caller read it from the file's first bytes (pictureTypeOf), as the
+ * editor's uploads do for every picture and file. When it does not, the
+ * file goes as it is, at once: nothing is shown as being prepared.
  */
 export function canPrepare(file: File, policy: ImagePolicy | false | undefined, type = fileType(file)): boolean {
   return policy !== false && type.startsWith('image/') && !UNTOUCHED.has(type);

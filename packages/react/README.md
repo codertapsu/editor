@@ -190,22 +190,24 @@ under a 2 MB limit.
 With the policy on, as it is by default, a picture reaches the host's `upload` without where it was
 taken, whether it goes in as a picture (from the picture picker, a paste or a drop, a slider's new
 slides, Replace) or as a file (from the file picker, through "+" or "/", Replace on a file block, or a
-paste or a drop of one whose type does not say it is a picture), told then by its bytes, whatever its
-type or name, and only ever cleaned, never made smaller, its block giving the size of the file that
-went. It goes with none of its metadata when it was encoded again, and when it goes as it is, a JPEG,
-PNG, WebP, HEIC, HEIF, AVIF or TIFF picture with its pixels untouched, without its Exif GPS directory
-and every value in it (the latitude and the longitude, the height, the place's name), its XMP, a JPEG's
-Photoshop resources (IPTC: a city, a country) and the pictures after its first (an HDR gain map, a
-depth map, a motion photo's video), a PNG's raw profiles, and whatever else a JPEG, a HEIF picture or a
-WebP holds that does not show it, which a maker or a program may keep a place in as no look finds it: a
-JPEG keeps only JFIF's header, its Exif, an ICC profile and Adobe's colour transform, a HEIF picture
-its file type, metadata and media data (any other box, a motion photo's video among them, is blanked in
-place), and a WebP its picture, alpha, animation, ICC profile and Exif; except that its maker notes,
-which some cameras write a place's name in, and the rest of its Exif (its Orientation, so it still
-shows the right way up, its time and time zone, a caption) stay, and that a GIF or an SVG picture, a
-camera's raw file in a format of its own (one not laid out as a TIFF), a video, which may say where it
-was filmed, any other file, and every picture with `imagePolicy: false` go as they were picked, where
-they were taken included.
+paste or a drop of one whose type does not say it is a picture), and then only ever cleaned, never made
+smaller, its block giving the size of the file that went. Either way, a picture is told by its bytes,
+whatever its type or name says, and by its type only when they say nothing: a JPEG that came as a GIF
+loses where it was taken as any JPEG does, and a GIF named as a JPEG goes as it is, still moving. It
+goes with none of its metadata when it was encoded again, and when it goes as it is, a JPEG, PNG, WebP,
+HEIC, HEIF, AVIF or TIFF picture with its pixels untouched, without its Exif GPS directory and every
+value in it (the latitude and the longitude, the height, the place's name), its XMP, a JPEG's Photoshop
+resources (IPTC: a city, a country) and the pictures after its first (an HDR gain map, a depth map, a
+motion photo's video), a PNG's raw profiles, and whatever else a JPEG, a HEIF picture or a WebP holds
+that does not show it, which a maker or a program may keep a place in as no look finds it: a JPEG keeps
+only JFIF's header, its Exif, an ICC profile and Adobe's colour transform, a HEIF picture its file
+type, metadata and media data (any other box, a motion photo's video among them, is blanked in place),
+and a WebP its picture, alpha, animation, ICC profile and Exif; except that its maker notes, which some
+cameras write a place's name in, and the rest of its Exif (its Orientation, so it still shows the right
+way up, its time and time zone, a caption) stay, and that a GIF or an SVG picture, a camera's raw file
+in a format of its own (one not laid out as a TIFF), a video, which may say where it was filmed, any
+other file, and every picture with `imagePolicy: false` go as they were picked, where they were taken
+included.
 
 A picture the editor cannot read that way fails closed, whatever its bytes show, since its metadata may
 be compressed or laid out where no look finds it: one in a container the editor does not read (a JPEG
