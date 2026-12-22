@@ -115,14 +115,19 @@ export default [
   // The counts and find and replace, together, take the first load past 68 kB, to 68.29 kB: raised by
   // the second of them to land, find and replace, to what it measures with both plus about 1 kB. What
   // must answer a paste or a drop of files at once, and hold their place while what sends them loads,
-  // takes it to 69.73 kB: raised by the media pipeline to what it measures plus about 1 kB.
-  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '70.7 kB', { entry: ['index'] }),
+  // takes it to 69.73 kB: raised by the media pipeline to what it measures plus about 1 kB. AI help
+  // adds what must work before its chunk loads, or without it: its entries (✨ and "/"), the hook that
+  // decides they show, opens the sheet's frame and loads the chunk, AiRunError for hosts, and the 3
+  // words of it the first load says. With the to-do actions' buttons already in, that takes it to
+  // 71.10 kB: raised by AI help to what it measures plus about 1 kB.
+  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '72.1 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
   // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
   // find's fixes, with the count of files still on their way, take it to 188.51 kB: raised to 189.5 kB.
   // A host's to-do actions, with their own Vietnamese, take it to 191.38 kB: raised to 192.4 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '192.4 kB'),
+  // AI help, its sheet with its own Vietnamese, takes it to 198.17 kB: raised to 199.2 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '199.2 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -231,6 +236,15 @@ export default [
     '@codertapsu/editor-react, to-do actions when their buttons first show',
     'packages/react/dist/editor/todo-actions.js',
     '2.1 kB',
+    'packages/react/dist/index.js',
+  ),
+  // AI help's sheet, with what writes its input and puts its answer in, and the Vietnamese only it
+  // says, which comes with it rather than in the first load: 6.10 kB when it came, so a budget of
+  // that plus about 0.25 kB.
+  chunk(
+    '@codertapsu/editor-react, AI help when it first opens',
+    'packages/react/dist/mobile/ai-sheet.js',
+    '6.35 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
