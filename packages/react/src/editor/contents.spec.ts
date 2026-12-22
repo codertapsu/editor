@@ -1,4 +1,5 @@
 import { createSchemaExtensions } from '@codertapsu/editor-core';
+import { plainText } from '@codertapsu/editor-render';
 import { type CommandProps, Editor, type JSONContent } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 
@@ -102,6 +103,22 @@ describe('tables of contents', () => {
       '2 Gửi @An',
       '3 Trong mục',
     ]);
+  });
+
+  it('says the chips in a heading as the read view’s contents do, as chipAsText says them', () => {
+    const content: JSONContent[] = [
+      text('Ask '),
+      { type: 'mention', attrs: { kind: 'task', id: 't-1', label: 'Fix the build' } },
+      text(' by '),
+      { type: 'mention', attrs: { kind: 'date', id: '2026-12-15', label: '' } },
+      text(' with '),
+      { type: 'mention', attrs: { kind: 'user', id: 'u-1', label: '' } },
+    ];
+    create({ type: 'heading', attrs: { level: 2 }, content });
+
+    const [listed] = documentHeadings(editor.state.doc);
+    expect(listed?.text).toBe('Ask Fix the build by 2026-12-15 with @u-1');
+    expect(listed?.text).toBe(plainText(content).trim());
   });
 
   it('goes to a heading’s start, or to the end of the title of the closed section it is in', () => {

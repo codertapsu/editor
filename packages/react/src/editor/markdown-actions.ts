@@ -1,3 +1,4 @@
+import { chipAsText } from '@codertapsu/editor-core';
 import { closeHistory } from '@tiptap/pm/history';
 import { Fragment, type Node as ProseMirrorNode, Slice } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/react';
@@ -342,10 +343,10 @@ function asFileName(text: string): string {
   return DEVICE.test(name.split('.')[0] ?? '') ? '' : name;
 }
 
-/** A textblock's text, a hard break as a new line and a chip as its label. */
+/** A textblock's text, a hard break as a new line and a chip as editor-core's chipAsText says it. */
 function blockText(node: ProseMirrorNode): string {
   return node.textBetween(0, node.content.size, '\n', (leaf) =>
-    leaf.type.name === 'hardBreak' ? '\n' : typeof leaf.attrs['label'] === 'string' ? leaf.attrs['label'] : '',
+    leaf.type.name === 'hardBreak' ? '\n' : leaf.type.name === 'mention' ? chipAsText(leaf.attrs) : '',
   );
 }
 

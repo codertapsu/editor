@@ -1,4 +1,4 @@
-import { tocDepth } from '@codertapsu/editor-core';
+import { chipAsText, tocDepth } from '@codertapsu/editor-core';
 import type { ChainedCommands } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type Command, type EditorState, NodeSelection } from '@tiptap/pm/state';
@@ -78,14 +78,17 @@ export const deleteContents: Command = (state, dispatch) => {
   return true;
 };
 
-/** A heading's text as a table of contents lists it: a mention as its name, a line break as a space. */
+/**
+ * A heading's text as a table of contents lists it, as the read view's does:
+ * a chip as editor-core's chipAsText says it, a line break as a space.
+ */
 function inlineText(node: ProseMirrorNode): string {
   let text = '';
   node.forEach((child) => {
     if (child.isText) {
       text += child.text ?? '';
     } else if (child.type.name === 'mention') {
-      text += `@${String(child.attrs['label'] ?? child.attrs['id'] ?? '')}`;
+      text += chipAsText(child.attrs);
     } else if (child.type.name === 'hardBreak') {
       text += ' ';
     } else {

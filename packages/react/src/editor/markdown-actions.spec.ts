@@ -32,8 +32,16 @@ describe("a note's Markdown file name", () => {
     expect(nameOf(p('Line one', { type: 'hardBreak' }, 'Line two'))).toBe('Line one');
   });
 
-  it('names a chip by its label, as it reads', () => {
+  it('names a chip as chipAsText says it, as it reads', () => {
     expect(nameOf(h(1, 'Plan for ', chip('Ann')))).toBe('Plan for Ann');
+    expect(
+      nameOf(
+        h(1, { type: 'mention', attrs: { kind: 'task', id: 't-1', label: 'Fix the build' } }, ' by ', {
+          type: 'mention',
+          attrs: { kind: 'date', id: '2026-12-15', label: '' },
+        }),
+      ),
+    ).toBe('Fix the build by 2026-12-15');
   });
 
   it('keeps only what a file name may hold everywhere', () => {
