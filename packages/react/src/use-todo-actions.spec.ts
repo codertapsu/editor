@@ -141,7 +141,8 @@ describe("the host's to-do actions", () => {
     Range.prototype.getClientRects = () => rects;
     Range.prototype.getBoundingClientRect = () => new DOMRect();
     document.elementFromPoint = () => null;
-    // What runs an action in, as it is by a tap once the buttons have shown (todo-actions-loading.spec.ts).
+    // What runs an action in, with its own Vietnamese, as it is by a tap once the buttons have shown
+    // (todo-actions-loading.spec.ts).
     await loadTodoCode();
   });
 

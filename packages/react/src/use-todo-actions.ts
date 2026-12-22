@@ -3,19 +3,20 @@ import { type Dispatch, type RefObject, type SetStateAction, useReducer, useRef 
 
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { TodoAction } from './models/todo-action.model.js';
-import type { EditorTranslate } from './rich-editor-i18n.js';
+import { addEditorWords, type EditorTranslate } from './rich-editor-i18n.js';
 
 type TodoCode = typeof import('./editor/todo-actions.js');
 
 /**
  * What runs a to-do action (editor/todo-actions.ts): reading the to-do's
  * line, calling the host's action with it, following the to-do, and the
- * chip it gives back. A chunk of its own, off the first load, as most notes
- * never run one: it starts loading as the buttons first show in a to-do
- * (TodoActionButtons), in one request for the page, so that it is in by the
- * time of a tap, which then runs the action through it at once
- * (`todoCode`). One that fails to load is forgotten, and asked for again at
- * the next need: the buttons showing again, or a tap.
+ * chip it gives back, with the Vietnamese only it says, which is added to
+ * the editor's words as it comes (addEditorWords). A chunk of its own, off
+ * the first load, as most notes never run one: it starts loading as the
+ * buttons first show in a to-do (TodoActionButtons), in one request for the
+ * page, so that it is in by the time of a tap, which then runs the action
+ * through it at once (`todoCode`). One that fails to load is forgotten, and
+ * asked for again at the next need: the buttons showing again, or a tap.
  */
 let todoLoading: Promise<TodoCode> | null = null;
 let todoCode: TodoCode | null = null;
@@ -23,6 +24,7 @@ let todoCode: TodoCode | null = null;
 export function loadTodoCode(): Promise<TodoCode> {
   todoLoading ??= import(/* webpackChunkName: "editor-todo-actions" */ './editor/todo-actions.js').then(
     (code) => {
+      addEditorWords(code.TODO_ACTIONS_VI);
       todoCode = code;
 
       return code;

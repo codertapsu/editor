@@ -3,9 +3,11 @@
 // (use-todo-actions.ts), so that a tap can run the action at once, inside
 // it. Here it fails to load, as it would offline, and then comes slowly:
 // a tap before it is in runs nothing and says so, one that fails says so
-// too, and the next asks for it again, in one request for the page.
+// too, and the next asks for it again, in one request for the page. Its own
+// Vietnamese comes with it.
 import type { Editor, JSONContent } from '@tiptap/core';
 
+import type { EditorHost } from './models/editor-host.model.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { TodoAction } from './models/todo-action.model.js';
 import type { TodoChip } from './models/todo-chip.model.js';
@@ -71,14 +73,15 @@ describe("a to-do action's chunk, loaded as its buttons first show", () => {
   });
   const action: TodoAction = { id: 'create-task', label: 'Create task', run };
 
-  const mount = async () => {
+  const mount = async (host: EditorHost = { todoActions: [action] }) => {
     const element = document.body.appendChild(document.createElement('div'));
-    const mounted = mountEditor(element, { defaultValue: DOC, profile: 'note', host: { todoActions: [action] } });
+    const mounted = mountEditor(element, { defaultValue: DOC, profile: 'note', host });
     editors.push({ element, mounted });
     const surface = () => element.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror');
     await until(() => Boolean(mounted.handle) && surface()?.editor !== undefined);
     const editor = surface()?.editor as Editor;
-    const button = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Create task"]');
+    const label = host.todoActions?.[0]?.label;
+    const button = () => element.querySelector<HTMLButtonElement>(`.zre-dock button[aria-label="${label}"]`);
 
     return {
       button,
@@ -173,5 +176,21 @@ describe("a to-do action's chunk, loaded as its buttons first show", () => {
     expect(ranIn).toEqual(['click', 'click']);
     await settled();
     expect(other.notice()).toBe('');
+  });
+
+  it("brings its own Vietnamese, which an editor in Vietnamese says once it is in, beside the first load's", async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const vietnamese = await mount({
+      todoActions: [{ id: 'create-task', label: 'Tạo việc', run: () => new Promise((_, reject) => (fail = reject)) }],
+      i18n: { locale: () => 'vi', subscribe: () => () => undefined },
+    });
+    await vietnamese.intoTodo();
+    vietnamese.button()?.click();
+
+    // At work, in the first load's words; failed, in its own, which its loader added as it came.
+    await until(() => vietnamese.button()?.getAttribute('aria-description') === 'Đang thực hiện…');
+    fail(new Error('503'));
+    await until(() => vietnamese.notice() === 'Không thực hiện được: Tạo việc');
+    expect(chunk.asked).toBe(4);
   });
 });

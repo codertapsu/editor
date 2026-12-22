@@ -1,22 +1,24 @@
 import type { EN } from './en.js';
 import type { HISTORY_VI } from './history-vi.js';
 import type { SHORTCUTS_VI } from './shortcuts-vi.js';
+import type { TODO_ACTIONS_VI } from './todo-actions-vi.js';
 
 /**
- * The keys a later sheet brings in its own table, with its code: those of
- * version history (history-vi.ts) and of the shortcuts and the typing tips
- * (shortcuts-vi.ts). Each key of en.ts is in exactly one table, this one or
- * a sheet's, so VI below holds every key but these.
+ * The keys a later chunk brings in its own table, with its code: those of
+ * version history (history-vi.ts), of the shortcuts and the typing tips
+ * (shortcuts-vi.ts), and of what runs a to-do action (todo-actions-vi.ts).
+ * Each key of en.ts is in exactly one table, this one or a chunk's, so VI
+ * below holds every key but these.
  */
-type ChunkKey = keyof typeof HISTORY_VI | keyof typeof SHORTCUTS_VI;
+type ChunkKey = keyof typeof HISTORY_VI | keyof typeof SHORTCUTS_VI | keyof typeof TODO_ACTIONS_VI;
 
 /**
  * The editor's own words in Vietnamese, by key: the keys of en.ts, each with
- * the same placeholders, but for those a later sheet brings with its code,
- * which its chunk adds as it loads (addEditorWords in rich-editor-i18n.ts).
- * The type keeps a sheet's key out of this table and every other key in it;
- * catalog.spec.ts checks that no sheet's key is asked for before its sheet
- * loads, and that two sheets never bring the same key.
+ * the same placeholders, but for those a later chunk brings with its code,
+ * which its loader adds as it comes (addEditorWords in rich-editor-i18n.ts).
+ * The type keeps a chunk's key out of this table and every other key in it;
+ * catalog.spec.ts checks that no chunk's key is asked for before its chunk
+ * loads, and that two chunks never bring the same key.
  */
 export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = {
   'rich-editor.content': 'Nội dung',
@@ -410,8 +412,6 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.todo-action-working': 'Đang thực hiện…',
   'rich-editor.todo-action-preparing': 'Đang chuẩn bị… Hãy thử lại sau giây lát.',
   'rich-editor.todo-action-unavailable': 'Không tải được thao tác này. Hãy kiểm tra kết nối rồi thử lại.',
-  'rich-editor.todo-action-failed': 'Không thực hiện được: {{ label }}',
-  'rich-editor.todo-action-not-added': 'Đã xong: {{ label }}, nhưng không thêm được liên kết vào việc cần làm.',
   'rich-editor.render-error': 'Trình soạn thảo gặp sự cố.',
   'rich-editor.collab-connecting': 'Đang kết nối…',
   'rich-editor.collab-retrying': 'Không kết nối được máy chủ. Đang thử lại…',

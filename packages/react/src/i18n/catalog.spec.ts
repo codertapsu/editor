@@ -12,6 +12,7 @@ import { ENGLISH_TEXTS, RICH_CONTENT_TEXT_KEYS, VIETNAMESE_TEXTS } from '@codert
 import { EN } from './en.js';
 import { HISTORY_VI } from './history-vi.js';
 import { SHORTCUTS_VI } from './shortcuts-vi.js';
+import { TODO_ACTIONS_VI } from './todo-actions-vi.js';
 import { VI } from './vi.js';
 
 // The editor and the read view say their own words from their own catalogs:
@@ -55,6 +56,13 @@ const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
   { entry: 'mobile/history-sheet.tsx', catalog: 'i18n/history-vi.ts', table: 'HISTORY_VI', words: HISTORY_VI },
   // The shortcuts and the typing tips, which use-shortcuts.ts loads.
   { entry: 'shortcuts-chunk.ts', catalog: 'i18n/shortcuts-vi.ts', table: 'SHORTCUTS_VI', words: SHORTCUTS_VI },
+  // What runs a host's to-do action, which use-todo-actions.ts loads.
+  {
+    entry: 'editor/todo-actions.ts',
+    catalog: 'i18n/todo-actions-vi.ts',
+    table: 'TODO_ACTIONS_VI',
+    words: TODO_ACTIONS_VI,
+  },
 ];
 
 /** The Vietnamese catalogs, the first load's and each chunk's: between them, each key of en.ts once. */
@@ -323,6 +331,7 @@ describe('the Vietnamese, split as the code loads', () => {
     expect(first.has('i18n/vi.ts')).toBe(true);
     expect(chunks.get('mobile/history-sheet.tsx')?.has('editor/history-list.ts')).toBe(true);
     expect(chunks.get('shortcuts-chunk.ts')?.has('editor/shortcuts.ts')).toBe(true);
+    expect(chunks.get('editor/todo-actions.ts')?.has('editor/todo-line.ts')).toBe(true);
   });
 
   it('has in the first load every word a module of the first load asks for, so none waits for a chunk', () => {

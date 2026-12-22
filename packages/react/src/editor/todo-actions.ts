@@ -14,6 +14,15 @@ import { followTodo, type TodoFollower, todoLine, todoNow } from './todo-line.js
 import { closeUndoStep } from './undo-step.js';
 import { undoState } from './y-keys.js';
 
+/**
+ * The to-do actions' own Vietnamese, which comes with this chunk: the code
+ * that loads it (use-todo-actions.ts) adds it to the editor's words as it
+ * comes, before a tap runs an action through it. Exported, so that it goes
+ * by a value the app takes from the chunk, which no build drops
+ * (addEditorWords says why).
+ */
+export { TODO_ACTIONS_VI } from '../i18n/todo-actions-vi.js';
+
 /** An action running for a to-do: which one, its label for what the notice says, and the to-do, followed since the tap. */
 interface TodoRun {
   id: string;
