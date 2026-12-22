@@ -1,5 +1,11 @@
 import type { JSONContent } from '@tiptap/core';
-import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
+import {
+  DOMParser as SchemaParser,
+  DOMSerializer,
+  type Fragment,
+  type Node as ProseMirrorNode,
+  Slice,
+} from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/react';
 
 import type { EditorMarkdown } from '../models/editor-markdown.model.js';
@@ -67,15 +73,46 @@ export function listedTemplates(answer: unknown, markdown: boolean): EditorTempl
 }
 
 /**
+ * `doc` as a paste of it would come in, since a template goes in as a
+ * paste would: written out as the editor's copy writes it, read back as its
+ * paste reads it, with the schema's own serializer and parser (the editor
+ * sets no clipboard serializer or parser of its own), whitespace kept as a
+ * paste of the editor's own copy keeps it, then through each
+ * transformPasted the editor has. So what a paste of the same content would
+ * drop or put right goes the same way. The schema's parse rules check each
+ * media source as safeMediaSrc does, so an image or a video with an unsafe
+ * one goes, and a file is left as its name; an embed's address as safeHref
+ * does, so an unsafe address goes and the embed stays, drawn by its
+ * provider where the editor knows it; and they cut an embed's provider and
+ * id to length. LinkHrefs takes an unsafe link off its words, and gives a
+ * bare host its https: and a bare email address its mailto:, as linkHref
+ * does; the schema ceiling lowers what the editor may not write now.
+ */
+function asPasted(editor: Editor, doc: JSONContent): JSONContent {
+  const { schema, view } = editor;
+  const document = view.dom.ownerDocument;
+  const holder = document.createElement('div');
+  holder.append(DOMSerializer.fromSchema(schema).serializeFragment(schema.nodeFromJSON(doc).content, { document }));
+  let slice = new Slice(SchemaParser.fromSchema(schema).parse(holder, { preserveWhitespace: true }).content, 0, 0);
+  view.someProp('transformPasted', (transform) => {
+    slice = transform(slice, view, false);
+  });
+
+  return schema.topNodeType.create(null, slice.content).toJSON() as JSONContent;
+}
+
+/**
  * What a template puts in, as the editor may write it now (`allowed`, its
- * schema ceiling): an object read as any stored value is, so cleaned as any
- * stored document is (an unsafe link, a node the editor does not know, one
- * nested too deep), then lowered, as a paste is; Markdown read through the
- * host's Markdown, chips and all, since the host wrote them. Null for a
- * template that holds nothing to put in (nothing the editor could read, or
- * empty lines alone), or Markdown without the host's Markdown.
+ * schema ceiling), and as a paste of it would come in (asPasted), which is
+ * also what the sheet shows: an object read as any stored value is, so
+ * cleaned as any stored document is (a node the editor does not know, one
+ * nested too deep), then lowered; Markdown read through the host's
+ * Markdown, chips and all, since the host wrote them. Null for a template
+ * that holds nothing to put in (nothing the editor could read, or empty
+ * lines alone, once cleaned), or Markdown without the host's Markdown.
  */
 export function templateDoc(
+  editor: Editor,
   template: EditorTemplate,
   allowed: number,
   markdown: EditorMarkdown | null,
@@ -88,8 +125,9 @@ export function templateDoc(
     } else if (markdown) {
       doc = markdown.markdownToDoc(content, { chips: () => true, ceiling: allowed });
     }
+    doc &&= asPasted(editor, doc);
   } catch {
-    // A host's Markdown that throws reads nothing.
+    // A host's Markdown that throws, or gives what the schema cannot hold, reads nothing.
     return null;
   }
   const blocks = doc?.content ?? [];

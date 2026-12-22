@@ -52,8 +52,9 @@ interface TemplateSheetProps {
 /**
  * The host's templates (EditorHost.templates), each a button with its name
  * and what it is for, in the host's order. A template picked shows
- * read-only, drawn as the read view draws it, as it would go in, with
- * Insert; Back returns to the list. One that holds nothing the editor could
+ * read-only, drawn as the read view draws it, as it would go in (cleaned as
+ * a paste of it would be: templateDoc), with Insert; Back returns to the
+ * list. One that holds nothing the editor could
  * put in says so in place of the preview, and has no Insert.
  *
  * The list is asked for as the sheet opens, and again with Retry after it
@@ -199,7 +200,7 @@ export function TemplateSheet({
               type="button"
               className="zre-sheet__item"
               data-template={template.id}
-              onClick={() => setPicked({ index, template, doc: templateDoc(template, allowed(), reader) })}>
+              onClick={() => setPicked({ index, template, doc: templateDoc(editor, template, allowed(), reader) })}>
               <span>{template.name}</span>
               {template.description && <small>{template.description}</small>}
             </button>

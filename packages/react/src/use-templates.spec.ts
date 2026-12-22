@@ -15,7 +15,6 @@ import type { MountedEditor } from './models/mounted-editor.model.js';
 import type { RichEditorProfile } from './models/rich-editor-profile.model.js';
 import type { RichEditorProps } from './models/rich-editor-props.model.js';
 import { mountEditor } from './mount-editor.js';
-import { readEditorValue } from './rich-editor-value.js';
 
 /** Waits on real timers: React commits, the sheet's code loads, the host answers. */
 async function until(check: () => boolean, tries = 300): Promise<void> {
@@ -451,18 +450,23 @@ describe('templates, from "+" and "/"', () => {
       }
     });
 
-    it('is cleaned as any stored document is: no unsafe link, no unknown node, nothing nested too deep', async () => {
+    it('is cleaned as a paste of it would be: no unsafe link, source or address, no unknown node, nothing too deep', async () => {
       let deep: JSONContent = p('Deep words');
       for (let level = 0; level < 200; level += 1) {
         deep = { type: 'blockquote', content: [deep] };
       }
+      const link = (words: string, href: string): JSONContent => ({
+        type: 'text',
+        text: words,
+        marks: [{ type: 'link', attrs: { href } }],
+      });
       const hostile = doc(
         {
           type: 'paragraph',
-          content: [
-            { type: 'text', text: 'Click me', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] },
-          ],
+          content: [link('Click me', 'javascript:alert(1)'), text(' or '), link('here', 'example.com')],
         },
+        { type: 'image', attrs: { src: 'javascript:alert(1)', alt: 'A picture' } },
+        { type: 'embed', attrs: { provider: 'nowhere', providerId: 'x1', url: 'javascript:alert(1)' } },
         { type: 'marquee', content: [p('Moving words')] },
         deep,
         p('The end'),
@@ -472,17 +476,26 @@ describe('templates, from "+" and "/"', () => {
       await openTemplates();
       await pick('hostile');
 
+      // Shown as it goes in.
       expect(preview()?.innerHTML).not.toContain('javascript:');
+      expect(preview()?.querySelector('img')).toBeNull();
       expect(preview()?.textContent).toContain('Moving words');
       await insert();
 
-      // Into the empty line, in its place: what a stored document holding the same reads as.
-      expect(editorOf().getJSON()).toEqual(readEditorValue(hostile));
       const stored = JSON.stringify(editorOf().getJSON());
+      expect(stored).not.toContain('javascript:');
       expect(stored).not.toContain('marquee');
       expect(stored).toContain('Deep words');
-      // Its link kept as a stored one is, and drawn as one is: going nowhere.
-      expect(editorOf().view.dom.querySelector('a')?.getAttribute('href')).toBe('');
+      // Into the empty line, in its place: the unsafe link's words kept without it, a bare host
+      // given its scheme, no picture for the unsafe source, and the embed without its address.
+      expect(blocks().slice(0, 3)).toEqual(
+        written(
+          { type: 'paragraph', content: [text('Click me or '), link('here', 'https://example.com')] },
+          { type: 'embed', attrs: { provider: 'nowhere', providerId: 'x1', url: null } },
+          p('Moving words'),
+        ),
+      );
+      expect(editorOf().view.dom.querySelector('a')?.getAttribute('href')).toBe('https://example.com');
     });
 
     it('shows and goes in as the editor may write it: the schema ceiling lowers what it cannot hold', async () => {

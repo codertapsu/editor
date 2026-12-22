@@ -54,27 +54,45 @@ describe('the templates the sheet lists', () => {
 });
 
 describe('what a template puts in', () => {
+  let editor: ReactEditor;
+
+  beforeAll(() => {
+    editor = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: createSchemaExtensions({}),
+    }) as unknown as ReactEditor;
+  });
+
+  afterAll(() => {
+    editor.destroy();
+  });
+
   it('is a stored value read as any is: a document, or an envelope', () => {
-    expect(templateDoc(template(doc(heading('Plan'), p('Monday'))), 2, null)).toMatchObject(
+    expect(templateDoc(editor, template(doc(heading('Plan'), p('Monday'))), 2, null)).toMatchObject(
       doc(heading('Plan'), p('Monday')),
     );
-    expect(templateDoc(template(createEnvelope(doc(p('Kept')))), 2, null)).toMatchObject(doc(p('Kept')));
+    expect(templateDoc(editor, template(createEnvelope(doc(p('Kept')))), 2, null)).toMatchObject(doc(p('Kept')));
   });
 
   it('is nothing for what holds no blocks to put in: empty lines alone, or what is no document', () => {
-    expect(templateDoc(template(doc(p(), p('  '))), 2, null)).toBeNull();
-    expect(templateDoc(template(doc()), 2, null)).toBeNull();
-    expect(templateDoc(template({ type: 'chart', points: [1, 2] }), 2, null)).toBeNull();
+    expect(templateDoc(editor, template(doc(p(), p('  '))), 2, null)).toBeNull();
+    expect(templateDoc(editor, template(doc()), 2, null)).toBeNull();
+    expect(templateDoc(editor, template({ type: 'chart', points: [1, 2] }), 2, null)).toBeNull();
     // A line holding a chip alone is something.
     expect(
-      templateDoc(template(doc({ type: 'paragraph', content: [{ type: 'mention', attrs: { id: 'an' } }] })), 2, null),
+      templateDoc(
+        editor,
+        template(doc({ type: 'paragraph', content: [{ type: 'mention', attrs: { id: 'an' } }] })),
+        2,
+        null,
+      ),
     ).not.toBeNull();
   });
 
   it("is Markdown read through the host's Markdown with its chips, or nothing without it", () => {
     const written = template('Ask [An Nguyễn](user:an) by [Tue 22 Dec 2026](date:2026-12-22).');
 
-    expect(templateDoc(written, 2, markdown)).toMatchObject(
+    expect(templateDoc(editor, written, 2, markdown)).toMatchObject(
       doc({
         type: 'paragraph',
         content: [
@@ -86,7 +104,7 @@ describe('what a template puts in', () => {
         ],
       }),
     );
-    expect(templateDoc(written, 2, null)).toBeNull();
+    expect(templateDoc(editor, written, 2, null)).toBeNull();
     // A host's Markdown that throws reads nothing.
     const broken = {
       ...markdown,
@@ -94,7 +112,75 @@ describe('what a template puts in', () => {
         throw new Error('broken');
       },
     };
-    expect(templateDoc(written, 2, broken)).toBeNull();
+    expect(templateDoc(editor, written, 2, broken)).toBeNull();
+  });
+
+  it('is cleaned as a paste of it would be: its links, media sources and embeds checked as a paste checks them', () => {
+    const link = (words: string, href: string): JSONContent => ({
+      type: 'text',
+      text: words,
+      marks: [{ type: 'link', attrs: { href } }],
+    });
+    const image = (src: string): JSONContent => ({ type: 'image', attrs: { src, alt: 'A picture' } });
+    const embed = (provider: string, url: string | null): JSONContent => ({
+      type: 'embed',
+      attrs: { provider, providerId: 'x1', url },
+    });
+    const hostile = doc(
+      {
+        type: 'paragraph',
+        content: [link('Unsafe', 'javascript:alert(1)'), text(' and '), link('bare', 'example.com')],
+      },
+      image('javascript:alert(1)'),
+      image('https://cdn.example.com/a.png'),
+      embed('nowhere', 'javascript:alert(1)'),
+      embed('nowhere', 'https://nowhere.example/x1'),
+      embed(`  ${'far-'.repeat(10)}away  `, 'https://far.example/x1'),
+      { type: 'file', attrs: { src: 'javascript:alert(1)', name: 'notes.txt' } },
+      // Its words as written, spaces and all, as a paste of the editor's own copy keeps them.
+      p('Kept  as written '),
+    );
+    const cleaned = (...content: JSONContent[]) => editor.schema.nodeFromJSON(doc(...content)).toJSON();
+
+    expect(templateDoc(editor, template(hostile), 2, null)).toEqual(
+      cleaned(
+        { type: 'paragraph', content: [text('Unsafe and '), link('bare', 'https://example.com')] },
+        // The picture with an unsafe source goes; the embed stays without its unsafe address.
+        image('https://cdn.example.com/a.png'),
+        embed('nowhere', null),
+        // A provider the editor does not know stays, as a paste keeps it, and draws as its link;
+        // a provider's name is trimmed and cut to 32 characters.
+        embed('nowhere', 'https://nowhere.example/x1'),
+        embed('far-'.repeat(8), 'https://far.example/x1'),
+        // A file with an unsafe address is left as its name.
+        p('notes.txt'),
+        p('Kept  as written '),
+      ),
+    );
+  });
+
+  it('is cleaned the same way when written in Markdown', () => {
+    const written = template(
+      '[Bare](example.com) and ![A picture](javascript:alert(1))\n\n![A picture](https://cdn.example.com/a.png)',
+    );
+
+    // A picture with an unsafe source is left as its words, as Markdown reads one.
+    expect(templateDoc(editor, written, 2, markdown)).toEqual(
+      editor.schema
+        .nodeFromJSON(
+          doc(
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Bare', marks: [{ type: 'link', attrs: { href: 'https://example.com' } }] },
+                text(' and A picture'),
+              ],
+            },
+            { type: 'image', attrs: { src: 'https://cdn.example.com/a.png', alt: 'A picture' } },
+          ),
+        )
+        .toJSON(),
+    );
   });
 
   it("loads the host's Markdown once per loader, and asks again after a failure", async () => {
