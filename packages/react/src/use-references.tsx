@@ -2,10 +2,12 @@ import { EDITOR_PROFILES, type EditorProfile } from '@codertapsu/editor-core';
 import type { Editor } from '@tiptap/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ChipFlows, ChipFlowsOptions, ChipPlace } from './chip-flows.js';
+import type { ChipFlows, ChipFlowsOptions } from './chip-flows.js';
 import { chipIcon, chipText, isReferenceKind, knownState, opensChip, REFERENCE_KINDS } from './editor/chip-view.js';
+import { giveUpPlace } from './editor/insert-place.js';
 import type { ChipActions } from './mobile/chip-row.js';
 import type { ReferenceEntry, ReferenceOffer } from './mobile/insert-sheet.js';
+import type { InsertPlace } from './models/insert-place.model.js';
 
 type FlowsCode = typeof import('./chip-flows.js');
 type RowCode = typeof import('./mobile/chip-row.js');
@@ -65,7 +67,7 @@ interface References {
   /** The chips "+" and "/" offer here. */
   offer: ReferenceOffer;
   /** An entry from "+" or "/": its search, or the date picker, in the same tap; the chip lands at `place`. */
-  insert: (entry: ReferenceEntry, place: ChipPlace) => void;
+  insert: (entry: ReferenceEntry, place: InsertPlace) => void;
   /** The dock's button and row for the chip the caret is after. */
   chips: ChipActions;
   /** The search sheet is open: the dock gives way to it. */
@@ -173,19 +175,6 @@ export function useReferences(editor: Editor | null, options: ReferencesOptions)
     );
   };
 
-  /**
-   * An entry whose code cannot load: from "/", the "/query" typed for it goes,
-   * as every "/" command's does, where it is still there as typed; from "+",
-   * there is nothing to take out.
-   */
-  const giveUp = (place: ChipPlace) => {
-    const range = editor && !editor.isDestroyed && editor.isEditable ? place.range() : null;
-    place.stop();
-    if (editor && range && range.from < range.to) {
-      editor.chain().deleteRange(range).run();
-    }
-  };
-
   const chips: ChipActions = {
     text: (chip) => {
       const { kind } = chip;
@@ -222,7 +211,8 @@ export function useReferences(editor: Editor | null, options: ReferencesOptions)
       withFlows(
         (code) => code.insert(entry, place),
         place.stop,
-        () => giveUp(place),
+        // Code that cannot load: from "/", what was typed for it goes.
+        () => giveUpPlace(editor, place),
       ),
     chips,
     sheetOpen: sheet !== null,

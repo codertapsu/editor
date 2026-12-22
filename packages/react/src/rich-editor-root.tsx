@@ -103,6 +103,7 @@ import type { CodeFormatResult } from './models/code-format-result.model.js';
 import type { EditorHost } from './models/editor-host.model.js';
 import type { EditorDraft } from './models/editor-draft.model.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
+import type { InsertPlace } from './models/insert-place.model.js';
 import type { MoreItem } from './models/more-item.model.js';
 import type { NoticeAction } from './models/notice-action.model.js';
 import type { SlashItem } from './models/slash-item.model.js';
@@ -1514,15 +1515,18 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       setEmojiSheet(true);
     }
   };
-  // A chip from "+" or "/" takes the insert's place over, as an upload does:
-  // another "+" follows its own from here.
-  const insertReference = (entry: ReferenceEntry) => {
+  // What an entry from "+" or "/" puts in later (a chip searched for) takes
+  // the insert's place over, as an upload does: another "+" follows its own
+  // from here.
+  const takeInsertPlace = (): InsertPlace => {
     const changes = insertChanges.current;
     const target = insertTarget.current;
     insertChanges.current = null;
     insertPending.current = false;
-    references.insert(entry, { range: () => insertRange(changes, target), stop: () => changes?.stop() });
+
+    return { range: () => insertRange(changes, target), stop: () => changes?.stop() };
   };
+  const insertReference = (entry: ReferenceEntry) => references.insert(entry, takeInsertPlace());
 
   const pick = (media: Media, target: PickTarget = { kind: 'insert' }) => {
     const input = pickers.current[media];

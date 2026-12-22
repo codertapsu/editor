@@ -17,6 +17,7 @@ import { openDatePicker } from './mobile/date-picker.js';
 import type { ReferenceEntry } from './mobile/insert-sheet.js';
 import { ReferenceSheet, type ReferenceSheetRequest, type SheetResult } from './mobile/reference-sheet.js';
 import type { EditorHost } from './models/editor-host.model.js';
+import type { InsertPlace } from './models/insert-place.model.js';
 import type { ReferenceKind } from './models/reference-kind.model.js';
 import type { MentionSource } from './rich-editor.models.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
@@ -25,23 +26,12 @@ import type { EditorTranslate } from './rich-editor-i18n.js';
 const SHEET_LIMIT = 20;
 
 /**
- * Where a chip chosen from "+" or "/" lands: where the "+" sheet was opened,
- * or the "/query" typed for it, followed through every change since (the
- * root's insertRange). `stop` lets go of that once the chip is in, or none
- * will be.
- */
-export interface ChipPlace {
-  range: () => { from: number; to: number };
-  stop: () => void;
-}
-
-/**
  * A chip on its way, followed through every change made meanwhile: where it
  * goes in, or the chip it takes the place of. `stop` lets go of that, once
  * the chip is in or off.
  */
 type ChipPending =
-  | ({ kind: 'insert' } & ChipPlace)
+  | ({ kind: 'insert' } & InsertPlace)
   | { kind: 'change'; changes: TrackedChanges; pos: number; node: ProseMirrorNode; stop: () => void };
 
 /** What the flows read as they run: what the page lends the editor now, and where they draw. */
@@ -68,7 +58,7 @@ export interface ChipFlowsOptions {
 export interface ChipFlows {
   readonly editor: Editor;
   /** An entry from "+" or "/": its search, or the date picker; the chip lands at `place`. */
-  insert: (entry: ReferenceEntry, place: ChipPlace) => void;
+  insert: (entry: ReferenceEntry, place: InsertPlace) => void;
   /** The same search that made the chip the caret is after (a day: the date picker), whose choice takes its place. */
   change: (chip: ChipAtCaret) => void;
   /** Lets go of the chip on its way: its sheet or its picker closes. */
