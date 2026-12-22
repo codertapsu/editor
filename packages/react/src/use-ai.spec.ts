@@ -453,6 +453,8 @@ describe('AI help', () => {
   });
 
   describe('when there is no answer', () => {
+    /** When a busy host's wait ends, as the sheet says it beside a Retry that is off. */
+    const waitLine = () => sheet()?.querySelector('[id$="-wait"]')?.textContent ?? null;
     const fail = async (error: unknown) => {
       run.mockRejectedValue(error);
       await mount();
@@ -460,25 +462,99 @@ describe('AI help', () => {
       await choose('Make it shorter');
       await until(() => alert() !== null);
     };
+    /**
+     * A busy host's refusal on a clock the spec sets: on the 22nd of December 2026, at `hour` here,
+     * in English or, with `vietnamese`, in Vietnamese.
+     */
+    const busyAt = async (hour: number, error: AiRunError, vietnamese = false) => {
+      run.mockRejectedValueOnce(error);
+      if (vietnamese) {
+        await mount({ host: lend({}, { i18n: { locale: () => 'vi-VN', subscribe: () => () => undefined } }) });
+        await open(() => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Trợ lý AI"]'));
+      } else {
+        await mount();
+        await open();
+      }
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date(2026, 11, 22, hour) });
+      inSheet(vietnamese ? 'Viết ngắn hơn' : 'Make it shorter')?.click();
+      await untilFaked(() => alert() !== null);
+    };
 
-    it("shows a busy host's own words, with Retry off until its wait has passed", async () => {
-      await fail(new AiRunError('busy', 'You have used all of today’s AI help.', { retryAfterSec: 3600 }));
-
-      expect(alert()).toBe('You have used all of today’s AI help.');
-      expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBe('true');
-    });
-
-    it.each<[string, number | undefined, string]>([
-      ['no wait', undefined, 'AI help is busy right now. Try again later.'],
-      ['seconds', 30, 'AI help is busy right now. Try again in a moment.'],
-      ['minutes', 9 * 60 + 20, 'AI help is busy right now. Try again in 10 minutes.'],
-      ['an hour', 3600, 'AI help is busy right now. Try again in about an hour.'],
-      ['hours', 5 * 3600 + 600, 'AI help is busy right now. Try again in about 5 hours.'],
-    ])('names a busy host’s wait in its own words: %s', async (_, retryAfterSec, words) => {
+    it.each<[string, number | undefined, string, string | null]>([
+      ['no wait', undefined, 'AI help is busy right now. Try again later.', null],
+      ['seconds', 30, 'AI help is busy right now.', 'You can try again in a moment.'],
+      ['minutes', 9 * 60 + 20, 'AI help is busy right now.', 'You can try again in 10 minutes.'],
+    ])('says a busy host’s wait in its own words: %s', async (_, retryAfterSec, words, when) => {
       await fail(new AiRunError('busy', '', retryAfterSec === undefined ? {} : { retryAfterSec }));
 
       expect(alert()).toBe(words);
+      expect(waitLine()).toBe(when);
       expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBe(retryAfterSec === undefined ? null : 'true');
+    });
+
+    it("shows a busy host's own words, and still when it can be used again: a long wait's time of day", async () => {
+      await busyAt(10, new AiRunError('busy', 'You have used all of today’s AI help.', { retryAfterSec: 3 * 3600 }));
+
+      const time = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' });
+      expect(alert()).toBe('You have used all of today’s AI help.');
+      expect(waitLine()).toBe(`You can try again at ${time.format(new Date(2026, 11, 22, 13))}.`);
+      expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBe('true');
+      expect(inSheet('Retry')?.getAttribute('aria-describedby')).toBe(sheet()?.querySelector('[id$="-wait"]')?.id);
+    });
+
+    it('names the day too when the wait ends on another', async () => {
+      await busyAt(22, new AiRunError('busy', '', { retryAfterSec: 5 * 3600 }));
+
+      const day = new Intl.DateTimeFormat('en', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      expect(waitLine()).toBe(`You can try again on ${day.format(new Date(2026, 11, 23, 3))}.`);
+    });
+
+    it.each<[string, number]>([
+      ['a number past any calendar', 1e14],
+      ['an endless one', Number.POSITIVE_INFINITY],
+    ])('takes a wait of %s as a month, says when it ends, and keeps the editor', async (_, retryAfterSec) => {
+      await busyAt(10, new AiRunError('busy', '', { retryAfterSec }));
+
+      const day = new Intl.DateTimeFormat('en', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      expect(alert()).toBe('AI help is busy right now.');
+      expect(waitLine()).toBe(`You can try again on ${day.format(new Date(2026, 11, 22 + 31, 10))}.`);
+      expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBe('true');
+      expect(editor().getText()).toContain('Book the room.');
+    });
+
+    it('writes the time of day as the editor’s language does', async () => {
+      await busyAt(10, new AiRunError('busy', '', { retryAfterSec: 3 * 3600 }), true);
+
+      const time = new Intl.DateTimeFormat('vi', { hour: 'numeric', minute: '2-digit' });
+      expect(alert()).toBe('Trợ lý AI đang bận.');
+      expect(waitLine()).toBe(`Bạn có thể thử lại lúc ${time.format(new Date(2026, 11, 22, 13))}.`);
+    });
+
+    it('works the wait out again from its end as the page shows again, as a phone stops timers meanwhile', async () => {
+      await busyAt(10, new AiRunError('busy', '', { retryAfterSec: 600 }));
+      expect(waitLine()).toBe('You can try again in 10 minutes.');
+
+      // Nine and a half minutes in the background, where no timer ran.
+      vi.setSystemTime(new Date(2026, 11, 22, 10, 9, 30));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await untilFaked(() => waitLine() === 'You can try again in a moment.');
+      // And as another view shows.
+      vi.setSystemTime(new Date(2026, 11, 22, 10, 10, 1));
+      inSheet('Back')?.click();
+      await untilFaked(() => inSheet('Make it clearer')?.getAttribute('aria-disabled') === null);
+      expect(run).toHaveBeenCalledOnce();
     });
 
     it('keeps Retry off for as long as a busy host asked, on the clock, then sends the same again', async () => {
@@ -489,7 +565,8 @@ describe('AI help', () => {
 
       inSheet('Make it shorter')?.click();
       await untilFaked(() => alert() !== null);
-      expect(alert()).toBe('AI help is busy right now. Try again in 2 minutes.');
+      expect(alert()).toBe('AI help is busy right now.');
+      expect(waitLine()).toBe('You can try again in 2 minutes.');
       expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBe('true');
       inSheet('Retry')?.click();
       expect(run).toHaveBeenCalledOnce();
@@ -515,7 +592,7 @@ describe('AI help', () => {
       inSheet('Back')?.click();
       await untilFaked(() => inSheet('Make it clearer') !== null);
       expect(inSheet('Make it clearer')?.getAttribute('aria-disabled')).toBe('true');
-      expect(sheet()?.textContent).toContain('AI help is busy right now. Try again in 2 minutes.');
+      expect(sheet()?.textContent).toContain('AI help is busy right now. You can try again in 2 minutes.');
       inSheet('Make it clearer')?.click();
       inSheet('Translate to…')?.click();
       await untilFaked(() => true);

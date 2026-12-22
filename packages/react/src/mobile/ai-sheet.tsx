@@ -25,6 +25,12 @@ const TARGETS: readonly string[] = ['vi', 'en'];
 const SHOWN_LINES = 3;
 /** How often a busy host's wait is worked out again, at most: what the sheet says of it changes by the minute. */
 const MINUTE = 60_000;
+/**
+ * The longest wait the sheet keeps, in seconds: a month's. A longer one is
+ * taken as a month, one past any calendar too, whose end would be no time
+ * the sheet could write.
+ */
+const LONGEST_WAIT = 31 * 24 * 60 * 60;
 
 /** The actions, in the order the sheet lists them, with their words. */
 const ACTIONS: readonly { action: AiAction; key: string; label: string }[] = [
@@ -64,15 +70,40 @@ type View =
 
 /**
  * A busy host's wait (AiRunError.retryAfterSec): when it ends, as a time
- * (Date.now()), and how much of it was left when last worked out.
+ * (Date.now()), so that a phone that stopped the sheet's timers in the
+ * background still knows; how much of it was left when last worked out;
+ * and the host's words for it, if any.
  */
 interface Wait {
   until: number;
   left: number;
+  message: string;
 }
 
 /** A wait of `seconds` from now. */
-const waitOf = (seconds: number): Wait => ({ until: Date.now() + seconds * 1000, left: seconds * 1000 });
+const waitOf = (seconds: number, message: string): Wait => ({
+  until: Date.now() + seconds * 1000,
+  left: seconds * 1000,
+  message,
+});
+
+/**
+ * When a long wait ends, in the person's language: its time of day, with
+ * its day where that is not the day it was worked out on ("14:30", or
+ * "Wednesday, 23 December 01:00", as `locale` writes them).
+ */
+function endOf({ until, left }: Wait, locale: string): { time: string; today: boolean } {
+  const end = new Date(until);
+  const today = new Date(until - left).toDateString() === end.toDateString();
+  const time = new Intl.DateTimeFormat(
+    locale,
+    today
+      ? { hour: 'numeric', minute: '2-digit' }
+      : { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+  ).format(end);
+
+  return { time, today };
+}
 
 /** Whether a wait still holds, worked out from its end, which no stopped timer can put off. */
 const holds = (wait: Wait | null): boolean => wait !== null && Date.now() < wait.until;
@@ -94,7 +125,7 @@ function failure(ask: Ask, error: unknown): Extract<View, { step: 'error' }> {
   const message =
     (kind === 'busy' || kind === 'off') && typeof reason?.message === 'string' ? reason.message.trim() : '';
   const after = reason?.retryAfterSec;
-  const wait = kind === 'busy' && typeof after === 'number' && Number.isFinite(after) && after > 0 ? after : 0;
+  const wait = kind === 'busy' && typeof after === 'number' && after > 0 ? Math.min(after, LONGEST_WAIT) : 0;
 
   return { step: 'error', ask, kind, message, wait };
 }
@@ -143,10 +174,11 @@ interface AiSheetProps {
  * range holds what was sent; else a line says why. An editor that took no
  * edits by then takes nothing, and the notice says so.
  *
- * Why there is no answer: busy (the host's words, or the wait it asks for,
- * with Retry and the actions off until it has passed, Back or not),
- * unavailable, off (no Retry, which cannot help), or failed. A modal dialog
- * (SheetShell); focus goes into the view shown.
+ * Why there is no answer: busy (the host's words, or the sheet's; with a
+ * wait, Retry and the actions are off until it has passed, Back or not, and
+ * a line of the sheet's own always says when that is), unavailable, off (no
+ * Retry, which cannot help), or failed. A modal dialog (SheetShell); focus
+ * goes into the view shown.
  */
 export function AiSheet({
   editor,
@@ -182,8 +214,9 @@ export function AiSheet({
 
   // A busy host's wait, the sheet's while it is open, whichever view shows: Retry, the actions
   // and Translate's languages are off until it ends, as each tap would only be refused again.
-  // Worked out again each minute, and at its end; timed as the error shows, in the same commit
-  // (a layout effect), so that nothing can pass between the two.
+  // What is left of it is worked out from its end: as it begins, as each view shows, as the page
+  // shows again (a phone stops timers in the background), each minute, and at its end. Timed as
+  // the error shows, in the same commit (a layout effect), so that nothing can pass between them.
   const [wait, setWait] = useState<Wait | null>(null);
   const waitUntil = wait?.until ?? 0;
   useLayoutEffect(() => {
@@ -192,16 +225,28 @@ export function AiSheet({
     }
     let timer = 0;
     const next = () => {
+      window.clearTimeout(timer);
       const left = waitUntil - Date.now();
-      setWait((now) => (now?.until !== waitUntil ? now : left > 0 ? { until: waitUntil, left } : null));
+      setWait((now) => (now?.until !== waitUntil ? now : left > 0 ? { ...now, left } : null));
       if (left > 0) {
         timer = window.setTimeout(next, Math.min(left, MINUTE));
       }
     };
-    timer = window.setTimeout(next, Math.min(Math.max(waitUntil - Date.now(), 0), MINUTE));
+    const shown = () => {
+      if (document.visibilityState === 'visible') {
+        next();
+      }
+    };
+    next();
+    document.addEventListener('visibilitychange', shown);
+    window.addEventListener('pageshow', shown);
 
-    return () => window.clearTimeout(timer);
-  }, [waitUntil]);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', shown);
+      window.removeEventListener('pageshow', shown);
+    };
+  }, [waitUntil, view.step]);
 
   // Focus into each view as it shows, read from its top.
   useLayoutEffect(() => {
@@ -320,7 +365,7 @@ export function AiSheet({
           running.current = null;
           const next = failure(ask, error);
           if (next.wait > 0) {
-            setWait(waitOf(next.wait));
+            setWait(waitOf(next.wait, next.message));
           }
           setView(next);
         }
@@ -377,31 +422,35 @@ export function AiSheet({
     );
   };
 
-  const waitText = (seconds: number): string => {
-    if (seconds <= 60) {
-      return t('rich-editor.ai-busy-moment', 'AI help is busy right now. Try again in a moment.');
+  // When a busy host's wait ends, which the sheet always says while Retry is off, whatever the
+  // host's words: in a moment, in minutes, or at a time of day, as a spending cap can last hours.
+  const waitText = (now: Wait): string => {
+    if (now.left <= MINUTE) {
+      return t('rich-editor.ai-wait-moment', 'You can try again in a moment.');
     }
-    if (seconds < 3600) {
-      return t('rich-editor.ai-busy-minutes', 'AI help is busy right now. Try again in {{ count }} minutes.', {
-        count: Math.ceil(seconds / 60),
+    if (now.left < 60 * MINUTE) {
+      return t('rich-editor.ai-wait-minutes', 'You can try again in {{ count }} minutes.', {
+        count: Math.ceil(now.left / MINUTE),
       });
     }
-    const hours = Math.round(seconds / 3600);
+    const { time, today } = endOf(now, locale);
 
-    return hours <= 1
-      ? t('rich-editor.ai-busy-hour', 'AI help is busy right now. Try again in about an hour.')
-      : t('rich-editor.ai-busy-hours', 'AI help is busy right now. Try again in about {{ count }} hours.', {
-          count: hours,
-        });
+    return today
+      ? t('rich-editor.ai-wait-at', 'You can try again at {{ time }}.', { time })
+      : t('rich-editor.ai-wait-on', 'You can try again on {{ time }}.', { time });
   };
+  // Why a busy host turned the run down: its own words, or the sheet's.
+  const busyText = (message: string, waits: boolean): string =>
+    message ||
+    (waits
+      ? t('rich-editor.ai-busy-now', 'AI help is busy right now.')
+      : t('rich-editor.ai-busy', 'AI help is busy right now. Try again later.'));
   const errorText = (error: Extract<View, { step: 'error' }>): string => {
+    if (error.kind === 'busy') {
+      return busyText(error.message, error.wait > 0);
+    }
     if (error.message) {
       return error.message;
-    }
-    if (error.kind === 'busy') {
-      return error.wait > 0
-        ? waitText(error.wait)
-        : t('rich-editor.ai-busy', 'AI help is busy right now. Try again later.');
     }
     if (error.kind === 'unavailable') {
       return t('rich-editor.ai-unavailable', "AI help isn't working right now. Try again.");
@@ -417,13 +466,14 @@ export function AiSheet({
       type="button"
       className="zre-ai__retry"
       aria-disabled={waiting || undefined}
+      aria-describedby={waiting ? `${ids}-wait` : undefined}
       onClick={waiting ? undefined : () => send(ask)}>
       {t('rich-editor.retry', 'Retry')}
     </button>
   );
 
-  // Why the actions are off: the input, or a busy host's wait.
-  const off = refusal ?? (wait ? waitText(wait.left / 1000) : null);
+  // Why the actions are off: the input, or a busy host's wait, and when it ends.
+  const off = refusal ?? (wait ? `${busyText(wait.message, true)} ${waitText(wait)}` : null);
   const actions = () => (
     <>
       <p className="zre-ai__meta">
@@ -527,6 +577,12 @@ export function AiSheet({
             <p className="zre-ai__note" role="alert">
               {errorText(view)}
             </p>
+            {/* Out of the alert, which would say it again at each change. */}
+            {wait && (
+              <p id={`${ids}-wait`} className="zre-ai__meta">
+                {waitText(wait)}
+              </p>
+            )}
           </>
         );
     }

@@ -7,8 +7,9 @@ import type { AiErrorKind } from './models/ai-error-kind.model.js';
  *
  * - `busy` (HTTP 429): the host limits its use now, by rate or by budget.
  *   `retryAfterSec`, where the server says it, is how long until it may be
- *   asked again, seconds for a rate, hours for a spending cap: Retry stays
- *   off until then, and without a `message` the sheet names the wait.
+ *   asked again, seconds for a rate, hours for a spending cap, a month at
+ *   most: Retry stays off until then, and a line of the sheet's own says
+ *   when that is.
  * - `unavailable` (HTTP 503, or no answer at all): the service failed this
  *   time, and may work again. The sheet says so, and offers Retry.
  * - `off` (HTTP 403, 501): AI help is switched off for this person, or not
