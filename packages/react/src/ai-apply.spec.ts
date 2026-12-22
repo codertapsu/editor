@@ -642,23 +642,26 @@ describe("AI help's answer, going in", () => {
 
   it('is read at the schema the editor may write, lowered where it holds less', async () => {
     const sample = SCHEMA_2_SAMPLES.find(({ name }) => name === 'steps');
-    // Markdown as core will read it once it reads schema-2 blocks: at the ceiling it is given.
-    const markdownToDoc = vi.fn<EditorMarkdown['markdownToDoc']>((_, options) =>
-      (options?.ceiling ?? Number.POSITIVE_INFINITY) >= 2
+    const answer = '1. Bước một\n2. Làm thế';
+    // The answer's Markdown as core will read it once it reads schema-2 blocks: at the ceiling it
+    // is given. The input's, as core reads it now.
+    const markdownToDoc = vi.fn<EditorMarkdown['markdownToDoc']>((text, options) => {
+      if (text !== answer) {
+        return markdown.markdownToDoc(text, options);
+      }
+
+      return (options?.ceiling ?? Number.POSITIVE_INFINITY) >= 2
         ? (sample?.doc ?? doc(p()))
-        : atSchema(sample?.doc ?? doc(p()), 1),
-    );
+        : atSchema(sample?.doc ?? doc(p()), 1);
+    });
     loader.mockResolvedValue({ ...markdown, markdownToDoc });
-    run.mockResolvedValue('1. Bước một\n2. Làm thế');
+    run.mockResolvedValue(answer);
     await mount({ schemaCeiling: () => 1 });
     select('Next, book it.');
 
     await ask('Make it clearer');
     await put('Replace');
-    expect(markdownToDoc).toHaveBeenCalledWith('1. Bước một\n2. Làm thế', {
-      chips: expect.any(Function),
-      ceiling: 1,
-    });
+    expect(markdownToDoc).toHaveBeenCalledWith(answer, { chips: expect.any(Function), ceiling: 1 });
     expect(requiredSchema(json())).toBe(1);
     expect(nodes().map((node) => node.type.name)).toContain(sample?.keeps);
     expect(editor().getText()).toContain(sample?.text);
@@ -675,6 +678,125 @@ describe("AI help's answer, going in", () => {
     await put('Replace');
     expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Next, book it.']);
     expect(notice()).toBe("This can't be edited right now.");
+  });
+
+  describe("Replace, where Markdown can't carry what the text holds", () => {
+    const sample = (name: string): JSONContent[] =>
+      SCHEMA_2_SAMPLES.find((each) => each.name === name)?.doc.content ?? [];
+    type Mark = NonNullable<JSONContent['marks']>[number];
+    const marked = (mark: Mark): JSONContent => p('Next, ', { ...t('book'), marks: [mark] }, ' it.');
+    const cellWith = (attrs: Record<string, unknown>): JSONContent => ({
+      type: 'table',
+      content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs, content: [p('Ô')] }] }],
+    });
+    const WOULD_LOSE = "Replacing would lose formatting the answer can't carry, so it can only go below.";
+
+    it.each<[string, JSONContent[]]>([
+      ['a video, which would become a link', [{ type: 'video', attrs: { src: 'https://example.com/v.mp4' } }]],
+      [
+        'a file, which would become a link',
+        [{ type: 'file', attrs: { src: 'https://example.com/plan.pdf', name: 'plan.pdf' } }],
+      ],
+      [
+        'an embed, which would become a link',
+        [
+          {
+            type: 'embed',
+            attrs: {
+              provider: 'youtube',
+              providerId: 'dQw4w9WgXcQ',
+              url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            },
+          },
+        ],
+      ],
+      ['a table of contents, which would go', sample('a table of contents')],
+      ['tabs, which would be lowered', sample('tabs')],
+      ['steps, which would be lowered', sample('steps')],
+      ['a carousel, which would be lowered', sample('a carousel')],
+      ['underline', [marked({ type: 'underline' })]],
+      ['a colour', [marked({ type: 'textStyle', attrs: { color: 'red' } })]],
+      ['a highlight’s colour', [marked({ type: 'highlight', attrs: { color: 'yellow' } })]],
+      ['an alignment', [{ type: 'paragraph', attrs: { textAlign: 'center' }, content: [t('Centred.')] }]],
+      ['an indent', [{ type: 'paragraph', attrs: { indent: 1 }, content: [t('Indented.')] }]],
+      ['a picture’s size', [{ type: 'image', attrs: { src: 'https://example.com/a.png', alt: 'A', width: 200 } }]],
+      ['a table’s widths', [cellWith({ colwidth: [120] })]],
+    ])('offers none on a whole text with %s, and says so: the answer goes below', async (_, content) => {
+      run.mockResolvedValue('We chose the hall.');
+      await mount({ defaultValue: doc(p('We met on Monday.'), ...content, p('Then rest.')) });
+      editor().commands.setTextSelection(at('Then') + 1);
+
+      await ask('Fix spelling and grammar');
+      expect(inSheet('Replace')).toBeNull();
+      expect(sheet()?.querySelector('.zre-ai__apply')?.textContent).toBe('Insert below');
+      expect(sheet()?.textContent).toContain(WOULD_LOSE);
+      await put('Insert below');
+      expect(blocks().at(-1)).toBe('We chose the hall.');
+    });
+
+    it('offers it on a whole text Markdown carries: headings, lists, marks, links, chips, code and pictures', async () => {
+      run.mockResolvedValue('Done.');
+      await mount({
+        defaultValue: doc(
+          heading('Venue'),
+          p('Ask ', mention('mai', 'Mai Võ'), ' about ', { ...t('the hall'), marks: [{ type: 'bold' }] }, '.'),
+          bullets('Book it', 'Pay for it'),
+          { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: true }, content: [p('Call')] }] },
+          { type: 'codeBlock', attrs: { language: 'ts' }, content: [t('const hall = 1;')] },
+          { type: 'image', attrs: { src: 'https://example.com/hall.png', alt: 'The hall' } },
+          p({ ...t('Map'), marks: [{ type: 'link', attrs: { href: 'https://example.com/map' } }] }),
+          p(),
+        ),
+      });
+      editor().commands.setTextSelection(at('Map') + 1);
+
+      await ask('Fix spelling and grammar');
+      expect(inSheet('Replace')).not.toBeNull();
+      expect(sheet()?.textContent).not.toContain(WOULD_LOSE);
+      await put('Replace');
+      expect(blocks()).toEqual(['Done.']);
+    });
+
+    it('offers it on a part of a centred line, which stays centred', async () => {
+      run.mockResolvedValue('We chose it.');
+      await mount({
+        defaultValue: doc({
+          type: 'paragraph',
+          attrs: { textAlign: 'center' },
+          content: [t('We met. We chose the hall by the river.')],
+        }),
+      });
+      select('We chose the hall by the river.');
+
+      await ask('Make it shorter');
+      await put('Replace');
+      expect(json()).toMatchObject(
+        doc({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [t('We met. We chose it.')] }),
+      );
+    });
+
+    it('turns it off once the formatting of the text sent changed meanwhile, as for its words', async () => {
+      const answer = deferred<string>();
+      run.mockReturnValue(answer.promise);
+      await mount();
+      select('We chose the hall by the river.');
+      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+      await until(() => entry() !== null);
+      entry()?.click();
+      await until(() => inSheet('Make it shorter') !== null);
+      inSheet('Make it shorter')?.click();
+      await settled();
+
+      editor()
+        .chain()
+        .setTextSelection({ from: at('river'), to: at('river') + 5 })
+        .toggleUnderline()
+        .run();
+      answer.resolve('We chose the hall.');
+      await until(() => preview() !== null);
+      expect(inSheet('Replace')?.getAttribute('aria-disabled')).toBe('true');
+      expect(sheet()?.textContent).toContain('The text changed meanwhile, so the answer can only go below it.');
+    });
   });
 
   describe('on a live note', () => {

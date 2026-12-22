@@ -1,6 +1,6 @@
 import type { DocMention } from '@codertapsu/editor-core';
 import type { JSONContent } from '@tiptap/core';
-import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Fragment, type Node as ProseMirrorNode, type Slice } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import type { Mapping } from '@tiptap/pm/transform';
@@ -31,7 +31,7 @@ export interface AiInput {
   end: number;
   /** The input, as Markdown, chips as links (`[Mai Võ](user:mai)`): what is sent. */
   markdown: string;
-  /** Its text (textOf): Replace finds it there still, or is not offered. */
+  /** Its text (textOf): with nothing but white space in it, nothing is sent. */
   text: string;
   /**
    * Whether it is two or more of a table's cells, sent as a table of their
@@ -39,6 +39,15 @@ export interface AiInput {
    * below the table.
    */
   cells: boolean;
+  /** What the range held: Replace finds it there still, unchanged, or is not offered (heldRange). */
+  range: Slice;
+  /**
+   * Whether the input's Markdown reads back as what the range holds
+   * (carried): only then may an answer, which is Markdown, take its place
+   * (Replace) without losing what Markdown cannot carry. Else it can only go
+   * below.
+   */
+  replaceable: boolean;
   /**
    * The chips the input names, each by `kind:id`, with its label there: only
    * these are chips in an answer, and with these labels.
@@ -140,34 +149,100 @@ function contentEnd(doc: ProseMirrorNode): number {
   return 0;
 }
 
+/** An empty paragraph: Markdown writes none at a document's start or its end, so none comes back there. */
+const emptyLine = (node: ProseMirrorNode): boolean => node.type.name === 'paragraph' && node.content.size === 0;
+
+/** A document without the empty paragraphs at its start and its end. */
+function withoutEmptyEdges(doc: ProseMirrorNode): ProseMirrorNode {
+  let first = 0;
+  let last = doc.childCount;
+  while (first < last && emptyLine(doc.child(first))) {
+    first += 1;
+  }
+  while (last > first && emptyLine(doc.child(last - 1))) {
+    last -= 1;
+  }
+  const blocks: ProseMirrorNode[] = [];
+  for (let index = first; index < last; index += 1) {
+    blocks.push(doc.child(index));
+  }
+
+  return doc.copy(Fragment.from(blocks));
+}
+
+/**
+ * Whether `back` holds what `range` does, node for node: each one's type,
+ * attributes and marks, and its text. Those on the range's open edges, the
+ * `left` levels down its first children and the `right` levels down its
+ * last ones (the range itself the first of them), count by what they hold
+ * alone: Replace puts the answer inside them, and they keep their own type
+ * and attributes (a paragraph's alignment, a table's widths).
+ */
+function carried(range: ProseMirrorNode, back: ProseMirrorNode, left: number, right: number): boolean {
+  if (range.isText || back.isText) {
+    return range.isText && back.isText && range.text === back.text && range.sameMarkup(back);
+  }
+  if ((left <= 0 && right <= 0 && !range.sameMarkup(back)) || range.childCount !== back.childCount) {
+    return false;
+  }
+  const last = range.childCount - 1;
+  for (let index = 0; index <= last; index += 1) {
+    if (!carried(range.child(index), back.child(index), index === 0 ? left - 1 : 0, index === last ? right - 1 : 0)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 /**
  * The input for AI help's target: the selection's range, trimmed, cut out of
  * the document with the blocks around it (a list item stays an item); two
  * or more of a table's cells, as a table of their own (selectedCells); or
  * the whole document, as Markdown. Its chips and its pictures are read back
- * from that Markdown as editor-core reads an answer's, each chip with the
- * label it has there: exactly the chips and the pictures that were sent.
+ * from that Markdown as editor-core reads an answer's (at `ceiling`, the
+ * schema the editor may write), each chip with the label it has there:
+ * exactly the chips and the pictures that were sent. What reads back is
+ * what an answer that changed nothing would put in: where it is not what
+ * the range holds (a video becomes a link, underline and colours go, a
+ * table of contents goes), Replace would lose it (AiInput.replaceable).
  * Markdown that could not be written is an input with nothing in it, which
  * is never sent.
  */
-export function aiInput({ doc, from, to, whole, selection }: AiTarget, markdown: EditorMarkdown): AiInput {
+export function aiInput(
+  { doc, from, to, whole, selection }: AiTarget,
+  markdown: EditorMarkdown,
+  ceiling: number,
+): AiInput {
   const cells = whole ? null : selectedCells(doc, selection);
   const [start, end] = whole ? [0, doc.content.size] : cells ? [from, to] : trimmed(doc, from, to);
   const chips = new Map<string, string>();
   const images = new Set<string>();
+  const range = cells ?? (whole ? doc : doc.cut(start, end));
   let written: string;
+  let replaceable = false;
   try {
-    written = markdown.docToMarkdown(cells ?? (whole ? doc : doc.cut(start, end)));
+    written = markdown.docToMarkdown(range);
+    // Read back as an answer would be, at the same ceiling, but with its own chips as chips.
     const back = markdown.markdownToDoc(written, {
       chips: (chip) => {
         if (!chips.has(chipKey(chip))) {
           chips.set(chipKey(chip), chip.label);
         }
 
-        return false;
+        return true;
       },
+      ceiling,
     });
     imagesIn(back, images);
+    const read = doc.type.schema.nodeFromJSON(back);
+    // The whole text is replaced whole, the empty lines around it aside; a selection, inside the
+    // blocks it starts and ends in; several cells, never.
+    replaceable =
+      !cells &&
+      (whole
+        ? carried(withoutEmptyEdges(range), withoutEmptyEdges(read), 0, 0)
+        : carried(range, read, doc.resolve(start).depth + 1, doc.resolve(end).depth + 1));
   } catch {
     written = '';
   }
@@ -179,6 +254,8 @@ export function aiInput({ doc, from, to, whole, selection }: AiTarget, markdown:
     markdown: written,
     text: cells ? textOf(cells, 0, cells.content.size) : textOf(doc, start, end),
     cells: cells !== null,
+    range: doc.slice(start, end),
+    replaceable,
     chips,
     images,
   };
@@ -186,14 +263,15 @@ export function aiInput({ doc, from, to, whole, selection }: AiTarget, markdown:
 
 /**
  * The input's range in the document now, through every change made since
- * AI help opened (`moves`), if it still holds the text that was sent: what
- * Replace replaces. Null once anything in it changed, or it is gone (on a
- * live note, a collaborator's change to the block it is in rewrites that
- * whole block, and Replace is then not offered either).
+ * AI help opened (`moves`), if it still holds what was sent, its text and
+ * its formatting alike: what Replace replaces. Null once anything in it
+ * changed, or it is gone (on a live note, a collaborator's change to the
+ * block it is in rewrites that whole block, and Replace is then not offered
+ * either).
  */
 export function heldRange(doc: ProseMirrorNode, moves: Mapping, input: AiInput): { from: number; to: number } | null {
   const from = moves.map(input.from, 1);
   const to = moves.map(input.to, -1);
 
-  return from <= to && to <= doc.content.size && textOf(doc, from, to) === input.text ? { from, to } : null;
+  return from <= to && to <= doc.content.size && doc.slice(from, to).eq(input.range) ? { from, to } : null;
 }

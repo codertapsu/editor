@@ -151,6 +151,8 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.ai-replace': 'Thay thế',
   'rich-editor.ai-insert-below': 'Chèn bên dưới',
   'rich-editor.ai-changed': 'Văn bản đã thay đổi trong lúc chờ, nên chỉ có thể chèn câu trả lời bên dưới.',
+  'rich-editor.ai-would-lose':
+    'Thay thế sẽ làm mất định dạng mà câu trả lời không giữ được, nên chỉ có thể chèn bên dưới.',
   'rich-editor.ai-cells': 'Không thể thay thế nhiều ô cùng lúc, nên chỉ có thể chèn câu trả lời bên dưới bảng.',
   'rich-editor.ai-busy': 'Trợ lý AI đang bận. Hãy thử lại sau.',
   'rich-editor.ai-busy-moment': 'Trợ lý AI đang bận. Hãy thử lại sau giây lát.',

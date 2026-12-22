@@ -123,9 +123,10 @@ interface AiSheetProps {
  * it goes in place of the input (Replace), after it (Insert below), or on
  * from its end (Continue writing's Insert), as one undo step (applyAnswer),
  * or the same action and input are sent again (Retry). Replace is offered
- * only while the input's range holds the text that was sent, never for
- * several cells, else a line says why; an editor that took no edits by then
- * takes nothing, and the notice says so.
+ * only where the input's Markdown carries all its range holds
+ * (AiInput.replaceable), never for several cells, and works only while the
+ * range holds what was sent; else a line says why. An editor that took no
+ * edits by then takes nothing, and the notice says so.
  *
  * Why there is no answer: busy (the host's words, or the wait it asks for,
  * with Retry off until it has passed), unavailable, off (no Retry, which
@@ -152,7 +153,7 @@ export function AiSheet({
   const running = useRef<AbortController | null>(null);
   const [view, setView] = useState<View>({ step: 'actions' });
   // Taken once, as AI help opened: what the sheet shows is what is sent.
-  const input = useMemo(() => aiInput(target, markdown), [target, markdown]);
+  const [input] = useState(() => aiInput(target, markdown, allowed()));
   const held = useEditorState({
     editor,
     selector: ({ editor: e }) => heldRange(e.state.doc, target.changes.moves, input) !== null,
@@ -336,7 +337,7 @@ export function AiSheet({
   // back; by touch the keyboard stays down, so what went in shows whole,
   // with the notice's Undo by the thumb.
   const put = (place: AiPlace) => {
-    if (view.step !== 'answer' || (place === 'replace' && !held)) {
+    if (view.step !== 'answer' || (place === 'replace' && !(held && input.replaceable))) {
       return;
     }
     let applied = false;
@@ -487,6 +488,13 @@ export function AiSheet({
                     "Several cells can't be replaced at once, so the answer can only go below the table.",
                   )}
                 </p>
+              ) : !input.replaceable ? (
+                <p className="zre-ai__note">
+                  {t(
+                    'rich-editor.ai-would-lose',
+                    "Replacing would lose formatting the answer can't carry, so it can only go below.",
+                  )}
+                </p>
               ) : (
                 !held && (
                   <p id={`${ids}-changed`} className="zre-ai__note">
@@ -545,12 +553,12 @@ export function AiSheet({
     if (view.step === 'answer') {
       // The first choice is the primary button, last in the row, as Restore is in version
       // history: Continue writing's answer goes at the input's end; action items go below
-      // first; any other answer in place of the input (never several cells), else below
-      // it alone.
+      // first; any other answer in place of the input, where Markdown carries what it holds
+      // (never several cells), else below it alone.
       const places: AiPlace[] =
         view.ask.action === 'continue'
           ? ['continue']
-          : input.cells
+          : !input.replaceable
             ? ['below']
             : view.ask.action === 'actions'
               ? ['below', 'replace']
