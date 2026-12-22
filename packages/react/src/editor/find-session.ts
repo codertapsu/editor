@@ -192,9 +192,12 @@ function openSectionsAround(view: EditorView, pos: number): void {
 
 /**
  * Scrolls the page, and any box the editor scrolls in, so that `pos` is in
- * `band` with some room around it. ProseMirror scrolls only to a selection
- * that is in the page's own (DOM) selection, which the find bar's field holds.
- * Nothing moves for a position with no box (one that is not drawn).
+ * `band` with some room around it. A box shows only part of its content, so
+ * within it the band is the part of it the box shows: a match below the
+ * visible bottom of a dialog's body is scrolled up into it, though the screen
+ * goes on below. ProseMirror scrolls only to a selection that is in the
+ * page's own (DOM) selection, which the find bar's field holds. Nothing moves
+ * for a position with no box (one that is not drawn).
  */
 function scrollIntoBand(view: EditorView, pos: number, band: FindBand): void {
   let box: { top: number; bottom: number };
@@ -206,14 +209,12 @@ function scrollIntoBand(view: EditorView, pos: number, band: FindBand): void {
   if (box.top === 0 && box.bottom === 0) {
     return;
   }
+  let { top, bottom } = box;
   const room = 24;
-  let delta =
-    box.top < band.top + room
-      ? box.top - band.top - room
-      : box.bottom > band.bottom - room
-        ? box.bottom - band.bottom + room
-        : 0;
-  for (let element = view.dom.parentElement; element && delta !== 0; element = element.parentElement) {
+  // How far to scroll for the match to be between `from` and `to`, with room around it.
+  const needed = (from: number, to: number) =>
+    top < from + room ? top - from - room : bottom > to - room ? bottom - to + room : 0;
+  for (let element = view.dom.parentElement; element; element = element.parentElement) {
     if (element === document.body || element === document.documentElement) {
       break;
     }
@@ -223,11 +224,22 @@ function scrollIntoBand(view: EditorView, pos: number, band: FindBand): void {
     ) {
       continue;
     }
+    const shown = element.getBoundingClientRect().top + element.clientTop;
+    const from = Math.max(band.top, shown);
+    const to = Math.min(band.bottom, shown + element.clientHeight);
+    // A box out of the band altogether: into its own view, and the page brings it into the band.
+    const delta = from < to ? needed(from, to) : needed(shown, shown + element.clientHeight);
+    if (delta === 0) {
+      continue;
+    }
     const before = element.scrollTop;
     element.scrollTop = before + delta;
-    delta -= element.scrollTop - before;
+    const moved = element.scrollTop - before;
+    top -= moved;
+    bottom -= moved;
   }
   const page = document.scrollingElement;
+  const delta = needed(band.top, band.bottom);
   if (page && delta !== 0) {
     page.scrollTop += delta;
   }

@@ -401,6 +401,69 @@ describe('find', () => {
     expect(strip.scrollLeft).toBe(308);
   });
 
+  it('scrolls a match into the part of a box that shows, where the box ends above the screen', () => {
+    create(p('Mở đầu'), p('Hai'));
+    // A dialog's body: it scrolls, and shows 300px of its content from 100px down the screen.
+    const box = document.body.appendChild(document.createElement('div'));
+    box.style.overflowY = 'auto';
+    Object.defineProperty(box, 'clientHeight', { value: 300 });
+    Object.defineProperty(box, 'scrollHeight', { value: 2000 });
+    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 500, 300));
+    box.appendChild(editor.view.dom.parentElement!);
+    // The match, 600px into it: below what it shows, above the screen's bottom (800px).
+    vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(() => {
+      const top = 600 - box.scrollTop;
+
+      return { top, bottom: top + 20, left: 0, right: 0 };
+    });
+
+    session.search(query('hai'));
+    // Up into the box's view, with room below it.
+    expect(box.scrollTop).toBe(244);
+    box.scrollTop = 0;
+    session.next();
+    expect(box.scrollTop).toBe(244);
+  });
+
+  it("scrolls the page for what a box can't show: from where the box left the match, up to a box below the screen", () => {
+    create(p('Mở đầu'), p('Hai'));
+    // The page, as a browser scrolls it: jsdom has none.
+    const page = { scrollTop: 0 };
+    Object.defineProperty(document, 'scrollingElement', { value: page, configurable: true });
+    try {
+      // A box that scrolls and shows 300px of its content, `boxTop` down the page.
+      const box = document.body.appendChild(document.createElement('div'));
+      box.style.overflowY = 'auto';
+      Object.defineProperty(box, 'clientHeight', { value: 300 });
+      Object.defineProperty(box, 'scrollHeight', { value: 2000 });
+      let boxTop = 100;
+      vi.spyOn(box, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, boxTop - page.scrollTop, 500, 300),
+      );
+      box.appendChild(editor.view.dom.parentElement!);
+      // The match, `into` its content.
+      let into = 900;
+      vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(() => {
+        const top = boxTop + into - box.scrollTop - page.scrollTop;
+
+        return { top, bottom: top + 20, left: 0, right: 0 };
+      });
+
+      // Below what the box shows, which is on the screen: into its view, and the page stays.
+      session.search(query('hai'));
+      expect([box.scrollTop, page.scrollTop]).toEqual([644, 0]);
+
+      // The box below the screen (800px): the match where the box shows it, and the page up to the box.
+      box.scrollTop = 0;
+      boxTop = 900;
+      into = 100;
+      session.next();
+      expect([box.scrollTop, page.scrollTop]).toEqual([0, 244]);
+    } finally {
+      Reflect.deleteProperty(document, 'scrollingElement');
+    }
+  });
+
   it('selects the current match as the bar closes, if it was gone to or could be seen', () => {
     create(p('một'), section(false, 'Mục', p('một')));
     editor.commands.setTextSelection(4);
