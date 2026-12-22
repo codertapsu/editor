@@ -21,6 +21,14 @@ import { composing } from './link-sheet.js';
 import { SheetShell } from './sheet-shell.js';
 
 /**
+ * Version history's own Vietnamese, which comes with this chunk: the code
+ * that loads it (use-version-history.ts) adds it to the editor's words as it
+ * comes, before the sheet draws. Exported, so that it goes by a value the
+ * app takes from the chunk, which no build drops (addEditorWords says why).
+ */
+export { HISTORY_VI } from '../i18n/history-vi.js';
+
+/**
  * What became of a restore (HistorySheet's onRestore). After 'restored' the
  * sheet has closed; otherwise nothing was restored, and the sheet says why:
  * the version was saved for a newer schema than the editor may write

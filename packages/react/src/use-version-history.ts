@@ -11,7 +11,7 @@ import type { EditorNotice } from './models/editor-notice.model.js';
 import type { HistoryProvider } from './models/history-provider.model.js';
 import type { MoreItem } from './models/more-item.model.js';
 import type { NoticeAction } from './models/notice-action.model.js';
-import type { EditorTranslate } from './rich-editor-i18n.js';
+import { addEditorWords, type EditorTranslate } from './rich-editor-i18n.js';
 import { atSchema, isRestorable, readEditorContent } from './rich-editor-value.js';
 
 type SheetModule = typeof import('./mobile/history-sheet.js');
@@ -19,14 +19,20 @@ type SheetModule = typeof import('./mobile/history-sheet.js');
 /**
  * The sheet's code, loaded the first time version history opens, since most
  * visits to a note never open it: a chunk of its own, off the editor's first
- * load. One request, which every editor on the page shares; one that fails
- * is forgotten, so the next press asks again.
+ * load, with the sheet's own Vietnamese, which is added to the editor's words
+ * as it comes (addEditorWords). One request, which every editor on the page
+ * shares; one that fails is forgotten, so the next press asks again.
  */
 let sheetModule: Promise<SheetModule> | null = null;
 
 function loadSheet(): Promise<SheetModule> {
   // Named for webpack, as the code highlighter's chunk is.
-  sheetModule ??= import(/* webpackChunkName: "editor-history" */ './mobile/history-sheet.js').catch(
+  sheetModule ??= import(/* webpackChunkName: "editor-history" */ './mobile/history-sheet.js').then(
+    (sheet) => {
+      addEditorWords(sheet.HISTORY_VI);
+
+      return sheet;
+    },
     (error: unknown) => {
       sheetModule = null;
       throw error;

@@ -1,7 +1,22 @@
 import type { EN } from './en.js';
+import type { HISTORY_VI } from './history-vi.js';
 
-/** The editor's own words in Vietnamese, by key: the keys of en.ts, each with the same placeholders. */
-export const VI: Readonly<Record<keyof typeof EN, string>> = {
+/**
+ * The keys a later sheet brings in its own table, with its code: those of
+ * version history (history-vi.ts). Each key of en.ts is in exactly one table,
+ * this one or a sheet's, so VI below holds every key but these.
+ */
+type ChunkKey = keyof typeof HISTORY_VI;
+
+/**
+ * The editor's own words in Vietnamese, by key: the keys of en.ts, each with
+ * the same placeholders, but for those a later sheet brings with its code,
+ * which its chunk adds as it loads (addEditorWords in rich-editor-i18n.ts).
+ * The type keeps a sheet's key out of this table and every other key in it;
+ * catalog.spec.ts checks that no sheet's key is asked for before its sheet
+ * loads, and that two sheets never bring the same key.
+ */
+export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = {
   'rich-editor.content': 'Nội dung',
   'rich-editor.toolbar': 'Định dạng',
   'rich-editor.block-types': 'Kiểu khối',
@@ -109,38 +124,7 @@ export const VI: Readonly<Record<keyof typeof EN, string>> = {
   'rich-editor.back': 'Quay lại',
   'rich-editor.history-title': 'Lịch sử phiên bản',
   'rich-editor.history-unavailable': 'Không tải được lịch sử phiên bản. Hãy kiểm tra kết nối rồi thử lại.',
-  'rich-editor.history-loading': 'Đang tải các phiên bản…',
-  'rich-editor.history-load-failed': 'Không tải được các phiên bản.',
-  'rich-editor.history-retry': 'Thử lại',
-  'rich-editor.history-empty': 'Chưa có phiên bản nào.',
-  'rich-editor.history-today': 'Hôm nay',
-  'rich-editor.history-yesterday': 'Hôm qua',
-  'rich-editor.history-undated': 'Không rõ thời gian',
-  'rich-editor.history-when': '{{ day }} lúc {{ time }}',
-  'rich-editor.history-created': 'Đã tạo',
-  'rich-editor.history-automatic': 'Tự động lưu',
-  'rich-editor.history-manual': 'Lưu thủ công',
-  'rich-editor.history-pre-restore': 'Trước khi khôi phục',
-  'rich-editor.history-save': 'Lưu phiên bản này',
-  'rich-editor.history-name': 'Tên (không bắt buộc)',
-  'rich-editor.history-name-hint': 'Tối đa {{ count }} ký tự.',
-  'rich-editor.history-save-submit': 'Lưu',
-  'rich-editor.history-saving': 'Đang lưu…',
-  'rich-editor.history-saved': 'Đã lưu phiên bản.',
-  'rich-editor.history-save-failed': 'Không lưu được phiên bản này. Hãy thử lại.',
-  'rich-editor.history-version-loading': 'Đang tải phiên bản này…',
-  'rich-editor.history-version-failed': 'Không tải được phiên bản này.',
-  'rich-editor.history-newer':
-    'Phiên bản này được lưu bằng trình soạn thảo mới hơn. Bạn có thể xem và sao chép văn bản ở đây, nhưng không khôi phục được.',
-  'rich-editor.history-copy': 'Sao chép văn bản',
-  'rich-editor.history-copied': 'Đã sao chép văn bản.',
-  'rich-editor.history-copy-failed': 'Không sao chép được văn bản. Hãy chọn và tự sao chép.',
-  'rich-editor.history-restore': 'Khôi phục phiên bản này',
-  'rich-editor.history-restoring': 'Đang khôi phục…',
   'rich-editor.history-restored': 'Đã khôi phục phiên bản.',
-  'rich-editor.history-not-kept':
-    'Không lưu được phiên bản hiện tại trước, nên chưa có gì được khôi phục. Hãy thử lại.',
-  'rich-editor.history-restore-failed': 'Không khôi phục được phiên bản này.',
   'rich-editor.markdown-pasted': 'Đã dán dưới dạng Markdown.',
   'rich-editor.markdown-copy': 'Sao chép dưới dạng Markdown',
   'rich-editor.markdown-copied': 'Đã sao chép dưới dạng Markdown.',

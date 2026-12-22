@@ -311,6 +311,19 @@ describe('version history, behind More options', () => {
     await until(() => button('More options') !== null && document.activeElement === button('More options'));
   });
 
+  it("says the sheet's own words in Vietnamese, which come with its code", async () => {
+    await mount({ host: { history, i18n: { locale: () => 'vi', subscribe: () => () => undefined } } });
+    await until(() => button('Tuỳ chọn khác') !== null);
+    button('Tuỳ chọn khác')?.click();
+    await until(() => sheet('[data-item="history"]') !== null);
+    sheet('[data-item="history"]')?.click();
+    await until(() => sheet('[data-version="v1"]') !== null);
+
+    // Its title, in the first load's words; the version's reason, in the chunk's.
+    expect(sheet('[role="dialog"]')?.getAttribute('aria-label')).toBe('Lịch sử phiên bản');
+    expect(sheet('[data-version="v1"] .zre-history__about')?.textContent).toBe('An Nguyễn · Lưu thủ công');
+  });
+
   describe("opened from the host's own menu (handle.openHistory)", () => {
     let own: HTMLButtonElement;
 

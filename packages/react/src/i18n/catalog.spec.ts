@@ -10,6 +10,7 @@ import type { RichContentTexts } from '@codertapsu/editor-render';
 import { ENGLISH_TEXTS, RICH_CONTENT_TEXT_KEYS, VIETNAMESE_TEXTS } from '@codertapsu/editor-render';
 
 import { EN } from './en.js';
+import { HISTORY_VI } from './history-vi.js';
 import { VI } from './vi.js';
 
 // The editor and the read view say their own words from their own catalogs:
@@ -48,7 +49,10 @@ interface ChunkCatalog {
 }
 
 /** Each chunk's catalog, by the chunk entry that exports it: the code that loads the entry adds it. */
-const CHUNK_CATALOGS: readonly ChunkCatalog[] = [];
+const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
+  // Version history's sheet, which use-version-history.ts loads.
+  { entry: 'mobile/history-sheet.tsx', catalog: 'i18n/history-vi.ts', table: 'HISTORY_VI', words: HISTORY_VI },
+];
 
 /** The Vietnamese catalogs, the first load's and each chunk's: between them, each key of en.ts once. */
 const VIETNAMESE_CATALOGS: readonly Readonly<Record<string, string>>[] = [

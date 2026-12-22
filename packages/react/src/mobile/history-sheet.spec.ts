@@ -7,12 +7,17 @@ import { EditorHostProvider } from '../editor-host.js';
 import type { EditorHost } from '../models/editor-host.model.js';
 import type { HistoryEntry } from '../models/history-entry.model.js';
 import type { HistoryProvider } from '../models/history-provider.model.js';
-import { editorWord, type EditorTranslate, interpolate } from '../rich-editor-i18n.js';
+import { addEditorWords, editorWord, type EditorTranslate, interpolate } from '../rich-editor-i18n.js';
 
-import { HistorySheet, type HistoryRestoreResult } from './history-sheet.js';
+import { HISTORY_VI, HistorySheet, type HistoryRestoreResult } from './history-sheet.js';
 
 // act() flushes React's renders and effects in place.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The sheet's Vietnamese comes with its chunk, which use-version-history.ts
+// adds as the chunk comes: added here as it would be, the sheet being drawn
+// straight from its module.
+addEditorWords(HISTORY_VI);
 
 const english: EditorTranslate = (_key, text, params) => (params ? interpolate(text, params) : text);
 const vietnamese: EditorTranslate = (key, text, params) => {
