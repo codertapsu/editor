@@ -129,6 +129,7 @@ const host: EditorHost = {
   saveFile: (file) => appShell.save(file), // a file the editor made: without it, the browser saves it
   references: { task: tasks, note: notes }, // what "#" and "[[" link: see References
   openReference: ({ kind, id }) => openItem(kind, id), // a chip's Open; without it, a chip has none
+  todoActions: [createTask], // buttons in a to-do: see To-do actions
 };
 ```
 
@@ -415,6 +416,58 @@ so that what is typed for the bar goes nowhere rather than into the note, and th
 selected text all the same. If one cannot load, offline say, the editor's notice says so, the bar stays
 closed, or Replace off, and the next press tries again; after Mod-F the text has focus back, unless
 something else took it meanwhile.
+
+## To-do actions
+
+A host may lend actions for a to-do: make it a task, remind someone of it, send it on. Each is a
+button with its own label, right after Italic in the toolbar while the caret is in a to-do item (Bold
+and Italic stay on a 360px screen, and the row scrolls to the rest), and on a note with a mouse in the
+toolbar over a selection that lies within one. They show only while the editor takes edits, on every
+surface, and nowhere without them.
+
+```ts
+const createTask: TodoAction = {
+  id: 'create-task',
+  label: 'Tạo việc', // the button's words, in the host's language
+  icon: 'task_alt', // one of the editor's icons; a default where it is not one
+  // Called inside the tap: a host may open its own sheet or window here.
+  run: async (todo) => {
+    const task = await api.createTask({ title: todo.text, done: todo.checked });
+    return { kind: 'task', id: task.id, label: task.title }; // or nothing, to add no chip
+  },
+};
+```
+
+- **What it is given.** The to-do's own line (its first paragraph, not the items nested under it) as
+  `text`, its chips said as editor-core's `chipAsText` says them, the same text `docTodos` gives for it:
+  "Gọi @Mai Võ về hợp đồng trước Thứ 6, 25/12/2026". Its `chips`, in order, as stored
+  (`{ kind, id, label }`, a person's kind `'user'`), and whether it is `checked`.
+- **Inside the tap.** `run` is called in the tap itself, before any await or change of state, so a window
+  or a sheet the host opens there is allowed. While it runs, its button shows it is working
+  (`aria-busy`), and no action starts again for that to-do; another to-do's are free. A label is read
+  each time the buttons are drawn: a getter can follow the host's language.
+- **A chip back.** What it resolves to, `{ kind, id, label }`, goes at the end of the to-do's own line,
+  after a space (none where the line is empty or already ends in one), drawn as any chip of its kind: a
+  task's shows what its provider's `resolve` says of it. It is one step of Undo, what is typed just
+  before or after it kept out of it, on a shared note too, and the caret stays where it is. The to-do is
+  found again wherever it went meanwhile: lines typed above it, words typed in it, its tick, Enter at
+  the start of its line (which leaves an empty to-do above it), a collaborator's change to its list.
+  Only a collaborator's words in its very line lose it. While a word is being composed, the chip waits
+  until none is.
+- **When nothing is added.** Where the to-do is gone by then (deleted, joined to the one above, made a
+  bullet), the editor no longer takes edits, or the chip is none the editor keeps, the notice under the
+  editor says the action was done but its link couldn't be added. A chip needs a `kind` of at most 32
+  characters, `'user'` for a person: one missing or empty is refused, never taken for a person's. Its
+  `id` is at most 128 characters, and a label past 512 is cut.
+- **Failing.** A rejection with an `AbortError`, the person cancelling in the host's own UI, says
+  nothing. Any other says "Couldn't: Create task" ("Không thực hiện được: Tạo việc"), with the action's
+  label alone: what the error says is never shown, and the editor writes the to-do's text nowhere.
+
+What runs an action (the line it is given, the to-do followed, the chip it gives back, the notices)
+is a chunk of its own, which starts loading as the buttons first show in a to-do, to be in by the
+time of a tap. A tap before then, on a slow connection, runs nothing, as a window the action opened
+once the tap is over would be refused: the notice says to try again in a moment, until a tap runs the
+action. Where it cannot load, offline say, the notice says so, and the next tap asks for it again.
 
 ## Beautify
 
