@@ -54,6 +54,12 @@ function typeInto(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+/** What a keyboard composing a word does to a field: its value set, and an input that says it is composing. */
+function composeInto(input: HTMLInputElement, value: string): void {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: value }));
+}
+
 function press(target: Element, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
   target.dispatchEvent(event);
@@ -197,7 +203,7 @@ describe('the find bar', () => {
     await until(() => count() === '3/3');
   });
 
-  it('looks for what is typed once typing pauses, or a keyboard has composed the word, and on Enter at once', async () => {
+  it('looks for what is typed once typing pauses, a word still composed or not, and on Enter at once', async () => {
     await open('hai ba hai bốn hai');
     const looked = () => vi.mocked(findAll).mock.calls.map(([, query]) => query);
     vi.mocked(findAll).mockClear();
@@ -219,17 +225,21 @@ describe('the find bar', () => {
     await pause(FIND_DELAY_MS + 50);
     expect(looked()).toEqual(['ba']);
 
-    // A keyboard composing a word: nothing looked for until it is done.
+    // A keyboard composing a word, as Android's do until a space or the
+    // search key: looked for all the same once typing pauses, the word still
+    // composed, and at once as it is done.
     vi.mocked(findAll).mockClear();
     field()!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-    typeInto(field()!, 'b');
-    typeInto(field()!, 'bố');
-    await pause(FIND_DELAY_MS + 50);
+    composeInto(field()!, 'b');
+    composeInto(field()!, 'bố');
     expect(looked()).toEqual([]);
-    typeInto(field()!, 'bốn');
+    await until(() => highlights()[0] === 'bố');
+    expect(count()).toBe('1/1');
+    expect(looked()).toEqual(['bố']);
+    composeInto(field()!, 'bốn');
     field()!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
     await until(() => highlights()[0] === 'bốn');
-    expect(looked()).toEqual(['bốn']);
+    expect(looked()).toEqual(['bố', 'bốn']);
   });
 
   it('tells a screen reader "1 of 3" once typing pauses, and at once after Next or Previous', async () => {

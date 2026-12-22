@@ -361,13 +361,14 @@ paste asks for it again.
 In a note, Find, the first entry in More options, opens the find bar in the toolbar's place: above the
 text with a mouse, where the entry shows its chord, and over the keyboard on touch. Mod-F (Ctrl+F, or
 ⌘F on a Mac) opens it too while the text has focus. Text selected within one block fills its field. It
-finds what is typed once typing pauses, or once a keyboard has composed the word: each match is
-highlighted, the current one more strongly, and "3/12" says which one is current, or "No results" that
-nothing matches. A screen reader is told "3 of 12" once typing pauses, and at once after Next or
-Previous. Enter goes to the next match and Shift+Enter to the one before, as the arrows do, but not
-while a keyboard is composing a word, and Mod-F again, anywhere in the bar, selects the field's text.
-Escape or Close closes the bar and takes the highlights away, and the text has focus again, with the
-current match selected if it was gone to or could be seen.
+finds what is typed once typing pauses, also while a keyboard is still composing the word, as Android's
+keyboards do until a space, and at once as the word is done: each match is highlighted, the current one
+more strongly, and "3/12" says which one is current, or "No results" that nothing matches. A screen
+reader is told "3 of 12" once typing pauses, and at once after Next or Previous. Enter goes to the next
+match and Shift+Enter to the one before, as the arrows do, but not while a keyboard is composing a
+word, and Mod-F again, anywhere in the bar, selects the field's text. Escape or Close closes the bar
+and takes the highlights away, and the text has focus again, with the current match selected if it was
+gone to or could be seen.
 
 Each block is searched on its own, so no match runs from one block into the next, and a mention or a
 line break reads as one character that no query holds. Case and accents count only while Match case

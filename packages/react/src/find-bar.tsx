@@ -74,16 +74,17 @@ interface FindBarProps {
 /**
  * The find bar, in the dock's place while it is open: above the text with a
  * mouse, on the keyboard on a phone. Its field finds what is typed in it, in
- * every text block of the note (createFindSession), once typing pauses or a
- * keyboard has composed the word: "3/12" says which match is current, "No
- * results" that there is none. A screen reader is told "3 of 12" once typing
- * pauses, and at once after Next or Previous. Enter goes to the next match
- * and Shift+Enter to the one before, as the arrows do; Mod-F again, anywhere
- * in the bar, selects the field's text. "Aa" makes case count and "Áá"
- * accents, both off at first, so that "viet" finds "Việt" and "VIỆT".
- * Replace, while the editor
- * takes edits, shows the replace row (find-replace-row.tsx); if its code
- * cannot load, the editor's notice says so.
+ * every text block of the note (createFindSession), once typing pauses, also
+ * while a keyboard is still composing the word, and at once as it is done:
+ * "3/12" says which match is current, "No results" that there is none. A
+ * screen reader is told "3 of 12" once typing pauses, and at once after Next
+ * or Previous. Enter goes to the next match and Shift+Enter to the one
+ * before, as the arrows do, but never while a keyboard composes a word;
+ * Mod-F again, anywhere in the bar, selects the field's text. "Aa" makes
+ * case count and "Áá" accents, both off at first, so that "viet" finds
+ * "Việt" and "VIỆT". Replace, while the editor takes edits, shows the
+ * replace row (find-replace-row.tsx); if its code cannot load, the editor's
+ * notice says so.
  *
  * Escape or Close closes it: its highlights go, and the editor takes focus
  * back at the current match, inside the press, so a phone's keyboard comes
@@ -112,7 +113,7 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   );
   const result = useSyncExternalStore(session.subscribe, session.get);
   const [text, setText] = useState('');
-  // What is looked for: the field's text once typing pauses, or a composed word is done.
+  // What is looked for: the field's text once typing pauses, a word still composed or not.
   const [query, setQuery] = useState('');
   const [matchCase, setMatchCase] = useState(false);
   const [matchAccents, setMatchAccents] = useState(false);
@@ -122,7 +123,6 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
   // What a screen reader is told, in a live region of its own: the count in words.
   const [said, setSaid] = useState('');
   const typing = useRef(0);
-  const fieldComposing = useRef(false);
   const latest = useRef({ notify, t });
   latest.current = { notify, t };
   const language = textLanguage(useEditorHost().i18n?.locale());
@@ -281,12 +281,14 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
     }
   };
 
-  // Looked for once typing pauses, or a keyboard has composed the word.
+  // Looked for once typing pauses, also while a keyboard composes a word:
+  // on Android a keyboard keeps one composed until a space or the search
+  // key, so waiting for its end would find nothing as the person types.
+  // Finding only draws highlights in the note, which leaves the word being
+  // composed here alone. Enter and Escape, which act, wait for its end.
   const onFieldChange = (event: ChangeEvent<HTMLInputElement>) => {
     setText(event.target.value);
-    if (!fieldComposing.current) {
-      searchSoon(event.target.value);
-    }
+    searchSoon(event.target.value);
   };
 
   const count =
@@ -313,14 +315,8 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
         autoCapitalize="off"
         spellCheck={false}
         onChange={onFieldChange}
-        onCompositionStart={() => {
-          fieldComposing.current = true;
-          window.clearTimeout(typing.current);
-        }}
-        onCompositionEnd={(event) => {
-          fieldComposing.current = false;
-          searchNow(event.currentTarget.value);
-        }}
+        // A word done: looked for at once, as Enter would.
+        onCompositionEnd={(event) => searchNow(event.currentTarget.value)}
         onKeyDown={onFieldKeyDown}
       />
       <span className="zre-find__count" aria-hidden="true">
