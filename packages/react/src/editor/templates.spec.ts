@@ -1,5 +1,6 @@
-import { createEnvelope, createSchemaExtensions, SCHEMA_VERSION } from '@codertapsu/editor-core';
+import { createEnvelope, createSchemaExtensions, requiredSchema, SCHEMA_VERSION } from '@codertapsu/editor-core';
 import * as markdown from '@codertapsu/editor-core/markdown';
+import { SCHEMA_2_SAMPLES } from '@testing/schema-2-samples';
 import { Editor, Extension, type JSONContent } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import type { Editor as ReactEditor } from '@tiptap/react';
@@ -72,6 +73,17 @@ describe('what a template puts in', () => {
       doc(heading('Plan'), p('Monday')),
     );
     expect(templateDoc(editor, template(createEnvelope(doc(p('Kept')))), 2, null)).toMatchObject(doc(p('Kept')));
+  });
+
+  it('is lowered to the schema it is given by itself, not only by the editor it is pasted into', () => {
+    const sample = SCHEMA_2_SAMPLES.find(({ name }) => name === 'steps');
+    const content = sample?.doc ?? doc();
+    expect(requiredSchema(content)).toBe(2);
+
+    // This editor has no schema ceiling of its own to lower a paste with.
+    const lowered = templateDoc(editor, template(content), 1, null);
+    expect(requiredSchema(lowered ?? doc())).toBe(1);
+    expect(JSON.stringify(lowered)).toContain(`"type":"${sample?.keeps}"`);
   });
 
   it('is nothing for one written for a newer schema than this build reads, which it would put in only in part', () => {
