@@ -519,29 +519,29 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
   /**
    * The picture made ready (prepareImage), in its turn (`inTurn`): made
    * smaller, and without where it was taken, the card saying "Preparing…"
-   * meanwhile, waiting included; and measured then, as it will go: a 12 MB
-   * photo that becomes 1.5 MB goes in under a 2 MB limit. A file sent as a
-   * file only if its bytes say it is a picture (typeOf), and then only
-   * cleaned: anything else goes as it is, and is never said to be
-   * prepared. Null if it may not go after all (its card goes, and the
-   * notice names it with the others refused), or if it was called off
-   * meanwhile.
+   * meanwhile, waiting included. A file sent as a file only if its bytes
+   * say it is a picture (typeOf), and then only cleaned: anything else goes
+   * as it is, and is never said to be prepared. Either way it is measured
+   * then, as it will go: a 12 MB photo that becomes 1.5 MB goes in under a
+   * 2 MB limit, and a GIF named as a JPEG, which its name took past the
+   * check made at once (refusedSizeNow: a photo may come out smaller), is
+   * held to the limit as it is. Null if it may not go after all (its card
+   * goes, and the notice names it with the others refused), or if it was
+   * called off meanwhile.
    */
   const prepare = async (job: Job): Promise<File | null> => {
     const type = await typeOf(job.file, job.media);
     if (job.state !== 'live') {
       return null;
     }
-    if (!canPrepare(job.file, latest.current.host.imagePolicy, type)) {
-      job.ready = job.file;
-
-      return job.file;
+    let ready: File | null = job.file;
+    if (canPrepare(job.file, latest.current.host.imagePolicy, type)) {
+      job.card.setPhase('preparing');
+      ready = await inTurn(
+        () => job.state === 'live',
+        () => made(job.file, job.media, type),
+      );
     }
-    job.card.setPhase('preparing');
-    const ready = await inTurn(
-      () => job.state === 'live',
-      () => made(job.file, job.media, type),
-    );
     if (job.state !== 'live') {
       return null;
     }
@@ -775,9 +775,9 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     const said: string[] = [];
     const going = picked.map(withFileType).flatMap((file, index) => {
       const media = at.media ?? kindOf(file);
-      // A picture made ready first is measured once it was (prepare); at
-      // once too, unless it may come out smaller, and then only against the
-      // ceiling (refusedSizeNow).
+      // A file that may be made ready first is measured once prepare had
+      // it, made ready or not; at once too, unless it may come out smaller,
+      // and then only against the ceiling (refusedSizeNow).
       const prepared = prepares(media);
       const refused = refusedType(file, media) ?? refusedSizeNow(file, media);
       if (refused) {

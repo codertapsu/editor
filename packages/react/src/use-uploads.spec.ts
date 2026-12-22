@@ -1686,6 +1686,27 @@ describe('uploads in the editor', () => {
     expect(asked[0]!.file).toBe(animation);
   });
 
+  it('measures a GIF named as a JPEG as it is, and refuses one over the limit, never sending it', async () => {
+    // A browser that makes a photo smaller, to 0.5 MB here: as a JPEG, 2 MB
+    // was only checked against the ceiling at once, but a GIF goes as it is.
+    const pictures = stubPictures({ 'động.jpg': [4032, 3024] }, undefined, 0.5 * MB);
+    const bytes = new Uint8Array(2 * MB);
+    bytes.set(ascii('GIF89a'));
+    const handle = await mount({ host: { upload, maxFileSize: () => 1 * MB }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    await pickFromSheet('image');
+    choose('image', [new File([bytes], 'động.jpg', { type: 'image/jpeg' })]);
+
+    await noticeSays('động.jpg is larger than 1.0 MB.');
+    await until(() => cards().length === 0);
+    await pause(50);
+    expect(asked).toEqual([]);
+    // Told by its bytes, never made into a photo.
+    expect(pictures.decoded).toEqual([]);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai']);
+  });
+
   it('refuses a picture whose bytes say nothing of what it is, by the type it came with, as one it cannot read', async () => {
     const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
     tiptap().commands.setTextSelection(endOf('Hai'));
