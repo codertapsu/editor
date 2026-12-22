@@ -22,7 +22,7 @@ vi.mock('@codertapsu/editor-core', async (importOriginal) => {
 const chunks = vi.hoisted(() => {
   const chunk = () => ({ asked: 0, failures: 0, held: null as Promise<void> | null, release: () => undefined });
 
-  return { line: chunk(), info: chunk() };
+  return { line: chunk(), limit: chunk(), info: chunk() };
 });
 
 type Chunk = (typeof chunks)['line'];
@@ -47,6 +47,12 @@ async function fetched(chunk: Chunk): Promise<void> {
 
 vi.mock('./counts-line.js', async (importOriginal) => {
   await fetched(chunks.line);
+
+  return importOriginal();
+});
+
+vi.mock('./counts-limit.js', async (importOriginal) => {
+  await fetched(chunks.limit);
 
   return importOriginal();
 });
@@ -118,8 +124,13 @@ describe('the counts as the editor opens, and the Info sheet when it first opens
     return mounted.handle!;
   };
   const tiptap = () => (element.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+  // At the end of the last paragraph, as typing there would.
+  const type = (text: string) => tiptap().commands.insertContentAt(tiptap().state.doc.content.size - 1, text);
   const line = () => element.querySelector('.zre-counts__line')?.textContent ?? null;
   const row = () => element.querySelector('.zre-counts--shown');
+  const counter = () => element.querySelector('.zre-counts__limit');
+  const shown = () => counter()?.querySelector('[aria-hidden="true"]')?.textContent ?? null;
+  const spoken = () => element.querySelector('.zre-counts [aria-live="polite"]')?.textContent ?? null;
   const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
   const sheet = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Info"]');
   const notice = () => element.querySelector('.zre__notice')?.textContent ?? '';
@@ -195,6 +206,50 @@ describe('the counts as the editor opens, and the Info sheet when it first opens
     chunks.line.release();
     await until(() => line() === '3 words · 10 characters · 1 min read');
     expect(row()).not.toBeNull();
+  });
+
+  it("loads a limit's counter once the text reaches 60% of the limit, and says a crossing made before it came", async () => {
+    await mount({ profile: 'comment', characterLimit: 10 });
+    type('abcde');
+    await pause(COUNTS_DELAY_MS * 2);
+    // Under 60% of the limit: nothing asked for.
+    expect(chunks.limit.asked).toBe(0);
+
+    // Offline as the text reaches 60%: asked for, and nothing shows.
+    chunks.limit.failures = 1;
+    type('f');
+    await until(() => chunks.limit.asked === 1);
+    await pause(50);
+    expect(counter()).toBeNull();
+
+    // Past 80%, still offline: asked for again, its row taken while it is
+    // on its way, and gone again when it fails.
+    chunks.limit.failures = 1;
+    hold(chunks.limit);
+    type('gh');
+    await until(() => chunks.limit.asked === 2);
+    await until(() => row() !== null);
+    chunks.limit.release();
+    await until(() => row() === null);
+    expect(counter()).toBeNull();
+
+    // Over the limit before the code is in: asked for again, the counter
+    // drawn as it comes, and the crossing said then.
+    hold(chunks.limit);
+    type('ijk');
+    await until(() => chunks.limit.asked === 3);
+    await pause(50);
+    expect(row()).not.toBeNull();
+    expect(counter()).toBeNull();
+    expect(spoken()).toBe('');
+    chunks.limit.release();
+    await until(() => shown() === '−1');
+    expect(spoken()).toBe('1 character over the limit');
+
+    // In from then on: the counter follows at once.
+    type('l');
+    await until(() => shown() === '−2');
+    expect(chunks.limit.asked).toBe(3);
   });
 
   it('loads no Info sheet until Info opens, and the host still has its count', async () => {

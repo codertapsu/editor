@@ -17,7 +17,8 @@ type InfoCode = typeof import('./mobile/counts-sheet.js');
  * editor on the page, forgotten if it fails, so the next Info asks for it
  * again. What has loaded is kept for the page: an editor built later draws
  * it at once. Named for webpack, as the other tools' chunks are. A note's
- * status line is a chunk too, which CountsFooter loads where it is drawn.
+ * status line and a limit's counter are chunks too, which CountsFooter
+ * loads where and when they are drawn.
  */
 let infoCode: Promise<InfoCode> | null = null;
 let infoLoaded: InfoCode | null = null;
@@ -73,11 +74,12 @@ interface Counts {
  * is told as the editor opens, then each time the number changes, as the
  * counts shown are: at most every COUNTS_DELAY_MS.
  *
- * The foot is drawn with the editor, the status line in it as its code
- * comes (CountsFooter); the sheet's code loads the first time Info opens. A sheet whose code cannot load closes again, and the notice
- * says so, as version history's does: the next Info asks for it again. The
- * host's characterCount counts at once (docCounts), whether anything shows
- * the counts or not.
+ * The foot is drawn with the editor, the status line and the counter in
+ * it as their code comes (CountsFooter); the sheet's code loads the first
+ * time Info opens. A sheet whose code cannot load closes again, and the
+ * notice says so, as version history's does: the next Info asks for it
+ * again. The host's characterCount counts at once (docCounts), whether
+ * anything shows the counts or not.
  */
 export function useCounts(editor: Editor | null, options: CountsOptions): Counts {
   // Read when counting: the language the host gives then.

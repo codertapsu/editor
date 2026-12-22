@@ -16,6 +16,29 @@ vi.mock('@codertapsu/editor-core', async (importOriginal) => {
   return { ...core, textStats: vi.fn(core.textStats) };
 });
 
+/**
+ * The limit's counter's chunk as a browser fetches it: how often it was
+ * asked for, held back while a test wants it on its way, and failing as
+ * often as a test says, as offline. Once loaded it stays loaded (a module).
+ */
+const limitChunk = vi.hoisted(() => ({
+  asked: 0,
+  failures: 0,
+  held: null as Promise<void> | null,
+  release: () => undefined,
+}));
+
+vi.mock('./counts-limit.js', async (importOriginal) => {
+  limitChunk.asked += 1;
+  await limitChunk.held;
+  if (limitChunk.failures > 0) {
+    limitChunk.failures -= 1;
+    throw new TypeError('Failed to fetch dynamically imported module');
+  }
+
+  return importOriginal();
+});
+
 /** Waits on real timers: React schedules its commits, and the counts their wait. */
 async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
   const start = Date.now();
@@ -29,6 +52,15 @@ async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const counted = () => vi.mocked(textStats).mock.calls.length;
+
+function hold(): void {
+  limitChunk.held = new Promise<void>((resolve) => {
+    limitChunk.release = () => {
+      limitChunk.held = null;
+      resolve();
+    };
+  });
+}
 const VIETNAMESE: EditorHost = { i18n: { locale: () => 'vi', subscribe: () => () => undefined } };
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
@@ -147,6 +179,46 @@ describe('counts under the text', () => {
       mounted?.destroy();
       vi.mocked(textStats).mockClear();
     }
+  });
+
+  // The first test to need the counter's code: none of those before it asked for it.
+  it("loads the limit's counter as the editor opens past 60% of the limit, a draft that comes back too", async () => {
+    const items = new Map<string, string>();
+    const storage: EditorStorage = {
+      getItem: (key) => items.get(key) ?? null,
+      setItem: (key, value) => {
+        items.set(key, String(value));
+      },
+      removeItem: (key) => {
+        items.delete(key);
+      },
+    };
+    // Opened at half the limit: nothing asked for.
+    await mount({ profile: 'comment', characterLimit: 10, defaultValue: '<p>abcde</p>' });
+    await pause(COUNTS_DELAY_MS * 2);
+    expect(limitChunk.asked).toBe(0);
+    mounted?.destroy();
+
+    // Opened at 70%: asked for as it opens, nothing typed; offline, so nothing shows.
+    limitChunk.failures = 1;
+    await mount({ profile: 'comment', characterLimit: 10, defaultValue: '<p>abcdefg</p>' });
+    await until(() => limitChunk.asked === 1);
+    await pause(50);
+    expect(counter()).toBeNull();
+    mounted?.destroy();
+
+    // A draft at 90% comes back as the next one opens: asked for again,
+    // drawn as soon as it comes, and nothing said of it.
+    writeDraft(storage, 'reply', { type: 'doc', content: [p('abcdefghi')] }, { now: Date.now(), ttlDays: 7 });
+    hold();
+    await mount({ profile: 'comment', characterLimit: 10, host: { storage }, draft: { key: 'reply' } });
+    await until(() => limitChunk.asked === 2);
+    expect(counter()).toBeNull();
+    expect(element.querySelector('.zre-counts--shown')).not.toBeNull();
+    limitChunk.release();
+    await until(() => shown() === '9/10');
+    await pause(COUNTS_DELAY_MS + 50);
+    expect(spoken()).toBe('');
   });
 
   it('shows a soft limit from 80% of it, and how far over it the text went', async () => {
