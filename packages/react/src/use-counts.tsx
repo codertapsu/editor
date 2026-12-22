@@ -16,8 +16,8 @@ type InfoCode = typeof import('./mobile/counts-sheet.js');
  * first time Info opens, as only a tap opens it. One promise for every
  * editor on the page, forgotten if it fails, so the next Info asks for it
  * again. What has loaded is kept for the page: an editor built later draws
- * it at once. Named for webpack, as the other tools' chunks are. What shows
- * the counts under the text is not a chunk: a note draws it as it opens.
+ * it at once. Named for webpack, as the other tools' chunks are. A note's
+ * status line is a chunk too, which CountsFooter loads where it is drawn.
  */
 let infoCode: Promise<InfoCode> | null = null;
 let infoLoaded: InfoCode | null = null;
@@ -73,8 +73,8 @@ interface Counts {
  * is told as the editor opens, then each time the number changes, as the
  * counts shown are: at most every COUNTS_DELAY_MS.
  *
- * The foot is drawn with the editor; the sheet's code loads the first time
- * Info opens. A sheet whose code cannot load closes again, and the notice
+ * The foot is drawn with the editor, the status line in it as its code
+ * comes (CountsFooter); the sheet's code loads the first time Info opens. A sheet whose code cannot load closes again, and the notice
  * says so, as version history's does: the next Info asks for it again. The
  * host's characterCount counts at once (docCounts), whether anything shows
  * the counts or not.

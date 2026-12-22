@@ -1,7 +1,7 @@
 import { textLanguage } from '@codertapsu/editor-render';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
-import { formatCount, readingTime } from '../counts-footer.js';
+import { formatCount, readingTime } from '../counts-format.js';
 import { useEditorHost } from '../editor-host.js';
 import type { EditorCounts } from '../models/editor-counts.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
