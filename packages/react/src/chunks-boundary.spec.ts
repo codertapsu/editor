@@ -2,10 +2,13 @@
 // downloads only then: the suggestion list (with Floating UI, which places
 // it, and editor-core's reading of typed days, which "@" lists), a chip's
 // row, the chips' search sheet and date picker, what reads resolve's
-// answers, and what makes a pasted link its chip. A bundler splits a module
-// out only while no module of the first load imports it statically: one
-// static import anywhere in it puts the chunk back in the entry's, and the
-// size budget with it. Type imports are erased, and may stay.
+// answers, what makes a pasted link its chip, and what runs a to-do action
+// (the line it is given, the to-do followed, the chip it gives back, its
+// notices), of which only the buttons are in the first load. A bundler
+// splits a module out only while no module of the first load imports it
+// statically: one static import anywhere in it puts the chunk back in the
+// entry's, and the size budget with it. Type imports are erased, and may
+// stay.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
@@ -87,6 +90,8 @@ const LATER = [
   'editor/date-choices.ts',
   'editor/link-chips.ts',
   'editor/reference-states.ts',
+  'editor/todo-actions.ts',
+  'editor/todo-line.ts',
   'mobile/chip-row.tsx',
   'mobile/date-picker.ts',
   'mobile/reference-sheet.tsx',
@@ -122,6 +127,7 @@ describe('what loads as it is first needed', () => {
       'editor/suggestion-menu.ts: editor-suggestions <- mobile/suggestion-list.tsx',
       'use-references.tsx: editor-chip-flows <- chip-flows.tsx',
       'use-references.tsx: editor-chip-row <- mobile/chip-row.tsx',
+      'use-todo-actions.ts: editor-todo-actions <- editor/todo-actions.ts',
     ]);
   });
 });

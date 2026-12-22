@@ -126,6 +126,7 @@ import { prepareChipFlows, useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
 import { useCounts } from './use-counts.js';
 import { type SentFile, useUploads } from './use-uploads.js';
+import { useTodoActions } from './use-todo-actions.js';
 
 export interface RichEditorRootProps {
   /** The stored value to start from: any shape readEditorValue accepts. */
@@ -874,6 +875,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     translate,
   });
   markdownPaste.current = markdown.paste;
+  // The host's to-do actions, in a to-do, where the surface offers them.
+  const todoActions = useTodoActions(editor, {
+    actions: PROFILE_TOOLS[props.profile].todoActions ? host.todoActions : undefined,
+    notify: setNoticeState,
+    translate,
+  });
 
   const touch = metrics.coarsePointer;
   const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
@@ -1948,6 +1955,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       onAddImageSlide={host.upload ? addImageSlide : null}
       pendingRow={pendingRow}
       onPendingRowShown={pendingRowShown}
+      todoActions={todoActions}
       onMediaReplace={host.upload ? pickReplacement : null}
       onMediaDelete={deleteMedia}
       onEmbedDelete={deleteMedia}
@@ -1995,6 +2003,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           allowed={() => latest.current.allowedSchema()}
           onLink={() => void openLink()}
           onColors={openColors}
+          todoActions={todoActions}
           translate={t}
         />
       )}

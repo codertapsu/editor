@@ -44,6 +44,8 @@ export const keepFocusAround = {
  * opens something about where the caret is (a link's row): it is not a
  * toggle, so screen readers hear it from its label instead. `opens` marks
  * one that swaps in a row of more actions (a table's Row ▸), after its text.
+ * `busy` marks one whose action is at work (aria-busy): its icon pulses
+ * where motion is welcome.
  *
  * `keys` are the chords that do the same (chordsFor): the tooltip adds the
  * first ("Bold (Ctrl+B)", "Bold (⌘B)" on Apple's devices), and
@@ -58,6 +60,7 @@ export function DockButton(props: {
   opens?: boolean;
   pressed?: boolean;
   active?: boolean;
+  busy?: boolean;
   disabled?: boolean;
   disabledReason?: string;
   onPress: () => void;
@@ -75,6 +78,7 @@ export function DockButton(props: {
       aria-keyshortcuts={props.keys?.length ? ariaKeys(props.keys) : undefined}
       aria-pressed={props.pressed}
       data-active={props.active || undefined}
+      aria-busy={props.busy || undefined}
       aria-disabled={props.disabled || undefined}
       {...keepFocus}
       onClick={props.disabled ? undefined : props.onPress}>

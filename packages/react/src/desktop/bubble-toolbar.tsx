@@ -9,7 +9,9 @@ import { blockTypes } from '../editor/block-types.js';
 import { canLink } from '../editor/link.js';
 import { chordsFor } from '../editor/shortcut-keys.js';
 import { DockButton, Icon } from '../mobile/dock-button.js';
+import { TodoActionButtons } from '../mobile/todo-action-buttons.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
+import type { TodoActions } from '../use-todo-actions.js';
 
 interface BubbleToolbarProps {
   editor: Editor;
@@ -20,6 +22,8 @@ interface BubbleToolbarProps {
   onLink: () => void;
   /** Opens the color sheet for the selection. */
   onColors: () => void;
+  /** The host's to-do actions, last, while the selection lies within one to-do; null for none. */
+  todoActions: TodoActions | null;
   translate: EditorTranslate;
 }
 
@@ -51,7 +55,8 @@ const shouldShow: NonNullable<BubbleMenuProps['shouldShow']> = ({ editor, elemen
 
 /**
  * The selection toolbar on desktop notes: Turn into, Bold, Italic, Underline,
- * Strikethrough, inline code, link and colors, over the selected text. It is
+ * Strikethrough, inline code, link and colors, over the selected text, and
+ * the host's to-do actions where it lies within one to-do. It is
  * for a mouse; the dock above the editor has all of it for a keyboard, and
  * Tab from the text reaches it too (it comes right after the text).
  *
@@ -61,7 +66,15 @@ const shouldShow: NonNullable<BubbleMenuProps['shouldShow']> = ({ editor, elemen
  * the drag ends, or once a keyboard selection rests. Each button keeps the
  * selection and focus in the text; Escape in the toolbar goes back to it.
  */
-export function BubbleToolbar({ editor, capabilities, allowed, onLink, onColors, translate: t }: BubbleToolbarProps) {
+export function BubbleToolbar({
+  editor,
+  capabilities,
+  allowed,
+  onLink,
+  onColors,
+  todoActions,
+  translate: t,
+}: BubbleToolbarProps) {
   const [row, setRow] = useState<'marks' | 'blocks'>('marks');
   const [dragging, setDragging] = useState(false);
   // Made once: a new one each render would make the menu dispatch an update.
@@ -202,6 +215,7 @@ export function BubbleToolbar({ editor, capabilities, allowed, onLink, onColors,
           <Icon name="format_color_text" />
         </DockButton>
       )}
+      {todoActions && <TodoActionButtons editor={editor} todo={todoActions} divided translate={t} />}
     </>
   );
 

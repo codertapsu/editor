@@ -23,4 +23,6 @@ export interface ProfileTools {
    * place while it is open. Without it, Mod-F stays the browser's.
    */
   find: boolean;
+  /** The host's to-do actions (EditorHost.todoActions), where it lends some: buttons while the caret is in a to-do. */
+  todoActions: boolean;
 }

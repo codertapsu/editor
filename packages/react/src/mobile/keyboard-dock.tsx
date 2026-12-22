@@ -25,6 +25,7 @@ import { stepState } from '../editor/steps.js';
 import { tabState } from '../editor/tabs.js';
 import { tableState } from '../editor/table.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
+import type { TodoActions } from '../use-todo-actions.js';
 
 import { CalloutRow } from './callout-row.js';
 import { CarouselRow } from './carousel-row.js';
@@ -41,6 +42,7 @@ import { followKeyboard } from './keyboard.js';
 import { StepsRow } from './steps-row.js';
 import { type TableDockRow, TableRows } from './table-rows.js';
 import { TabsRow } from './tabs-row.js';
+import { TodoActionButtons } from './todo-action-buttons.js';
 
 /**
  * Text alignments the Aa row offers; left is the default, stored as none.
@@ -173,6 +175,8 @@ interface DockProps {
   pendingRow: 'table' | 'carousel' | 'chip' | null;
   /** The pending row is up: it is not asked for again. */
   onPendingRowShown: () => void;
+  /** The host's to-do actions, after the list buttons while the caret is in a to-do; null for none. */
+  todoActions: TodoActions | null;
   translate: EditorTranslate;
 }
 
@@ -221,6 +225,7 @@ export function KeyboardDock({
   onAddImageSlide,
   pendingRow,
   onPendingRowShown,
+  todoActions,
   translate: t,
 }: DockProps) {
   const state = useEditorState({
@@ -595,8 +600,9 @@ export function KeyboardDock({
   ];
 
   // The block's buttons; then what adds or turns a block ("+", Aa, the lists,
-  // in common use), then the marks. No divider between the two: B and I then
-  // stay on screen at 360px in a composer, a bottom sheet's (326px) included.
+  // in common use, and in a to-do the host's actions for it), then the marks.
+  // No divider between the two: B and I then stay on screen at 360px in a
+  // composer, a bottom sheet's (326px) included.
   const textRow = (
     <>
       {blockButtons}
@@ -612,6 +618,7 @@ export function KeyboardDock({
         </DockButton>
       )}
       {lists}
+      {todoActions && <TodoActionButtons editor={editor} todo={todoActions} translate={t} />}
       <DockButton
         label={t('rich-editor.bold', 'Bold')}
         keys={chordsFor('bold')}

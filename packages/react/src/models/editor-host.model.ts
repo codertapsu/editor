@@ -7,6 +7,7 @@ import type { HistoryProvider } from './history-provider.model.js';
 import type { ImagePolicy } from './image-policy.model.js';
 import type { ReferenceKind } from './reference-kind.model.js';
 import type { ReferenceProvider } from './reference-provider.model.js';
+import type { TodoAction } from './todo-action.model.js';
 import type { UploadOptions } from './upload-options.model.js';
 
 /**
@@ -113,4 +114,14 @@ export interface EditorHost {
    * Without it, a chip has no Open.
    */
   openReference?: (reference: { kind: string; id: string }) => void;
+  /**
+   * What the host does with a to-do, each a button with its own label (a
+   * task made of it, a reminder): offered while the editor takes edits and
+   * the caret is in a to-do item, beside the list buttons in the dock, and
+   * on a note with a mouse over a selection within one. Each runs inside
+   * the tap, with the to-do's own line as text, its chips and whether it is
+   * ticked; a chip it gives back goes at the end of that line, as one step
+   * of Undo. Without it, or empty, no to-do shows any.
+   */
+  todoActions?: readonly TodoAction[];
 }

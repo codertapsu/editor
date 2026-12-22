@@ -1906,6 +1906,32 @@ $host: ".zre-host" !default;
   white-space: nowrap;
 }
 
+// An action at work (a host's to-do action): unavailable meanwhile, it
+// reads as working rather than greyed out, in the accent, its icon
+// pulsing; still where motion is unwelcome.
+.zre-dock__button[aria-busy="true"] {
+  color: var(--ze-accent, #2563eb);
+  cursor: progress;
+  opacity: 1;
+
+  .zre-icon {
+    animation: zre-busy 0.9s ease-in-out infinite alternate;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .zre-icon {
+      opacity: 0.5;
+      animation: none;
+    }
+  }
+}
+
+@keyframes zre-busy {
+  to {
+    opacity: 0.3;
+  }
+}
+
 // After the name of a button that swaps in a row of more actions.
 .zre-dock__opens.zre-icon {
   margin-inline-start: -2px;
