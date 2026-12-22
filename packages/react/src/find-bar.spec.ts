@@ -533,4 +533,79 @@ describe('the find bar', () => {
       '168px',
     );
   });
+
+  it("tells the host it is editing while the bar shows on a phone, so the host's bottom bar stays away", async () => {
+    touchScreen();
+    const onEditingChange = vi.fn();
+    await mount({ defaultValue: doc('một hai'), onEditingChange });
+    tiptap().commands.focus();
+    await until(() => button('More options') !== null);
+    button('More options')!.click();
+    await until(() => document.querySelector('[data-item="find"]') !== null);
+    document.querySelector<HTMLElement>('[data-item="find"]')!.click();
+    await until(() => field() !== null);
+    await find('hai', '1/1');
+
+    // The field has focus, not the text, and no dock shows: the bar alone keeps the host's bar away.
+    expect(tiptap().view.hasFocus()).toBe(false);
+    expect(document.querySelector('.zre-dock')).toBeNull();
+    await pause(50);
+    expect(onEditingChange.mock.lastCall).toEqual([true]);
+  });
+
+  it('keeps the scroll margin clear of the bar on a phone, as it grows with the replace row', async () => {
+    touchScreen();
+    await open('một hai ba hai');
+    expect(bar()!.classList.contains('zre-find--keyboard')).toBe(true);
+    await find('hai', '1/2');
+    const bottom = () => (tiptap().view.props.scrollMargin as { bottom: number } | undefined)?.bottom;
+
+    // The bar's two rows of the dock's height over the keyboard, and room above them.
+    await until(() => bottom() === 2 * 56 + 24);
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+    await until(() => bottom() === 3 * 56 + 24);
+  });
+
+  it('keeps Escape in the bar from a dialog around the editor, which would close on it', async () => {
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.appendChild(element);
+    const heard: string[] = [];
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        heard.push(event.key);
+      }
+    });
+    try {
+      await open('một hai');
+      await find('hai', '1/1');
+      press(field()!, 'Escape');
+      await until(() => bar() === null);
+      expect(heard).toEqual([]);
+    } finally {
+      dialog.remove();
+    }
+  });
+
+  it("keeps Escape's keyup from the host, whose overlays close on it, once", async () => {
+    const heard: string[] = [];
+    const hear = (event: KeyboardEvent) => heard.push(event.key);
+    document.addEventListener('keyup', hear);
+    try {
+      await open('một hai');
+      press(field()!, 'Escape');
+      await until(() => bar() === null);
+      // The key let go: the keyup comes to the text, which has focus again.
+      const keyup = () => tiptap().view.dom.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+      keyup();
+      expect(heard).toEqual([]);
+      // The next one is the host's again.
+      keyup();
+      expect(heard).toEqual(['Escape']);
+    } finally {
+      document.removeEventListener('keyup', hear);
+    }
+  });
 });
