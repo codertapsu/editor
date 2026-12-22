@@ -814,6 +814,17 @@ describe('withoutLocation', () => {
     }
   });
 
+  it('fails closed on a HEIF picture in the short form, its picture and its metadata in one box', async () => {
+    // Of the mif3 brand, and compatible with brands of a picture, as such a file says: after its file
+    // type, one mini box and no meta, where it was taken in it with the rest of its metadata. Blanked
+    // as any other box is, it would go as a picture of nothing.
+    const short = picture('ngắn.avif', 'image/avif', [
+      ...box('ftyp', ascii('mif3\0\0\0\0avifmif1')),
+      ...box('mini', gpsExif('II')),
+    ]);
+    await expect(withoutLocation(short)).resolves.toBeNull();
+  });
+
   it('looks through a picture in one pass, as soon whatever its bytes: made of what starts each pattern it looks for', async () => {
     // 16 MB of the byte five of its patterns start with: looked for one at a time, seconds.
     const bytes = new Uint8Array(16 * 1024 * KB).fill(0x68);

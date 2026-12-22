@@ -215,11 +215,12 @@ included.
 
 A picture the editor cannot read that way fails closed, whatever its bytes show, since its metadata may
 be compressed or laid out where no look finds it: one in a container the editor does not read (a JPEG
-XL, a BigTIFF, a JPEG 2000, a HEIF file with a track, or of no picture's brand), one not as its format
-has it, one that still holds something that may say where it was taken where the reads do not look (a
-comment, a thumbnail's own Exif), and one that would take more work to read than any picture needs. It
-is encoded again where the browser can decode it, even when it moves or comes out larger (at its own
-size, sent as a file), and where the browser cannot, it is refused, and the notice names it.
+XL, a BigTIFF, a JPEG 2000, a HEIF file with a track or a `mini` box, or of no picture's brand), one
+not as its format has it, one that still holds something that may say where it was taken where the
+reads do not look (a comment, a thumbnail's own Exif), and one that would take more work to read than
+any picture needs. It is encoded again where the browser can decode it, even when it moves or comes out
+larger (at its own size, sent as a file), and where the browser cannot, it is refused, and the notice
+names it.
 `imagePolicy: { unreadable: 'send' }` sends such a picture as it was picked instead. Only a BMP or an
 ICO picture goes as it is in a container the editor does not read, since their formats hold no
 metadata; should its bytes show some all the same, it fails closed too.

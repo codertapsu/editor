@@ -66,19 +66,19 @@ export interface ImagePolicy {
   type?: 'image/jpeg' | 'image/webp';
   /**
    * What becomes of a picture the editor cannot read to take out where it
-   * was taken, whatever its bytes show, since its metadata may be
-   * compressed or laid out where no look finds it: one in a container the
-   * editor does not read (a JPEG XL, a BigTIFF, a JPEG 2000, a HEIF file
-   * with a track), one not as its format has it, one that still holds
-   * something that may say where it was taken where the reads do not look
-   * (a comment, a thumbnail's own Exif), and one that would take more work
-   * to read than any picture needs. 'refuse', when left out, fails closed:
-   * it is encoded again where the browser can decode it, which leaves all
-   * its metadata behind, and where it cannot, it is refused, with a notice
-   * that names it, and never reaches the host's `upload`. 'send' sends it as
-   * it was picked instead, where it was taken included. A BMP or an ICO
-   * picture, whose formats hold no metadata, goes as it is, unless its
-   * bytes show some.
+   * was taken, whatever its bytes show, since its metadata may be compressed
+   * or laid out where no look finds it: one in a container the editor does
+   * not read (a JPEG XL, a BigTIFF, a JPEG 2000, a HEIF file with a track or
+   * a mini box), one not as its format has it, one that still holds
+   * something that may say where it was taken where the reads do not look (a
+   * comment, a thumbnail's own Exif), and one that would take more work to
+   * read than any picture needs. 'refuse', when left out, fails closed: it
+   * is encoded again where the browser can decode it, which leaves all its
+   * metadata behind, and where it cannot, it is refused, with a notice that
+   * names it, and never reaches the host's `upload`. 'send' sends it as it
+   * was picked instead, where it was taken included. A BMP or an ICO
+   * picture, whose formats hold no metadata, goes as it is, unless its bytes
+   * show some.
    */
   unreadable?: 'refuse' | 'send';
 }

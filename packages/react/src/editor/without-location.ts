@@ -609,7 +609,8 @@ function boxesIn(bytes: Uint8Array, view: DataView, from: number, to: number, wo
  * blanked so too, made free space of zeros: a motion photo's video goes,
  * and so does a maker's data. Any other way an item may be built, or
  * stored, cannot be read here; nor can a file of no picture's brand
- * (HEIF_BRANDS), or one with a track (a sequence of pictures, a video).
+ * (HEIF_BRANDS), one with a track (a sequence of pictures, a video), or a
+ * picture in the short form (mini: its picture and its metadata in one box).
  */
 function cleanHeif(bytes: Bytes, work: Work): Cleaned {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -624,7 +625,10 @@ function cleanHeif(bytes: Bytes, work: Work): Cleaned {
   }
   need(image);
   // A track (moov), a sequence's of pictures or a video's, has metadata of its own, which no read here looks at.
-  need(!top.some((box) => box.type === 'moov'));
+  // A picture in the short form (mini, of the mif3 brand) has its picture and its metadata in that one box,
+  // with no meta: none of it is read here either, and blanked as any other box is, it would go as a picture
+  // of nothing.
+  need(!top.some((box) => box.type === 'moov' || box.type === 'mini'));
   let changed = false;
   for (const box of top) {
     if (!HEIF_BOXES.has(box.type)) {
@@ -870,11 +874,12 @@ function strayLocation(bytes: Uint8Array, work: Work, read: ReadonlySet<number> 
  * `file` itself when there was nothing to take out. Null, so that it may not
  * go as it is, whenever that cannot be told: its container is one the
  * editor does not read (a JPEG XL, a BigTIFF, a JPEG 2000, a HEIF file with
- * a track, or of no picture's brand), or not as its format has it; reading
- * it took more work than any picture needs (WORK, EXTENTS); or it still
- * holds something that may say where it was taken somewhere it was not read
- * (`strayLocation`). Whatever its bytes show or not: metadata may be
- * compressed, or laid out where no look finds it. Never rejects.
+ * a track or a mini box, or of no picture's brand), or not as its
+ * format has it; reading it took more work than any picture needs (WORK,
+ * EXTENTS); or it still holds something that may say where it was taken
+ * somewhere it was not read (`strayLocation`). Whatever its bytes show or
+ * not: metadata may be compressed, or laid out where no look finds it.
+ * Never rejects.
  */
 export async function withoutLocation(file: File): Promise<File | null> {
   try {
