@@ -35,6 +35,7 @@ const VIETNAMESE = { noAccess: 'Không có quyền truy cập', done: 'hoàn th�
 
 interface Asked {
   ids: readonly string[];
+  signal: AbortSignal;
   answer: (states: Record<string, ReferenceState>) => void;
   fail: () => void;
 }
@@ -43,14 +44,60 @@ interface Asked {
 function fakeProvider() {
   const asked: Asked[] = [];
   const resolve = vi.fn(
-    (ids: readonly string[]) =>
+    (ids: readonly string[], { signal }: { signal: AbortSignal }) =>
       new Promise<Record<string, ReferenceState>>((answer, reject) => {
-        asked.push({ ids: [...ids], answer, fail: () => reject(new Error('Offline')) });
+        asked.push({ ids: [...ids], signal, answer, fail: () => reject(new Error('Offline')) });
       }),
   );
   const provider: ReferenceProvider = { search: () => Promise.resolve([]), resolve };
 
   return { provider, asked, resolve };
+}
+
+/**
+ * From here on, each focus and visibilitychange listener runs in a task of
+ * its own, so the microtasks one queues run before the next listener is
+ * called: as a browser runs the listeners of an event of its own, where
+ * dispatchEvent from a script runs them all first. Gives back the restore.
+ */
+function listenAsABrowserDoes(): () => void {
+  const { addEventListener: add, removeEventListener: remove } = EventTarget.prototype;
+  const tasks = new WeakMap<EventListener, EventListener>();
+  const own = (type: string, listener: EventListenerOrEventListenerObject | null) => {
+    if ((type !== 'focus' && type !== 'visibilitychange') || typeof listener !== 'function') {
+      return listener;
+    }
+    let task = tasks.get(listener);
+    if (!task) {
+      task = function (this: EventTarget, event: Event) {
+        setTimeout(() => listener.call(this, event), 0);
+      };
+      tasks.set(listener, task);
+    }
+
+    return task;
+  };
+  const adding = vi.spyOn(EventTarget.prototype, 'addEventListener').mockImplementation(function (
+    this: EventTarget,
+    type,
+    listener,
+    options,
+  ) {
+    add.call(this, type, own(type, listener), options);
+  });
+  const removing = vi.spyOn(EventTarget.prototype, 'removeEventListener').mockImplementation(function (
+    this: EventTarget,
+    type,
+    listener,
+    options,
+  ) {
+    remove.call(this, type, own(type, listener), options);
+  });
+
+  return () => {
+    adding.mockRestore();
+    removing.mockRestore();
+  };
 }
 
 describe('chips in the editor', () => {
@@ -406,5 +453,248 @@ describe('chips in the editor', () => {
     expect(chips()[0]?.hasAttribute('role')).toBe(false);
     expect(chips()[0]?.hasAttribute('tabindex')).toBe(false);
     expect(opened).not.toHaveBeenCalled();
+  });
+
+  describe('as what resolve said ages', () => {
+    // The page's clock, which answers age by; the date chips read `clock`.
+    beforeEach(() => {
+      vi.setSystemTime(new Date(2026, 11, 21, 10, 0));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+    const focus = () => editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+    const pageShown = () => document.dispatchEvent(new Event('visibilitychange'));
+    const NOTE = [
+      p(chip('task', 't-1', 'Ship'), text(' '), chip('task', 't-2', 'Secret plan'), text(' ')),
+      p(chip('note', 'n-1', 'Minutes')),
+    ];
+
+    /** A note with two tasks and a note, as resolve first answers. */
+    async function opened() {
+      const tasks = fakeProvider();
+      const notes = fakeProvider();
+      providers = { task: tasks.provider, note: notes.provider };
+      create(NOTE);
+      await asking(tasks.asked);
+      await asking(notes.asked);
+      tasks.asked[0]?.answer({ 't-1': { access: true, label: 'Ship it', status: 'open' }, 't-2': { access: false } });
+      notes.asked[0]?.answer({ 'n-1': { access: true, label: 'Meeting minutes' } });
+      await settle();
+      expect(shown()).toEqual(['Ship it', 'Không có quyền truy cập', 'Meeting minutes']);
+
+      return { tasks, notes };
+    }
+
+    it('asks nothing again within the minute: not for a note drawn again, nor at focus or the page shown again', async () => {
+      const { tasks, notes } = await opened();
+      later(59_000);
+      editor.destroy();
+      create(NOTE);
+      // Drawn from what resolve said, at once.
+      expect(shown()).toEqual(['Ship it', 'Không có quyền truy cập', 'Meeting minutes']);
+      focus();
+      pageShown();
+      await settle();
+
+      expect(tasks.resolve).toHaveBeenCalledTimes(1);
+      expect(notes.resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it('draws a note opened again a minute on as resolve said, and asks again once per kind', async () => {
+      const { tasks, notes } = await opened();
+      later(61_000);
+      editor.destroy();
+      create(NOTE);
+
+      // No flicker: what resolve said is drawn at once, as the chips ask again.
+      expect(shown()).toEqual(['Ship it', 'Không có quyền truy cập', 'Meeting minutes']);
+      await settle();
+      expect(tasks.asked.map((call) => call.ids)).toEqual([
+        ['t-1', 't-2'],
+        ['t-1', 't-2'],
+      ]);
+      expect(notes.asked.map((call) => call.ids)).toEqual([['n-1'], ['n-1']]);
+
+      tasks.asked[1]?.answer({
+        't-1': { access: true, label: 'Ship it', status: 'done' },
+        't-2': { access: true, label: 'Secret plan' },
+      });
+      notes.asked[1]?.answer({ 'n-1': { access: true, label: 'Meeting minutes' } });
+      await settle();
+      expect(shown()).toEqual(['Ship it, hoàn thành', 'Secret plan', 'Meeting minutes']);
+    });
+
+    it('asks again at the editor’s focus once an answer is a minute old, and at the page shown again', async () => {
+      const { tasks, notes } = await opened();
+      later(61_000);
+      focus();
+      await settle();
+      expect(tasks.asked.map((call) => call.ids)).toEqual([
+        ['t-1', 't-2'],
+        ['t-1', 't-2'],
+      ]);
+      expect(notes.asked.map((call) => call.ids)).toEqual([['n-1'], ['n-1']]);
+      tasks.asked[1]?.answer({ 't-1': { access: true, label: 'Ship it' }, 't-2': { access: false } });
+      notes.asked[1]?.answer({ 'n-1': { access: true, label: 'Meeting minutes' } });
+      await settle();
+
+      // A minute on again, the page hidden asks nothing, and shown again asks once per kind.
+      later(61_000);
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      pageShown();
+      await settle();
+      expect(tasks.resolve).toHaveBeenCalledTimes(2);
+      hidden.mockRestore();
+      pageShown();
+      await settle();
+      expect(tasks.asked[2]?.ids).toEqual(['t-1', 't-2']);
+      expect(notes.asked[2]?.ids).toEqual(['n-1']);
+    });
+
+    it('keeps drawing the old answer while it is asked for again, and where that fails, until the new one comes', async () => {
+      const { tasks } = await opened();
+      later(61_000);
+      focus();
+      await settle();
+      expect(tasks.resolve).toHaveBeenCalledTimes(2);
+      expect(shown()).toEqual(['Ship it', 'Không có quyền truy cập', 'Meeting minutes']);
+      tasks.asked[1]?.fail();
+      await settle();
+      expect(shown()).toEqual(['Ship it', 'Không có quyền truy cập', 'Meeting minutes']);
+
+      // Still stale: the next need asks again, and the chips draw what it says.
+      focus();
+      await settle();
+      expect(tasks.resolve).toHaveBeenCalledTimes(3);
+      tasks.asked[2]?.answer({
+        't-1': { access: true, label: 'Ship it', status: 'done' },
+        't-2': { access: true, label: 'Secret plan', status: 'open' },
+      });
+      await settle();
+      expect(shown()).toEqual(['Ship it, hoàn thành', 'Secret plan', 'Meeting minutes']);
+      const [done, granted] = chips();
+      expect(classes(done)).toEqual(['zre-chip--task', 'zre-chip--done']);
+      expect(classes(granted)).toEqual(['zre-chip--task']);
+    });
+
+    it('draws nothing anew as an answer turns a minute old, nor when the one asked for again says the same', async () => {
+      const { tasks, notes } = await opened();
+      /** Every chip with what it holds, and the classes it has: kept as they are while nothing changes. */
+      const drawn = () => chips().flatMap((each) => [each, ...each.childNodes]);
+      const before = drawn();
+      const looks = chips().map((each) => each.className);
+      const same = () => {
+        const now = drawn();
+        expect(now).toHaveLength(before.length);
+        now.forEach((node, index) => expect(node).toBe(before[index]));
+        expect(chips().map((each) => each.className)).toEqual(looks);
+      };
+
+      // Stale, with no need yet: nothing asked, nothing drawn.
+      later(61_000);
+      await settle();
+      expect(tasks.resolve).toHaveBeenCalledTimes(1);
+      same();
+
+      // Asked again at a need, and answered as before: the chips are left as they were.
+      focus();
+      await settle();
+      tasks.asked[1]?.answer({ 't-1': { access: true, label: 'Ship it', status: 'open' }, 't-2': { access: false } });
+      notes.asked[1]?.answer({ 'n-1': { access: true, label: 'Meeting minutes' } });
+      await settle();
+      expect(tasks.resolve).toHaveBeenCalledTimes(2);
+      same();
+    });
+
+    it('makes no second call at a need while its call is on its way, nor aborts that one', async () => {
+      const tasks = fakeProvider();
+      providers = { task: tasks.provider };
+      create([p(chip('task', 't-1', 'Ship'))]);
+      await asking(tasks.asked);
+      focus();
+      pageShown();
+      await settle();
+
+      expect(tasks.resolve).toHaveBeenCalledTimes(1);
+      expect(tasks.asked[0]?.signal.aborted).toBe(false);
+      tasks.asked[0]?.answer({ 't-1': { access: true, label: 'Ship it' } });
+      await settle();
+      expect(shown()).toEqual(['Ship it']);
+    });
+
+    it('asks once per kind for an editor’s chips at a focus the browser fires, however many chips', async () => {
+      const restore = listenAsABrowserDoes();
+      try {
+        const tasks = fakeProvider();
+        providers = { task: tasks.provider };
+        const ids = Array.from({ length: 12 }, (_, index) => `t-${index + 1}`);
+        create([p(...ids.flatMap((id) => [chip('task', id, id), text(' ')]))]);
+        await asking(tasks.asked);
+        tasks.asked[0]?.answer(Object.fromEntries(ids.map((id) => [id, { access: true, label: `Task ${id}` }])));
+        await settle();
+
+        later(61_000);
+        focus();
+        await vi.waitFor(() => expect(tasks.asked).toHaveLength(2));
+        await settle();
+        await settle();
+        expect(tasks.asked[1]?.ids).toEqual(ids);
+        expect(tasks.asked).toHaveLength(2);
+      } finally {
+        restore();
+      }
+    });
+
+    it('asks once per kind for every editor’s chips when the browser shows the page again', async () => {
+      const restore = listenAsABrowserDoes();
+      const other = { current: null as Editor | null };
+      try {
+        const tasks = fakeProvider();
+        providers = { task: tasks.provider };
+        create([p(chip('task', 't-1', 'Ship'))]);
+        other.current = new Editor({
+          element: document.body.appendChild(document.createElement('div')),
+          extensions: createSchemaExtensions({
+            extend: {
+              mention: (mention) =>
+                withChipView(mention, {
+                  provider: (kind) => providers[kind],
+                  locale: () => locale,
+                  words: () => words,
+                  pressed: () => undefined,
+                  open: () => undefined,
+                  canOpen: () => false,
+                }),
+            },
+          }),
+          content: { type: 'doc', content: [p(chip('task', 't-2', 'Plan'))] },
+        });
+        await asking(tasks.asked);
+        await settle();
+        expect(tasks.asked.map((call) => call.ids)).toEqual([['t-1', 't-2']]);
+        tasks.asked[0]?.answer({
+          't-1': { access: true, label: 'Ship it' },
+          't-2': { access: true, label: 'Plan it' },
+        });
+        await settle();
+
+        later(61_000);
+        pageShown();
+        await vi.waitFor(() => expect(tasks.asked).toHaveLength(2));
+        await settle();
+        await settle();
+        expect(tasks.asked.map((call) => call.ids)).toEqual([
+          ['t-1', 't-2'],
+          ['t-1', 't-2'],
+        ]);
+      } finally {
+        other.current?.destroy();
+        restore();
+      }
+    });
   });
 });

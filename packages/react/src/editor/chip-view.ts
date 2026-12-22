@@ -70,8 +70,8 @@ export const knownState = (provider: ReferenceProvider, kind: ReferenceKind, id:
 
 /**
  * awaitReference, its chunk loaded first if need be: an answer known by
- * then (a pasted link's, which loads the chunk itself) is told at once. The
- * function returned stops waiting.
+ * then (a pasted link's, which loads the chunk itself) is told at once, and
+ * asked for again if stale. The function returned stops waiting.
  */
 function awaitState(
   provider: ReferenceProvider,
@@ -92,9 +92,8 @@ function awaitState(
       const known = code.knownReference(provider, kind, id);
       if (known) {
         listener(known);
-      } else {
-        stop = code.awaitReference(provider, kind, id, listener);
       }
+      stop = code.awaitReference(provider, kind, id, listener);
     },
     () => {
       if (!stopped) {
@@ -199,21 +198,26 @@ const sameLook = (a: Look | null, b: Look) =>
 // inside it, nor starts a selection from it, and its tap is its own.
 const OWN_EVENTS: ReadonlySet<string> = new Set(['pointerdown', 'mousedown', 'mouseup', 'touchstart', 'click']);
 
-// Each editor's chip views, told when the editor starts or stops taking
-// edits (chipLinksPlugin): ProseMirror draws no node view again for that.
+// Each editor's chip views, told what ProseMirror draws no node view again
+// for (chipViewsPlugin): the editor starting or stopping taking edits, and
+// each need for what resolve says.
 const chipViews = new WeakMap<EditorView, Set<ChipView>>();
+
+// The editors on the page, whose chips the page shown again is a need for.
+const editors = new Set<EditorView>();
 
 /**
  * A chip in the editor, drawn by its kind with a node view, no React per chip:
  *
  * - a person: "@Name", as editor-core's HTML writes it;
  * - a task or a note: its icon and its label. With the host's resolve, the
- *   label and status it gives now, once it gives them (reference-states.ts),
- *   and the stored label until then: a task done is struck through, a
- *   closed one muted, both said to a screen reader too, and one the reader
- *   has no access to reads "No access". What resolve says is drawn only,
- *   never written into the document: every reader would rewrite it, and in
- *   a shared note one without access would erase the title;
+ *   label and status it gave last (reference-states.ts), asked for again at
+ *   the chip's next need once a minute old, and the stored label until it
+ *   first gives them: a task done is struck through, a closed one muted,
+ *   both said to a screen reader too, and one the reader has no access to
+ *   reads "No access". What resolve says is drawn only, never written into
+ *   the document: every reader would rewrite it, and in a shared note one
+ *   without access would erase the title;
  * - a date: its icon and its day as formatDateLabel draws it now ("Ngày
  *   mai"), not the absolute label it stored; overdue in the error colour,
  *   and said so, on an unticked to-do's own line once the day has passed
@@ -239,7 +243,6 @@ class ChipView implements NodeView {
   private state: ReferenceState | undefined;
   private day: ChipDay | null;
   private stopAsking: () => void = () => undefined;
-  private stopWaiting: () => void = () => undefined;
   private readonly stopLanguage: () => void;
   // Set by a touch on the chip while the keyboard is down: the tap keeps it
   // down. `asked`: the touch is what asked for no keyboard, and a scroll
@@ -284,51 +287,30 @@ class ChipView implements NodeView {
   }
 
   /**
-   * Asks the kind's provider what the chip points at now, unless it is
-   * known. A failed ask waits for the next need, the editor's focus or the
-   * page shown again, and asks once more then: never in a loop.
+   * Asks the kind's provider what the chip points at now, unless it said so
+   * less than a minute ago (reference-states): as the chip is drawn, and at
+   * each need after it, the editor's focus or the page shown again
+   * (chipViewsPlugin). Meanwhile the chip draws what it said last, however
+   * old, so nothing flickers; a new answer is drawn as it comes, and a call
+   * that fails keeps the old one, asked for again at the next need: never
+   * in a loop.
    */
-  private ask(): void {
+  public ask(): void {
     const kind = this.kind;
     const id = this.id;
     const provider = isReferenceKind(kind) && id ? this.options.provider(kind) : undefined;
     if (typeof provider?.resolve !== 'function' || !isReferenceKind(kind)) {
       return;
     }
-    const known = knownState(provider, kind, id);
-    if (known) {
-      this.state = known;
-
-      return;
-    }
-    this.stopAsking = awaitState(provider, kind, id, (state) => {
-      this.stopAsking = () => undefined;
-      if (state) {
-        this.state = state;
-        this.render();
-      } else {
-        this.waitForNextNeed();
-      }
-    });
-  }
-
-  private waitForNextNeed(): void {
-    const again = () => {
-      if (document.visibilityState === 'hidden') {
-        return;
-      }
-      this.stopWaiting();
-      this.ask();
-      // Known meanwhile (another chip of it, another editor): drawn at once.
+    this.state = knownState(provider, kind, id);
+    const before = this.stopAsking;
+    this.stopAsking = awaitState(provider, kind, id, () => {
+      this.state = knownState(provider, kind, id);
       this.render();
-    };
-    this.view.dom.addEventListener('focus', again);
-    document.addEventListener('visibilitychange', again);
-    this.stopWaiting = () => {
-      this.view.dom.removeEventListener('focus', again);
-      document.removeEventListener('visibilitychange', again);
-      this.stopWaiting = () => undefined;
-    };
+    });
+    // The ask before is let go of only now: a call on its way for the chip
+    // is waited for still, not aborted and made again.
+    before();
   }
 
   /** What the chip shows now, by its kind. */
@@ -490,7 +472,6 @@ class ChipView implements NodeView {
     this.day = chipDayIn(decorations);
     if (other) {
       this.stopAsking();
-      this.stopWaiting();
       this.state = undefined;
       this.ask();
     }
@@ -510,30 +491,63 @@ class ChipView implements NodeView {
 
   public destroy(): void {
     this.stopAsking();
-    this.stopWaiting();
     this.stopLanguage();
     chipViews.get(this.view)?.delete(this);
   }
 }
 
 /**
- * Tells an editor's chips when it starts or stops taking edits, which
- * ProseMirror draws no node view again for: a chip that opens is a link
- * only while the editor takes none (ChipView). Its chips may be drawn
- * before the editor's plugins say it takes none: told then too.
+ * A need for what resolve says, told to every chip of an editor from one
+ * listener (chipViewsPlugin): each asks again where its answer is stale,
+ * all in one call per kind, and draws what is known now, another editor's
+ * new answer say. A browser runs what one listener queued before it calls
+ * the next, so a listener per chip would make a call per chip.
  */
-function chipLinksPlugin(): Plugin {
+function need(view: EditorView): void {
+  if (document.visibilityState === 'hidden') {
+    return;
+  }
+  chipViews.get(view)?.forEach((chip) => {
+    chip.ask();
+    chip.render();
+  });
+}
+
+/** The page shown again: one need for every editor's chips. */
+const pageShown = () => editors.forEach(need);
+
+/**
+ * Tells an editor's chips what ProseMirror draws no node view again for.
+ * That it starts or stops taking edits: a chip that opens is a link only
+ * while the editor takes none (ChipView), and its chips may be drawn before
+ * the editor's plugins say it takes none, so they are told then too. And
+ * each need for what resolve says (ChipView.ask): the editor's focus, and
+ * the page shown again, which is one need for every editor's.
+ */
+function chipViewsPlugin(): Plugin {
   return new Plugin({
     view: (view) => {
       let editable = view.editable;
       const tell = () => chipViews.get(view)?.forEach((chip) => chip.render());
+      const focused = () => need(view);
       tell();
+      editors.add(view);
+      view.dom.addEventListener('focus', focused);
+      // One listener for the page: the same one added again is not added twice.
+      document.addEventListener('visibilitychange', pageShown);
 
       return {
         update: () => {
           if (view.editable !== editable) {
             editable = view.editable;
             tell();
+          }
+        },
+        destroy: () => {
+          editors.delete(view);
+          view.dom.removeEventListener('focus', focused);
+          if (editors.size === 0) {
+            document.removeEventListener('visibilitychange', pageShown);
           }
         },
       };
@@ -544,7 +558,8 @@ function chipLinksPlugin(): Plugin {
 /**
  * editor-core's mention node drawn by ChipView, today read for its date
  * chips (chipDaysPlugin), and its chips told when the editor starts or
- * stops taking edits (chipLinksPlugin).
+ * stops taking edits, and of each need for what resolve says
+ * (chipViewsPlugin).
  */
 export function withChipView(mention: AnyExtension, options: ChipViewOptions): AnyExtension {
   return (mention as TiptapNode).extend({
@@ -552,7 +567,7 @@ export function withChipView(mention: AnyExtension, options: ChipViewOptions): A
       return ({ node, view, getPos, decorations }) => new ChipView(node, view, getPos, decorations, options);
     },
     addProseMirrorPlugins() {
-      return [...(this.parent?.() ?? []), chipDaysPlugin(options.now ?? (() => new Date())), chipLinksPlugin()];
+      return [...(this.parent?.() ?? []), chipDaysPlugin(options.now ?? (() => new Date())), chipViewsPlugin()];
     },
   });
 }

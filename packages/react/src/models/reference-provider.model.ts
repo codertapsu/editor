@@ -18,13 +18,14 @@ export interface ReferenceProvider {
   search(query: string, options: { signal: AbortSignal }): Promise<ReferenceItem[]>;
   /**
    * The state of each id asked, by id: an id left out keeps its stored
-   * label, and is not asked about again while the page is open. The editor
-   * asks once for every chip of this kind it draws at the same moment, up to
-   * 100 ids a call, only for ids it does not know yet, and keeps each answer
-   * for the page's life; a call that fails is asked again on the next need
-   * (focus coming back, the page shown again), never in a loop. `signal`
-   * aborts once no chip waits for the answer. Without it, chips show their
-   * stored labels.
+   * label. The editor asks once for every chip of this kind it draws at the
+   * same moment, up to 100 ids a call, only for ids it has no answer for
+   * from the last minute. An older answer, an id left out included, is
+   * asked for again at its chip's next need (drawn again, focus coming back,
+   * the page shown again), and the chip shows it until the new one comes,
+   * or on where that call fails. A call that fails is asked again at the
+   * next need, never in a loop. `signal` aborts once no chip waits for the
+   * answer. Without it, chips show their stored labels.
    */
   resolve?(ids: readonly string[], options: { signal: AbortSignal }): Promise<Record<string, ReferenceState>>;
   /**
