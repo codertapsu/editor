@@ -111,7 +111,9 @@ export default [
   entry('@codertapsu/editor-render/image-viewer', 'packages/render/dist/esm/image-viewer.js', '3.25 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
-  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '68 kB', { entry: ['index'] }),
+  // The counts and find and replace, together, take the first load past 68 kB, to 68.29 kB: raised by
+  // the second of them to land, find and replace, to what it measures with both plus about 1 kB.
+  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '69.3 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // and the counts' parts, and find and replace, add code that loads later, in the chunks below:
   // raised with each, to what it measures with them plus about 1 kB.
