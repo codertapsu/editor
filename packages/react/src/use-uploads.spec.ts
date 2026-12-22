@@ -16,7 +16,7 @@ import {
 } from '@testing/picture-metadata';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { Collaboration } from '@tiptap/extension-collaboration';
-import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
 import { Awareness } from 'y-protocols/awareness';
 import { applyUpdate, Doc } from 'yjs';
@@ -788,6 +788,39 @@ describe('uploads in the editor', () => {
     ]);
     const { selection } = tiptap().state;
     expect(selection instanceof NodeSelection && selection.node.attrs['src']).toBe('https://example.com/2.png');
+  });
+
+  it('leaves the focus in a field of the page that took it while the picture uploaded, and scrolls nothing', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    // A field of the page's own, outside the editor.
+    const field = document.body.appendChild(document.createElement('input'));
+    onTestFinished(() => field.remove());
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    await pickFromSheet('image');
+    choose('image', [file('ảnh.png', 'image/png')]);
+    await until(() => asked.length === 1);
+    // The sheet's pick gives the text its focus back in an animation frame,
+    // which under load can come after the field took it, so the field takes
+    // it only once the text has it.
+    await until(() => tiptap().view.hasFocus());
+
+    // Someone goes to the field while it uploads, and leaves the editor's selection as it was: the
+    // picture, the last of those that came, is still selected once it is in.
+    field.focus();
+    const transactions: Transaction[] = [];
+    tiptap().on('transaction', ({ transaction }) => transactions.push(transaction));
+    asked[0]!.resolve('https://example.com/a.png');
+    await until(() => cards().length === 0);
+    // Past the frame in which the editor would take the focus back.
+    await pause(50);
+
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'p:Hai', 'image:https://example.com/a.png', 'p:']);
+    const { selection } = tiptap().state;
+    expect(selection instanceof NodeSelection && selection.node.attrs['src']).toBe('https://example.com/a.png');
+    expect(document.activeElement).toBe(field);
+    // The step that put it in, and every one after it, scrolled nothing.
+    expect(transactions.filter((one) => one.docChanged)).toHaveLength(1);
+    expect(transactions.filter((one) => one.scrolledIntoView)).toEqual([]);
   });
 
   it('puts pictures picked for a new image slider in one slider, in their order', async () => {
