@@ -204,7 +204,7 @@ export function insertTemplate(
       // Outside a list, a table or a slider: with no table around it, whether it holds one is no matter.
       const at =
         afterWhole(tr.doc, range.from, fragment) ??
-        insertPoint(tr.doc, range.from, (parent, index) => parent.canReplace(index, index, fragment), false);
+        insertPoint(tr.doc, range.from, (parent, from, to) => parent.canReplace(from, to, fragment), false);
       const gone = emptiedItem(tr.doc, range.from);
       if (!commands.insertContentAt({ from: at, to: at }, fragment, SAFE_INSERT)) {
         return false;

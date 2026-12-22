@@ -47,9 +47,17 @@ function outermost($pos: ResolvedPos, name: string): number {
  * of them (a template). Never into the middle of a line: the old editor's
  * "+" put a new block after the current one, and so does this. In an empty
  * line, `pos` itself, so the blocks take the line's place (Tiptap's
- * insertContentAt replaces an empty line). After a line with text, just
- * after that line, at the deepest level that takes the blocks there (`fits`,
- * asked of each level's node with the index they would go in at): still in a
+ * insertContentAt replaces an empty line), if they may stand in its place
+ * (`fits`, asked of the line's parent with the line's own index, from and
+ * to), or if the line may go without them: an empty slide of a carousel
+ * goes, and ProseMirror puts what may not be a slide after the carousel.
+ * Neither holds for a line its parent cannot do without, which only a line
+ * may take the place of: a collapsible section's title, a tab's or a
+ * step's, a list item's first line. Other blocks in its place would take
+ * the section or the item apart, so they go after the line, as after a
+ * line with text. After a line with text, just after that line, at the
+ * deepest level that takes the blocks there (`fits`, asked of each level's
+ * node with the index they would go in at, from and to alike): still in a
  * list item, a cell or a callout. Blocks with a table (`table`) never go
  * into a table: they go after the outermost one. Between blocks, `pos`
  * itself.
@@ -57,7 +65,7 @@ function outermost($pos: ResolvedPos, name: string): number {
 export function insertPoint(
   doc: ProseMirrorNode,
   pos: number,
-  fits: (parent: ProseMirrorNode, index: number) => boolean,
+  fits: (parent: ProseMirrorNode, from: number, to: number) => boolean,
   table: boolean,
 ): number {
   const $pos = doc.resolve(pos);
@@ -65,13 +73,23 @@ export function insertPoint(
   let depth = table ? outermost($pos, 'table') : 0;
   if (depth === 0) {
     const line = $pos.parent;
-    if (!line.isTextblock || (line.content.size === 0 && !line.type.spec.code)) {
+    if (!line.isTextblock) {
       return pos;
     }
     depth = $pos.depth;
+    const parent = $pos.node(depth - 1);
+    const index = $pos.index(depth - 1);
+    if (
+      line.content.size === 0 &&
+      !line.type.spec.code &&
+      (fits(parent, index, index + 1) || parent.canReplace(index, index + 1))
+    ) {
+      return pos;
+    }
   }
   for (; depth > 0; depth -= 1) {
-    if (fits($pos.node(depth - 1), $pos.index(depth - 1) + 1)) {
+    const index = $pos.index(depth - 1) + 1;
+    if (fits($pos.node(depth - 1), index, index)) {
       return $pos.after(depth);
     }
   }
@@ -81,7 +99,7 @@ export function insertPoint(
 
 /** Where a block of `type` inserted at `pos` goes (insertPoint). */
 export function blockInsertPoint(doc: ProseMirrorNode, pos: number, type: NodeType): number {
-  return insertPoint(doc, pos, (parent, index) => parent.canReplaceWith(index, index, type), type.name === 'table');
+  return insertPoint(doc, pos, (parent, from, to) => parent.canReplaceWith(from, to, type), type.name === 'table');
 }
 
 /**

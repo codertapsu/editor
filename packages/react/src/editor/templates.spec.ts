@@ -401,6 +401,22 @@ describe('a template put in', () => {
     );
   });
 
+  it("goes after a collapsible section from its title, never in the title's place once it is empty", () => {
+    const section = (title: string): JSONContent => ({
+      type: 'details',
+      attrs: { open: true },
+      content: [
+        title ? { type: 'detailsSummary', content: [text(title)] } : { type: 'detailsSummary' },
+        { type: 'detailsContent', content: [p('Inside')] },
+      ],
+    });
+    create(section('/temp'), p('End'));
+    // The section at 0, its title at 1: "/temp" from 2 to 7, taken out first.
+    expect(insertTemplate(editor as unknown as ReactEditor, RUN, { from: 2, to: 7 }, 2)).toBe(true);
+
+    expect(editor.getJSON()).toEqual(written(section(''), heading('Plan'), p('Monday'), p('End')));
+  });
+
   it('puts the caret at the end of what went in', () => {
     create(p('Before'), p('After'));
     put(3, RUN);

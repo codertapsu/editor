@@ -668,6 +668,26 @@ describe('templates, from "+" and "/"', () => {
       expect(blocks()).toEqual(written(...(WEEKLY.content ?? []), p('Notes '), ...(WEEKLY.content ?? [])));
     });
 
+    it('goes after a collapsible section from "/query" typed alone in its title, which stays', async () => {
+      const section = (title: JSONContent[]): JSONContent => ({
+        type: 'details',
+        attrs: { open: true },
+        content: [
+          { type: 'detailsSummary', content: title },
+          { type: 'detailsContent', content: [p('Inside')] },
+        ],
+      });
+      const { provider } = templatesOf();
+      const editor = await mount([section([]), p('End')], { templates: provider });
+      // The section at 0, its empty title at 1.
+      editor.commands.setTextSelection(2);
+      await slash(editor, '/temp');
+      await pick('weekly');
+      await insert();
+
+      expect(blocks()).toEqual(written(section([]), ...(WEEKLY.content ?? []), p('End')));
+    });
+
     it('leaves what was typed for it when the sheet closes without a template', async () => {
       const { provider } = templatesOf();
       const editor = await mount([p('Notes')], { templates: provider });

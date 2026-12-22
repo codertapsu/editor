@@ -96,6 +96,31 @@ describe('a block inserted where the caret is', () => {
     expect(outline()).toEqual({ doc: ['paragraph: Trước', 'image', 'paragraph: Sau'] });
   });
 
+  it('takes the place of an empty slide, and goes after the carousel when it may not be a slide', () => {
+    create({ type: 'carousel', content: [picture('a'), p()] }, p('Sau'));
+    editor.commands.setTextSelection(at('', 0));
+    insert({ type: 'heading', attrs: { level: 2 }, content: [text('Tiêu đề')] });
+
+    expect(outline()).toEqual({ doc: [{ carousel: ['image'] }, 'heading: Tiêu đề', 'paragraph: Sau'] });
+  });
+
+  it("never takes an empty title's place: it goes after the collapsible section, which keeps its title", () => {
+    create(
+      {
+        type: 'details',
+        attrs: { open: true },
+        content: [{ type: 'detailsSummary' }, { type: 'detailsContent', content: [p('Nội dung')] }],
+      },
+      p('Sau'),
+    );
+    editor.commands.setTextSelection(at('', 0));
+    insert(picture('a'));
+
+    expect(outline()).toEqual({
+      doc: [{ details: ['detailsSummary', { detailsContent: ['paragraph: Nội dung'] }] }, 'image', 'paragraph: Sau'],
+    });
+  });
+
   it('replaces nothing selected: text, or a picture selected whole', () => {
     create(p('Trước'), picture('a'), p('Sau'));
     editor.commands.setTextSelection({ from: at('Trước', 1), to: at('Trước', 4) });
