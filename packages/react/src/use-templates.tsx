@@ -18,7 +18,7 @@ type SheetCode = typeof import('./mobile/template-sheet.js');
  */
 let sheetCode: Promise<SheetCode> | null = null;
 
-function loadSheet(): Promise<SheetCode> {
+export function loadTemplateSheet(): Promise<SheetCode> {
   // Named for webpack, as the code highlighter's chunk is.
   sheetCode ??= import(/* webpackChunkName: "editor-templates" */ './mobile/template-sheet.js').catch(
     (error: unknown) => {
@@ -68,7 +68,7 @@ interface Opening {
  * The host's templates (EditorHost.templates), on the surfaces that offer
  * them (PROFILE_TOOLS): "+"'s Templates and "/"'s Template, while the editor
  * takes edits. Either opens the sheet at once, the dock out of the way, and
- * the sheet shows once its code is in (loadSheet); the template picked goes
+ * the sheet shows once its code is in (loadTemplateSheet); the template picked goes
  * in at the place "+" or "/" was opened at, followed through every change
  * made since (InsertPlace). If the code cannot load, the notice says so, the
  * "/query" typed for it goes, as every "/" command's does, and the next
@@ -108,7 +108,7 @@ export function useTemplates(editor: Editor | null, options: TemplatesOptions): 
       }
       held.current = place;
       setOpening({ place, provider });
-      loadSheet().then(
+      loadTemplateSheet().then(
         (code) => setSheet(() => code.TemplateSheet),
         () => {
           if (held.current !== place) {
