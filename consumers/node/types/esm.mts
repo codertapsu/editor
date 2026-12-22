@@ -10,10 +10,8 @@ import {
   formatDateLabel,
   isIsoDate,
   isOverdue,
-  parseDateQuery,
   textStats,
   type ContentConversion,
-  type DateCandidate,
   type DateOptions,
   type DocMention,
   type DocTodo,
@@ -24,6 +22,7 @@ import {
   type ZdocEnvelope,
 } from '@codertapsu/editor-core';
 import { readYDoc, type ReadYDoc } from '@codertapsu/editor-core/collab';
+import { parseDateQuery, type DateCandidate } from '@codertapsu/editor-core/date-query';
 import { docToMarkdown, markdownToDoc, type MarkdownImportOptions } from '@codertapsu/editor-core/markdown';
 import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codertapsu/editor-render';
 import { highlightCodeBlocks, type TokenRange } from '@codertapsu/editor-render/code-highlighter';

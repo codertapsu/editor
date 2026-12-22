@@ -2,7 +2,9 @@
 // converts and draws documents, and can import the editor (to render a page
 // that loads it in the browser) without it reaching for `window`.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   SCHEMA_VERSION,
@@ -17,10 +19,10 @@ import {
   formatDateLabel,
   isIsoDate,
   isOverdue,
-  parseDateQuery,
   textStats,
 } from '@codertapsu/editor-core';
 import { readYDoc, seedYDoc } from '@codertapsu/editor-core/collab';
+import { parseDateQuery } from '@codertapsu/editor-core/date-query';
 import { docToMarkdown, markdownToDoc } from '@codertapsu/editor-core/markdown';
 import { ENGLISH_TEXTS, renderRichContent, richContentTextsIn } from '@codertapsu/editor-render';
 import { highlightRanges } from '@codertapsu/editor-render/code-highlighter';
@@ -34,6 +36,25 @@ import * as Y from 'yjs';
 import sample from './sample.json' with { type: 'json' };
 
 const TEXT = 'Ghi chú\nXin chào thế giới\nMột\nconst x: number = 1;';
+
+/** The files an ES module loads up front, as installed: itself and its static imports, in turn. */
+function loadsUpFront(entry) {
+  const statics =
+    /(?:^|[\s;])(?:import|export)\s[^'";]*?\bfrom\s*['"](\.{1,2}\/[^'"]+)['"]|(?:^|[\s;])import\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+  const files = new Set();
+  const visit = (file) => {
+    if (files.has(file)) {
+      return;
+    }
+    files.add(file);
+    for (const [, from, bare] of readFileSync(file, 'utf8').matchAll(statics)) {
+      visit(resolve(dirname(file), from ?? bare));
+    }
+  };
+  visit(entry);
+
+  return files;
+}
 
 assert.equal(typeof SCHEMA_VERSION, 'number');
 const { doc } = contentToDoc(sample);
@@ -84,6 +105,21 @@ assert.deepEqual(textStats('Xin chào thế giới', 'vi'), { words: 4, characte
 assert.deepEqual(docStats(doc), { words: 11, characters: 50, readingMinutes: 1 });
 assert.equal(foldText('Tiếng Việt').folded, 'tieng viet');
 assert.deepEqual(findAll('Tiếng Việt', 'viet'), [{ from: 6, to: 10 }]);
+// Only in its own entry, so the main one never carries it.
+assert.equal('parseDateQuery' in (await import('@codertapsu/editor-core')), false);
+// Nor is it imported by any module the main entry loads, even for a helper: that would put the
+// whole file in what an app loads first.
+const mainLoads = loadsUpFront(fileURLToPath(import.meta.resolve('@codertapsu/editor-core')));
+assert.equal(
+  [...mainLoads].some((file) => file.endsWith('/date-query.js')),
+  false,
+);
+// The walk reads imports: the date-query entry's reach the day math it shares with the main one.
+const queryLoads = loadsUpFront(fileURLToPath(import.meta.resolve('@codertapsu/editor-core/date-query')));
+assert.equal(
+  [...queryLoads].some((file) => file.endsWith('/dates.js')),
+  true,
+);
 assert.deepEqual(parseDateQuery('mai', { locale: 'vi', now, timeZone: 'Asia/Ho_Chi_Minh' }), [
   { iso: '2026-12-22', label: 'Ngày mai' },
 ]);

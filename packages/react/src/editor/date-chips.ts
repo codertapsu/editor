@@ -1,4 +1,5 @@
-import { dateChipLabel, parseDateQuery } from '@codertapsu/editor-core';
+import { dateChipLabel } from '@codertapsu/editor-core';
+import { parseDateQuery } from '@codertapsu/editor-core/date-query';
 import type { JSONContent } from '@tiptap/core';
 
 /** At most this many days in the "@" list, after the people. */

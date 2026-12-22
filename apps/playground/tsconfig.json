@@ -13,6 +13,7 @@
     "paths": {
       "@codertapsu/editor-core": ["../../packages/core/src/index.ts"],
       "@codertapsu/editor-core/collab": ["../../packages/core/src/collab/index.ts"],
+      "@codertapsu/editor-core/date-query": ["../../packages/core/src/date-query.ts"],
       "@codertapsu/editor-core/markdown": ["../../packages/core/src/markdown/index.ts"],
       "@codertapsu/editor-render": ["../../packages/render/src/index.ts"],
       "@codertapsu/editor-render/code-highlighter": ["../../packages/render/src/code-highlighter.ts"],

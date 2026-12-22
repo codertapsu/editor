@@ -16,7 +16,7 @@ agree on, and nothing that needs a browser:
 | `convert/lower`        | `lowerDoc`: a document as an older schema can hold it, for clients that have not caught up                                                                                   |
 | `render/`              | `docToHtml` (static, escaped, Yoopta-readable mentions), `docToText`, `docMentionIds` (the people the HTML shows), `docMentions` (every chip), `docTodos` (every to-do item) |
 | `text/`                | `textStats` and `docStats` (words, characters, reading time), `foldText` and `findAll` (search with or without accents and case)                                             |
-| `dates`                | `parseDateQuery`, `formatDateLabel`, `dateChipLabel`, `isOverdue`, `isIsoDate`: calendar days for date chips                                                                 |
+| `dates`                | `formatDateLabel`, `dateChipLabel`, `isOverdue`, `isIsoDate`: calendar days for date chips, drawn and checked (`parseDateQuery` is in `./date-query`)                        |
 | `profiles`             | What the UI offers to insert on comments, descriptions and notes                                                                                                             |
 
 `@codertapsu/editor-core/collab`, a separate entry so that readers never load yjs:
@@ -42,6 +42,13 @@ Markdown loads a Markdown parser:
 | `docToMarkdown` | Whatever `docToHtml` takes (a document, an envelope, a ProseMirror node), validated first, as Markdown                                                                                                                            |
 
 `marked` 17.0 (`~17.0.1`) is an optional peer, needed only by `./markdown`. See [Markdown](#markdown).
+
+`@codertapsu/editor-core/date-query`, a separate entry so that only what offers days as they are
+typed loads the words and patterns that read them:
+
+| Export           | What it does                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `parseDateQuery` | What someone typed after "@" as the days they may mean, best first. See [Dates](#dates) |
 
 The editor is [`@codertapsu/editor-react`](../react), and the read view
 [`@codertapsu/editor-render`](../render).
@@ -259,11 +266,11 @@ A date chip's day is a calendar day, `YYYY-MM-DD`, with no time and no zone. Tod
 date `now` falls on in the options' `timeZone` (an IANA id), or in the runtime's zone when there is
 none.
 
-- `parseDateQuery(query, { locale, now, timeZone })` reads what someone typed after "@" as up to six
-  `{ iso, label }`, best first, or none. It matches as a search does, accents and case ignored, and
-  the start of a phrase will do: "to" offers today and tomorrow, "th" the weekdays "thứ …". Words
-  of either language match whatever the locale; the locale picks the labels' language and puts its
-  own words first. Weeks start on Monday.
+- `parseDateQuery(query, { locale, now, timeZone })`, from `@codertapsu/editor-core/date-query`,
+  reads what someone typed after "@" as up to six `{ iso, label }`, best first, or none. It matches
+  as a search does, accents and case ignored, and the start of a phrase will do: "to" offers today
+  and tomorrow, "th" the weekdays "thứ …". Words of either language match whatever the locale; the
+  locale picks the labels' language and puts its own words first. Weeks start on Monday.
   - Vietnamese: "hôm nay", "nay"; "mai", "ngày mai"; "mốt", "ngày mốt", "ngày kia"; "hôm qua";
     "thứ 2" to "thứ 7" (or "thứ hai" to "thứ bảy"), "t2" to "t7", "chủ nhật", "cn" for the next
     such day, today included; "tuần sau" or "tuần tới" before or after one of those for that day

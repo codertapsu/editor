@@ -1,6 +1,8 @@
 // The CommonJS build of core and render, as a server that compiles to
 // CommonJS loads it: through require, with the same results as the ES build.
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { dirname, resolve } = require('node:path');
 
 const {
   SCHEMA_VERSION,
@@ -15,11 +17,11 @@ const {
   formatDateLabel,
   isIsoDate,
   isOverdue,
-  parseDateQuery,
   textStats,
 } = require('@codertapsu/editor-core');
 const { readYDoc, seedYDoc } = require('@codertapsu/editor-core/collab');
 const { docToMarkdown, markdownToDoc } = require('@codertapsu/editor-core/markdown');
+const { parseDateQuery } = require('@codertapsu/editor-core/date-query');
 const { ENGLISH_TEXTS, renderRichContent } = require('@codertapsu/editor-render');
 const { highlightRanges } = require('@codertapsu/editor-render/code-highlighter');
 const { enhanceRichContent } = require('@codertapsu/editor-render/interactive');
@@ -27,6 +29,24 @@ const { openImageViewer } = require('@codertapsu/editor-render/image-viewer');
 const Y = require('yjs');
 
 const sample = require('./sample.json');
+
+/** The files a CommonJS module loads as it runs, as installed: itself and what it requires, in turn. */
+function requiresUpFront(entry) {
+  const requires = /\brequire\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+  const files = new Set();
+  const visit = (file) => {
+    if (files.has(file)) {
+      return;
+    }
+    files.add(file);
+    for (const [, specifier] of readFileSync(file, 'utf8').matchAll(requires)) {
+      visit(resolve(dirname(file), specifier));
+    }
+  };
+  visit(entry);
+
+  return files;
+}
 
 assert.equal(require.resolve('@codertapsu/editor-core').includes('/dist/cjs/'), true);
 assert.equal(typeof SCHEMA_VERSION, 'number');
@@ -71,6 +91,21 @@ assert.deepEqual(findAll('Đi đi', 'di'), [
   { from: 0, to: 2 },
   { from: 3, to: 5 },
 ]);
+assert.equal(require.resolve('@codertapsu/editor-core/date-query').includes('/dist/cjs/'), true);
+// Only in its own entry, so the main one never carries it.
+assert.equal(require('@codertapsu/editor-core').parseDateQuery, undefined);
+// Nor required by any module the main entry loads, even for a helper.
+const mainLoads = requiresUpFront(require.resolve('@codertapsu/editor-core'));
+assert.equal(
+  [...mainLoads].some((file) => file.endsWith('/date-query.js')),
+  false,
+);
+// The walk reads requires: the date-query entry's reach the day math it shares with the main one.
+const queryLoads = requiresUpFront(require.resolve('@codertapsu/editor-core/date-query'));
+assert.equal(
+  [...queryLoads].some((file) => file.endsWith('/dates.js')),
+  true,
+);
 assert.equal(parseDateQuery('today', { locale: 'en', now, timeZone: 'UTC' })[0].iso, '2026-12-21');
 assert.equal(formatDateLabel('2026-12-22', { locale: 'vi', now, timeZone: 'UTC' }), 'Ngày mai');
 assert.equal(isOverdue('2026-12-21', now, { timeZone: 'UTC' }), false);

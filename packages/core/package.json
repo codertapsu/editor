@@ -50,6 +50,16 @@
         "default": "./dist/cjs/markdown/index.js"
       }
     },
+    "./date-query": {
+      "import": {
+        "types": "./dist/esm/date-query.d.ts",
+        "default": "./dist/esm/date-query.js"
+      },
+      "require": {
+        "types": "./dist/cjs/date-query.d.ts",
+        "default": "./dist/cjs/date-query.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

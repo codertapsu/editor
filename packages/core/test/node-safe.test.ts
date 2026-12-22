@@ -1,6 +1,6 @@
 // @vitest-environment node
-// The text kit on a server: the package's entry imports with no DOM, and the kit's helpers run
-// without reading a single DOM global.
+// The text kit on a server: the package's main and date-query entries import with no DOM, and the
+// kit's helpers run without reading a single DOM global.
 import { expect, it } from 'vitest';
 
 // Globals a browser has and Node does not, or has only in part: Node has a navigator of its own.
@@ -54,13 +54,15 @@ async function readsOfDom(use: () => unknown): Promise<string[]> {
   return reads;
 }
 
-it('imports the entry and runs every helper of the text kit with no DOM', async () => {
+it('imports the entries and runs every helper of the text kit with no DOM', async () => {
   expect(typeof window).toBe('undefined');
   expect(typeof document).toBe('undefined');
 
   let core!: typeof import('../src/index.js');
+  let dateQuery!: typeof import('../src/date-query.js');
   const atImport = await readsOfDom(async () => {
     core = await import('../src/index.js');
+    dateQuery = await import('../src/date-query.js');
   });
   // ProseMirror's own browser checks read navigator and document when it loads, behind typeof;
   // nothing of this package reads one.
@@ -100,7 +102,7 @@ it('imports the entry and runs every helper of the text kit with no DOM', async 
       docStats: core.docStats(value),
       foldText: core.foldText('Việt').folded,
       findAll: core.findAll('Tiếng Việt', 'viet'),
-      parseDateQuery: core.parseDateQuery('mai', { locale: 'vi', now, timeZone: 'Asia/Ho_Chi_Minh' }),
+      parseDateQuery: dateQuery.parseDateQuery('mai', { locale: 'vi', now, timeZone: 'Asia/Ho_Chi_Minh' }),
       formatDateLabel: core.formatDateLabel('2026-12-25', { locale: 'en', now, timeZone: 'UTC' }),
       dateChipLabel: core.dateChipLabel('2026-12-25', { locale: 'vi' }),
       isOverdue: core.isOverdue('2026-12-20', now, { timeZone: 'UTC' }),

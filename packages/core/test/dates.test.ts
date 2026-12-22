@@ -1,14 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi as vitest } from 'vitest';
 
-import {
-  dateChipLabel,
-  formatDateLabel,
-  isIsoDate,
-  isOverdue,
-  parseDateQuery,
-  type DateOptions,
-} from '../src/index.js';
+import { parseDateQuery } from '../src/date-query.js';
+import { dateChipLabel, formatDateLabel, isIsoDate, isOverdue, type DateOptions } from '../src/index.js';
 
 // Fixed moments, in the runtime's own zone: Monday 21 and Sunday 27 December 2026.
 const MONDAY = new Date(2026, 11, 21, 10, 30);
@@ -539,6 +533,74 @@ describe('isIsoDate', () => {
   it('rejects what is not a string', () => {
     for (const value of [null, undefined, 20261221, new Date(2026, 11, 21), {}, ['2026-12-21']]) {
       expect(isIsoDate(value)).toBe(false);
+    }
+  });
+});
+
+declare global {
+  interface ImportMeta {
+    /** Vite's glob import, which Vitest runs the specs through: here, each matching file's text by its path. */
+    glob<T>(pattern: string, options: { query: '?raw'; import: 'default'; eager: true }): Record<string, T>;
+  }
+}
+
+describe('entries', () => {
+  /**
+   * The package's sources, each one's text by its path under src, read through Vite's glob import:
+   * core is type-checked without Node's types (`types: []`), so that no Node API slips into its
+   * sources, and its specs go without them too.
+   */
+  const SOURCES = new Map(
+    Object.entries(import.meta.glob<string>('../src/**/*.ts', { query: '?raw', import: 'default', eager: true })).map(
+      ([path, text]) => [path.replace(/^\.\.\/src\//, ''), text],
+    ),
+  );
+  /**
+   * The sources a module loads up front, as tsc writes them (one module per file): itself and its
+   * static imports, in turn. Type imports are erased, and may stay.
+   */
+  const loadsUpFront = (entry: string): Set<string> => {
+    const statics =
+      /(?:^|[\s;])(?:import|export)(\s+type)?\s[^'";]*?\bfrom\s*['"](\.{1,2}\/[^'"]+)['"]|(?:^|[\s;])import\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+    const files = new Set<string>();
+    const visit = (file: string) => {
+      if (files.has(file)) {
+        return;
+      }
+      files.add(file);
+      const text = SOURCES.get(file);
+      if (text === undefined) {
+        throw new Error(`no source ${file}`);
+      }
+      for (const [, type, from, bare] of text.matchAll(statics)) {
+        const specifier = from ?? bare ?? '';
+        if (!type) {
+          // Relative to the importing file, as a URL resolves it, with `.js` written for `.ts`.
+          visit(new URL(specifier.replace(/\.js$/, '.ts'), `file:///src/${file}`).pathname.replace(/^\/src\//, ''));
+        }
+      }
+    };
+    visit(entry);
+
+    return files;
+  };
+
+  it("is imported by no module the main entry loads, even for a helper, so it is never in an app's first load", () => {
+    expect(loadsUpFront('index.ts').has('dates.ts')).toBe(true);
+    expect([...loadsUpFront('index.ts')].filter((file) => file === 'date-query.ts')).toEqual([]);
+    // It reads the day math from the main entry's dates.ts, never the other way round.
+    expect(loadsUpFront('date-query.ts').has('dates.ts')).toBe(true);
+  });
+
+  it('reads typed days in an entry of its own, and the main entry only draws and checks them', async () => {
+    const main: Record<string, unknown> = await import('../src/index.js');
+    const query: Record<string, unknown> = await import('../src/date-query.js');
+
+    expect(main['parseDateQuery']).toBeUndefined();
+    expect(typeof query['parseDateQuery']).toBe('function');
+    expect(Object.keys(query)).toEqual(['parseDateQuery']);
+    for (const name of ['formatDateLabel', 'dateChipLabel', 'isOverdue', 'isIsoDate']) {
+      expect(typeof main[name]).toBe('function');
     }
   });
 });

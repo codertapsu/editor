@@ -83,9 +83,19 @@ const chunk = (name, path, limit, entryPath) =>
   });
 
 export default [
-  entry('@codertapsu/editor-core', 'packages/core/dist/esm/index.js', '22.6 kB'),
+  // Without the reading of typed days, which is ./date-query's: what it measures plus about 0.5 kB.
+  entry('@codertapsu/editor-core', 'packages/core/dist/esm/index.js', '20.1 kB'),
   entry('@codertapsu/editor-core/collab', 'packages/core/dist/esm/collab/index.js', '11.5 kB'),
   entry('@codertapsu/editor-core/markdown', 'packages/core/dist/esm/markdown/index.js', '22 kB'),
+  // Read only where days are typed (an editor's "@" list), always beside the main entry, which draws
+  // and checks the days it offers: so measured as what it adds once the main entry is in, plus about
+  // 0.25 kB.
+  chunk(
+    '@codertapsu/editor-core/date-query, beside the main entry',
+    'packages/core/dist/esm/date-query.js',
+    '1.7 kB',
+    'packages/core/dist/esm/index.js',
+  ),
   entry('@codertapsu/editor-render', 'packages/render/dist/esm/index.js', '5.5 kB'),
   entry('@codertapsu/editor-render/interactive, first load', 'packages/render/dist/esm/interactive-blocks.js', '3 kB', {
     entry: ['index'],
