@@ -4,6 +4,7 @@ import {
   AiRunError,
   type EditorAi,
   type EditorHost,
+  type EditorTemplates,
   type HistoryEntry,
   type HistoryProvider,
   type MentionCandidate,
@@ -18,6 +19,7 @@ import type { JSONContent } from '@tiptap/core';
 
 import { sampleDocument } from './sample';
 import { editorLanguage, onSettingsChange, param, rememberParam } from './settings';
+import { templatesIn } from './templates';
 import { storeUpload } from './uploads';
 
 /** The largest file the playground keeps: Cache Storage holds more, but a demo needs no more. */
@@ -423,12 +425,39 @@ const createTask: TodoAction = {
 };
 
 /**
+ * What the next list of templates does, as the page's address says (`?templates=fail` or
+ * `?templates=none`), for the end-to-end tests and for trying it by hand: it fails, or answers none.
+ * Only the next one: each list after it answers as usual, so Retry, or the sheet opened again, lists
+ * them.
+ */
+let nextTemplates = param('templates', ['fail', 'none']);
+
+/**
+ * Made-up templates (templates.ts), in the editor's language, as a host's server would keep them: each
+ * list answers a moment later, and one the editor aborts, as its sheet closes, ends there. What the
+ * page's address asks of the next list (`nextTemplates`) is taken by the first that answers, so that a
+ * list aborted first (React runs a dev page's effects twice) leaves it to the next.
+ */
+const templates: EditorTemplates = {
+  list: async ({ signal }) => {
+    await pause(400, signal);
+    const next = nextTemplates;
+    nextTemplates = null;
+    if (next === 'fail') {
+      throw new Error('The made-up server is down');
+    }
+    return next === 'none' ? [] : templatesIn(editorLanguage());
+  },
+};
+
+/**
  * What the playground lends its editors, as an app would: the reader's language, uploads (kept in this
  * browser, see uploads.ts), their size limit, where the recent emoji are kept, Beautify's formatter,
  * made-up tasks and notes to link, with what a chip's Open would do, editor-core's Markdown, which
  * reads pasted Markdown as structure and lets a note go out as Markdown, "Create task" for a to-do,
- * and AI help, scripted. The editor loads Markdown the first time it is needed, with marked, which
- * the playground installs for it.
+ * AI help, scripted, and made-up templates, which "+" offers in a note and a description, and "/" in
+ * a note. The editor loads Markdown the first time it is needed, with marked, which the playground
+ * installs for it.
  */
 export const host: EditorHost = {
   i18n: { locale: editorLanguage, subscribe: onSettingsChange },
@@ -441,6 +470,7 @@ export const host: EditorHost = {
   markdown: () => import('@codertapsu/editor-core/markdown'),
   todoActions: [createTask],
   ai: scriptedAi,
+  templates,
 };
 
 /** Whom "@" lists: made-up people. */
