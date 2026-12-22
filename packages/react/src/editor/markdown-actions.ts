@@ -8,6 +8,7 @@ import type { EditorTextFile } from '../models/editor-text-file.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { BLOCK, FENCE, type LandedPaste, type PastedMarkdown, SEPARATOR } from './markdown-paste.js';
+import { tableInTable } from './table-in-table.js';
 import { closeUndoStep } from './undo-step.js';
 import { undoState } from './y-keys.js';
 
@@ -219,9 +220,6 @@ function withinLines(doc: ProseMirrorNode, range: { from: number; to: number }):
   return from < to ? { from, to } : range;
 }
 
-/** Whether a node is a table, as the editor's tables name their parts. */
-const isTable = (node: ProseMirrorNode) => node.type.spec['tableRole'] === 'table';
-
 /**
  * Whether the structure may take the place of the pasted lines from `from`.
  * Text alone, one paragraph (bold, a link, code in a line), fits wherever
@@ -229,26 +227,16 @@ const isTable = (node: ProseMirrorNode) => node.type.spec['tableRole'] === 'tabl
  * paragraph, or be the block of code a code editor's paste made, in a
  * parent that holds them there. Mid-line, at a line's end, or in a heading
  * or a title, a list's or a heading's marker would be lost, and nothing
- * gained. Nor does a table go in a table's cell, where the editor never
- * makes one (Insert offers none there): on a phone a table in a table is
- * all but impossible to edit.
+ * gained. Nor does a table go in a table's cell (tableInTable).
  */
 function fits(doc: ProseMirrorNode, from: number, content: Fragment): boolean {
-  const $from = doc.resolve(from);
-  let table = false;
-  content.descendants((node) => {
-    table ||= isTable(node);
-
-    return !table;
-  });
-  for (let depth = $from.depth; table && depth > 0; depth -= 1) {
-    if (isTable($from.node(depth))) {
-      return false;
-    }
+  if (tableInTable(doc, from, content)) {
+    return false;
   }
   if (content.childCount === 1 && content.firstChild?.type.name === 'paragraph') {
     return true;
   }
+  const $from = doc.resolve(from);
   const inLine = $from.parent.isTextblock;
   if (inLine && ($from.parentOffset > 0 || $from.parent.type.name !== 'paragraph')) {
     return false;
