@@ -43,18 +43,26 @@ function outermost($pos: ResolvedPos, name: string): number {
 }
 
 /**
- * Where a block of `type` inserted at `pos` goes. Never into the middle of a
- * line: the old editor's "+" put a new block after the current one, and so
- * does this. In an empty line, `pos` itself, so the block takes the line's
- * place (Tiptap's insertContentAt replaces an empty line). After a line with
- * text, just after that line, at the deepest level that takes the block
- * there: still in a list item, a cell or a callout. A table never goes into
- * a table: it goes after the outermost one. Between blocks, `pos` itself.
+ * Where blocks inserted at `pos` go: one block (blockInsertPoint), or a run
+ * of them (a template). Never into the middle of a line: the old editor's
+ * "+" put a new block after the current one, and so does this. In an empty
+ * line, `pos` itself, so the blocks take the line's place (Tiptap's
+ * insertContentAt replaces an empty line). After a line with text, just
+ * after that line, at the deepest level that takes the blocks there (`fits`,
+ * asked of each level's node with the index they would go in at): still in a
+ * list item, a cell or a callout. Blocks with a table (`table`) never go
+ * into a table: they go after the outermost one. Between blocks, `pos`
+ * itself.
  */
-export function blockInsertPoint(doc: ProseMirrorNode, pos: number, type: NodeType): number {
+export function insertPoint(
+  doc: ProseMirrorNode,
+  pos: number,
+  fits: (parent: ProseMirrorNode, index: number) => boolean,
+  table: boolean,
+): number {
   const $pos = doc.resolve(pos);
   // The block to go after: a table's outermost table, else the line.
-  let depth = type.name === 'table' ? outermost($pos, 'table') : 0;
+  let depth = table ? outermost($pos, 'table') : 0;
   if (depth === 0) {
     const line = $pos.parent;
     if (!line.isTextblock || (line.content.size === 0 && !line.type.spec.code)) {
@@ -63,13 +71,17 @@ export function blockInsertPoint(doc: ProseMirrorNode, pos: number, type: NodeTy
     depth = $pos.depth;
   }
   for (; depth > 0; depth -= 1) {
-    const index = $pos.index(depth - 1) + 1;
-    if ($pos.node(depth - 1).canReplaceWith(index, index, type)) {
+    if (fits($pos.node(depth - 1), $pos.index(depth - 1) + 1)) {
       return $pos.after(depth);
     }
   }
 
   return pos;
+}
+
+/** Where a block of `type` inserted at `pos` goes (insertPoint). */
+export function blockInsertPoint(doc: ProseMirrorNode, pos: number, type: NodeType): number {
+  return insertPoint(doc, pos, (parent, index) => parent.canReplaceWith(index, index, type), type.name === 'table');
 }
 
 /**
