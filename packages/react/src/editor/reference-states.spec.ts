@@ -1,7 +1,7 @@
 import type { ReferenceProvider } from '../models/reference-provider.model.js';
 import type { ReferenceState } from '../models/reference-state.model.js';
 
-import { awaitReference, knownReference, RESOLVE_CHUNK } from './reference-states.js';
+import { awaitReference, knownReference, RESOLVE_CHUNK, STALE_AFTER } from './reference-states.js';
 
 interface Asked {
   ids: readonly string[];
@@ -177,7 +177,7 @@ describe('resolving chips', () => {
     }
   });
 
-  it('never asks again about an id an answer left out, while the page is open', async () => {
+  it('asks nothing again about an id an answer left out, while that answer is fresh', async () => {
     const { provider, asked, resolve } = fakeProvider();
     const told = vi.fn();
     awaitReference(provider, 'task', 't1', told);
@@ -231,5 +231,204 @@ describe('resolving chips', () => {
 
     expect(told).not.toHaveBeenCalled();
     expect(knownReference(provider, 'task', 't1')).toBeUndefined();
+  });
+});
+
+describe('resolving chips as their answers age', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Lets the queued ids go out, and an answer come back, with the clock where it is. */
+  const tick = () => vi.advanceTimersByTimeAsync(0);
+  const nothing = () => undefined;
+
+  it('asks nothing for an answer under a minute old, and once at the next need after that', async () => {
+    const { provider, asked, resolve } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: true, label: 'Write the brief', status: 'open' } });
+    await tick();
+    expect(STALE_AFTER).toBe(60_000);
+
+    // A need just inside the minute: answered from memory.
+    await vi.advanceTimersByTimeAsync(59_999);
+    const told = vi.fn();
+    awaitReference(provider, 'task', 't1', told);
+    await tick();
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(told).not.toHaveBeenCalled();
+
+    // Stale at 61 s, yet nothing asks by itself, an hour on either: only a need does.
+    await vi.advanceTimersByTimeAsync(1_001);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    awaitReference(provider, 'task', 't1', told);
+    await tick();
+    expect(asked.map((call) => call.ids)).toEqual([['t1'], ['t1']]);
+    asked[1]?.answer({ t1: { access: true, label: 'Write the brief', status: 'done' } });
+    await tick();
+    expect(told).toHaveBeenCalledWith({ access: true, label: 'Write the brief', status: 'done' });
+
+    // Fresh again from that answer on.
+    await vi.advanceTimersByTimeAsync(30_000);
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    expect(resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks about every stale id of one need in one call per kind, and not about a fresh one', async () => {
+    const { provider, asked } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    awaitReference(provider, 'task', 't2', nothing);
+    awaitReference(provider, 'note', 'n1', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: true }, t2: { access: true } });
+    asked[1]?.answer({ n1: { access: true } });
+    await tick();
+    // Another chip, drawn half a minute later.
+    await vi.advanceTimersByTimeAsync(30_000);
+    awaitReference(provider, 'task', 't3', nothing);
+    await tick();
+    asked[2]?.answer({ t3: { access: true } });
+    await tick();
+
+    // A need for every chip at 61 s, one new among them.
+    await vi.advanceTimersByTimeAsync(31_000);
+    for (const id of ['t1', 't2', 't3', 't4']) {
+      awaitReference(provider, 'task', id, nothing);
+    }
+    awaitReference(provider, 'note', 'n1', nothing);
+    await tick();
+
+    expect(asked.slice(3).map((call) => call.ids)).toEqual([['t1', 't2', 't4'], ['n1']]);
+  });
+
+  it('gives the old answer while it is asked for again, and the new one once it comes', async () => {
+    const { provider, asked } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: true, label: 'Ship it', status: 'open' } });
+    await tick();
+
+    await vi.advanceTimersByTimeAsync(61_000);
+    const told = vi.fn();
+    awaitReference(provider, 'task', 't1', told);
+    await tick();
+    expect(asked).toHaveLength(2);
+    expect(knownReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Ship it', status: 'open' });
+
+    asked[1]?.answer({ t1: { access: true, label: 'Ship it', status: 'done' } });
+    await tick();
+    expect(told).toHaveBeenCalledWith({ access: true, label: 'Ship it', status: 'done' });
+    expect(knownReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Ship it', status: 'done' });
+  });
+
+  it('keeps the old answer where asking again fails, and asks again at the next need only', async () => {
+    const { provider, asked, resolve } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: true, label: 'Ship it', status: 'open' } });
+    await tick();
+
+    await vi.advanceTimersByTimeAsync(61_000);
+    const told = vi.fn();
+    awaitReference(provider, 'task', 't1', told);
+    await tick();
+    asked[1]?.fail();
+    await tick();
+
+    expect(told).toHaveBeenCalledWith(null);
+    expect(knownReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Ship it', status: 'open' });
+    // Never in a loop: an hour on, nothing has asked again by itself.
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(resolve).toHaveBeenCalledTimes(2);
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    expect(resolve).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the old answer where asking again is aborted, as nothing waits for it any more', async () => {
+    const { provider, asked } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: true, label: 'Ship it', status: 'open' } });
+    await tick();
+
+    await vi.advanceTimersByTimeAsync(61_000);
+    const stop = awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    stop();
+    expect(asked[1]?.signal.aborted).toBe(true);
+    asked[1]?.answer({ t1: { access: true, label: 'Ship it', status: 'done' } });
+    await tick();
+
+    expect(knownReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Ship it', status: 'open' });
+    // Still stale: the next need asks.
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    expect(asked).toHaveLength(3);
+  });
+
+  it('turns "No access" into a title once access is granted and the answer asked for again', async () => {
+    const { provider, asked } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: false } });
+    await tick();
+    expect(knownReference(provider, 'task', 't1')).toEqual({ access: false });
+
+    await vi.advanceTimersByTimeAsync(61_000);
+    const told = vi.fn();
+    awaitReference(provider, 'task', 't1', told);
+    await tick();
+    asked[1]?.answer({ t1: { access: true, label: 'Plan the launch', status: 'open' } });
+    await tick();
+
+    expect(told).toHaveBeenCalledWith({ access: true, label: 'Plan the launch', status: 'open' });
+    expect(knownReference(provider, 'task', 't1')).toEqual({ access: true, label: 'Plan the launch', status: 'open' });
+  });
+
+  it('asks again about an id an answer left out, once that answer is a minute old', async () => {
+    const { provider, asked, resolve } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    awaitReference(provider, 'task', 't2', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: true, label: 'Ship the release' } });
+    await tick();
+    expect(knownReference(provider, 'task', 't2')).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    awaitReference(provider, 'task', 't2', nothing);
+    await tick();
+    expect(resolve).toHaveBeenCalledTimes(1);
+
+    // Access may have been granted since: asked about alone, as nothing needs t1.
+    await vi.advanceTimersByTimeAsync(31_000);
+    const told = vi.fn();
+    awaitReference(provider, 'task', 't2', told);
+    await tick();
+    expect(asked[1]?.ids).toEqual(['t2']);
+    asked[1]?.answer({ t2: { access: true, label: 'Hire a designer' } });
+    await tick();
+    expect(told).toHaveBeenCalledWith({ access: true, label: 'Hire a designer' });
+    expect(knownReference(provider, 'task', 't2')).toEqual({ access: true, label: 'Hire a designer' });
+  });
+
+  it('takes no answer as fresh for longer where the clock is set back', async () => {
+    const { provider, asked } = fakeProvider();
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    asked[0]?.answer({ t1: { access: true, label: 'Ship it' } });
+    await tick();
+
+    vi.setSystemTime(Date.now() - 2 * 60_000);
+    awaitReference(provider, 'task', 't1', nothing);
+    await tick();
+    expect(asked).toHaveLength(2);
   });
 });

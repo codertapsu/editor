@@ -5,6 +5,14 @@ import type { ReferenceState } from '../models/reference-state.model.js';
 /** At most this many ids in one resolve call. */
 export const RESOLVE_CHUNK = 100;
 
+/**
+ * How long an answer holds, in milliseconds. One this old is stale: a chip
+ * still draws it, and its next need asks for it again (awaitReference), so a
+ * page left open for hours catches up with a task done or access granted
+ * since.
+ */
+export const STALE_AFTER = 60_000;
+
 /** Told what resolve said about an id, or null when its call failed or left it out. */
 export type ReferenceListener = (state: ReferenceState | null) => void;
 
@@ -22,13 +30,19 @@ interface KindQueue {
   flushing: boolean;
 }
 
+/** What resolve said about an id, and when it said it: null for an id its answer left out. */
+interface Answer {
+  state: ReferenceState | null;
+  at: number;
+}
+
 /**
- * One provider's answers, by `kind:id`, kept for the page's life, and each
- * of its kinds' queue. Null for an id an answer left out: it keeps its
- * stored label, and is not asked about again.
+ * One provider's answers, by `kind:id`, and each of its kinds' queue. An id
+ * an answer left out keeps its stored label, and is asked about again once
+ * that answer is stale, as any other: access may have been granted since.
  */
 interface Answers {
-  known: Map<string, ReferenceState | null>;
+  known: Map<string, Answer>;
   queues: Map<ReferenceKind, KindQueue>;
 }
 
@@ -44,6 +58,16 @@ function answersOf(provider: ReferenceProvider): Answers {
   }
 
   return entry;
+}
+
+/**
+ * Whether resolve answered about `key` less than STALE_AFTER ago. Either
+ * way: a clock set back keeps no answer fresh for longer.
+ */
+function fresh(entry: Answers | undefined, key: string): boolean {
+  const answer = entry?.known.get(key);
+
+  return answer !== undefined && Math.abs(Date.now() - answer.at) < STALE_AFTER;
 }
 
 function queueOf(entry: Answers, kind: ReferenceKind): KindQueue {
@@ -106,12 +130,14 @@ function ask(provider: ReferenceProvider, kind: ReferenceKind, entry: Answers, q
       return;
     }
     // An answer, not a failed call: an id it leaves out is known to have no
-    // state, as a failed call's ids are not.
+    // state, as a failed call's ids are not. A failed call leaves what was
+    // known as it was, stale: still drawn, and asked for again at the next need.
     const answered = typeof answer === 'object' && answer !== null;
+    const at = Date.now();
     for (const id of ids) {
       const state = stateIn(answer, id);
       if (state || answered) {
-        entry.known.set(`${kind}:${id}`, state);
+        entry.known.set(`${kind}:${id}`, { state, at });
       }
       const listeners = queue.waiting.get(id);
       queue.waiting.delete(id);
@@ -129,13 +155,14 @@ function ask(provider: ReferenceProvider, kind: ReferenceKind, entry: Answers, q
 
 /**
  * Asks about every id queued since the last call, once the moment that
- * queued them is over: a document's chips are all drawn in one go, so
- * opening it costs one call per kind it holds (more only past 100 ids).
+ * queued them is over: a document's chips are all drawn in one go, and all
+ * told of a need in one go, so opening it, or coming back to it, costs one
+ * call per kind it holds (more only past 100 ids).
  */
 function flush(provider: ReferenceProvider, kind: ReferenceKind, entry: Answers, queue: KindQueue): void {
   queue.flushing = false;
   const ids = [...queue.queued].filter(
-    (id) => queue.waiting.has(id) && !queue.calls.has(id) && !entry.known.has(`${kind}:${id}`),
+    (id) => queue.waiting.has(id) && !queue.calls.has(id) && !fresh(entry, `${kind}:${id}`),
   );
   queue.queued.clear();
   for (let start = 0; start < ids.length; start += RESOLVE_CHUNK) {
@@ -144,8 +171,9 @@ function flush(provider: ReferenceProvider, kind: ReferenceKind, entry: Answers,
 }
 
 /**
- * What `provider`'s resolve said about this chip's target, once it said it:
- * for the page's life. Null for an id an answer left out, which keeps its
+ * What `provider`'s resolve said last about this chip's target, stale or
+ * not: a chip draws it until a newer answer comes, and keeps it where the
+ * call for one fails. Null for an id the answer left out, which keeps its
  * stored label; undefined for one no answer has told of yet.
  */
 export function knownReference(
@@ -153,16 +181,16 @@ export function knownReference(
   kind: ReferenceKind,
   id: string,
 ): ReferenceState | null | undefined {
-  return answers.get(provider)?.known.get(`${kind}:${id}`);
+  return answers.get(provider)?.known.get(`${kind}:${id}`)?.state;
 }
 
 /**
  * Waits for what `provider`'s resolve says about a chip's target, and tells
  * `listener` once, with the state or with null (the call failed, or left the
- * id out: the chip keeps its stored label). Nothing is asked for an id
- * already answered (knownReference has it), nor one an answer left out,
- * which is not asked about again while the page is open, nor by a provider
- * without resolve.
+ * id out). Nothing is asked for an id answered less than a minute ago
+ * (STALE_AFTER), one left out included, nor by a provider without resolve.
+ * An older answer is asked for again, and knownReference still gives it
+ * until the new one comes, and after a call that fails.
  *
  * Every id asked at the same moment, by any editor on the page, goes in one
  * call per kind, at most 100 ids each; an id already on its way waits for
@@ -177,7 +205,7 @@ export function awaitReference(
   id: string,
   listener: ReferenceListener,
 ): () => void {
-  if (typeof provider.resolve !== 'function' || answers.get(provider)?.known.has(`${kind}:${id}`)) {
+  if (typeof provider.resolve !== 'function' || fresh(answers.get(provider), `${kind}:${id}`)) {
     return () => undefined;
   }
   const entry = answersOf(provider);
