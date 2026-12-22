@@ -127,7 +127,9 @@ export default [
   // find's fixes, with the count of files still on their way, take it to 188.51 kB: raised to 189.5 kB.
   // A host's to-do actions, with their own Vietnamese, take it to 191.38 kB: raised to 192.4 kB.
   // AI help, its sheet with its own Vietnamese, takes it to 198.17 kB: raised to 199.2 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '199.2 kB'),
+  // Templates (their sheet, and what reads a template and puts it in) take it to 200.87 kB: raised to
+  // 201.9 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '201.9 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -245,6 +247,15 @@ export default [
     '@codertapsu/editor-react, AI help when it first opens',
     'packages/react/dist/mobile/ai-sheet.js',
     '6.35 kB',
+    'packages/react/dist/index.js',
+  ),
+  // The template sheet with its preview, and what reads a template and puts it in, with the Vietnamese
+  // only they say, which comes with them rather than in the first load: what it measures with them plus
+  // about 0.25 kB.
+  chunk(
+    '@codertapsu/editor-react, templates when they first open',
+    'packages/react/dist/mobile/template-sheet.js',
+    '2.7 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
