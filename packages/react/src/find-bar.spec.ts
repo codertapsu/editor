@@ -283,6 +283,23 @@ describe('the find bar', () => {
     expect(highlights()).toEqual([]);
   });
 
+  it('finds and replaces in a note written with combining marks (NFD), typed with them or not', async () => {
+    const written = 'Tiếng Việt'.normalize('NFD');
+    await open(written);
+    expect(tiptap().getText()).toBe(written);
+
+    await find('viet', '1/1');
+    expect(highlights()).toEqual(['Việt'.normalize('NFD')]);
+    // Accents counted: "Việt" typed as one character each finds it written with marks.
+    button('Match accents')!.click();
+    await find('Việt', '1/1');
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+    typeInto(replaceField()!, 'Nam');
+    button('Replace all')!.click();
+    await until(() => tiptap().getText() === `${'Tiếng'.normalize('NFD')} Nam`);
+  });
+
   it('closes on Escape: the highlights go, and the editor has focus at the current match', async () => {
     await open('một hai một');
     await find('một', '1/2');

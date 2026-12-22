@@ -44,6 +44,16 @@ const tab = (title: string, ...panel: JSONContent[]): JSONContent => ({
   content: [{ type: 'tabTitle', content: [text(title)] }, ...panel],
 });
 const tabs = (...items: JSONContent[]): JSONContent => ({ type: 'tabs', content: items });
+const code = (value: string): JSONContent => ({ type: 'codeBlock', content: [text(value)] });
+const table = (...cells: JSONContent[][]): JSONContent => ({
+  type: 'table',
+  content: [{ type: 'tableRow', content: cells.map((content) => ({ type: 'tableCell', content })) }],
+});
+const steps = (title: string, ...body: JSONContent[]): JSONContent => ({
+  type: 'steps',
+  content: [{ type: 'step', content: [{ type: 'stepTitle', content: [text(title)] }, ...body] }],
+});
+const lineBreak: JSONContent = { type: 'hardBreak' };
 
 const query = (value: string, options: Partial<FindQuery> = {}): FindQuery => ({
   text: value,
@@ -124,6 +134,28 @@ describe('find', () => {
     expect(match).toEqual({ from: 1 + 'Gửi '.length + 1 + ' '.length, to: 1 + 'Gửi '.length + 1 + ' bản Mai'.length });
     expect(found('i  b')).toEqual([]);
     expect(found('\uFFFC')).toEqual([]);
+  });
+
+  it('finds in every kind of text block: code, table cells, tab and step titles', () => {
+    create(
+      code('const hai = 2;'),
+      table([p('một hai')], [p('ba')]),
+      tabs(tab('hai tab', p('x'))),
+      steps('Bước hai', p('y')),
+    );
+
+    expect(found('hai')).toEqual(['hai', 'hai', 'hai', 'hai']);
+    expect(found('ba')).toEqual(['ba']);
+  });
+
+  it('reads a line break as one character no query holds, and maps a match after it to where it is', () => {
+    create(p('hai', lineBreak, 'ba hai'));
+
+    expect(found('hai ba')).toEqual([]);
+    expect(found('haiba')).toEqual([]);
+    expect(found('ba')).toEqual(['ba']);
+    expect(findMatches(editor.state.doc, query('ba'))).toEqual([{ from: 5, to: 7 }]);
+    expect(found('hai')).toEqual(['hai', 'hai']);
   });
 
   it('never runs a match from one block into the next', () => {

@@ -21,6 +21,12 @@ const section = (open: boolean, title: string, ...body: JSONContent[]): JSONCont
     { type: 'detailsContent', content: body },
   ],
 });
+const code = (value: string): JSONContent => ({ type: 'codeBlock', content: [text(value)] });
+const cell = (...content: JSONContent[]): JSONContent => ({ type: 'tableCell', content });
+const tab = (title: string, ...panel: JSONContent[]): JSONContent => ({
+  type: 'tab',
+  content: [{ type: 'tabTitle', content: [text(title)] }, ...panel],
+});
 const bold = [{ type: 'bold' }];
 const link = [{ type: 'link', attrs: { href: 'https://example.com' } }];
 
@@ -210,6 +216,40 @@ describe('replace', () => {
 
     expect(replaceAll(editor, session, '2')).toBe(3);
     expect((mapped.mock.contexts as DecorationSet[]).filter((set) => set.find().length > 0)).toEqual([]);
+  });
+
+  it('replaces in code, table cells, and tab and step titles', () => {
+    create(
+      'hai',
+      code('const hai = 2;'),
+      { type: 'table', content: [{ type: 'tableRow', content: [cell(p(text('một hai', bold)))] }] },
+      { type: 'tabs', content: [tab('hai tab', p(text('x')))] },
+      {
+        type: 'steps',
+        content: [{ type: 'step', content: [{ type: 'stepTitle', content: [text('Bước hai')] }, p(text('y'))] }],
+      },
+    );
+    expect(replaceAll(editor, session, 'ba')).toBe(4);
+    const { doc } = editor.state;
+    expect(doc.child(0).textContent).toBe('const ba = 2;');
+    expect(doc.child(1).textContent).toBe('một ba');
+    expect(doc.child(1).firstChild?.firstChild?.firstChild?.firstChild?.marks.map((mark) => mark.type.name)).toEqual([
+      'bold',
+    ]);
+    expect(doc.child(2).firstChild?.firstChild?.textContent).toBe('ba tab');
+    expect(doc.child(3).firstChild?.firstChild?.textContent).toBe('Bước ba');
+  });
+
+  it('keeps a block that an empty replacement empties, and the line break it never takes', () => {
+    create('hai', p(text('hai')), p(text('hai'), { type: 'hardBreak' }, text('ba')));
+
+    expect(replaceAll(editor, session, '')).toBe(2);
+    const { doc } = editor.state;
+    expect(doc.childCount).toBe(2);
+    expect(doc.child(0).type.name).toBe('paragraph');
+    expect(doc.child(0).content.size).toBe(0);
+    expect(doc.child(1).firstChild?.type.name).toBe('hardBreak');
+    expect(doc.child(1).textContent).toBe('ba');
   });
 
   it('takes a match away when the replacement is empty', () => {
