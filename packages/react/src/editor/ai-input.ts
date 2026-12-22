@@ -15,8 +15,9 @@ import type { EditorMarkdown } from '../models/editor-markdown.model.js';
 export interface AiInput {
   /**
    * The range sent, in the document as it was when AI help opened
-   * (AiTarget.doc): the selection's, trimmed (trimmed), or the whole
-   * document's. For several cells (`cells`), the last one pressed's.
+   * (AiTarget.doc): the selection's, without the spaces and the blocks it
+   * holds nothing of at its edges (trimmed), or the whole document's. For
+   * several cells (`cells`), the last one pressed's.
    */
   from: number;
   to: number;
@@ -88,24 +89,56 @@ export function textOf(doc: ProseMirrorNode, from: number, to: number): string {
 /** Whether a text has nothing to send: no character but white space. */
 export const isBlank = (text: string): boolean => !/\S/.test(text);
 
+/** Whether an inline node at a range's edge starts (`side` 1) or ends (-1) with white space: a space of any kind, or a line break. */
+function blank(node: ProseMirrorNode | null | undefined, side: -1 | 1): boolean {
+  if (node?.type.name === 'hardBreak') {
+    return true;
+  }
+  const text = node?.isText ? (node.text ?? '') : '';
+
+  return text !== '' && /\s/u.test(side < 0 ? text.charAt(text.length - 1) : text.charAt(0));
+}
+
 /**
- * A selection's range without the edges that hold nothing of a block: a
- * drag that ends at the start of the next paragraph has selected none of
- * it, nor has one that starts at the end of a paragraph selected any of
- * that one. Left in, Replace would join the answer to those blocks.
+ * A selection's range without what it holds nothing of at its edges: the
+ * spaces and line breaks at its start and its end, which stay outside it
+ * (a double click selects a word with the space after it on some systems,
+ * and an answer comes without), and the blocks it only touches (a drag that
+ * ends at the start of the next paragraph has selected none of it, nor has
+ * one that starts at the end of a paragraph selected any of that one). Left
+ * in, Replace would take the spaces away, and join the answer to those
+ * blocks.
  */
 function trimmed(doc: ProseMirrorNode, from: number, to: number): [number, number] {
   let start = from;
   let end = to;
-  const $end = doc.resolve(end);
-  if (start < end && $end.parent.inlineContent && $end.parentOffset === 0) {
-    const before = Selection.findFrom(doc.resolve($end.before()), -1, true);
-    end = before && before.from >= start ? before.from : $end.before();
+  while (start < end) {
+    const $end = doc.resolve(end);
+    if (!$end.parent.inlineContent) {
+      break;
+    }
+    if ($end.parentOffset === 0) {
+      const before = Selection.findFrom(doc.resolve($end.before()), -1, true);
+      end = before && before.from >= start ? before.from : $end.before();
+    } else if (blank($end.nodeBefore, -1)) {
+      end -= 1;
+    } else {
+      break;
+    }
   }
-  const $start = doc.resolve(start);
-  if (start < end && $start.parent.inlineContent && $start.parentOffset === $start.parent.content.size) {
-    const after = Selection.findFrom(doc.resolve($start.after()), 1, true);
-    start = after && after.from <= end ? after.from : $start.after();
+  while (start < end) {
+    const $start = doc.resolve(start);
+    if (!$start.parent.inlineContent) {
+      break;
+    }
+    if ($start.parentOffset === $start.parent.content.size) {
+      const after = Selection.findFrom(doc.resolve($start.after()), 1, true);
+      start = after && after.from <= end ? after.from : $start.after();
+    } else if (blank($start.nodeAfter, 1)) {
+      start += 1;
+    } else {
+      break;
+    }
   }
 
   return start < end ? [start, end] : [start, start];

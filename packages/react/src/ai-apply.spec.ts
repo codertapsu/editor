@@ -204,6 +204,35 @@ describe("AI help's answer, going in", () => {
     expect(blocks()).toEqual(['Venue', 'We met on Monday. We chose the hall by the river.', 'Next, book it.']);
   });
 
+  it.each<[string, string]>([
+    ['the space after it, as a double click selects a word on some systems', 'the hall '],
+    ['the space before it', ' the hall'],
+  ])('leaves the spaces at a selection’s ends out of what is sent, and where they are: %s', async (_, selected) => {
+    run.mockResolvedValue('the big hall');
+    await mount();
+    select(selected);
+
+    await ask('Make it clearer');
+    expect(run.mock.calls[0]?.[0].input).toBe('the hall');
+    await put('Replace');
+    expect(blocks()[1]).toBe('We met on Monday. We chose the big hall by the river.');
+  });
+
+  it('leaves a line break at a selection’s end out of it too', async () => {
+    run.mockResolvedValue('First line');
+    await mount({ defaultValue: doc(p('Line one', { type: 'hardBreak' }, 'Line two')) });
+    editor().commands.setTextSelection({ from: at('Line one'), to: at('Line two') });
+
+    await ask('Make it clearer');
+    expect(run.mock.calls[0]?.[0].input).toBe('Line one');
+    await put('Replace');
+    const line: string[] = [];
+    editor()
+      .state.doc.child(0)
+      .forEach((node) => line.push(node.text ?? node.type.name));
+    expect(line).toEqual(['First line', 'hardBreak', 'Line two']);
+  });
+
   it('keeps typing right before it and right after it out of its undo step', async () => {
     run.mockResolvedValue('We chose the hall.');
     await mount();
