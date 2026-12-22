@@ -93,6 +93,20 @@ const webp = (size: number, ...chunks: [name: string, data: number[]][]): Uint8A
   return bytes;
 };
 
+/**
+ * A WebP animation of `size` bytes: `chunks`, then a frame whose picture
+ * (VP8L) takes up the rest, after the frame's header.
+ */
+const animation = (size: number, ...chunks: [name: string, data: number[]][]): Uint8Array => {
+  const bytes = webp(size, ...chunks, ['ANMF', []]);
+  // Where the frame starts: after the RIFF header and each chunk, padded.
+  const frame = chunks.reduce((at, [, data]) => at + 8 + data.length + (data.length % 2), 12);
+  // After the frame's own name and size, and its header: its picture's.
+  bytes.set([...ascii('VP8L'), ...lowFirst(size - frame - 32)], frame + 24);
+
+  return bytes;
+};
+
 /** `bytes` starting with `start` instead: a signature no PNG or WebP has. */
 const startingWith = (bytes: Uint8Array, start: readonly number[]): Uint8Array => {
   bytes.set(start);
@@ -350,19 +364,13 @@ describe('prepareImage', () => {
       picture(
         'cờ.webp',
         'image/webp',
-        webp(900 * KB, ['VP8X', [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0]], ['ANIM', [0, 0, 0, 0, 0, 0]], ['ANMF', []]),
+        animation(900 * KB, ['VP8X', [0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0]], ['ANIM', [0, 0, 0, 0, 0, 0]]),
       ),
       // An animation chunk with no flag; after a profile of odd length, padded.
       picture(
         'chạy.webp',
         'image/webp',
-        webp(
-          900 * KB,
-          ['VP8X', new Array<number>(10).fill(0)],
-          ['ICCP', [1, 2, 3]],
-          ['ANIM', [0, 0, 0, 0, 0, 0]],
-          ['ANMF', []],
-        ),
+        animation(900 * KB, ['VP8X', new Array<number>(10).fill(0)], ['ICCP', [1, 2, 3]], ['ANIM', [0, 0, 0, 0, 0, 0]]),
       ),
     ];
     for (const one of moving) {

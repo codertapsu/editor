@@ -20,6 +20,7 @@ import {
   MPF_SEGMENT,
   nextDirectory,
   PHOTOSHOP,
+  PLACE,
   plainPicture,
   png,
   pngChecksumsHold,
@@ -128,6 +129,9 @@ async function timed(file: File): Promise<[ms: number, out: File | null]> {
 
   return [performance.now() - start, out];
 }
+
+/** A latitude as a binary number, as a camera's record of its own may keep it: no look through a file's bytes could tell it from any other. */
+const LATITUDE_DOUBLE = Array.from(new Uint8Array(Float64Array.of(10.7769).buffer));
 
 /** `value` in four bytes, the high byte first. */
 const highFirst4 = (value: number): number[] => [24, 16, 8, 0].map((shift) => (value >>> shift) & 0xff);
@@ -257,6 +261,41 @@ describe('withoutLocation', () => {
     }
   });
 
+  it("keeps only a JPEG's application segments that show it, whatever the others hold: JFIF's, an ICC profile, Adobe's", async () => {
+    // What shows it, kept as it is: an ICC profile in two parts, and Adobe's colour transform (YCCK).
+    const profile = [1, 2].map((part) =>
+      segment(0xe2, [...ascii('ICC_PROFILE\0'), part, 2, ...new Array<number>(32).fill(part)]),
+    );
+    const adobe = segment(0xee, [...ascii('Adobe'), 0, 100, 0, 0, 0, 0, 2]);
+    // What does not, whatever it holds, under the markers of those too: a JFIF thumbnail, a thermal
+    // camera's GPS record, FlashPix data, a program's places (APP9), and another APP14.
+    const dropped = [
+      segment(0xe0, [...ascii('JFXX\0'), 0x10, ...LATITUDE_DOUBLE]),
+      segment(0xe1, [...ascii('FLIR\0'), 1, 2, ...LATITUDE_DOUBLE]),
+      segment(0xe2, [...ascii('FPXR\0'), 0, 1, ...LATITUDE_DOUBLE]),
+      segment(0xe9, [...ascii('Media Jukebox\0'), ...ascii(`<Places>${PLACE}</Places>`)]),
+      segment(0xee, [...ascii('Other'), ...LATITUDE_DOUBLE]),
+    ];
+    const exif = exifSegment(gpsExif('II'));
+    const photo = picture(
+      'nhiệt.jpg',
+      'image/jpeg',
+      jpeg([exif, ...dropped.slice(0, 2), ...profile, ...dropped.slice(2), adobe]),
+    );
+
+    const bytes = await cleaned(photo);
+
+    expect(locationIn(bytes)).toEqual([]);
+    expect(indexOf(bytes, LATITUDE_DOUBLE)).toBe(-1);
+    // Its JFIF header, its Exif (cleaned as it is alone), its profile and Adobe's, as they were, in their order.
+    const kept = await cleaned(picture('nhiệt.jpg', 'image/jpeg', jpeg([exif, ...profile, adobe])));
+    expect(Array.from(bytes)).toEqual(Array.from(kept));
+    // Which holds them as they came: each part of the profile, then Adobe's, whole and in their order.
+    const places = [...profile, adobe].map((one) => indexOf(bytes, one));
+    expect(Math.min(...places)).toBeGreaterThan(0);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+
   it("takes it out of a PNG's eXIf, and drops its XMP and its raw profiles, each checksum right", async () => {
     const shot = picture(
       'màn-hình.png',
@@ -335,6 +374,52 @@ describe('withoutLocation', () => {
     }
   });
 
+  it("drops a WebP's every chunk but those that show it, and zeroes what an animation's frame holds besides its picture", async () => {
+    // A still picture with its ICC profile (0x20) and its alpha (0x10), and a chunk of a name the format does not have.
+    const still = picture(
+      'ảnh.webp',
+      'image/webp',
+      webp(
+        [
+          riffChunk('ICCP', new Array<number>(16).fill(1)),
+          riffChunk('ALPH', [0, 1, 2]),
+          riffChunk('GPS ', LATITUDE_DOUBLE),
+          riffChunk('EXIF', gpsExif('II')),
+        ],
+        { flags: 0x38 },
+      ),
+    );
+
+    const bytes = await cleaned(still);
+
+    expect(locationIn(bytes)).toEqual([]);
+    expect(indexOf(bytes, LATITUDE_DOUBLE)).toBe(-1);
+    const { riff, chunks } = webpChunks(bytes);
+    expect(riff).toBe(bytes.length - 8);
+    expect(chunks.map(([name]) => name)).toEqual(['VP8X', 'VP8 ', 'ICCP', 'ALPH', 'EXIF']);
+    expect(bytes[20]).toBe(0x38);
+    expect(indexOf(bytes, [...ascii('ICCP'), 16, 0, 0, 0, ...new Array<number>(16).fill(1)])).toBeGreaterThan(0);
+
+    // An animation (0x02): a frame's header, then its chunks, one of them of a name a frame does not have.
+    const frame = (chunks: readonly number[][]) =>
+      riffChunk('ANMF', [...new Array<number>(16).fill(0), ...chunks.flat()]);
+    const moving = webp(
+      [
+        riffChunk('ANIM', [0, 0, 0, 0, 0, 0]),
+        frame([riffChunk('VP8 ', new Array<number>(10).fill(0x2a)), riffChunk('GPS ', LATITUDE_DOUBLE)]),
+        frame([riffChunk('ALPH', [3]), riffChunk('VP8L', new Array<number>(9).fill(0x2f))]),
+      ],
+      { flags: 0x02 },
+    );
+
+    const frames = await cleaned(picture('động.webp', 'image/webp', moving));
+
+    // In place, as the frames' sizes say where each chunk is: that chunk's data zeroed, and nothing else.
+    const expected = Uint8Array.from(moving);
+    expected.fill(0, indexOf(expected, LATITUDE_DOUBLE), indexOf(expected, LATITUDE_DOUBLE) + LATITUDE_DOUBLE.length);
+    expect(Array.from(frames)).toEqual(Array.from(expected));
+  });
+
   it("takes it out of a HEIC photo's Exif item and blanks its XMP, in its file or its item data, from a base offset, in one part or several", async () => {
     const exif = gpsExif('II', { thumbnail: true });
     const cases: [string, number[]][] = [
@@ -374,6 +459,60 @@ describe('withoutLocation', () => {
     }
   });
 
+  it("blanks a HEIF picture's every box at its top level but its file type, metadata and media data, in place", async () => {
+    // After the picture: a motion photo's video, which says where it was filmed (mpvd), a maker's data
+    // (sefd), and free space with something left in it.
+    const filmed = ascii('+10.7769+106.7009/');
+    const after = [
+      box('mpvd', [
+        ...box('ftyp', ascii('mp42isom')),
+        ...box('moov', box('udta', box('\u00a9xyz', [0, filmed.length, 0x15, 0xc7, ...filmed]))),
+        ...box('mdat', new Array<number>(64).fill(7)),
+      ]),
+      box('sefd', [...ascii('MotionPhoto_Data'), ...LATITUDE_DOUBLE]),
+      box('free', ascii(PLACE)),
+    ];
+    const avif = (bytes: number[]) => patched(patched(bytes, 8, ascii('avif')), 20, ascii('avif'));
+    const cases: [name: string, type: string, picture: number[]][] = [
+      ['IMG_0001.HEIC', 'image/heic', heic(gpsExif('MM'))],
+      ['IMG_0002.AVIF', 'image/avif', avif(heic(gpsExif('II')))],
+      // With nothing else to take out: no Exif, no XMP.
+      ['IMG_0003.HEIC', 'image/heic', Array.from(plainPicture('image/heic', 64))],
+    ];
+    for (const [name, type, still] of cases) {
+      const photo = picture(name, type, [...still, ...after.flat()]);
+
+      const bytes = await cleaned(photo);
+
+      expect(locationIn(bytes), name).toEqual([]);
+      expect([indexOf(bytes, filmed), indexOf(bytes, LATITUDE_DOUBLE)], name).toEqual([-1, -1]);
+      // In place, as the boxes say where everything is: each box after the picture free space of its size, of zeros.
+      expect(bytes.length, name).toBe(photo.size);
+      expect(Array.from(bytes.subarray(still.length)), name).toEqual(
+        after.flatMap((one) => [...one.slice(0, 4), ...ascii('free'), ...new Array<number>(one.length - 8).fill(0)]),
+      );
+      if (name === 'IMG_0003.HEIC') {
+        expect(Array.from(bytes.subarray(0, still.length)), name).toEqual(still);
+      } else {
+        expect(shortField(bytes, exifAt(bytes), 0x0112), name).toBe(6);
+      }
+    }
+
+    // A box that holds nothing but zeros is made free space too: what its type said goes.
+    const plain = Array.from(plainPicture('image/heic', 64));
+    const blanked = await cleaned(
+      picture('IMG_0004.HEIC', 'image/heic', [...plain, ...box('mpvd', new Array<number>(8).fill(0))]),
+    );
+    expect(Array.from(blanked.subarray(plain.length))).toEqual([
+      0,
+      0,
+      0,
+      16,
+      ...ascii('free'),
+      ...new Array<number>(8).fill(0),
+    ]);
+  });
+
   it('takes it out of a TIFF picture, its XMP with it, its Orientation kept', async () => {
     for (const order of ['II', 'MM'] as const) {
       const scan = picture(`quét-${order}.tif`, 'image/tiff', tiffPicture(order));
@@ -399,6 +538,29 @@ describe('withoutLocation', () => {
     ];
     for (const one of pictures) {
       expect(await withoutLocation(one), one.name).toBe(one);
+    }
+  });
+
+  it('gives back a picture it cleaned as it is: what it dropped is gone, what it blanked is blank', async () => {
+    const pictures = [
+      picture('lại.jpg', 'image/jpeg', jpeg([segment(0xe9, [...ascii('Media Jukebox\0'), ...ascii(PLACE)])])),
+      picture(
+        'lại.webp',
+        'image/webp',
+        webp(
+          [
+            riffChunk('ANIM', [0, 0, 0, 0, 0, 0]),
+            riffChunk('ANMF', [...new Array<number>(16).fill(0), ...riffChunk('GPS ', LATITUDE_DOUBLE)]),
+          ],
+          { flags: 0x02 },
+        ),
+      ),
+      picture('lại.heic', 'image/heic', [...plainPicture('image/heic', 64), ...box('mpvd', LATITUDE_DOUBLE)]),
+    ];
+    for (const one of pictures) {
+      const once = new File([Uint8Array.from(await cleaned(one))], one.name, { type: one.type });
+
+      expect(await withoutLocation(once), one.name).toBe(once);
     }
   });
 
@@ -453,6 +615,15 @@ describe('withoutLocation', () => {
         'cụt.webp',
         'image/webp',
         webp([riffChunk('EXIF', exif), riffChunk('ICCP', new Array<number>(64).fill(1))]).slice(0, -32),
+      ),
+      // An animation's frame too short for its header, and one whose chunk is longer than the frame.
+      picture('khung-ngắn.webp', 'image/webp', webp([riffChunk('ANMF', [1, 2, 3, 4])], { flags: 0x02 })),
+      picture(
+        'khung-dài.webp',
+        'image/webp',
+        webp([riffChunk('ANMF', [...new Array<number>(16).fill(0), ...ascii('VP8 '), 0xff, 0, 0, 0, 1, 2])], {
+          flags: 0x02,
+        }),
       ),
       // Its Exif item stored in a way the editor does not read (an offset into another item), where
       // the item data box holds it as if it said so.
@@ -737,6 +908,26 @@ describe('withoutLocation', () => {
         type: 'image/webp',
       }),
       new File([repeated(ftyp, box('free', []), many, [])], 'hộp.heic', { type: 'image/heic' }),
+      // Fewer boxes, or chunks in an animation's frame, than any picture may have, but more than may be
+      // read and blanked, or zeroed, together.
+      new File([repeated(ftyp, box('free', []), 140_000, [])], 'hộp-trống.heic', { type: 'image/heic' }),
+      new File(
+        [
+          repeated(
+            [
+              ...lowFirstRiff(4 + 8 + 16 + 8 * 140_000),
+              ...ascii('ANMF'),
+              ...highFirst4(16 + 8 * 140_000).reverse(),
+              ...new Array<number>(16).fill(0),
+            ],
+            [...ascii('JUNK'), 0, 0, 0, 0],
+            140_000,
+            [],
+          ),
+        ],
+        'khung.webp',
+        { type: 'image/webp' },
+      ),
       new File(
         [repeated([...highFirst4(8 + 4 * many + 8), ...ascii('ftypisom\0\0\0\0')], ascii('isom'), many, ascii('mif1'))],
         'nhãn.heic',

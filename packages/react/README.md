@@ -194,12 +194,16 @@ went. It goes with none of its metadata when it was encoded again, and when it g
 PNG, WebP, HEIC, HEIF, AVIF or TIFF picture with its pixels untouched, without its Exif GPS directory
 and every value in it (the latitude and the longitude, the height, the place's name), its XMP, a JPEG's
 Photoshop resources (IPTC: a city, a country) and the pictures after its first (an HDR gain map, a
-depth map, a motion photo's video), and a PNG's raw profiles; except that its maker notes, which some
-cameras write a place's name in, and the rest of its Exif (its Orientation, so it still shows the right
-way up, its time and time zone, a caption) stay, and that a GIF or an SVG picture, a camera's raw file
-in a format of its own (one not laid out as a TIFF), a video, which may say where it was filmed, any
-other file, and every picture with `imagePolicy: false` go as they were picked, where they were taken
-included.
+depth map, a motion photo's video), a PNG's raw profiles, and whatever else a JPEG, a HEIF picture or a
+WebP holds that does not show it, which a maker or a program may keep a place in as no look finds it: a
+JPEG keeps only JFIF's header, its Exif, an ICC profile and Adobe's colour transform, a HEIF picture
+its file type, metadata and media data (any other box, a motion photo's video among them, is blanked in
+place), and a WebP its picture, alpha, animation, ICC profile and Exif; except that its maker notes,
+which some cameras write a place's name in, and the rest of its Exif (its Orientation, so it still
+shows the right way up, its time and time zone, a caption) stay, and that a GIF or an SVG picture, a
+camera's raw file in a format of its own (one not laid out as a TIFF), a video, which may say where it
+was filmed, any other file, and every picture with `imagePolicy: false` go as they were picked, where
+they were taken included.
 
 A picture the editor cannot read that way fails closed, whatever its bytes show, since its metadata may
 be compressed or laid out where no look finds it: one in a container the editor does not read (a JPEG

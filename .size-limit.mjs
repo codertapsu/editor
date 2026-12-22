@@ -209,7 +209,7 @@ export default [
   chunk(
     '@codertapsu/editor-react, sending files with the first file that goes',
     'packages/react/dist/upload-engine.js',
-    '9.35 kB',
+    '9.6 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),

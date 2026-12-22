@@ -22,17 +22,20 @@ const bytesOf = (text: string): Uint8Array => Uint8Array.from(text, (character) 
 // Exif item, some WebP and PNG writers' too): "Exif", a zero, and a byte
 // that should be another.
 const EXIF_HEADER = bytesOf('Exif\0');
-// The headers of a JPEG's XMP segments (APP1): the packet, the rest of one
-// too large for a single segment, and the short header a few writers give
-// the packet instead.
-const XMP_HEADERS = [
-  bytesOf('http://ns.adobe.com/xap/1.0/\0'),
-  bytesOf('http://ns.adobe.com/xmp/extension/\0'),
-  bytesOf('XMP\0'),
+// The application segments a JPEG keeps besides its Exif, by their marker
+// and the header their data starts with: JFIF's (APP0), which says how its
+// pixels are laid out; an ICC profile (APP2, in one part or several), its
+// colours; and Adobe's (APP14), whose colour transform a CMYK or YCCK
+// picture is decoded by. Any other goes, whatever it holds: XMP, Photoshop's
+// resources (APP13, IPTC), the index of the pictures after the first (MPF),
+// and what a maker or a program writes in a segment of its own, which may
+// say where a picture was taken as no look finds it (a thermal camera's GPS
+// record, its latitude a binary number).
+const JPEG_SEGMENTS: readonly (readonly [marker: number, header: Uint8Array])[] = [
+  [0xe0, bytesOf('JFIF\0')],
+  [0xe2, bytesOf('ICC_PROFILE\0')],
+  [0xee, bytesOf('Adobe')],
 ];
-// The header of a JPEG's multi-picture index (APP2), which points to the
-// pictures after the first: a depth map, an HDR gain map, a second photo.
-const MPF_HEADER = bytesOf('MPF\0');
 // The eight bytes every PNG file starts with.
 const PNG_SIGNATURE = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // The keywords of the PNG text chunks that hold metadata: XMP, and the
@@ -99,6 +102,24 @@ const WORK = 1 << 18;
 // picture. A file of none of them, an MP4 or QuickTime video say, with
 // where it was filmed, is no picture the editor reads.
 const HEIF_BRANDS: ReadonlySet<string> = new Set(['mif1', 'mif2', 'heic', 'heix', 'heim', 'heis', 'avif', 'avci']);
+// The boxes a HEIF picture keeps at its top level: its file type, its
+// metadata (where its items are, and what they are) and its media data. Any
+// other is blanked in place: a motion photo's video (mpvd), a maker's data
+// (Samsung's sefd, which may hold the phone's country), free space and
+// whatever was left in it.
+const HEIF_BOXES: ReadonlySet<string> = new Set(['ftyp', 'meta', 'mdat']);
+// The chunks a WebP keeps: its extended header, its picture (lossy, its
+// alpha, or lossless), its animation and its frames, its ICC profile, and
+// its Exif, cleaned. Any other goes: its XMP, and a chunk of a name the
+// format does not have, which a writer may keep anything in.
+const WEBP_CHUNKS: ReadonlySet<string> = new Set(['VP8X', 'VP8 ', 'VP8L', 'ALPH', 'ANIM', 'ANMF', 'ICCP', 'EXIF']);
+// The chunks a WebP animation's frame keeps, after the frame's own header
+// (FRAME_HEADER bytes): its alpha and its picture. Any other is zeroed in
+// place, as the frame's size says where the next one is.
+const FRAME_CHUNKS: ReadonlySet<string> = new Set(['ALPH', 'VP8 ', 'VP8L']);
+// What a frame of a WebP animation starts with: where it is, its size, how
+// long it shows and how it is drawn, in 16 bytes.
+const FRAME_HEADER = 16;
 // The most extents the items of a HEIF picture may have, all together: a
 // tiled photo has one an item, a few hundred at most. An extent may take no
 // byte of the file to say, so their number alone bounds the read.
@@ -139,6 +160,15 @@ function spend(work: Work, steps: number): void {
 
 /** The steps `length` bytes zeroed or moved take: one for each whole KB, and one for the call. */
 const stepsFor = (length: number): number => 1 + (Math.max(0, length) >> 10);
+
+/** `bytes` from `start` to `end` zeroed; whether any was not: whether that took anything out. */
+function zeroed(bytes: Uint8Array, start: number, end: number): boolean {
+  const part = bytes.subarray(start, end);
+  const held = part.some((byte) => byte !== 0);
+  part.fill(0);
+
+  return held;
+}
 
 /** `length` bytes of `bytes` from `start` as text, a character each. */
 function text(bytes: Uint8Array, start: number, length: number): string {
@@ -320,12 +350,14 @@ function dropLocation(bytes: Uint8Array, start: number, end: number, work: Work,
  * and through each scan's entropy-coded data (where 0xFF 0x00 is a 0xFF
  * byte, and 0xFF 0xD0 to 0xD7 restart markers) to the marker after it: a
  * progressive JPEG has more scans and tables before its end (EOI). Its Exif
- * loses what says where it was taken (`dropLocation`); its XMP, its
- * Photoshop resources (APP13, with IPTC's city, region and country) and its
- * multi-picture index (MPF) go; and the file ends at the first picture's
- * end: the pictures after it (a depth map, an HDR gain map, a second photo
- * with its own Exif) and a motion photo's video go with it. An embedded
- * thumbnail is part of the Exif segment, and is skipped with it.
+ * loses what says where it was taken (`dropLocation`); of its other
+ * application segments, only those that show it stay (JPEG_SEGMENTS), so
+ * that its XMP, its Photoshop resources (APP13, with IPTC's city, region
+ * and country), its multi-picture index (MPF) and any segment a maker or a
+ * program wrote go; and the file ends at the first picture's end: the
+ * pictures after it (a depth map, an HDR gain map, a second photo with its
+ * own Exif) and a motion photo's video go with it. An embedded thumbnail is
+ * part of the Exif segment, and is skipped with it.
  */
 function cleanJpeg(bytes: Bytes, work: Work): Cleaned {
   need(bytes[0] === 0xff && bytes[1] === 0xd8);
@@ -360,9 +392,9 @@ function cleanJpeg(bytes: Bytes, work: Work): Cleaned {
       changed = dropLocation(bytes, data + 6, end, work) || changed;
       kept.push([at, end]);
     } else if (
-      (code === 0xe1 && XMP_HEADERS.some((header) => holds(bytes, data, header))) ||
-      code === 0xed ||
-      (code === 0xe2 && holds(bytes, data, MPF_HEADER))
+      code >= 0xe0 &&
+      code <= 0xef &&
+      !JPEG_SEGMENTS.some(([known, header]) => code === known && holds(bytes, data, header))
     ) {
       changed = true;
     } else {
@@ -457,9 +489,35 @@ function cleanPng(bytes: Bytes, work: Work): Cleaned {
 }
 
 /**
- * A WebP without where it was taken: its EXIF chunk loses what says where
- * it was taken (`dropLocation`), its XMP chunk goes, with the flag that said
- * it was there (VP8X), and the file ends at the end of its RIFF, whose size
+ * The frame of a WebP animation whose chunks run from `from` to `to`, after
+ * its header, with the data of each but its alpha and its picture
+ * (FRAME_CHUNKS) zeroed in place; whether any held anything.
+ */
+function blankFrame(bytes: Bytes, view: DataView, from: number, to: number, work: Work): boolean {
+  let changed = false;
+  for (let at = from; at < to;) {
+    need(at + 8 <= to);
+    spend(work, 1);
+    const size = view.getUint32(at + 4, true);
+    const end = at + 8 + size + (size % 2);
+    need(end <= to);
+    if (!FRAME_CHUNKS.has(text(bytes, at, 4))) {
+      spend(work, stepsFor(size));
+      changed = zeroed(bytes, at + 8, at + 8 + size) || changed;
+    }
+    at = end;
+  }
+
+  return changed;
+}
+
+/**
+ * A WebP without where it was taken: of its chunks, only those that show it
+ * stay (WEBP_CHUNKS), its EXIF chunk without what says where it was taken
+ * (`dropLocation`), so that its XMP goes, with the flag that said it was
+ * there (VP8X), and so does a chunk of any name the format does not have;
+ * in an animation's frames, only their alpha and their pictures keep their
+ * data (blankFrame); and the file ends at the end of its RIFF, whose size
  * is made right.
  */
 function cleanWebp(bytes: Bytes, work: Work): Cleaned {
@@ -479,13 +537,16 @@ function cleanWebp(bytes: Bytes, work: Work): Cleaned {
     const data = at + 8;
     const end = data + size + (size % 2);
     need(end <= riffEnd);
-    if (name === 'XMP ') {
-      xmpGone = true;
+    if (!WEBP_CHUNKS.has(name)) {
+      xmpGone ||= name === 'XMP ';
       changed = true;
     } else {
       if (name === 'EXIF') {
         // Some write the Exif header JPEG's segment has before it.
         changed = dropLocation(bytes, holds(bytes, data, EXIF_HEADER) ? data + 6 : data, data + size, work) || changed;
+      } else if (name === 'ANMF') {
+        need(size >= FRAME_HEADER);
+        changed = blankFrame(bytes, view, data + FRAME_HEADER, data + size, work) || changed;
       }
       kept.push([at, end]);
     }
@@ -504,9 +565,10 @@ function cleanWebp(bytes: Bytes, work: Work): Cleaned {
   return { bytes: out, changed };
 }
 
-/** A box of a HEIF file: its type, and where its contents start and it ends. */
+/** A box of a HEIF file: its type, and where it starts, where its contents do, and where it ends. */
 interface Box {
   type: string;
+  at: number;
   start: number;
   end: number;
 }
@@ -528,7 +590,7 @@ function boxesIn(bytes: Uint8Array, view: DataView, from: number, to: number, wo
       size = to - at;
     }
     need(at + size >= start && at + size <= to);
-    boxes.push({ type: text(bytes, at + 4, 4), start, end: at + size });
+    boxes.push({ type: text(bytes, at + 4, 4), at, start, end: at + size });
     at += size;
   }
 
@@ -543,9 +605,11 @@ function boxesIn(bytes: Uint8Array, view: DataView, from: number, to: number, wo
  * Exif item loses what says where it was taken (`dropLocation`), gathered
  * from its extents and put back; an XMP item (a "mime" item of
  * "application/rdf+xml") is zeroed, since the file fixes where everything
- * is. Any other way an item may be built, or stored, cannot be read here;
- * nor can a file of no picture's brand (HEIF_BRANDS), or one with a track
- * (a sequence of pictures, a video).
+ * is. Every box at its top level but those that show it (HEIF_BOXES) is
+ * blanked so too, made free space of zeros: a motion photo's video goes,
+ * and so does a maker's data. Any other way an item may be built, or
+ * stored, cannot be read here; nor can a file of no picture's brand
+ * (HEIF_BRANDS), or one with a track (a sequence of pictures, a video).
  */
 function cleanHeif(bytes: Bytes, work: Work): Cleaned {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -561,6 +625,15 @@ function cleanHeif(bytes: Bytes, work: Work): Cleaned {
   need(image);
   // A track (moov), a sequence's of pictures or a video's, has metadata of its own, which no read here looks at.
   need(!top.some((box) => box.type === 'moov'));
+  let changed = false;
+  for (const box of top) {
+    if (!HEIF_BOXES.has(box.type)) {
+      spend(work, stepsFor(box.end - box.start));
+      bytes.set(bytesOf('free'), box.at + 4);
+      // Free space of zeros already, as one this blanked is: nothing to take out.
+      changed = zeroed(bytes, box.start, box.end) || box.type !== 'free' || changed;
+    }
+  }
   const meta = top.find((box) => box.type === 'meta');
   // A full box: its version and flags first.
   const inMeta = meta ? boxesIn(bytes, view, meta.start + 4, meta.end, work) : [];
@@ -589,7 +662,7 @@ function cleanHeif(bytes: Bytes, work: Work): Cleaned {
     }
   }
   if (exif.size === 0 && xmp.size === 0) {
-    return { bytes, changed: false };
+    return { bytes, changed };
   }
   const iloc = child('iloc');
   const idat = child('idat');
@@ -621,7 +694,6 @@ function cleanHeif(bytes: Bytes, work: Work): Cleaned {
   const sizes = read(2);
   const [offsetSize, lengthSize, baseSize, indexSize] = [sizes >> 12, (sizes >> 8) & 15, (sizes >> 4) & 15, sizes & 15];
   need([offsetSize, lengthSize, baseSize, version > 0 ? indexSize : 0].every((size) => size !== 2));
-  let changed = false;
   // Where in the file the Exif headers read are.
   const headers = new Set<number>();
   // The extents still to be read, of the most the items may have.
@@ -788,10 +860,12 @@ function strayLocation(bytes: Uint8Array, work: Work, read: ReadonlySet<number> 
  * it is rather than encoded again (prepareImage). What goes: an Exif GPS
  * directory and every value of it, XMP, Photoshop's resources (IPTC), and
  * ImageMagick's raw profiles; a JPEG's pictures after the first (and its
- * index of them, MPF) and a motion photo's video; and anything after a
- * picture's end. What stays: the rest of its Exif, its maker notes and its
- * time zone among them. A BMP or an ICO picture, whose formats hold no
- * metadata (NO_METADATA), goes as it is.
+ * index of them, MPF) and a motion photo's video; any part of a JPEG, a
+ * HEIF picture or a WebP that does not show it, whatever it holds
+ * (JPEG_SEGMENTS, HEIF_BOXES, WEBP_CHUNKS); and anything after a picture's
+ * end. What stays: the rest of its Exif, its maker notes and its time zone
+ * among them. A BMP or an ICO picture, whose formats hold no metadata
+ * (NO_METADATA), goes as it is.
  *
  * `file` itself when there was nothing to take out. Null, so that it may not
  * go as it is, whenever that cannot be told: its container is one the
