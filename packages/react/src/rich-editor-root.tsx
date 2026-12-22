@@ -29,7 +29,7 @@ import { withEmbedFacade } from './editor/embed-facade.js';
 import { formatFileSize } from './editor/file-size.js';
 import { Find, FIND_KEY } from './editor/find.js';
 import { languageChanged } from './editor/language.js';
-import { MediaDrop } from './editor/media-drop.js';
+import { MediaDrop, refuseFiles } from './editor/media-drop.js';
 import { withSliderView } from './editor/slider-view.js';
 import { rememberEmoji } from './editor/emoji-recents.js';
 import { createEmojiSuggestion } from './editor/emoji-suggestion.js';
@@ -350,6 +350,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const pickers = useRef<Partial<Record<Media, HTMLInputElement | null>>>({});
   // Files are dragged over the editor (MediaDrop): its root shows it.
   const [dropping, setDropping] = useState(false);
+  // Whether files go in, pasted or dropped, as the profile and the host are
+  // now: the profile has media, and the host an upload service to send them to.
+  const filesOffered = () => EDITOR_PROFILES[latest.current.profile].media && Boolean(hostNow.current.upload);
   // Files pasted or dropped (MediaDrop, built once with the editor): what takes them now.
   const takeFiles = useRef<(files: File[], pos: number) => void>(() => undefined);
   const pickTarget = useRef<PickTarget>({ kind: 'insert' });
@@ -535,7 +538,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       // Files pasted or dropped go in as blocks, where the profile has media
       // and the host an upload service to send them to.
       MediaDrop.configure({
-        offer: () => EDITOR_PROFILES[latest.current.profile].media && Boolean(hostNow.current.upload),
+        offer: filesOffered,
         take: (files, pos) => takeFiles.current(files, pos),
         dragging: setDropping,
       }),
@@ -1956,12 +1959,23 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       translate={t}
     />
   ) : null;
+  // Files dragged onto the editor but not its text, as on its toolbar, are
+  // refused there while they go in (refuseFiles). React brings the root the
+  // events of what it shows outside it too: the dock a phone keeps over the
+  // keyboard, its sheets.
+  const refuseStrayFiles = (event: { nativeEvent: DragEvent }) => {
+    if (editor.isEditable && filesOffered()) {
+      refuseFiles(event.nativeEvent);
+    }
+  };
 
   return (
     <div
       ref={outline.rootRef}
       className={`zre zre--${placement}${touch ? ' zre--touch' : ''}${outline.panel ? ' zre--outline' : ''}${dropping ? ' zre--drop' : ''}`}
-      data-readonly={props.readOnly || undefined}>
+      data-readonly={props.readOnly || undefined}
+      onDragOver={refuseStrayFiles}
+      onDrop={refuseStrayFiles}>
       {placement === 'inline' && (dock ?? find.bar)}
       {draftOffer && editable && (
         <DraftOfferBar

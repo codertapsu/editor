@@ -145,6 +145,29 @@ function fire(target: Element, type: string, extra: Record<string, unknown>): Ev
   return event;
 }
 
+/**
+ * What a drag hands to `dragover` and `drop`: as `transfer`, with the effect
+ * the browser starts the drag with, which a handler may change.
+ */
+const dragged = (files: File[], text?: string) => Object.assign(transfer(files, text), { dropEffect: 'copy' });
+
+/** A phone's pointer: the dock rides the keyboard, outside the editor's frame. */
+function touchScreen() {
+  return vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === '(pointer: coarse)',
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
+
 const IMAGE_DOC: JSONContent = {
   type: 'doc',
   content: [{ type: 'image', attrs: { src: 'https://example.com/old.png', alt: 'Cũ' } }],
@@ -1981,6 +2004,85 @@ describe('uploads in the editor', () => {
     asked[0]!.resolve('https://example.com/bang.pdf');
     await until(() => cards().length === 0);
     expect(blocks(handle.getJSON())).toEqual(['p:Một', 'file:bảng.pdf', 'p:Hai']);
+  });
+
+  it('refuses files dropped on its toolbar, a little off the text, and leaves text dragged there, and the text its drops', async () => {
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES });
+    const { view } = tiptap();
+    const onToolbar = element.querySelector('.zre-dock button')!;
+
+    // Files over the toolbar: the drop is refused there, and the browser opens nothing.
+    const files = dragged([file('bảng.pdf', 'application/pdf', 300)]);
+    expect(fire(onToolbar, 'dragover', { dataTransfer: files }).defaultPrevented).toBe(true);
+    expect(files.dropEffect).toBe('none');
+    const dropped = dragged([file('bảng.pdf', 'application/pdf', 300)]);
+    expect(fire(onToolbar, 'drop', { dataTransfer: dropped, clientX: 10, clientY: 10 }).defaultPrevented).toBe(true);
+    expect(dropped.dropEffect).toBe('none');
+
+    // Text dragged there is the browser's, as before.
+    const text = dragged([], 'chữ');
+    expect(fire(onToolbar, 'dragover', { dataTransfer: text }).defaultPrevented).toBe(false);
+    expect(fire(onToolbar, 'drop', { dataTransfer: text }).defaultPrevented).toBe(false);
+    expect(text.dropEffect).toBe('copy');
+    await pause(50);
+    expect(asked).toEqual([]);
+    expect(shown()).toEqual(['p:Một', 'p:Hai']);
+
+    // Files over the text may be dropped there, and go in where they were dropped.
+    const onText = dragged([file('bảng.pdf', 'application/pdf', 300)]);
+    expect(fire(view.dom, 'dragover', { dataTransfer: onText }).defaultPrevented).toBe(true);
+    expect(onText.dropEffect).toBe('copy');
+    // jsdom lays nothing out: the point dropped at is in "Một". (Only now: over
+    // the text, the drop cursor would be drawn there, which jsdom cannot.)
+    view.posAtCoords = () => ({ pos: 2, inside: -1, affinity: 0 });
+    expect(fire(view.dom, 'drop', { dataTransfer: onText, clientX: 10, clientY: 10 }).defaultPrevented).toBe(true);
+    expect(onText.dropEffect).toBe('copy');
+    await until(() => asked.length === 1);
+    expect(shown()).toEqual(['p:Một', 'card:bảng.pdf', 'p:Hai']);
+    asked[0]!.resolve('https://example.com/bang.pdf');
+    await until(() => cards().length === 0);
+    expect(blocks(handle.getJSON())).toEqual(['p:Một', 'file:bảng.pdf', 'p:Hai']);
+  });
+
+  it("refuses files dropped on a phone's dock, which rides the keyboard outside the editor's frame", async () => {
+    touchScreen();
+    await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.focus();
+    await until(() => document.querySelector('.zre-dock') !== null);
+    const dock = document.querySelector('.zre-dock')!;
+    expect(element.contains(dock)).toBe(false);
+    const onDock = dock.querySelector('button')!;
+
+    const files = dragged([file('ảnh.png', 'image/png')]);
+    expect(fire(onDock, 'dragover', { dataTransfer: files }).defaultPrevented).toBe(true);
+    expect(files.dropEffect).toBe('none');
+    const dropped = dragged([file('ảnh.png', 'image/png')]);
+    expect(fire(onDock, 'drop', { dataTransfer: dropped, clientX: 10, clientY: 10 }).defaultPrevented).toBe(true);
+    expect(dropped.dropEffect).toBe('none');
+    await pause(50);
+    expect(asked).toEqual([]);
+    expect(shown()).toEqual(['p:Một', 'p:Hai']);
+  });
+
+  it('leaves files dragged onto it to the page while it takes none: with no upload, or read-only', async () => {
+    await mount({ defaultValue: TWO_LINES });
+    const onToolbar = element.querySelector('.zre-dock button')!;
+    const files = dragged([file('ảnh.png', 'image/png')]);
+    expect(fire(onToolbar, 'dragover', { dataTransfer: files }).defaultPrevented).toBe(false);
+    expect(fire(onToolbar, 'drop', { dataTransfer: files, clientX: 10, clientY: 10 }).defaultPrevented).toBe(false);
+    expect(files.dropEffect).toBe('copy');
+    mounted!.destroy();
+    mounted = null;
+
+    // Read-only, its text takes no drop, whatever the host uploads, and nothing refuses one for the page.
+    await mount({ host: { upload }, defaultValue: TWO_LINES, readOnly: true });
+    const { view } = tiptap();
+    const onText = dragged([file('ảnh.png', 'image/png')]);
+    expect(fire(view.dom, 'dragover', { dataTransfer: onText }).defaultPrevented).toBe(false);
+    expect(fire(view.dom, 'drop', { dataTransfer: onText, clientX: 10, clientY: 10 }).defaultPrevented).toBe(false);
+    expect(onText.dropEffect).toBe('copy');
+    await pause(50);
+    expect(asked).toEqual([]);
   });
 
   it('adds several pictures as slides after the one in view, in their order, the last selected', async () => {

@@ -42,6 +42,22 @@ function filesWin(data: DataTransfer, files: readonly File[]): boolean {
 const carriesFiles = (event: DragEvent): boolean => Array.from(event.dataTransfer?.types ?? []).includes('Files');
 
 /**
+ * A drag of files over the editor that its text did not take (on its
+ * toolbar, or its dock), refused there: dropped a little off the text, the
+ * file would have the browser leave the page to open it. Its root calls this
+ * for `dragover`, which shows the drop refused, and for `drop`, while files
+ * go in. A drag the text took (its default prevented: it lets files be
+ * dropped on it, and puts them in where they were) is left as it is, and so
+ * is a drag of text.
+ */
+export function refuseFiles(event: DragEvent): void {
+  if (event.dataTransfer && !event.defaultPrevented && carriesFiles(event)) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'none';
+  }
+}
+
+/**
  * Files pasted into the editor or dropped on it go in as blocks, through
  * `take`: a picture for an image, a video for a video, a file block for
  * anything else. Only while the editor takes edits, and files may go in

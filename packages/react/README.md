@@ -164,7 +164,9 @@ refusal, show a moment later. If that chunk cannot be loaded, the notice under t
 files did not upload, and the next file loads it again.
 
 Files come from the pickers, several at a time for pictures and files (one video at a time), from a
-paste and from a drop, where they go in where they were dropped. A paste takes the files on the
+paste and from a drop, where they go in where they were dropped. Files dropped on the editor beside
+its text, on its toolbar or its dock, are refused there, rather than have the browser leave the page
+to open them; text dragged there is left alone. A paste takes the files on the
 clipboard when it has no text beside them (a screenshot, a picture copied), or text that only names
 them or gives their paths, with no HTML (a file manager's copy); any other text is pasted as text. A
 file pasted or dropped goes in as a picture or a video by its type, and anything else, sound
