@@ -655,6 +655,22 @@ describe("the host's to-do actions", () => {
       expect(has('901')).toBe(false);
     });
 
+    it('adds nothing where the to-do is a bullet by then, its line though the same, and says so', async () => {
+      const ending = deferred<TodoChip | void>();
+      run.mockReturnValue(ending.promise);
+      await mount();
+      await caretIn('Water');
+      dockButton()?.click();
+      editor().commands.toggleBulletList();
+      expect(lineOf('Water')).toEqual([t('Water the plants')]);
+      expect(editor().state.doc.resolve(at('Water')).node(-1).type.name).toBe('listItem');
+      const before = editor().getJSON();
+      ending.resolve(MADE);
+
+      await until(() => notice() === NOT_ADDED);
+      expect(editor().getJSON()).toEqual(before);
+    });
+
     it('adds nothing once the editor no longer takes edits, and says so', async () => {
       const ending = deferred<TodoChip | void>();
       run.mockReturnValue(ending.promise);
@@ -823,6 +839,62 @@ describe("the host's to-do actions", () => {
         await until(() => has('901'));
 
         expect(lineOf('Call')).toEqual([...LINE, t(' '), MADE_CHIP]);
+      });
+
+      it('finds it after a collaborator ticked it and changed the step nested under it', async () => {
+        const ending = deferred<TodoChip | void>();
+        run.mockReturnValue(ending.promise);
+        await mountLive();
+        await caretIn('Call');
+        dockButton()?.click();
+        collaborator((blocks) => {
+          const call = blocks.find((block) => block.nodeName === 'taskList')?.get(0) as
+            XmlElement<{ checked: boolean }> | undefined;
+          call?.setAttribute('checked', true);
+          const bring = (call?.get(1) as XmlElement | undefined)?.get(0) as XmlElement | undefined;
+          ((bring?.get(0) as XmlElement | undefined)?.get(0) as XmlText | undefined)?.insert(0, 'Today: ');
+        });
+        expect(lineOf('Today')).toEqual([t('Today: Bring the signed copy')]);
+        expect(editor().state.doc.nodeAt(itemOf('Call'))?.attrs['checked']).toBe(true);
+        // Its buttons still show the action working.
+        await until(() => busy(dockButton()));
+        ending.resolve(MADE);
+        await until(() => has('901'));
+
+        expect(lineOf('Call')).toEqual([...LINE, t(' '), MADE_CHIP]);
+        expect(shared()).toContain('901');
+      });
+
+      it("finds it after words typed in it and its tick, between a collaborator's changes to its list", async () => {
+        const ending = deferred<TodoChip | void>();
+        run.mockReturnValue(ending.promise);
+        await mountLive();
+        await caretIn('Call');
+        dockButton()?.click();
+        /** The collaborator's words put at the start of the other to-do, "Water the plants". */
+        const beforeWater = (words: string) =>
+          collaborator((blocks) => {
+            const water = blocks.find((block) => block.nodeName === 'taskList')?.get(1) as XmlElement | undefined;
+            ((water?.get(0) as XmlElement | undefined)?.get(0) as XmlText | undefined)?.insert(0, words);
+          });
+        beforeWater('Gently: ');
+        editor().commands.insertContent(' today');
+        editor().commands.command(({ tr }) => {
+          const pos = itemOf('Call');
+          tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)?.attrs, checked: true });
+
+          return true;
+        });
+        beforeWater('Now: ');
+        expect(lineOf('Now')).toEqual([t('Now: Gently: Water the plants')]);
+        expect(lineOf('Call')).toEqual([...LINE, t(' today')]);
+        await until(() => busy(dockButton()));
+        ending.resolve(MADE);
+        await until(() => has('901'));
+
+        expect(lineOf('Call')).toEqual([...LINE, t(' today '), MADE_CHIP]);
+        expect(editor().state.doc.nodeAt(itemOf('Call'))?.attrs['checked']).toBe(true);
+        expect(shared()).toContain('901');
       });
     });
   });

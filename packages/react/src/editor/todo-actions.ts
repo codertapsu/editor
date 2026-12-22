@@ -10,15 +10,15 @@ import type { TodoActionsOptions } from '../use-todo-actions.js';
 import { afterComposition } from './after-composition.js';
 import { chipFits } from './chip-fits.js';
 import { todoAt } from './todo-at.js';
-import { type TodoFollowed, todoLine, todoNow } from './todo-line.js';
-import { trackChanges } from './track-changes.js';
+import { followTodo, type TodoFollower, todoLine, todoNow } from './todo-line.js';
 import { closeUndoStep } from './undo-step.js';
 import { undoState } from './y-keys.js';
 
-/** An action running for a to-do: which one, its label for what the notice says, and the to-do followed since the tap. */
-interface TodoRun extends TodoFollowed {
+/** An action running for a to-do: which one, its label for what the notice says, and the to-do, followed since the tap. */
+interface TodoRun {
   id: string;
   label: string;
+  todo: TodoFollower;
 }
 
 /** The actions running in each editor, a to-do each. */
@@ -26,7 +26,7 @@ const runs = new WeakMap<Editor, readonly TodoRun[]>();
 
 /** The id of the action running in `editor` for the to-do just after `pos` (todoAt), else null. */
 export function todoRunning(editor: Editor, pos: number): string | null {
-  return runs.get(editor)?.find((run) => todoNow(editor.state.doc, run) === pos)?.id ?? null;
+  return runs.get(editor)?.find((run) => todoNow(editor.state.doc, run.todo) === pos)?.id ?? null;
 }
 
 /** Cancelled in the host's own UI: an AbortError, which nothing is said about. */
@@ -88,7 +88,7 @@ function composed(editor: Editor): Promise<void> {
 function addChip(editor: Editor, run: TodoRun, chip: TodoChip): boolean {
   const { state } = editor;
   const mention = state.schema.nodes['mention'];
-  const at = editor.isEditable ? todoNow(state.doc, run) : null;
+  const at = editor.isEditable ? todoNow(state.doc, run.todo) : null;
   const line = at === null ? null : state.doc.nodeAt(at)?.firstChild;
   if (!mention || at === null || !line?.isTextblock) {
     return false;
@@ -175,7 +175,7 @@ async function finishTodoAction(
  * whether it is ticked (todoLine). Nothing where the editor no longer takes
  * edits, or an action already runs for that to-do. From then on every
  * change, typed or a collaborator's, is followed, to find the to-do again
- * once the action is done (todoNow); meanwhile its buttons show it is
+ * once the action is done (followTodo); meanwhile its buttons show it is
  * working (`redraw`), and what the action gives back is finished with the
  * newest of `options` (finishTodoAction).
  */
@@ -189,7 +189,7 @@ export function pressTodoAction(
   if (!at || !editor.isEditable || todoRunning(editor, at.pos) !== null) {
     return;
   }
-  const changes = trackChanges(editor);
+  const todo = followTodo(editor, at);
   let result: Promise<TodoChip | void>;
   try {
     result = Promise.resolve(action.run(todoLine(at.node)));
@@ -197,12 +197,12 @@ export function pressTodoAction(
     // An action that throws, rather than rejects, fails the same way.
     result = Promise.reject(error);
   }
-  const run: TodoRun = { id: action.id, label: action.label, from: at.pos, node: at.node, changes };
+  const run: TodoRun = { id: action.id, label: action.label, todo };
   runs.set(editor, [...(runs.get(editor) ?? []), run]);
   redraw();
   const finish = () => {
     void finishTodoAction(editor, run, result, options.current).finally(() => {
-      changes.stop();
+      todo.stop();
       runs.set(editor, runs.get(editor)?.filter((other) => other !== run) ?? []);
       redraw();
     });

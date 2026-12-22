@@ -37,7 +37,7 @@ export function trackChanges(editor: Editor): TrackedChanges {
  */
 export function findAgain(
   doc: ProseMirrorNode,
-  changes: TrackedChanges,
+  changes: Pick<TrackedChanges, 'moves'>,
   pos: number,
   matches: (node: ProseMirrorNode) => boolean,
 ): number | null {
