@@ -233,19 +233,45 @@ describe('find', () => {
     expect(editor.state.selection.empty).toBe(true);
   });
 
-  it('finds nothing again while a keyboard composes a word in the text, and searches once it ends', () => {
+  it('finds again while a keyboard composes a word in the text, and draws once the word is done', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     create(p('hai'));
     session.search(query('hai'));
     const composing = vi.spyOn(editor.view, 'composing', 'get').mockReturnValue(true);
     editor.commands.insertContentAt(4, ' hai');
     vi.advanceTimersByTime(FIND_DELAY_MS);
-    expect(session.get().count).toBe(1);
+    // Counted, but not drawn: a highlight drawn under the word would break it.
+    expect(session.get().count).toBe(2);
+    expect(drawn()).toEqual(['[hai]']);
 
     composing.mockReturnValue(false);
     editor.view.dom.dispatchEvent(new CompositionEvent('compositionend'));
+    // Once the editor has read the word in.
+    expect(drawn()).toEqual(['[hai]']);
     vi.advanceTimersByTime(FIND_DELAY_MS);
-    expect(session.get().count).toBe(2);
+    expect(drawn()).toEqual(['[hai]', 'hai']);
+  });
+
+  it('goes to a match where it is now while a keyboard composes a word in the text', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    create(p('hai ba hai'));
+    editor.commands.setTextSelection(1);
+    session.restart();
+    session.search(query('hai'));
+    const composing = vi.spyOn(editor.view, 'composing', 'get').mockReturnValue(true);
+    // Typed at the start, mid-word, a moment before: no search has run since.
+    editor.commands.insertContentAt(1, 'xx');
+
+    session.next();
+    expect(selected()).toBe('hai');
+    expect(editor.state.selection.from).toBe(10);
+    expect(session.get()).toEqual({ count: 2, current: 1 });
+    // The highlights wait for the word: they moved with the text meanwhile.
+    expect(drawn()).toEqual(['[hai]', 'hai']);
+    composing.mockReturnValue(false);
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionend'));
+    vi.advanceTimersByTime(FIND_DELAY_MS);
+    expect(drawn()).toEqual(['hai', '[hai]']);
   });
 
   it('opens a closed section to go to a match in it, as a press on its toggle does', () => {

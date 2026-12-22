@@ -27,6 +27,7 @@ describe('replace', () => {
     stop?.();
     editor?.destroy();
     document.body.replaceChildren();
+    vi.restoreAllMocks();
   });
 
   /** A note with its history, and a find bar's search for `value` in it, from the start. */
@@ -93,6 +94,22 @@ describe('replace', () => {
     expect(editor.getText({ blockSeparator: '|' })).toBe('một hai|hai ba haiX');
     editor.commands.undo();
     expect(editor.getText({ blockSeparator: '|' })).toBe('một hai|hai ba hai');
+  });
+
+  it('replaces the matches where they are now while a keyboard composes a word in the text', () => {
+    create('hai', p(text('hai ba hai bốn hai')));
+    vi.spyOn(editor.view, 'composing', 'get').mockReturnValue(true);
+    // Typed at the start, mid-word, a moment before: no search has run since.
+    editor.commands.insertContentAt(1, 'x');
+
+    expect(replaceCurrent(editor, session, '2')).toBe(true);
+    expect(editor.getText()).toBe('x2 ba hai bốn hai');
+    // On to the next match, where it is now.
+    const { from, to } = editor.state.selection;
+    expect(editor.state.doc.textBetween(from, to)).toBe('hai');
+    expect(from).toBe(7);
+    expect(replaceAll(editor, session, '2')).toBe(2);
+    expect(editor.getText()).toBe('x2 ba 2 bốn 2');
   });
 
   it('takes a match away when the replacement is empty', () => {

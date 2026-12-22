@@ -11,7 +11,8 @@ import { shownTab } from './tabs.js';
 /**
  * While the document changes, the matches are found again at most this
  * often, with every change made meanwhile: typing in a long note never waits
- * for it, and a collaborator's burst of changes costs one search.
+ * for it, and a collaborator's burst of changes costs one search. Whatever
+ * acts on the matches finds them again first if the document changed since.
  */
 export const FIND_DELAY_MS = 150;
 
@@ -255,9 +256,9 @@ export interface FindSession {
   finish(): void;
   /** The bar grew over the text: the current match, if it was gone to or can be seen, scrolled clear of it again. */
   show(): void;
-  /** Every match now, found again first if a change waits. */
+  /** Every match now, found again first if the document changed. */
   matches(): readonly FindMatch[];
-  /** The current match now, found again first if a change waits; null without one. */
+  /** The current match now, found again first if the document changed; null without one. */
   current(): FindMatch | null;
   /** After a replace that ends at `pos`: the first match from there on (or the first of all) is gone to. */
   goFrom(pos: number): void;
@@ -268,8 +269,11 @@ export interface FindSession {
  * (drawFindHighlights) while something listens, and found again at most every
  * FIND_DELAY_MS while the document changes, by this person or a collaborator.
  * The current match stays current while it still matches, wherever the change
- * moved it; if it went, the next one after where it was is current. Never
- * while a keyboard composes a word in the text: its end searches.
+ * moved it; if it went, the next one after where it was is current. Whatever
+ * acts on the matches (Next, a replace) finds them again first if the
+ * document changed since, also while a keyboard composes a word in the text;
+ * only the drawing waits for the word's end, as a highlight drawn under it
+ * would break the word.
  *
  * Going to a match (next, previous) reveals it first: its closed sections
  * open (stored, as a press on their toggles is), and it is selected, so the
@@ -283,6 +287,8 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
   let query: FindQuery = { text: '', matchCase: false, matchAccents: false };
   let key = keyOf(query);
   let matches: FindMatch[] = [];
+  // The document the matches were found in: any other, and they are found again before use.
+  let searched: ProseMirrorNode | null = null;
   let current = -1;
   // The current match, moved with each change; else where to look from.
   let at: FindMatch = { from: editor.state.selection.from, to: editor.state.selection.from };
@@ -290,7 +296,8 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
   let seen = false;
   let result: FindResult = { count: 0, current: -1 };
   let timer = 0;
-  let pending = false;
+  // A keyboard composed a word in the text while the highlights were to change: its end draws them.
+  let undrawn = false;
 
   const publish = () => {
     if (result.count !== matches.length || result.current !== current) {
@@ -305,6 +312,12 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     if (editor.isDestroyed) {
       return;
     }
+    if (editor.view.composing) {
+      undrawn = true;
+
+      return;
+    }
+    undrawn = false;
     const { doc } = editor.state;
     drawFindHighlights(
       editor.view,
@@ -335,26 +348,26 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     }
   };
 
+  // The matches in the document as it is now.
+  const findNow = () => {
+    matches = findMatches(editor.state.doc, query);
+    searched = editor.state.doc;
+    pick();
+  };
+
   const search = () => {
     window.clearTimeout(timer);
     timer = 0;
     if (editor.isDestroyed) {
       return;
     }
-    if (editor.view.composing) {
-      pending = true;
-
-      return;
-    }
-    pending = false;
-    matches = findMatches(editor.state.doc, query);
-    pick();
+    findNow();
     draw();
     publish();
   };
 
   const flush = () => {
-    if (timer !== 0 || pending) {
+    if (!editor.isDestroyed && editor.state.doc !== searched) {
       search();
     }
   };
@@ -374,9 +387,13 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
   const go = (index: number) => {
     current = index;
     at = matches[index]!;
-    seen = true;
     const { view } = editor;
     openSectionsAround(view, at.from);
+    // Opening one changed the document, if not where the matches are: `at` followed it.
+    if (view.state.doc !== searched) {
+      findNow();
+    }
+    seen = true;
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at.from, at.to)));
     showSlide(view);
     draw();
@@ -403,8 +420,9 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
     }
   };
 
+  // The word is done: found again and drawn, once the editor has read it in.
   const composed = () => {
-    if (pending && timer === 0) {
+    if (undrawn && timer === 0) {
       timer = window.setTimeout(search, FIND_DELAY_MS);
     }
   };
