@@ -27,11 +27,13 @@ interface BubbleToolbarProps {
  * Whether the selection is text a mark can go on: not a picture's or a file's
  * selection (the dock's media row is theirs), not a table's cells, not in
  * code, not while an IME composes, and only while the editor (or the toolbar
- * itself) has focus.
+ * itself) has focus. Never once the editor is destroyed: Tiptap's menu can
+ * still ask, its delay after the editor took focus, and the view is not to be
+ * asked anything then.
  */
 const shouldShow: NonNullable<BubbleMenuProps['shouldShow']> = ({ editor, element, view, state }) => {
   const { selection } = state;
-  if (!editor.isEditable || view.composing || selection.empty) {
+  if (editor.isDestroyed || !editor.isEditable || view.composing || selection.empty) {
     return false;
   }
   if (!(selection instanceof TextSelection || selection instanceof AllSelection)) {
