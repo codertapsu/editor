@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { caretAtEnd, documentEditor, expect, test } from './support';
 
@@ -8,6 +8,10 @@ async function counted(line: Locator): Promise<{ words: number; characters: numb
   const [, words = '', characters = ''] = /^([\d,]+) words? · ([\d,]+) characters? · /.exec(text) ?? [];
   return { words: Number(words.replace(/,/g, '')), characters: Number(characters.replace(/,/g, '')) };
 }
+
+/** Where the caret is: the text it is in, and how far into it. */
+const caretOf = (page: Page): Promise<[string | null, number | null]> =>
+  page.evaluate(() => [getSelection()?.focusNode?.textContent ?? null, getSelection()?.focusOffset ?? null]);
 
 /** Whether `inner` is drawn within `outer`, to half a pixel. */
 async function within(inner: Locator, outer: Locator): Promise<boolean> {
@@ -49,6 +53,22 @@ test.describe('with a mouse', () => {
   test('it speaks the editor’s language, numbers and all', async ({ page }) => {
     await page.getByLabel('Editor language').selectOption('vi');
     await expect(page.locator('.zre-counts__line')).toHaveText(/^[\d.]+ từ · \d{1,3}(\.\d{3})+ ký tự · \d+ phút đọc$/);
+  });
+
+  test('a click on the status line keeps the text focused, and its caret where it was', async ({ page, press }) => {
+    const editor = documentEditor(page);
+    const line = page.locator('.zre-counts__line');
+    await expect(line).toBeVisible();
+    await caretAtEnd(editor.locator('p').last(), press);
+    await page.keyboard.press('ArrowLeft');
+    const before = await caretOf(page);
+
+    // Right under the last line, where the mouse goes to put the caret at the end.
+    await press(line);
+    await expect(editor).toBeFocused();
+    expect(await caretOf(page)).toEqual(before);
+    await page.keyboard.type('!');
+    await expect(editor.locator('p').last()).toContainText('!');
   });
 
   test('a comment shows no counts', async ({ page }) => {
@@ -161,6 +181,35 @@ test('a comment over its soft limit says by how much, keeps every character, and
   await expect(shown).toHaveText('280/280');
   await expect(spoken).toHaveText('280 of 280 characters');
   await expect(send).toBeEnabled();
+});
+
+test("a tap on the counter's row keeps the text focused, its caret where it was, and a phone's dock", async ({
+  page,
+  phone,
+  press,
+}) => {
+  await page.goto('./comment.html');
+  const composer = page.getByTestId('composer');
+  const box = composer.getByRole('textbox', { name: 'Comment' });
+  await press(box);
+  await page.keyboard.insertText('x'.repeat(250));
+  await expect(composer.locator('.zre-counts__limit [aria-hidden="true"]')).toHaveText('250/280');
+  for (let back = 0; back < 5; back++) {
+    await page.keyboard.press('ArrowLeft');
+  }
+  const before = await caretOf(page);
+  expect(before[1]).toBe(245);
+  if (phone) {
+    await expect(page.locator('.zre-dock')).toBeVisible();
+  }
+
+  // The 26 px right under the last line, where a finger goes to put the caret at the end.
+  await press(composer.locator('.zre-counts--shown'));
+  await expect(box).toBeFocused();
+  expect(await caretOf(page)).toEqual(before);
+  if (phone) {
+    await expect(page.locator('.zre-dock')).toBeVisible();
+  }
 });
 
 test('a draft that comes back near the limit shows the counter, and says nothing of it', async ({ page, press }) => {
