@@ -1,6 +1,7 @@
 import { createEnvelope, createSchemaExtensions } from '@codertapsu/editor-core';
 import * as markdown from '@codertapsu/editor-core/markdown';
-import { Editor, type JSONContent } from '@tiptap/core';
+import { Editor, Extension, type JSONContent } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
 import type { Editor as ReactEditor } from '@tiptap/react';
 
 import type { EditorTemplate } from '../models/editor-template.model.js';
@@ -116,12 +117,17 @@ describe('a template put in', () => {
   const create = (...content: JSONContent[]) => {
     editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),
-      extensions: createSchemaExtensions({}),
+      extensions: [...createSchemaExtensions({}), ...extra],
       content: doc(...content),
     });
 
     return editor;
   };
+  // What a test adds to the editor: none, but for the filter that drops every change.
+  let extra: Extension[] = [];
+  beforeEach(() => {
+    extra = [];
+  });
   const put = (at: number, content: JSONContent) =>
     insertTemplate(editor as unknown as ReactEditor, content, { from: at, to: at }, 2);
   const written = (...content: JSONContent[]) => editor.schema.nodeFromJSON(doc(...content)).toJSON();
@@ -302,6 +308,20 @@ describe('a template put in', () => {
 
     expect(editor.state.selection.$from.parent.textContent).toBe('Monday');
     expect(editor.state.selection.$from.parentOffset).toBe('Monday'.length);
+  });
+
+  it('says nothing went in when the editor drops the change, as a filter may', () => {
+    extra = [
+      Extension.create({
+        name: 'dropsChanges',
+        addProseMirrorPlugins: () => [new Plugin({ filterTransaction: (tr) => !tr.docChanged })],
+      }),
+    ];
+    create(p('Before'));
+    const before = editor.state.doc;
+
+    expect(put(3, RUN)).toBe(false);
+    expect(editor.state.doc).toBe(before);
   });
 
   it('puts nothing in that the schema cannot build, and says so', () => {

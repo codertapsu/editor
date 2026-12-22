@@ -287,6 +287,30 @@ describe('templates, from "+" and "/"', () => {
       expect(message()).toBe('Loading templates…');
     });
 
+    it('drops an answer that comes after its request was aborted, from a host that ignores the signal', async () => {
+      let late: (templates: readonly EditorTemplate[]) => void = () => undefined;
+      const { provider, list } = templatesOf();
+      list
+        .mockImplementationOnce(
+          () =>
+            new Promise<readonly EditorTemplate[]>((resolve) => {
+              late = resolve;
+            }),
+        )
+        .mockImplementationOnce(() => new Promise<readonly EditorTemplate[]>(() => undefined));
+      await mount([p('Hello')], { templates: provider, markdown: () => Promise.resolve(markdown) });
+      await openTemplates();
+      await until(() => list.mock.calls.length > 0);
+
+      // Asked for again, as the host lends other Markdown: the first answer comes after its request was aborted.
+      mounted?.update({ host: { templates: provider, markdown: () => Promise.resolve(markdown) } });
+      await until(() => list.mock.calls.length === 2);
+      late(TEMPLATES);
+      await pause(20);
+      expect(message()).toBe('Loading templates…');
+      expect(rows()).toHaveLength(0);
+    });
+
     it("lists each template by its name and description, in the host's order", async () => {
       const { provider } = templatesOf();
       await mount([p('Hello')], { templates: provider, markdown: () => Promise.resolve(markdown) });
