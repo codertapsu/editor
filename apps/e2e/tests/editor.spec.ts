@@ -214,6 +214,8 @@ test('the document is kept between visits, until Start over', async ({ page, pre
   await newLineAfter(lastHeading(page), press);
   await page.keyboard.type(kept);
   await expect(page.getByTestId('stored-value')).toContainText(kept);
+  // The page keeps the document a moment after it shows the stored value: reloaded once it has.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('playground.document') ?? '')).toContain(kept);
   await page.reload();
   await expect(documentEditor(page)).toContainText(kept);
   await page.getByRole('button', { name: 'Start over' }).click();
