@@ -22,6 +22,8 @@ import type { ReferenceKind } from './models/reference-kind.model.js';
 import type { MentionSource } from './rich-editor.models.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
 
+export { DAYS_VI } from './i18n/days-vi.js';
+
 /** At most this many results in the search sheet, which scrolls. */
 const SHEET_LIMIT = 20;
 
@@ -240,7 +242,7 @@ export function createChipFlows(
     );
   };
 
-  /** The date sheet: a day at once, or any other from its field, which starts on `day`. */
+  /** The date sheet: a day at once, or any other from its calendar, which opens on `day`. */
   const openDays = (pending: ChipPending, day: string) => {
     const { container, locale, touch, translate } = read();
     current = pending;
@@ -252,11 +254,6 @@ export function createChipFlows(
       <DateSheet
         key={openings}
         day={day}
-        action={
-          pending.kind === 'change'
-            ? translate('rich-editor.chip-change', 'Change')
-            : translate('rich-editor.insert', 'Insert')
-        }
         locale={locale()}
         container={container}
         onChoose={(iso) => {

@@ -19,7 +19,7 @@ const css = compile(join(__dirname, '../../scss/editor.scss'), {
 const FORCED_COLORS = '@media (forced-colors: active)';
 
 /** The stylesheet's text inside the first block `prelude` opens, and its text without that block. */
-function cut(text: string, prelude: string): { inside: string; outside: string } {
+function cutFirst(text: string, prelude: string): { inside: string; outside: string } {
   const start = text.indexOf(`${prelude} {`);
   const open = text.indexOf('{', start);
   let depth = 0;
@@ -30,6 +30,16 @@ function cut(text: string, prelude: string): { inside: string; outside: string }
     }
   }
   return { inside: '', outside: text };
+}
+
+/** The same for every block `prelude` opens. */
+function cut(text: string, prelude: string): { inside: string; outside: string } {
+  let { inside, outside } = cutFirst(text, prelude);
+  for (let next = cutFirst(outside, prelude); next.inside; next = cutFirst(outside, prelude)) {
+    inside += next.inside;
+    outside = next.outside;
+  }
+  return { inside, outside };
 }
 
 /** Every rule (inside its layer or media query): its selectors, and its declarations by property. */
@@ -87,7 +97,8 @@ describe("the editor's icons", () => {
   // The browser leaves an svg's own color as it is in forced colors, where it
   // forced the font's glyphs to their text's: an icon takes its parent's.
   it('take, in forced colors, the color their text is forced to', () => {
-    expect(css.split(FORCED_COLORS).length - 1).toBe(1);
-    expect(FORCED).toEqual([{ selectors: ['.zre-icon'], declarations: { color: 'inherit !important' } }]);
+    expect(FORCED.filter(({ selectors }) => selectors.some((selector) => ICON.test(subject(selector))))).toEqual([
+      { selectors: ['.zre-icon'], declarations: { color: 'inherit !important' } },
+    ]);
   });
 });

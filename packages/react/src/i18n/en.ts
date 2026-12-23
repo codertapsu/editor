@@ -483,6 +483,8 @@ export const EN = {
   'rich-editor.insert-date-hint': 'Picks a day from the calendar',
   'rich-editor.date-next-week': 'Next week',
   'rich-editor.date-other': 'Another day',
+  'rich-editor.month-previous': 'Previous month',
+  'rich-editor.month-next': 'Next month',
   'rich-editor.chip-options': '{{ name }}: options',
   'rich-editor.chip-unavailable': "Couldn't open this. Check your connection and try again.",
   'rich-editor.chip-open': 'Open',

@@ -294,9 +294,10 @@ const tasks: ReferenceProvider = {
   answer closes the list. Reject when the search could not be made, with no connection say: a quiet
   line says so in the list's place, and typing on asks again.
 - **Without a trigger.** "Link a task" and "Link a note" in the "+" sheet, and on a desktop among the
-  "/" items, open the same search in a sheet; "Date" offers today, tomorrow and next week's Monday at
-  once, and any other day from the browser's own date field. The chip goes in where the caret was,
-  followed through whatever changed meanwhile, and only while the editor takes edits.
+  "/" items, open the same search in a sheet; "Date" offers today, tomorrow and next week's Monday, and
+  any other day in a calendar of the editor's own, since the web view of some Android apps opens none.
+  The chip goes in where the caret was, followed through whatever changed meanwhile, and only while the
+  editor takes edits.
 - **What is stored.** A chip is editor-core's `mention` node, `{ kind, id, label }`, of kind `'task'`,
   `'note'` or `'date'` (a person's is `'user'`): its HTML and text keep "@label" for every kind. A day's
   id is its date, `YYYY-MM-DD`, and its label the day with its year in the author's language ("Thứ 6,

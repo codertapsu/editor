@@ -8,6 +8,7 @@ import { giveUpPlace } from './editor/insert-place.js';
 import type { ChipActions } from './mobile/chip-row.js';
 import type { ReferenceEntry, ReferenceOffer } from './mobile/insert-sheet.js';
 import type { InsertPlace } from './models/insert-place.model.js';
+import { addEditorWords } from './rich-editor-i18n.js';
 
 type FlowsCode = typeof import('./chip-flows.js');
 type RowCode = typeof import('./mobile/chip-row.js');
@@ -25,7 +26,12 @@ let flowsLoading: Promise<FlowsCode> | null = null;
 
 function loadFlows(): Promise<FlowsCode> {
   flowsLoading ??= import(/* webpackChunkName: "editor-chip-flows" */ './chip-flows.js').then(
-    (code) => (flowsCode = code),
+    (code) => {
+      addEditorWords(code.DAYS_VI);
+      flowsCode = code;
+
+      return code;
+    },
     (error: unknown) => {
       flowsLoading = null;
       throw error;

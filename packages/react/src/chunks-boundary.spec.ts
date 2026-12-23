@@ -1,7 +1,7 @@
 // What loads as it is first needed is a chunk of its own, which an app
 // downloads only then: the suggestion list (with Floating UI, which places
 // it, and editor-core's reading of typed days, which "@" lists), a chip's
-// row, the chips' search sheet and date picker, what reads resolve's
+// row, the chips' search sheet and date sheet, what reads resolve's
 // answers, what makes a pasted link its chip, what runs a to-do action
 // (the line it is given, the to-do followed, the chip it gives back, its
 // notices), of which only the buttons are in the first load, and the
@@ -90,6 +90,7 @@ const LATER = [
   'editor/after-composition.ts',
   'editor/date-choices.ts',
   'editor/link-chips.ts',
+  'editor/month-days.ts',
   'editor/quick-days.ts',
   'editor/reference-states.ts',
   'editor/templates.ts',
@@ -97,6 +98,7 @@ const LATER = [
   'editor/todo-line.ts',
   'mobile/chip-row.tsx',
   'mobile/date-sheet.tsx',
+  'mobile/month-calendar.tsx',
   'mobile/reference-sheet.tsx',
   'mobile/suggestion-list.tsx',
   'mobile/template-sheet.tsx',

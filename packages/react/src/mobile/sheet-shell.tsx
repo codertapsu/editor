@@ -22,17 +22,16 @@ interface SheetShellProps {
    * 'large' is a large dialog wherever it opens, 'full' the whole screen, as
    * on a phone. Either keeps its header in place while what is under it
    * scrolls. Without it, a bottom sheet on a phone and a centred dialog from
-   * 640px wide.
+   * 640px wide; 'tall' is that too, and may take most of the height, for one
+   * that is best seen whole (a month's days).
    */
-  size?: 'large' | 'full';
+  size?: 'tall' | 'large' | 'full';
   /** A step back inside the sheet, from a view it opened: a Back button before the title. */
   onBack?: () => void;
   /** Controls for the whole sheet, in its header between the title and Close ("Save this version"). */
   actions?: ReactNode;
   /** Close, Escape or a tap outside. */
   onClose: () => void;
-  /** A tap outside, for a sheet that does not always close on one. */
-  onPressOutside?: () => void;
   /** The panel: where the sheet puts focus on opening, and what Tab stays inside. */
   panelRef?: RefObject<HTMLDivElement | null>;
   children: ReactNode;
@@ -56,7 +55,6 @@ export function SheetShell({
   onBack,
   actions,
   onClose,
-  onPressOutside = onClose,
   panelRef,
   children,
   translate: t,
@@ -87,7 +85,7 @@ export function SheetShell({
       aria-label={title}
       onKeyDown={onKeyDown}>
       {/* The close button in the header is the keyboard's way out; a tap outside is the finger's. */}
-      <div className="zre-sheet__backdrop" aria-hidden="true" onClick={onPressOutside} />
+      <div className="zre-sheet__backdrop" aria-hidden="true" onClick={onClose} />
       <div ref={panel} className="zre-sheet__panel">
         <div className="zre-sheet__header">
           {onBack && (

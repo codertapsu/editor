@@ -1,6 +1,7 @@
 import { dateChipLabel } from '@codertapsu/editor-core';
 import type { Editor, JSONContent } from '@tiptap/core';
 
+import { dayOf } from './editor/chip-days.js';
 import { quickDays } from './editor/quick-days.js';
 import { SHEET_SEARCH_DELAY_MS } from './mobile/reference-sheet.js';
 import type { EditorHost } from './models/editor-host.model.js';
@@ -135,15 +136,11 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
 
   /** The date sheet's own: its days, the field for any other, and the button beside that. */
   const days = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [data-day]'));
-  const dayField = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[type="date"]');
-  const dayAction = () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]');
-  const putIn = (day: string) => {
-    const input = dayField();
-    if (input) {
-      input.value = day;
-    }
-    dayAction()?.click();
-  };
+  /** A day in the date sheet's calendar. */
+  const calendarDay = (iso: string) =>
+    document.querySelector<HTMLButtonElement>(`[role="dialog"] [role="grid"] [data-day="${iso}"]`);
+  const chosenDay = () =>
+    document.querySelector<HTMLElement>('[role="dialog"] [aria-selected="true"] [data-day]')?.dataset['day'];
 
   it('brings up a chip’s row with a click: Open where the host opens chips, Change where it can be found again, Remove', async () => {
     const opened = vi.fn();
@@ -380,7 +377,9 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
     expect(rowLabels()).toEqual(['Quay lại', 'Đổi', 'Gỡ']);
     dockButton('Đổi')?.click();
     await until(() => sheet('Ngày') !== null);
-    expect([dayField()?.value, dayAction()?.textContent]).toEqual(['2026-12-22', 'Đổi']);
+    expect(chosenDay()).toBe('2026-12-22');
+    // Its own words come with its code.
+    expect(document.querySelector('[role="dialog"] [aria-label="Tháng sau"]')).not.toBeNull();
 
     // Closed with nothing chosen: the chip is as it was, and the editor has the focus.
     document.querySelector<HTMLButtonElement>('.zre-sheet__close')?.click();
@@ -389,7 +388,7 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
 
     await change(chips()[0], 'Đổi');
     await until(() => sheet('Ngày') !== null);
-    putIn('2026-12-25');
+    calendarDay('2026-12-25')?.click();
     await until(() => sheet('Ngày') === null);
     expect(line()).toEqual([text('Hạn '), chip('date', '2026-12-25', 'Thứ 6, 25/12/2026'), text(' nhé')]);
   });
@@ -660,17 +659,21 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
     expect(line()).toEqual([text('Hạn')]);
   });
 
-  it('puts in any other day from the field, with its button', async () => {
+  it('puts in any other day from the calendar, with one press', async () => {
+    const now = new Date();
+    const day = dayOf(new Date(now.getFullYear(), now.getMonth() + 1, 15));
     const editor = await mount([p(text('Hạn'))], {});
     toEnd(editor);
     await openInsert();
     insertItem('date')?.click();
     await until(() => sheet('Date') !== null);
-    expect(dayAction()?.textContent).toBe('Insert');
-    putIn('2026-12-25');
+    expect(chosenDay()).toBeUndefined();
+    document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Next month"]')?.click();
+    await until(() => calendarDay(day) !== null);
+    calendarDay(day)?.click();
     await until(() => sheet('Date') === null);
 
-    expect(line()).toEqual([text('Hạn '), chip('date', '2026-12-25', 'Fri 25 Dec 2026'), text(' ')]);
+    expect(line()).toEqual([text('Hạn '), chip('date', day, dateChipLabel(day, { locale: 'en' })), text(' ')]);
   });
 
   it('puts nothing in when the date sheet closes without a day, and gives the editor the focus back', async () => {

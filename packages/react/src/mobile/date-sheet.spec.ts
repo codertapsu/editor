@@ -17,8 +17,6 @@ describe('DateSheet', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 11, 23, 19), toFake: ['Date'] });
-    // As an iPhone's for a date: it does nothing, and throws nothing. Nothing here may need it.
-    Object.defineProperty(HTMLInputElement.prototype, 'showPicker', { configurable: true, value: vi.fn() });
     host = document.body.appendChild(document.createElement('div'));
     container = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
@@ -30,132 +28,198 @@ describe('DateSheet', () => {
     act(() => root.unmount());
     host.remove();
     container.remove();
-    expect((HTMLInputElement.prototype as { showPicker?: unknown }).showPicker).not.toHaveBeenCalled();
-    Reflect.deleteProperty(HTMLInputElement.prototype, 'showPicker');
     vi.useRealTimers();
   });
 
   const open = (props: Partial<Parameters<typeof DateSheet>[0]> = {}) =>
     act(() =>
       root.render(
-        createElement(DateSheet, {
-          day: '',
-          action: 'Insert',
-          locale: 'en',
-          container,
-          onChoose,
-          onClose,
-          translate,
-          ...props,
-        }),
+        createElement(DateSheet, { day: '', locale: 'en', container, onChoose, onClose, translate, ...props }),
       ),
     );
-  const days = () => [...container.querySelectorAll<HTMLButtonElement>('.zre-sheet__item')];
-  const field = () => container.querySelector('input') as HTMLInputElement;
-  const action = () => container.querySelector('button[type="submit"]') as HTMLButtonElement;
-  const press = (target: Element | null | undefined) => {
-    target?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    // What a press does before its click: the focus leaves what was pressed beside.
-    if (target?.matches('.zre-sheet__backdrop')) {
-      (document.activeElement as HTMLElement | null)?.blur();
-    }
-    act(() => (target as HTMLElement | null)?.click());
+  const press = (target: Element | null | undefined) => act(() => (target as HTMLElement | null)?.click());
+  /** A key where the focus is; whether the browser's own answer to it was held back. */
+  const key = (name: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init });
+    act(() => void document.activeElement?.dispatchEvent(event));
+
+    return event.defaultPrevented;
   };
-  /**
-   * As the browser's calendar does with a day: into the field, and told as a change. Set past the element's own
-   * `value`, which React watches: set there, React takes it for its own doing and hears no change.
-   */
-  const report = (day: string) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), day);
-    field().dispatchEvent(new Event('input', { bubbles: true }));
-    field().dispatchEvent(new Event('change', { bubbles: true }));
-  };
+  const offered = () => [...container.querySelectorAll<HTMLButtonElement>('.zre-sheet__item')];
+  const month = () => container.querySelector('.zre-calendar__month')?.textContent;
+  const day = (iso: string) => container.querySelector<HTMLElement>(`.zre-calendar__day[data-day="${iso}"]`);
+  const turn = (name: string) => container.querySelector<HTMLElement>(`.zre-calendar button[aria-label="${name}"]`);
+  const focused = () => (document.activeElement as HTMLElement | null)?.dataset['day'];
+  const tabStops = () =>
+    [...container.querySelectorAll<HTMLElement>('.zre-calendar__day[tabindex="0"]')].map((each) => each.dataset['day']);
 
   it('offers today, tomorrow and next week, each written out in the editor’s language', () => {
     open({ locale: 'vi' });
 
-    expect(days().map((day) => [...day.children].map((part) => part.textContent))).toEqual([
-      ['Hôm nay', 'Thứ 4, 23/12/2026'],
-      ['Ngày mai', 'Thứ 5, 24/12/2026'],
-      ['Next week', 'Thứ 2, 28/12/2026'],
+    expect(offered().map((each) => [...each.children].map((part) => part.textContent))).toEqual([
+      ['Hôm nay', 'Thứ 4, 23/12'],
+      ['Ngày mai', 'Thứ 5, 24/12'],
+      ['Next week', 'Thứ 2, 28/12'],
     ]);
-    press(days()[1]);
+    press(offered()[1]);
 
     expect(onChoose.mock.calls).toEqual([['2026-12-24']]);
   });
 
-  it('starts on the first of them, and never in the field, whose calendar an iPhone opens with the focus', () => {
+  it('starts on the first of them', () => {
     open({ day: '2026-12-31' });
 
-    expect(document.activeElement).toBe(days()[0]);
+    expect(document.activeElement).toBe(offered()[0]);
   });
 
-  it('has a field for any other day, named, on today or on the chip’s day: never empty', () => {
+  it('has nothing the browser would have to open: some web views open none, and say nothing', () => {
     open();
-    expect([field().type, field().value]).toEqual(['date', '2026-12-23']);
-    expect(container.querySelector('label')?.htmlFor).toBe(field().id);
-    expect(container.querySelector('label')?.textContent).toBe('Another day');
 
-    act(() => root.render(null));
-    open({ day: '2030-03-15', action: 'Change' });
-    expect([field().value, action().textContent]).toEqual(['2030-03-15', 'Change']);
+    expect(container.querySelectorAll('input, select')).toHaveLength(0);
   });
 
-  it('puts the field’s day in with the button or Enter alone, however often it reports one', () => {
+  it('closes with Close, Escape or a press outside, and chooses nothing', () => {
     open();
-    field().focus();
-    // As an iPhone does when its calendar opens on an empty field, then with each day touched.
-    report('2026-12-23');
-    report('2026-12-29');
-    report('2026-12-30');
-    expect(onChoose).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-
-    press(action());
-    expect(onChoose.mock.calls).toEqual([['2026-12-30']]);
-
-    // Enter in the field sends its form. A day no event told of counts too.
-    field().value = '2027-01-02';
-    act(() => field().form?.requestSubmit());
-    expect(onChoose).toHaveBeenLastCalledWith('2027-01-02');
-  });
-
-  it('puts nothing in from an emptied field, and takes the focus there', () => {
-    open();
-    report('');
-    press(action());
-
-    expect(onChoose).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(field());
-  });
-
-  it('keeps the sheet, and the day picked, at the press outside that closes a phone’s calendar', () => {
-    open();
-    const backdrop = container.querySelector('.zre-sheet__backdrop');
-    field().focus();
-    report('2026-12-30');
-    press(backdrop);
-    expect(onClose).not.toHaveBeenCalled();
-    expect(field().value).toBe('2026-12-30');
-
-    // The next one is a press outside like any other.
-    press(backdrop);
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onChoose).not.toHaveBeenCalled();
-  });
-
-  it('closes at once with Close and with Escape, the field in use too', () => {
-    open();
-    field().focus();
     press(container.querySelector('.zre-sheet__close'));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    key('Escape');
+    press(container.querySelector('.zre-sheet__backdrop'));
 
-    field().focus();
-    act(() => {
-      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(3);
     expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  describe('its calendar', () => {
+    it('shows this month and marks today, for a new chip', () => {
+      open();
+
+      expect(month()).toBe('December 2026');
+      expect([...container.querySelectorAll('[aria-current="date"]')]).toEqual([day('2026-12-23')]);
+      expect(container.querySelector('[aria-selected]')).toBeNull();
+    });
+
+    it('shows the month of the chip’s day, and that day as the chosen one', () => {
+      open({ day: '2030-03-15' });
+
+      expect(month()).toBe('March 2030');
+      expect([...container.querySelectorAll('[aria-selected="true"]')]).toEqual([day('2030-03-15')?.parentElement]);
+      expect(container.querySelector('[aria-current]')).toBeNull();
+    });
+
+    it('chooses a day with one press', () => {
+      open();
+      press(day('2026-12-30'));
+
+      expect(onChoose.mock.calls).toEqual([['2026-12-30']]);
+    });
+
+    it('goes a month back or on with its buttons, which keep the focus', () => {
+      open({ day: '2027-01-31' });
+      turn('Next month')?.focus();
+      press(turn('Next month'));
+      expect([month(), tabStops()]).toEqual(['February 2027', ['2027-02-28']]);
+      expect(document.activeElement).toBe(turn('Next month'));
+
+      press(turn('Previous month'));
+      press(turn('Previous month'));
+      expect(month()).toBe('December 2026');
+      expect(onChoose).not.toHaveBeenCalled();
+    });
+
+    it('is a grid of dates to a screen reader, each day, column and month named in full', () => {
+      open();
+      const grid = container.querySelector('[role="grid"]');
+      const columns = [...container.querySelectorAll('th')].map((each) => [each.textContent, each.abbr]);
+
+      expect(container.querySelector('.zre-calendar')?.getAttribute('aria-label')).toBe('Another day');
+      expect(container.querySelector(`[id="${grid?.getAttribute('aria-labelledby')}"]`)?.textContent).toBe(month());
+      expect([columns[0], columns[6]]).toEqual([
+        ['Mon', 'Monday'],
+        ['Sun', 'Sunday'],
+      ]);
+      expect(day('2026-12-25')?.textContent).toBe('25');
+      expect(day('2026-12-25')?.getAttribute('aria-label')).toBe('Friday, 25 December 2026');
+    });
+
+    it('speaks Vietnamese in a Vietnamese editor', () => {
+      open({ locale: 'vi-VN' });
+
+      expect(month()).toBe('Tháng 12 năm 2026');
+      expect([...container.querySelectorAll('th')].map((each) => each.textContent)).toEqual([
+        'T2',
+        'T3',
+        'T4',
+        'T5',
+        'T6',
+        'T7',
+        'CN',
+      ]);
+      expect(day('2026-12-25')?.getAttribute('aria-label')).toMatch(/^Thứ Sáu, .*25 tháng 12, 2026$/u);
+    });
+
+    it('names each day right for a reader west of Greenwich too', () => {
+      vi.stubEnv('TZ', 'America/Los_Angeles');
+      try {
+        expect(new Date('2026-12-25T00:00:00Z').getDate()).toBe(24);
+        open({ day: '2026-12-01' });
+
+        expect(month()).toBe('December 2026');
+        expect(day('2026-12-01')?.getAttribute('aria-label')).toBe('Tuesday, 1 December 2026');
+        expect(container.querySelector('th')?.textContent).toBe('Mon');
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it.each([
+      ['ArrowRight', false, '2026-12-24'],
+      ['ArrowLeft', false, '2026-12-22'],
+      ['ArrowDown', false, '2026-12-30'],
+      ['ArrowUp', false, '2026-12-16'],
+      ['Home', false, '2026-12-21'],
+      ['End', false, '2026-12-27'],
+      ['PageDown', false, '2027-01-23'],
+      ['PageUp', false, '2026-11-23'],
+      ['PageDown', true, '2027-12-23'],
+      ['PageUp', true, '2025-12-23'],
+    ])('goes with %s (Shift: %s) to %s, and the sheet does not scroll', (name, shiftKey, reached) => {
+      open();
+      day('2026-12-23')?.focus();
+
+      expect(key(name, { shiftKey })).toBe(true);
+      expect(focused()).toBe(reached);
+      expect(tabStops()).toEqual([reached]);
+    });
+
+    it('goes on into the next month with the arrows, and Enter there chooses', () => {
+      open();
+      day('2026-12-23')?.focus();
+      key('ArrowDown');
+      key('ArrowDown');
+      expect([month(), focused()]).toEqual(['January 2027', '2027-01-06']);
+
+      press(document.activeElement);
+      expect(onChoose.mock.calls).toEqual([['2027-01-06']]);
+    });
+
+    it('leaves the browser its own keys: with Alt, Ctrl or ⌘, and any other', () => {
+      open();
+      day('2026-12-23')?.focus();
+
+      expect(key('ArrowLeft', { altKey: true })).toBe(false);
+      expect(key('ArrowLeft', { metaKey: true })).toBe(false);
+      expect(key('Home', { ctrlKey: true })).toBe(false);
+      expect(key('Enter')).toBe(false);
+      expect(focused()).toBe('2026-12-23');
+    });
+
+    it('is one stop for Tab, the last in the sheet: from it Tab goes round to Close', () => {
+      open();
+      day('2026-12-23')?.focus();
+      key('ArrowRight');
+      expect(tabStops()).toEqual(['2026-12-24']);
+
+      key('Tab');
+      expect(document.activeElement).toBe(container.querySelector('.zre-sheet__close'));
+    });
   });
 });

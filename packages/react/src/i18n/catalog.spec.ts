@@ -10,6 +10,7 @@ import type { RichContentTexts } from '@codertapsu/editor-render';
 import { ENGLISH_TEXTS, RICH_CONTENT_TEXT_KEYS, VIETNAMESE_TEXTS } from '@codertapsu/editor-render';
 
 import { AI_VI } from './ai-vi.js';
+import { DAYS_VI } from './days-vi.js';
 import { EN } from './en.js';
 import { HISTORY_VI } from './history-vi.js';
 import { SHORTCUTS_VI } from './shortcuts-vi.js';
@@ -69,6 +70,8 @@ const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
   { entry: 'mobile/ai-sheet.tsx', catalog: 'i18n/ai-vi.ts', table: 'AI_VI', words: AI_VI },
   // The template sheet, which use-templates.tsx loads.
   { entry: 'mobile/template-sheet.tsx', catalog: 'i18n/templates-vi.ts', table: 'TEMPLATES_VI', words: TEMPLATES_VI },
+  // The day sheet, with the search for a chip, which use-references.tsx loads.
+  { entry: 'chip-flows.tsx', catalog: 'i18n/days-vi.ts', table: 'DAYS_VI', words: DAYS_VI },
 ];
 
 /** The Vietnamese catalogs, the first load's and each chunk's: between them, each key of en.ts once. */

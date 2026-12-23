@@ -1,17 +1,17 @@
-import { dateChipLabel, formatDateLabel, isIsoDate } from '@codertapsu/editor-core';
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { dateChipLabel, formatDateLabel } from '@codertapsu/editor-core';
+import { textLanguage } from '@codertapsu/editor-render';
+import { useEffect, useRef, useState } from 'react';
 
 import { dayOf } from '../editor/chip-days.js';
 import { quickDays } from '../editor/quick-days.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
+import { MonthCalendar } from './month-calendar.js';
 import { SheetShell } from './sheet-shell.js';
 
 interface DateSheetProps {
-  /** The day the field starts on, `YYYY-MM-DD`: the chip's, or '' for today. */
+  /** The chip's day, `YYYY-MM-DD`, which the calendar opens on; '' for a new chip. */
   day: string;
-  /** The button beside the field: "Insert", or "Change" for a chip's day. */
-  action: string;
   /** The editor's language: each day is written out in it. */
   locale: string;
   /** Where the sheet goes: the dialog the editor sits in, so it stays inside it, else <body>. */
@@ -23,67 +23,31 @@ interface DateSheetProps {
 }
 
 /**
- * A day for a date chip: today, tomorrow or next week at once, each with its
- * day written out, or any other in the browser's own date field, which the
- * person opens. The editor never does: iOS has no showPicker() for a date
- * (webkit.org/b/261703), and Android passes over a field it has not laid out
- * yet. Either does nothing then, and throws nothing.
- *
- * The field starts on a day, as an iPhone draws an empty one as a blank box.
- * Its day goes in with the button beside it, or Enter, which read the field
- * then. No event of the field's puts it in: an iPhone's calendar reports a
- * change with each day touched, and with today as it opens on an empty
- * field. Emptied, as Android's calendar can, it puts nothing in, and takes
- * the focus.
+ * A day for a date chip, chosen with one press: today, tomorrow or next week
+ * side by side, each with its day written out, or any other in the calendar
+ * under them.
  *
  * A modal dialog on SheetShell, opened with a phone's keyboard down, as the
- * "+" sheet is. Focus starts on the first day, not in the field, whose
- * calendar an iPhone opens with the focus. A press outside while the field is
- * in use only leaves the field: an iPhone hands the page the press that closes
- * the calendar.
+ * "+" sheet is. Focus starts on the first day.
  */
-export function DateSheet({ day, action, locale, container, onChoose, onClose, translate: t }: DateSheetProps) {
+export function DateSheet({ day, locale, container, onChoose, onClose, translate: t }: DateSheetProps) {
   // As the sheet opened: its days are written out, and stay those past midnight.
   const [now] = useState(() => new Date());
   const panel = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const fieldInUse = useRef(false);
-  const ids = useId();
 
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>('.zre-sheet__item')?.focus({ preventScroll: true });
-    // As each press begins: by its click, the field has lost the focus.
-    const pressed = () => {
-      fieldInUse.current = document.activeElement === field.current;
-    };
-    document.addEventListener('pointerdown', pressed, true);
-
-    return () => document.removeEventListener('pointerdown', pressed, true);
   }, []);
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const chosen = field.current?.value;
-    if (isIsoDate(chosen)) {
-      onChoose(chosen);
-    } else {
-      field.current?.focus();
-    }
-  };
 
   return (
     <SheetShell
       title={t('rich-editor.insert-date', 'Date')}
       container={container}
+      size="tall"
       panelRef={panel}
       onClose={onClose}
-      onPressOutside={() => {
-        if (!fieldInUse.current) {
-          onClose();
-        }
-      }}
       translate={t}>
-      <ul className="zre-sheet__list">
+      <ul className="zre-sheet__list zre-date-sheet__days">
         {quickDays(now).map(({ name, iso }) => (
           <li key={name}>
             <button type="button" className="zre-sheet__item" data-day={iso} onClick={() => onChoose(iso)}>
@@ -92,30 +56,20 @@ export function DateSheet({ day, action, locale, container, onChoose, onClose, t
                   ? t('rich-editor.date-next-week', 'Next week')
                   : formatDateLabel(iso, { locale, now })}
               </span>
-              <small>{dateChipLabel(iso, { locale })}</small>
+              {/* Without its year, the last five characters: a week from now needs none. */}
+              <small>{dateChipLabel(iso, { locale }).slice(0, -5)}</small>
             </button>
           </li>
         ))}
       </ul>
-      <form className="zre-link-sheet" noValidate onSubmit={submit}>
-        <label className="zre-link-sheet__field" htmlFor={`${ids}-day`}>
-          {t('rich-editor.date-other', 'Another day')}
-        </label>
-        <div className="zre-date-sheet__row">
-          <input
-            ref={field}
-            id={`${ids}-day`}
-            className="zre-link-sheet__input zre-date-sheet__input"
-            type="date"
-            // A year of four digits, as a chip stores: without it, six can be typed.
-            max="9999-12-31"
-            defaultValue={day || dayOf(now)}
-          />
-          <button type="submit" className="zre-link-sheet__apply">
-            {action}
-          </button>
-        </div>
-      </form>
+      <MonthCalendar
+        label={t('rich-editor.date-other', 'Another day')}
+        day={day}
+        today={dayOf(now)}
+        language={textLanguage(locale)}
+        onChoose={onChoose}
+        translate={t}
+      />
     </SheetShell>
   );
 }

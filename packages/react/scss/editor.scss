@@ -2581,6 +2581,11 @@ $host: ".zre-host" !default;
   }
 }
 
+// A sheet best seen whole (SheetShell's `size`), on a low screen too.
+.zre-sheet--tall .zre-sheet__panel {
+  max-height: min(90vh, 100%);
+}
+
 // A sheet with more room (SheetShell's `size`), for a whole document: its
 // header stays in place, and the sheet scrolls what is under it itself.
 .zre-sheet--large,
@@ -3029,28 +3034,145 @@ $host: ".zre-host" !default;
 
 // --- the date sheet -------------------------------------------------------------
 
-// Any day beside those offered at once: the browser's own date field, and the
-// button that puts its day in.
-.zre-date-sheet__row {
+// The days it offers at once stand side by side: the calendar under them needs
+// the height.
+.zre-date-sheet__days {
   display: flex;
   gap: 8px;
-}
 
-.zre-date-sheet__input {
-  flex: 1;
-  // An iPhone's own width for it can be more than a narrow sheet has.
-  min-width: 0;
+  li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
 
-  // An iPhone puts the day in the middle.
-  &::-webkit-date-and-time-value {
-    text-align: start;
+  .zre-sheet__item {
+    align-items: center;
+    height: 100%;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: var(--ze-radius-control, 10px);
+    text-align: center;
+    touch-action: manipulation;
   }
 }
 
-// The browser draws its icon and its calendar for the page's color-scheme. A
-// host may say dark in data-theme alone.
-:root[data-theme="dark"] .zre-date-sheet__input {
-  color-scheme: dark;
+.zre-calendar {
+  margin-top: 8px;
+}
+
+.zre-calendar__header {
+  display: flex;
+  align-items: center;
+}
+
+.zre-calendar__month {
+  flex: 1;
+  text-align: center;
+}
+
+// A quick second press on either is no zoom.
+.zre-calendar__turn,
+.zre-calendar__day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ze-text, #1f2328);
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.zre-calendar__turn {
+  width: 48px;
+  border-radius: var(--ze-radius-control, 10px);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ze-surface-hover, #eef2ff);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: -2px;
+  }
+}
+
+// The room of six weeks under the names of the days, the most a month has.
+.zre-calendar__weeks {
+  min-height: calc(24px + 6 * 44px);
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  th {
+    height: 24px;
+    padding: 0;
+    color: var(--ze-text-muted, #4b5565);
+    font-size: 12px;
+    font-weight: 400;
+    text-align: center;
+  }
+
+  td {
+    padding: 0;
+  }
+}
+
+// A finger has the whole cell; what is drawn of the day is a circle in it.
+.zre-calendar__day {
+  width: 100%;
+
+  span {
+    display: flex;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+  }
+
+  @media (hover: hover) {
+    &:hover span {
+      background: var(--ze-surface-hover, #eef2ff);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    span {
+      outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+      outline-offset: 1px;
+    }
+  }
+
+  // Its ring is the only border: forced colors would draw one of no color too.
+  &[aria-current="date"] span {
+    border: 1px solid;
+    color: var(--ze-accent, #2563eb);
+    font-weight: 600;
+  }
+
+  // The day it is opened to change.
+  [aria-selected="true"] > & span {
+    border: 0;
+    background: var(--ze-action, #006af5);
+    color: var(--ze-on-action, #ffffff);
+    font-weight: 600;
+
+    @media (forced-colors: active) {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+  }
 }
 
 // --- the alt text sheet -------------------------------------------------------

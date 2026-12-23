@@ -128,8 +128,9 @@ export default [
   // A host's to-do actions, with their own Vietnamese, take it to 191.38 kB: raised to 192.4 kB.
   // AI help, its sheet with its own Vietnamese, takes it to 198.17 kB: raised to 199.2 kB.
   // Templates (their sheet, and what reads a template and puts it in) take it to 200.87 kB: raised to
-  // 201.9 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '201.9 kB'),
+  // 201.9 kB. The calendar of the day sheet, with an iPhone's keyboard, takes it to 202.5 kB: raised to
+  // 203.5 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '203.5 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -175,7 +176,7 @@ export default [
   chunk(
     '@codertapsu/editor-react, chip search and date sheet when first wanted',
     'packages/react/dist/chip-flows.js',
-    '2.8 kB',
+    '3.6 kB',
     'packages/react/dist/index.js',
   ),
   chunk(
@@ -266,5 +267,5 @@ export default [
   // A document's stored chips are drawn in its first paint, and an upload's card the moment its file
   // is picked, pasted or dropped, so their styles are in the stylesheet, not in a chunk: raised with
   // each, to what it measures with them plus about 0.5 kB.
-  stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '10.85 kB'),
+  stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '11.5 kB'),
 ];

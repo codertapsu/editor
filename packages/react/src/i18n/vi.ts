@@ -1,4 +1,5 @@
 import type { AI_VI } from './ai-vi.js';
+import type { DAYS_VI } from './days-vi.js';
 import type { EN } from './en.js';
 import type { HISTORY_VI } from './history-vi.js';
 import type { SHORTCUTS_VI } from './shortcuts-vi.js';
@@ -9,16 +10,17 @@ import type { TODO_ACTIONS_VI } from './todo-actions-vi.js';
  * The keys a later chunk brings in its own table, with its code: those of
  * version history (history-vi.ts), of the shortcuts and the typing tips
  * (shortcuts-vi.ts), of what runs a to-do action (todo-actions-vi.ts), of
- * AI help (ai-vi.ts), and of the template sheet (templates-vi.ts). Each key
- * of en.ts is in exactly one table, this one or a chunk's, so VI below holds
- * every key but these.
+ * AI help (ai-vi.ts), of the template sheet (templates-vi.ts), and of the
+ * day sheet (days-vi.ts). Each key of en.ts is in exactly one table, this
+ * one or a chunk's, so VI below holds every key but these.
  */
 type ChunkKey =
   | keyof typeof HISTORY_VI
   | keyof typeof SHORTCUTS_VI
   | keyof typeof TODO_ACTIONS_VI
   | keyof typeof AI_VI
-  | keyof typeof TEMPLATES_VI;
+  | keyof typeof TEMPLATES_VI
+  | keyof typeof DAYS_VI;
 
 /**
  * The editor's own words in Vietnamese, by key: the keys of en.ts, each with
@@ -418,8 +420,6 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.reference-failed': 'Không tìm được lúc này. Hãy kiểm tra kết nối.',
   'rich-editor.insert-date': 'Ngày',
   'rich-editor.insert-date-hint': 'Chọn một ngày trên lịch',
-  'rich-editor.date-next-week': 'Tuần sau',
-  'rich-editor.date-other': 'Ngày khác',
   'rich-editor.chip-options': '{{ name }}: tuỳ chọn',
   'rich-editor.chip-unavailable': 'Không mở được. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.chip-open': 'Mở',
