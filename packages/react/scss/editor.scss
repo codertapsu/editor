@@ -2871,6 +2871,12 @@ $host: ".zre-host" !default;
     --shadow: none;
     --rgb-background: var(--ze-surface-rgb, 255, 255, 255);
     --rgb-accent: var(--ze-accent-rgb, 34, 102, 237);
+
+    // Its search is 1px smaller than this, so 16px on an iPhone, which zooms
+    // the page for a smaller field, as it does for the text (.zre__doc).
+    @supports (-webkit-touch-callout: none) {
+      --font-size: 17px;
+    }
   }
 }
 
