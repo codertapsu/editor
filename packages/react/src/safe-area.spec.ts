@@ -9,8 +9,8 @@ import { compile } from 'sass';
 // an iPhone's home indicator by the inset the host gives the editor,
 // --ze-safe-area-bottom (an app maps the inset its own bottom bar reads).
 // Read from env() only where the host gives none. A sheet that takes the
-// whole screen keeps clear of the status bar the same way, by
-// --ze-safe-area-top.
+// whole screen, or all the keyboard leaves of it, keeps clear of the status
+// bar the same way, by --ze-safe-area-top.
 
 // The read view's partials, which the editor's stylesheet uses, come from editor-render.
 const LOAD_PATHS = [join(__dirname, '../node_modules')];
@@ -41,6 +41,12 @@ describe("the editor's room for an iPhone's home indicator", () => {
 
     expect(panel.map((rule) => rule.body).join('')).toContain(
       'padding-top: calc(8px + var(--ze-safe-area-top, env(safe-area-inset-top, 0px)));',
+    );
+  });
+
+  it('keeps a sheet over the keyboard below the status bar by the same inset, however long its list', () => {
+    expect(body('.zre-sheet--keyboard .zre-sheet__panel')).toContain(
+      'max-height: min(70vh, var(--sheet-room, 100%) - var(--ze-safe-area-top, env(safe-area-inset-top, 0px)));',
     );
   });
 

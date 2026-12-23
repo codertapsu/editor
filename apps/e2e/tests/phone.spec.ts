@@ -49,3 +49,34 @@ test('the Insert sheet opens over the page and closes back to the editor', async
   await expect(sheet).toBeHidden();
   await expect(editor).toBeFocused();
 });
+
+test('a sheet over the keyboard stands on it, and stays below the status bar', async ({ page, press }) => {
+  // No browser here draws a keyboard. An iPhone's covers the page, which keeps its height: only the visual viewport
+  // says so.
+  await page.evaluate(() => {
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  });
+  const keyboard = 300;
+  const screen = page.viewportSize()?.height ?? 0;
+
+  await press(documentEditor(page).locator('pre').first());
+  await press(page.getByRole('button', { name: 'Code block options' }));
+  await press(page.getByRole('button', { name: /^Language:/ }));
+  const panel = page.getByRole('dialog', { name: 'Code language' }).locator('.zre-sheet__panel');
+  await expect(panel).toBeVisible();
+  await page.evaluate((height) => {
+    Object.assign(window.visualViewport ?? {}, { height });
+    window.visualViewport?.dispatchEvent(new Event('resize'));
+  }, screen - keyboard);
+
+  // Its list is longer than the screen, so the panel takes all there is, less a margin of 16px.
+  const edges = async (): Promise<number[]> => {
+    const box = await panel.boundingBox();
+    return box ? [Math.round(box.y), Math.round(box.y + box.height)] : [];
+  };
+  await expect.poll(edges).toEqual([16, screen - keyboard]);
+  // The app's page is drawn under a status bar.
+  await page.addStyleTag({ content: ':root { --ze-safe-area-top: 59px; }' });
+  await expect.poll(edges).toEqual([59 + 16, screen - keyboard]);
+});

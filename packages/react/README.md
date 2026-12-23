@@ -950,6 +950,11 @@ Every color, radius, inset and layer is a `--ze-*` custom property with a defaul
 Map your theme's tokens to them, on `:root` so the sheets and menus drawn in `<body>` get them too. A
 dark theme sets `data-theme="dark"` on `<html>`, for the palette and code colors.
 
+What the screen keeps at its edges, a status bar or a home indicator, is `env(safe-area-inset-*)` by
+default. An app that measures it itself, or that has more there, such as the buttons a messenger draws
+over a corner of its mini apps, gives it in `--ze-safe-area-top` and `--ze-safe-area-bottom`: sheets,
+the toolbar on a phone and the picture viewer keep clear of it.
+
 ## Lower level
 
 `RichEditorRoot` is the editor without its element, host provider and error boundary, for an app that

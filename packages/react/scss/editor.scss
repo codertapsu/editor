@@ -2544,8 +2544,10 @@ $host: ".zre-host" !default;
     inset: -100vh -100vw;
   }
 
+  // At most to below the status bar: the height the keyboard leaves counts it
+  // in, where the page is drawn under it.
   .zre-sheet__panel {
-    max-height: min(70vh, var(--sheet-room, 100%));
+    max-height: min(70vh, calc(var(--sheet-room, 100%) - var(--ze-safe-area-top, env(safe-area-inset-top, 0px))));
     transform: translate3d(0, var(--sheet-shift-end, 0px), 0);
   }
 
