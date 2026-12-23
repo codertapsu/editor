@@ -204,7 +204,7 @@ test("a chip's row opens it, changes it in the search sheet, and removes it", as
   await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveCount(0);
 });
 
-test('"Link a note" and "Date" in "+" put a chip where the caret was', async ({ page, press }) => {
+test('"Link a note" in "+" puts a chip where the caret was', async ({ page, press }) => {
   const insert = page.getByRole('button', { name: 'Insert', exact: true });
   await newLineAfter(lastHeading(page), press);
   await page.keyboard.type('Notes:');
@@ -220,18 +220,6 @@ test('"Link a note" and "Date" in "+" put a chip where the caret was', async ({ 
   await press(sheet.getByRole('button', { name: /Ghi chú họp tuần/ }));
   await expect(sheet).toBeHidden();
   await expect(lineWith(page, 'note')).toHaveText('Notes: Ghi chú họp tuần');
-
-  await press(insert);
-  await press(
-    page.getByRole('dialog', { name: 'Insert' }).getByRole('button', { name: 'Date Picks a day from the calendar' }),
-  );
-  // The browser's own date picker, on a field made for it: a day picked there lands as a chip.
-  await page.locator('.zre-date-picker').fill('2030-03-15');
-  await expect(page.locator('.zre-date-picker')).toHaveCount(0);
-  const day = chips(page, 'date');
-  await expect(day).toHaveAttribute('data-mention-id', '2030-03-15');
-  await expect(day).toHaveAttribute('data-mention-name', 'Fri 15 Mar 2030');
-  await expect(page.getByTestId('read-view').locator('.zdoc-mention--date')).toHaveText('Fri 15 Mar 2030');
 });
 
 test('"/" offers the same entries, and the chip takes the place of what was typed', async ({ page, press, phone }) => {

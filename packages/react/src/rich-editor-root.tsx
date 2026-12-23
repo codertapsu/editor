@@ -611,6 +611,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     profile: props.profile,
     people: props.getMentionResource(),
     container: dialog ?? document.body,
+    touch: metrics.coarsePointer,
     locale: chips.locale,
     notify: setNotice,
     translate: t,

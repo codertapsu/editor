@@ -13,7 +13,7 @@ import { readReferenceItems, referenceChip } from './editor/reference-suggestion
 import { type ChipAtCaret, chipStillThere } from './editor/references.js';
 import { SAFE_INSERT } from './editor/safe-insert.js';
 import { findAgain, type TrackedChanges, trackChanges } from './editor/track-changes.js';
-import { openDatePicker } from './mobile/date-picker.js';
+import { DateSheet } from './mobile/date-sheet.js';
 import type { ReferenceEntry } from './mobile/insert-sheet.js';
 import { ReferenceSheet, type ReferenceSheetRequest, type SheetResult } from './mobile/reference-sheet.js';
 import type { EditorHost } from './models/editor-host.model.js';
@@ -40,8 +40,10 @@ export interface ChipFlowsOptions {
   host: EditorHost;
   /** Where "@" finds people: a person's chip is changed by searching them. */
   people: MentionSource | undefined;
-  /** Where the sheet and the date picker's field go: the dialog the editor sits in, else <body>. */
+  /** Where a sheet goes: the dialog the editor sits in, else <body>. */
   container: HTMLElement;
+  /** A finger's page: a sheet with no text to type opens with the keyboard down. */
+  touch: boolean;
   /** The editor's language now, "vi" or "en": a day's label is stored in it. */
   locale: () => string;
   /** The notice under the editor. */
@@ -51,17 +53,16 @@ export interface ChipFlowsOptions {
 
 /**
  * What one editor's entries and chip rows do. Each runs inside the tap that
- * asks for it, where it can: a phone raises its keyboard for the sheet's
- * field, and a browser opens its date picker, only then. A chip already on
- * its way is let go of.
+ * asks for it, where it can: only then does a phone raise its keyboard, for
+ * a search's field. A chip already on its way is let go of.
  */
 export interface ChipFlows {
   readonly editor: Editor;
-  /** An entry from "+" or "/": its search, or the date picker; the chip lands at `place`. */
+  /** An entry from "+" or "/": its search, or the date sheet; the chip lands at `place`. */
   insert: (entry: ReferenceEntry, place: InsertPlace) => void;
-  /** The same search that made the chip the caret is after (a day: the date picker), whose choice takes its place. */
+  /** The same sheet that made the chip the caret is after, whose choice takes its place. */
   change: (chip: ChipAtCaret) => void;
-  /** Lets go of the chip on its way: its sheet or its picker closes. */
+  /** Lets go of the chip on its way: its sheet closes. */
   stop: () => void;
 }
 
@@ -111,9 +112,9 @@ function sheetRequest(
 
 /**
  * What the chip entries in "+" and "/", and a chip's Change, do: a task, a
- * note or a person is found in the search sheet, a day in the
- * browser's own date picker. Its own chunk, loaded when one may be asked
- * for (useReferences), since most editors never link anything.
+ * note or a person is found in the search sheet, a day chosen in the date
+ * sheet. Its own chunk, loaded when one may be asked for (useReferences),
+ * since most editors never link anything.
  *
  * The chip goes where its entry was started, or in place of the chip being
  * changed, followed through whatever changed meanwhile, typed or a
@@ -127,10 +128,9 @@ export function createChipFlows(
   read: () => ChipFlowsOptions,
   show: (sheet: ReactNode) => void,
 ): ChipFlows {
-  // The chip on its way, and how to close the date picker open for it.
+  // The chip on its way.
   let current: ChipPending | null = null;
-  let closePicker: (() => void) | null = null;
-  // A key per opening: each search starts with a new sheet.
+  // A key per opening: each starts with a new sheet.
   let openings = 0;
 
   /** The chip on its way is in, or off: nothing to follow any more. */
@@ -142,14 +142,16 @@ export function createChipFlows(
   };
 
   const stop = () => {
-    const close = closePicker;
-    closePicker = null;
-    // The picker's own end settles its chip.
-    close?.();
     if (current) {
       settle(current);
     }
     show(null);
+  };
+
+  /** Closed with nothing chosen: the editor takes the focus back. */
+  const close = () => {
+    stop();
+    editor.commands.focus();
   };
 
   const land = (pending: ChipPending, chip: JSONContent): void => {
@@ -232,39 +234,39 @@ export function createChipFlows(
           // Inside the tap: the editor's focus brings the keyboard back on iOS.
           land(pending, source === 'user' ? personChip(result) : referenceChip(source, result));
         }}
-        onClose={() => {
-          stop();
-          editor.commands.focus();
-        }}
+        onClose={close}
         translate={options.translate}
       />,
     );
   };
 
-  /** The date picker, under the caret or the chip. */
-  const pickDay = (pending: ChipPending, day: string) => {
+  /** The date sheet: a day at once, or any other from its field, which starts on `day`. */
+  const openDays = (pending: ChipPending, day: string) => {
+    const { container, locale, touch, translate } = read();
     current = pending;
-    let near: DOMRect | null = null;
-    try {
-      const at = editor.view.coordsAtPos(pending.kind === 'change' ? pending.pos : pending.range().from);
-      near = new DOMRect(at.left, at.top, 0, at.bottom - at.top);
-    } catch {
-      // Not laid out (a hidden editor): the picker opens where the browser puts it.
+    openings += 1;
+    if (touch) {
+      editor.commands.blur();
     }
-    const options = read();
-    closePicker = openDatePicker(options.container, {
-      value: day,
-      near,
-      label: options.translate('rich-editor.insert-date', 'Date'),
-      onDone: (iso) => {
-        closePicker = null;
-        if (iso) {
-          land(pending, dateChip(iso, read().locale()));
-        } else {
-          settle(pending);
+    show(
+      <DateSheet
+        key={openings}
+        day={day}
+        action={
+          pending.kind === 'change'
+            ? translate('rich-editor.chip-change', 'Change')
+            : translate('rich-editor.insert', 'Insert')
         }
-      },
-    });
+        locale={locale()}
+        container={container}
+        onChoose={(iso) => {
+          show(null);
+          land(pending, dateChip(iso, read().locale()));
+        }}
+        onClose={close}
+        translate={translate}
+      />,
+    );
   };
 
   return {
@@ -275,7 +277,7 @@ export function createChipFlows(
       if (editor.isDestroyed || !editor.isEditable) {
         settle(pending);
       } else if (entry.kind === 'date') {
-        pickDay(pending, '');
+        openDays(pending, '');
       } else {
         openSheet(entry.reference, pending);
       }
@@ -289,7 +291,7 @@ export function createChipFlows(
       const changes = trackChanges(editor);
       const pending: ChipPending = { kind: 'change', changes, pos: chip.pos, node, stop: () => changes.stop() };
       if (chip.kind === 'date') {
-        pickDay(pending, isIsoDate(chip.id) ? chip.id : '');
+        openDays(pending, isIsoDate(chip.id) ? chip.id : '');
       } else {
         openSheet(isReferenceKind(chip.kind) ? chip.kind : 'user', pending);
       }

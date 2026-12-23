@@ -21,7 +21,7 @@ export interface ChipDay {
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /** The calendar day `now` falls on, where the reader is, as `YYYY-MM-DD`. */
-const dayOf = (now: Date) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+export const dayOf = (now: Date) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
 const isDateChip = (node: ProseMirrorNode) =>
   node.type.name === 'mention' && node.attrs['kind'] === 'date' && isIsoDate(node.attrs['id']);

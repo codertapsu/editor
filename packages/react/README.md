@@ -294,9 +294,9 @@ const tasks: ReferenceProvider = {
   answer closes the list. Reject when the search could not be made, with no connection say: a quiet
   line says so in the list's place, and typing on asks again.
 - **Without a trigger.** "Link a task" and "Link a note" in the "+" sheet, and on a desktop among the
-  "/" items, open the same search in a sheet; "Date" opens the browser's own date picker. The chip
-  goes in where the caret was, followed through whatever changed meanwhile, and only while the editor
-  takes edits.
+  "/" items, open the same search in a sheet; "Date" offers today, tomorrow and next week's Monday at
+  once, and any other day from the browser's own date field. The chip goes in where the caret was,
+  followed through whatever changed meanwhile, and only while the editor takes edits.
 - **What is stored.** A chip is editor-core's `mention` node, `{ kind, id, label }`, of kind `'task'`,
   `'note'` or `'date'` (a person's is `'user'`): its HTML and text keep "@label" for every kind. A day's
   id is its date, `YYYY-MM-DD`, and its label the day with its year in the author's language ("Thứ 6,
@@ -320,7 +320,7 @@ const tasks: ReferenceProvider = {
   readers may not see.
 - **A chip's row.** A tap or a click on a chip brings up its row in the toolbar, as does the button
   the toolbar shows for the chip right before the caret: Open, through `openReference` (a day has
-  none), Change, which opens the same search or the date picker, and Remove. A tap with a phone's
+  none), Change, which opens the same search or the same days, and Remove. A tap with a phone's
   keyboard down leaves it down. In a read-only editor a task's, a note's or a person's chip is a link
   where the host has `openReference`: a click opens it, and so do Enter and Space once Tab reaches it.
 - **What Open is given.** `openReference` gets the chip's kind and id as the document holds them, and
@@ -329,7 +329,7 @@ const tasks: ReferenceProvider = {
   `'task'`, `'note'` or `'user'` chip whose id is at most 128 characters long.
 
 What only a chip being asked for needs loads then, so an editor that links nothing never downloads it:
-the search sheet and the date picker as the "+" sheet opens, "/" lists its items or a chip's row comes
+the search sheet and the date sheet as the "+" sheet opens, "/" lists its items or a chip's row comes
 up; the row itself as the toolbar first shows a chip's button; and what reads resolve's answers with
 the first chip whose provider has one. Where that code cannot load, offline say, Change and the
 entries in "+" and "/" say so in the notice under the editor, and the next press asks for it again;

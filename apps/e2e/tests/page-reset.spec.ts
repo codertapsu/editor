@@ -184,6 +184,15 @@ const STATES: readonly State[] = [
     },
   },
   {
+    name: 'with the date sheet open',
+    show: async (page, press) => {
+      await press(documentEditor(page).locator('p').first());
+      await press(page.getByRole('button', { name: 'Insert', exact: true }));
+      await press(page.getByRole('dialog', { name: 'Insert' }).getByRole('button', { name: /^Date / }));
+      await expect(page.getByRole('dialog', { name: 'Date' })).toBeVisible();
+    },
+  },
+  {
     name: 'with the mention list open',
     typed: true,
     show: async (page, press) => {

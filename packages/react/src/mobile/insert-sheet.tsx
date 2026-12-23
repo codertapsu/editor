@@ -22,7 +22,7 @@ import { type TableSize, TableSizePicker } from './table-size-picker.js';
 /**
  * What a "+" item does: run an editor command, open a file picker, ask a
  * table's size, ask for a link to embed, search for a task or a note to link,
- * open the date picker, or list the host's templates.
+ * choose a day, or list the host's templates.
  */
 export type InsertAction =
   | { kind: 'command'; run: (chain: ChainedCommands, editor: CoreEditor) => ChainedCommands }
@@ -32,7 +32,7 @@ export type InsertAction =
   | ReferenceEntry
   | { kind: 'templates' };
 
-/** A chip to put in: a task or a note found by a search, or a day from the date picker. */
+/** A chip to put in: a task or a note found by a search, or a day from the date sheet. */
 export type ReferenceEntry = { kind: 'reference'; reference: ReferenceKind } | { kind: 'date' };
 
 /** The chips "+" and "/" offer: tasks and notes where the host lends their provider, and days where "@" is. */
@@ -70,7 +70,7 @@ interface InsertSheetProps {
   onPick: (media: 'image' | 'video' | 'file', into?: 'carousel') => void;
   /** Asks for a link to a video or a page to embed (the link sheet). */
   onEmbed: () => void;
-  /** The chips this surface offers (`offer`) and what starts one: a search, or the date picker, in the same tap. */
+  /** The chips this surface offers (`offer`) and what starts one: a search, or the date sheet, in the same tap. */
   references: ReferenceOffer;
   onReference: (entry: ReferenceEntry) => void;
   /** Whether the host's templates are offered here (useTemplates), and what opens their sheet. */
@@ -463,7 +463,7 @@ export function InsertSheet({
                         onClose();
                         onEmbed();
                       } else if (action.kind === 'reference' || action.kind === 'date') {
-                        // In the same tap: the date picker opens only inside one.
+                        // In the same tap: a phone raises its keyboard for a search only inside one.
                         onClose();
                         onReference(action);
                       } else if (action.kind === 'templates') {

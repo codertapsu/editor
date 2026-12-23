@@ -1,5 +1,7 @@
+import { dateChipLabel } from '@codertapsu/editor-core';
 import type { Editor, JSONContent } from '@tiptap/core';
 
+import { quickDays } from './editor/quick-days.js';
 import { SHEET_SEARCH_DELAY_MS } from './mobile/reference-sheet.js';
 import type { EditorHost } from './models/editor-host.model.js';
 import type { MentionCandidate } from './models/mention-candidate.model.js';
@@ -93,7 +95,6 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
   afterEach(() => {
     mounted?.destroy();
     document.body.replaceChildren();
-    Reflect.deleteProperty(HTMLInputElement.prototype, 'showPicker');
   });
 
   const editorOf = () => (element.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
@@ -114,10 +115,10 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
   const press = (target: HTMLElement | undefined) =>
     target?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   /** A click on the chip, then Change in its row. */
-  const change = async (target: HTMLElement | undefined) => {
+  const change = async (target: HTMLElement | undefined, name = 'Change') => {
     press(target);
-    await until(() => dockButton('Change') !== null);
-    dockButton('Change')?.click();
+    await until(() => dockButton(name) !== null);
+    dockButton(name)?.click();
   };
 
   const sheet = (title: string) => document.querySelector(`[role="dialog"][aria-label="${title}"]`);
@@ -132,13 +133,16 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
     ]);
   const said = () => document.querySelector('.zre-reference-sheet__empty')?.textContent ?? '';
 
-  const picker = () => document.querySelector<HTMLInputElement>('.zre-date-picker');
-  const pickDay = (day: string) => {
-    const input = picker();
+  /** The date sheet's own: its days, the field for any other, and the button beside that. */
+  const days = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [data-day]'));
+  const dayField = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[type="date"]');
+  const dayAction = () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]');
+  const putIn = (day: string) => {
+    const input = dayField();
     if (input) {
       input.value = day;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
     }
+    dayAction()?.click();
   };
 
   it('brings up a chip’s row with a click: Open where the host opens chips, Change where it can be found again, Remove', async () => {
@@ -366,27 +370,57 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
     expect(line()).toEqual([text('Hỏi '), chip('user', 'an', 'An Trần')]);
   });
 
-  it('changes a day with the date picker open on it, storing the new one in the editor’s language', async () => {
-    const showPicker = vi.fn();
-    Object.defineProperty(HTMLInputElement.prototype, 'showPicker', { configurable: true, value: showPicker });
+  it('changes a day in the date sheet, which starts on it, storing the new one in the editor’s language', async () => {
     const vietnamese = { locale: () => 'vi', subscribe: () => () => undefined };
-    await mount([p(text('Hạn '), chip('date', '2026-12-22', 'Thứ 3, 22/12/2026'), text(' nhé'))], {
-      i18n: vietnamese,
-      openReference: vi.fn(),
-    });
+    const before = [text('Hạn '), chip('date', '2026-12-22', 'Thứ 3, 22/12/2026'), text(' nhé')];
+    const editor = await mount([p(...before)], { i18n: vietnamese, openReference: vi.fn() });
     press(chips()[0]);
     await until(() => dockButton('Đổi') !== null);
 
     expect(rowLabels()).toEqual(['Quay lại', 'Đổi', 'Gỡ']);
     dockButton('Đổi')?.click();
-    await until(() => picker() !== null);
-    expect(showPicker).toHaveBeenCalledTimes(1);
-    expect(picker()?.value).toBe('2026-12-22');
-    expect(picker()?.getAttribute('aria-label')).toBe('Ngày');
-    pickDay('2026-12-25');
+    await until(() => sheet('Ngày') !== null);
+    expect([dayField()?.value, dayAction()?.textContent]).toEqual(['2026-12-22', 'Đổi']);
 
-    expect(picker()).toBeNull();
+    // Closed with nothing chosen: the chip is as it was, and the editor has the focus.
+    document.querySelector<HTMLButtonElement>('.zre-sheet__close')?.click();
+    await until(() => sheet('Ngày') === null && editor.isFocused);
+    expect(line()).toEqual(before);
+
+    await change(chips()[0], 'Đổi');
+    await until(() => sheet('Ngày') !== null);
+    putIn('2026-12-25');
+    await until(() => sheet('Ngày') === null);
     expect(line()).toEqual([text('Hạn '), chip('date', '2026-12-25', 'Thứ 6, 25/12/2026'), text(' nhé')]);
+  });
+
+  it('takes the caret off the page by touch, as the keyboard goes down for the date sheet', async () => {
+    const pointer = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(pointer: coarse)',
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      const editor = await mount([p(text('Hạn '), chip('date', '2030-03-15', 'Fri 15 Mar 2030'), text(' nhé'))], {});
+      editor.commands.focus(6);
+      // By touch the dock is on the keyboard, in <body>.
+      const docked = (label: string) =>
+        document.querySelector<HTMLButtonElement>(`body > .zre-dock button[aria-label="${label}"]`);
+      await until(() => docked('Fri 15 Mar 2030: options') !== null);
+      expect(getSelection()?.rangeCount).toBe(1);
+      docked('Fri 15 Mar 2030: options')?.click();
+      await until(() => docked('Change') !== null);
+      docked('Change')?.click();
+      await until(() => sheet('Date') !== null && getSelection()?.rangeCount === 0);
+
+      expect(document.activeElement).toBe(days()[0]);
+    } finally {
+      pointer.mockRestore();
+    }
   });
 
   it('offers the chip the caret is after in the dock, by the words it shows now', async () => {
@@ -606,36 +640,48 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
     expect(line()).toEqual([text('Hỏi về ')]);
   });
 
-  it('puts in a day from the browser’s date picker where "+" was opened, stored with its year', async () => {
-    const showPicker = vi.fn();
-    Object.defineProperty(HTMLInputElement.prototype, 'showPicker', { configurable: true, value: showPicker });
+  it('puts in a day offered at once where "+" was opened, stored with its year; one Undo takes it out', async () => {
     const editor = await mount([p(text('Hạn'))], {});
     toEnd(editor);
     await openInsert();
     insertItem('date')?.click();
-    await until(() => picker() !== null);
+    await until(() => sheet('Date') !== null);
+    const tomorrow = quickDays(new Date())[1]?.iso ?? '';
+    days()[1]?.click();
+    await until(() => sheet('Date') === null);
 
-    expect(showPicker).toHaveBeenCalledTimes(1);
-    expect(picker()?.getAttribute('aria-label')).toBe('Date');
-    expect(picker()?.value).toBe('');
-    pickDay('2026-12-25');
+    expect(line()).toEqual([
+      text('Hạn '),
+      chip('date', tomorrow, dateChipLabel(tomorrow, { locale: 'en' })),
+      text(' '),
+    ]);
+    await until(() => editor.isFocused);
+    editor.commands.undo();
+    expect(line()).toEqual([text('Hạn')]);
+  });
 
-    expect(picker()).toBeNull();
+  it('puts in any other day from the field, with its button', async () => {
+    const editor = await mount([p(text('Hạn'))], {});
+    toEnd(editor);
+    await openInsert();
+    insertItem('date')?.click();
+    await until(() => sheet('Date') !== null);
+    expect(dayAction()?.textContent).toBe('Insert');
+    putIn('2026-12-25');
+    await until(() => sheet('Date') === null);
+
     expect(line()).toEqual([text('Hạn '), chip('date', '2026-12-25', 'Fri 25 Dec 2026'), text(' ')]);
   });
 
-  it('puts nothing in when the date picker closes without a day', async () => {
+  it('puts nothing in when the date sheet closes without a day, and gives the editor the focus back', async () => {
     const editor = await mount([p(text('Hạn'))], {});
     toEnd(editor);
     await openInsert();
     insertItem('date')?.click();
-    await until(() => picker() !== null);
+    await until(() => sheet('Date') !== null && days().length > 1);
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await until(() => sheet('Date') === null && editor.isFocused);
 
-    // Without showPicker, the field itself opens it.
-    expect(document.activeElement).toBe(picker());
-    picker()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-    expect(picker()).toBeNull();
     expect(line()).toEqual([text('Hạn')]);
   });
 });

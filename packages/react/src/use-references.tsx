@@ -13,12 +13,12 @@ type FlowsCode = typeof import('./chip-flows.js');
 type RowCode = typeof import('./mobile/chip-row.js');
 
 /**
- * The search sheet, the date picker, and Change (chip-flows):
+ * The search sheet, the date sheet, and Change (chip-flows):
  * one chunk for the page, loaded when one may soon be asked for
  * (prepareChipFlows) or on the first press, as most editors never link
  * anything. One that fails to load is asked for again on the next press.
  * Once it is here, a press runs it at once, inside the tap, where a phone
- * raises its keyboard and a browser opens its date picker.
+ * raises its keyboard.
  */
 let flowsCode: FlowsCode | null = null;
 let flowsLoading: Promise<FlowsCode> | null = null;
@@ -66,13 +66,13 @@ interface ReferencesOptions extends ChipFlowsOptions {
 interface References {
   /** The chips "+" and "/" offer here. */
   offer: ReferenceOffer;
-  /** An entry from "+" or "/": its search, or the date picker, in the same tap; the chip lands at `place`. */
+  /** An entry from "+" or "/": its search, or the date sheet, in the same tap; the chip lands at `place`. */
   insert: (entry: ReferenceEntry, place: InsertPlace) => void;
   /** The dock's button and row for the chip the caret is after. */
   chips: ChipActions;
-  /** The search sheet is open: the dock gives way to it. */
+  /** The search or the date sheet is open: the dock gives way to it. */
   sheetOpen: boolean;
-  /** The search sheet, where the root draws it. */
+  /** That sheet, where the root draws it. */
   view: ReactNode;
 }
 

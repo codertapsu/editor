@@ -173,7 +173,7 @@ export default [
     'packages/react/dist/index.js',
   ),
   chunk(
-    '@codertapsu/editor-react, chip search and date picker when first wanted',
+    '@codertapsu/editor-react, chip search and date sheet when first wanted',
     'packages/react/dist/chip-flows.js',
     '2.8 kB',
     'packages/react/dist/index.js',

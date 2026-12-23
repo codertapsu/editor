@@ -3015,20 +3015,30 @@ $host: ".zre-host" !default;
   }
 }
 
-// The date picker's field (date-picker.ts): drawn, as showPicker needs, but
-// unseen, at the caret, where a desktop's calendar then opens.
-.zre-date-picker {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: var(--ze-z-dialog, 1064);
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  pointer-events: none;
+// --- the date sheet -------------------------------------------------------------
+
+// Any day beside those offered at once: the browser's own date field, and the
+// button that puts its day in.
+.zre-date-sheet__row {
+  display: flex;
+  gap: 8px;
+}
+
+.zre-date-sheet__input {
+  flex: 1;
+  // An iPhone's own width for it can be more than a narrow sheet has.
+  min-width: 0;
+
+  // An iPhone puts the day in the middle.
+  &::-webkit-date-and-time-value {
+    text-align: start;
+  }
+}
+
+// The browser draws its icon and its calendar for the page's color-scheme. A
+// host may say dark in data-theme alone.
+:root[data-theme="dark"] .zre-date-sheet__input {
+  color-scheme: dark;
 }
 
 // --- the alt text sheet -------------------------------------------------------

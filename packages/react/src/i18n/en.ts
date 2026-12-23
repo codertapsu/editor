@@ -481,6 +481,8 @@ export const EN = {
   'rich-editor.reference-failed': "Couldn't search right now. Check your connection.",
   'rich-editor.insert-date': 'Date',
   'rich-editor.insert-date-hint': 'Picks a day from the calendar',
+  'rich-editor.date-next-week': 'Next week',
+  'rich-editor.date-other': 'Another day',
   'rich-editor.chip-options': '{{ name }}: options',
   'rich-editor.chip-unavailable': "Couldn't open this. Check your connection and try again.",
   'rich-editor.chip-open': 'Open',

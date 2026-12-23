@@ -418,6 +418,8 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.reference-failed': 'Không tìm được lúc này. Hãy kiểm tra kết nối.',
   'rich-editor.insert-date': 'Ngày',
   'rich-editor.insert-date-hint': 'Chọn một ngày trên lịch',
+  'rich-editor.date-next-week': 'Tuần sau',
+  'rich-editor.date-other': 'Ngày khác',
   'rich-editor.chip-options': '{{ name }}: tuỳ chọn',
   'rich-editor.chip-unavailable': 'Không mở được. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.chip-open': 'Mở',

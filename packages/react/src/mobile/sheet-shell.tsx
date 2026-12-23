@@ -31,6 +31,8 @@ interface SheetShellProps {
   actions?: ReactNode;
   /** Close, Escape or a tap outside. */
   onClose: () => void;
+  /** A tap outside, for a sheet that does not always close on one. */
+  onPressOutside?: () => void;
   /** The panel: where the sheet puts focus on opening, and what Tab stays inside. */
   panelRef?: RefObject<HTMLDivElement | null>;
   children: ReactNode;
@@ -54,6 +56,7 @@ export function SheetShell({
   onBack,
   actions,
   onClose,
+  onPressOutside = onClose,
   panelRef,
   children,
   translate: t,
@@ -84,7 +87,7 @@ export function SheetShell({
       aria-label={title}
       onKeyDown={onKeyDown}>
       {/* The close button in the header is the keyboard's way out; a tap outside is the finger's. */}
-      <div className="zre-sheet__backdrop" aria-hidden="true" onClick={onClose} />
+      <div className="zre-sheet__backdrop" aria-hidden="true" onClick={onPressOutside} />
       <div ref={panel} className="zre-sheet__panel">
         <div className="zre-sheet__header">
           {onBack && (

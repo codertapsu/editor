@@ -19,7 +19,7 @@ export interface ChipActions {
   open: ((chip: ChipAtCaret) => void) | null;
   /** Whether it can be changed here: a day always, a task or a note with its provider, a person with people to pick. */
   canChange: (chip: ChipAtCaret) => boolean;
-  /** The same search that made it (a day: the date picker), whose choice takes its place. */
+  /** The same sheet that made it, a search or the days, whose choice takes its place. */
   change: (chip: ChipAtCaret) => void;
   /** The row, once its code is in (`row`); null until then. */
   Row: ComponentType<ChipRowProps> | null;
