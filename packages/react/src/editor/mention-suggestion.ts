@@ -28,9 +28,9 @@ interface MentionSuggestionOptions {
   /** Read on every query, so a member list that arrives late is used. */
   getResource: () => MentionSource | undefined;
   /**
-   * The days "@" lists after the people, read on every query: the editor's
-   * language ("vi" or "en") where the surface offers them, null where "@"
-   * lists people only. Without it, "@" lists people only.
+   * The days "@" lists once a number follows it, read on every query: the
+   * editor's language ("vi" or "en") where the surface offers them, null
+   * where "@" lists people only. Without it, "@" lists people only.
    */
   dates?: () => { locale: string } | null;
   /** What this editor's docked list renders. One per editor: a page can hold several. */
@@ -45,12 +45,13 @@ function listed(choice: AtChoice): SuggestionItem {
   if (choice.kind === 'date') {
     return { id: `date:${choice.iso}`, name: choice.label, icon: 'event', detail: choice.stored };
   }
-  const { person } = choice;
+  const { id, name, avatar, detail } = choice.person;
 
-  return person.avatar
-    ? { id: person.id, name: person.name, avatar: person.avatar }
-    : { id: person.id, name: person.name };
+  return { id, name, ...(avatar ? { avatar } : {}), ...(detail ? { detail } : {}) };
 }
+
+/** Whether what follows "@" can be a day: a number starts one ("25/12"), and no name. */
+const startsAsDay = (query: string): boolean => /^\s*\d/u.test(query);
 
 /**
  * `@` mentions, and days. Suggestion reads the trigger and query from the
@@ -60,12 +61,13 @@ function listed(choice: AtChoice): SuggestionItem {
  * `mention` atom, whose id is the user id comments report as
  * mentionedUserIds.
  *
- * Where the surface offers days (`dates`), what reads as one follows the
- * people ("@mai" is Mai, and tomorrow; "@t6" Friday): people first, as a
- * name is what "@" was for, then up to three days, the best one always
- * shown. A day goes in as a mention of kind 'date': its id the day, its
- * label the day with its year (date-chips.ts). Days are built in: "@" lists
- * them where the host lends no people.
+ * "@" is for people: words after it list no days, whatever they could mean
+ * ("@m" is Mai and Minh, never "mai", tomorrow). Where the surface offers
+ * days (`dates`), a number lists them ("@25/12"): up to three, after anyone
+ * whose name has it, the best one always shown. A day goes in as a mention of
+ * kind 'date': its id the day, its label the day with its year
+ * (date-chips.ts). Days are built in: "@" lists them where the host lends no
+ * people. Any day is in "+" and "/" too, in a calendar.
  */
 export function createMentionSuggestion({ getResource, dates, menu }: MentionSuggestionOptions) {
   const show = (props: SuggestionProps<AtChoice, AtChoice>): void => {
@@ -113,7 +115,7 @@ export function createMentionSuggestion({ getResource, dates, menu }: MentionSug
             (Boolean(getResource()) || Boolean(dates?.())) &&
             chipFits(state, range.from, range.to),
           items: async ({ query }) => {
-            const days = dates?.();
+            const days = startsAsDay(query) ? dates?.() : null;
             // A member search that fails lists no one; the days still show.
             // Days are read in the list's chunk (date-choices.ts), asked for
             // here as the list asks for it: one that failed is asked for again

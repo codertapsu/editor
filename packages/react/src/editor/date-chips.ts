@@ -28,7 +28,7 @@ export const dateChip = (iso: string, locale: string): JSONContent => ({
 /**
  * People first, then days, within the list's `limit`: up to DATE_LIST_LIMIT
  * days, and the best one even when people would fill the list, so a query
- * that reads as a day ("@mai" is a name and tomorrow) always offers it.
+ * that reads as a day ("@25/12") always offers it.
  */
 export function peopleThenDays<P, D>(
   people: readonly P[],

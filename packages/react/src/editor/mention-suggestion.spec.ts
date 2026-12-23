@@ -72,24 +72,48 @@ describe('the "@" list', () => {
   const shown = () => menu.get().items.map((item) => item.name);
   const firstLine = () => editor.getJSON().content?.[0]?.content ?? [];
 
-  it('ranks people above days: "@mai" is Mai, then tomorrow', async () => {
+  it.each(['m', 'mai', 'th', 't6', 'hôm nay'])('never lists a day for words: "@%s"', async (words) => {
+    // Each of them reads as a day in Vietnamese, "m" as three.
     create([p(text('Hỏi'))]);
     toEnd();
-    type(' @mai');
+    type(` @${words}`);
     await settle();
 
+    expect(menu.get().items.filter((item) => item.icon === 'event')).toEqual([]);
+    expect(menu.get().open).toBe(words.startsWith('m'));
+  });
+
+  it('says who somebody is where the host does: oneself, or which of two of one name', async () => {
+    people = {
+      initialData: [
+        { id: 'me', name: 'Lan Vũ', detail: 'Bạn', aliases: ['tôi'] },
+        { id: 'mai', name: 'Mai Võ', avatar: 'https://example.com/mai.png' },
+      ],
+    };
+    create([p(text('Hỏi'))]);
+    toEnd();
+    type(' @');
+    await settle();
     expect(menu.get().items).toEqual([
+      { id: 'me', name: 'Lan Vũ', detail: 'Bạn' },
       { id: 'mai', name: 'Mai Võ', avatar: 'https://example.com/mai.png' },
-      { id: 'date:2026-12-22', name: 'Ngày mai', icon: 'event', detail: 'Thứ 3, 22/12/2026' },
     ]);
+
+    type('tôi');
+    await settle();
+    expect(shown()).toEqual(['Lan Vũ']);
+    press('Enter');
+    expect(firstLine()[1]).toEqual({ type: 'mention', attrs: { id: 'me', label: 'Lan Vũ', kind: 'user' } });
   });
 
   it("stores a day with its year in the editor's language, whatever it reads as today", async () => {
     create([p(text('Hạn'))]);
     toEnd();
-    type(' @mai');
+    type(' @22/12');
     await settle();
-    press('ArrowDown');
+    expect(menu.get().items).toEqual([
+      { id: 'date:2026-12-22', name: 'Ngày mai', icon: 'event', detail: 'Thứ 3, 22/12/2026' },
+    ]);
     press('Enter');
 
     expect(firstLine()).toEqual([
@@ -102,7 +126,7 @@ describe('the "@" list', () => {
     locale = 'en';
     create([p(text('Due'))]);
     toEnd();
-    type(' @tomorrow');
+    type(' @22 dec');
     await settle();
     expect(shown()).toEqual(['Tomorrow']);
     press('Enter');
@@ -126,31 +150,24 @@ describe('the "@" list', () => {
     ]);
   });
 
-  it('shows up to three days, and the best one even when people fill the list', async () => {
-    create([p()]);
-    toEnd();
-    type('@th');
-    await settle();
-    expect(menu.get().items.filter((item) => item.icon === 'event')).toHaveLength(3);
-    editor.destroy();
-
+  it('shows the day even when people fill the list', async () => {
     people = {
-      initialData: Array.from({ length: 12 }, (_, index) => ({ id: `mai-${index}`, name: `Mai ${index}` })),
+      initialData: Array.from({ length: 12 }, (_, index) => ({ id: `team-${index}`, name: `25/12 đội ${index}` })),
     };
     create([p()]);
     toEnd();
-    type('@mai');
+    type('@25/12');
     await settle();
     expect(shown()).toHaveLength(8);
-    expect(shown().slice(0, 7)).toEqual(Array.from({ length: 7 }, (_, index) => `Mai ${index}`));
-    expect(shown()[7]).toBe('Ngày mai');
+    expect(shown().slice(0, 7)).toEqual(Array.from({ length: 7 }, (_, index) => `25/12 đội ${index}`));
+    expect(shown()[7]).toBe('Thứ 6, 25/12');
   });
 
-  it('lists days where the host lends no people, and days still where its search fails', async () => {
+  it('lists a day where the host lends no people, and still where its search fails', async () => {
     people = undefined;
     create([p()]);
     toEnd();
-    type('@mai');
+    type('@22/12');
     await settle();
     expect(shown()).toEqual(['Ngày mai']);
     editor.destroy();
@@ -158,7 +175,7 @@ describe('the "@" list', () => {
     people = { fetcher: () => Promise.reject(new Error('offline')) };
     create([p()]);
     toEnd();
-    type('@mai');
+    type('@22/12');
     await settle();
     expect(shown()).toEqual(['Ngày mai']);
   });
@@ -166,16 +183,16 @@ describe('the "@" list', () => {
   it('lists people only where the surface offers no days', async () => {
     create([p()], { days: false });
     toEnd();
-    type('@mai');
+    type('@22/12');
     await settle();
-    expect(shown()).toEqual(['Mai Võ']);
+    expect(menu.get().open).toBe(false);
     editor.destroy();
 
     locale = null;
     people = undefined;
     create([p()]);
     toEnd();
-    type('@mai');
+    type('@22/12');
     await settle();
     expect(menu.get().open).toBe(false);
   });
@@ -223,11 +240,11 @@ describe('the "@" list', () => {
     toEnd();
     type(' @mai');
     await settle();
-    expect(shown()).toEqual(['Mai Võ', 'Ngày mai']);
+    expect(shown()).toEqual(['Mai Võ']);
 
     editor.setEditable(false);
-    const day = menu.get().items[1];
-    menu.get().select?.(day as NonNullable<typeof day>);
+    const [mai] = menu.get().items;
+    menu.get().select?.(mai as NonNullable<typeof mai>);
 
     expect(firstLine()).toEqual([text('Hỏi @mai')]);
   });
@@ -249,6 +266,6 @@ describe('the "@" list', () => {
     dom.dispatchEvent(new CompositionEvent('compositionend', { data: 'mai' }));
     await settle();
 
-    expect(shown()).toEqual(['Mai Võ', 'Ngày mai']);
+    expect(shown()).toEqual(['Mai Võ']);
   });
 });

@@ -87,9 +87,12 @@ function sheetRequest(
           field: name,
           icon: null,
           search: async (query) =>
-            (await findMentionOptions(query, people)).map(({ id, name: label, avatar }) =>
-              avatar ? { id, label, avatar } : { id, label },
-            ),
+            (await findMentionOptions(query, people)).map(({ id, name: label, avatar, detail }) => ({
+              id,
+              label,
+              ...(avatar ? { avatar } : {}),
+              ...(detail ? { detail } : {}),
+            })),
         }
       : null;
   }

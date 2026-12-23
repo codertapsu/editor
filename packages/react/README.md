@@ -286,10 +286,11 @@ const tasks: ReferenceProvider = {
 ```
 
 - **Typing.** `#` followed by anything but a space or another `#` lists tasks: `# `, `## ` and `### `
-  still make headings, and `C#` in a word opens nothing. `[[` lists notes. `@` lists people, then
-  days, read in the editor's language by editor-core's `parseDateQuery`: "@mai" is a name, and
-  tomorrow in Vietnamese, so the person comes first and the day after. The reading of days
-  (editor-core's `./date-query`) loads with the list's own code, never in the first load. A list asks
+  still make headings, and `C#` in a word opens nothing. `[[` lists notes. `@` lists people, those with
+  a word that starts with what is typed first; and days once a number follows, read in the editor's
+  language by editor-core's `parseDateQuery` ("@25/12"): words never list days, as "@mai" may be Mai or
+  tomorrow. The reading of days (editor-core's `./date-query`) loads with the list's own code, never in
+  the first load. A list asks
   `search` once typing pauses (about 200 ms), and a newer query aborts the request before. An empty
   answer closes the list. Reject when the search could not be made, with no connection say: a quiet
   line says so in the list's place, and typing on asks again.

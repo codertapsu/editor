@@ -4,5 +4,9 @@ export interface MentionCandidate {
   name: string;
   /** An avatar's address; without one, a coloured initial. */
   avatar?: string;
+  /** A second, quieter line: who they are to the reader ("You", "Friend"). It also tells two of one name apart. */
+  detail?: string;
+  /** Other words that find them once typed whole, for the reader themselves say: "me". */
+  aliases?: readonly string[];
   meta?: Record<string, unknown>;
 }

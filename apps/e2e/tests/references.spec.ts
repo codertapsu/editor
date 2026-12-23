@@ -137,9 +137,15 @@ test('"[[" lists notes', async ({ page, press }) => {
   await expect(page.getByTestId('read-view').locator('.zdoc-mention--note')).toHaveText('Launch checklist');
 });
 
-test('"@" lists people above days; a day shows as it reads today and stores its date', async ({ page, press }) => {
+test('"@" with a number lists the day; it shows as it reads today and stores its date', async ({ page, press }) => {
+  const tomorrow = await page.evaluate(() => {
+    const day = new Date();
+    day.setDate(day.getDate() + 1);
+
+    return `${day.getDate()}/${day.getMonth() + 1}`;
+  });
   await newLineAfter(lastHeading(page), press);
-  await page.keyboard.type('Due @tomorrow');
+  await page.keyboard.type(`Due @${tomorrow}`);
   const list = page.getByRole('listbox', { name: 'Mention someone' });
   await press(list.getByRole('option', { name: /^Tomorrow/ }));
   await expect(list).toBeHidden();
@@ -150,14 +156,20 @@ test('"@" lists people above days; a day shows as it reads today and stores its 
   const stored = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2} \d{4}$/;
   await expect(day).toHaveAttribute('data-mention-name', stored);
   await expect(page.getByTestId('read-view').locator('.zdoc-mention--date')).toHaveText(stored);
+});
 
-  // "mai" is a name and, in Vietnamese, tomorrow: the person first.
+test('"@" with letters lists people alone, those whose name starts with them first', async ({ page, press }) => {
+  // In Vietnamese "m" could be tomorrow, the day after and Monday.
   await page.getByLabel('Editor language').selectOption('vi');
   await newLineAfter(lastHeading(page), press);
-  await page.keyboard.type('Hỏi @mai');
+  await page.keyboard.type('Hỏi @m');
   const options = page.getByRole('listbox', { name: 'Nhắc tên' }).getByRole('option');
-  await expect(options.first()).toContainText('Mai Võ');
-  await expect(options.nth(1)).toContainText('Ngày mai');
+  await expect(options).toHaveText([/Lucas Martin/, /Mai Võ/, /Dũng Phạm/, /Emma Wilson/]);
+  await expect(options.filter({ hasText: /Ngày|Thứ/ })).toHaveCount(0);
+  await page.keyboard.type('ai');
+  await expect(options).toHaveCount(1);
+  await press(options.first());
+  await expect(documentEditor(page).locator('p', { hasText: /^Hỏi/ })).toHaveText(/^Hỏi @Mai Võ\s*$/);
 });
 
 test("a chip's row opens it, changes it in the search sheet, and removes it", async ({

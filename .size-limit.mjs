@@ -119,8 +119,9 @@ export default [
   // adds what must work before its chunk loads, or without it: its entries (✨ and "/"), the hook that
   // decides they show, opens the sheet's frame and loads the chunk, AiRunError for hosts, and the 3
   // words of it the first load says. With the to-do actions' buttons already in, that takes it to
-  // 71.10 kB: raised by AI help to what it measures plus about 1 kB.
-  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '72.1 kB', { entry: ['index'] }),
+  // 71.10 kB: raised by AI help to what it measures plus about 1 kB. The order of the names "@" lists,
+  // and who each is, take it to 72.24 kB: raised likewise.
+  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '73.2 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
   // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
@@ -176,7 +177,7 @@ export default [
   chunk(
     '@codertapsu/editor-react, chip search and date sheet when first wanted',
     'packages/react/dist/chip-flows.js',
-    '3.6 kB',
+    '3.7 kB',
     'packages/react/dist/index.js',
   ),
   chunk(

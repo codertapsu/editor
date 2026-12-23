@@ -25,7 +25,7 @@ type ListCode = typeof import('../mobile/suggestion-list.js');
  * caret and what reads typed days): a chunk of its own, off the editor's
  * first load, loaded as an editor first takes focus, before a list can open,
  * and shared by every editor on the page. One that fails to load is asked for
- * again at the next focus, as a list opens, or as "@" reads days. Until an
+ * again at the next focus, as a list opens, or as "@" reads a day. Until an
  * editor draws its list, the code on its way still, failed, or in but not yet
  * drawn by that editor's next render, no list shows there, and the keys a
  * list would take stay the editor's (suggestionKeyDown): a trigger typed

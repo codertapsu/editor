@@ -66,8 +66,8 @@ describe('a suggestion list whose code cannot load', () => {
       await until(() => tries.count === before + 1);
       editor.commands.insertContent(typed);
 
-      // The list that opened asked for its code again, in vain; "@" asked first, for its days.
-      await until(() => tries.count === before + (typed.includes('@') ? 3 : 2));
+      // The list that opened asked for its code again, in vain.
+      await until(() => tries.count === before + 2);
       await pause(50);
       expect(document.querySelector('[role="listbox"]')).toBeNull();
       expect(editor.view.dom.hasAttribute('aria-controls')).toBe(false);
@@ -79,9 +79,9 @@ describe('a suggestion list whose code cannot load', () => {
     },
   );
 
-  it('lists no days for "@mai" with no one to mention: it stays as typed, and the next "@" asks again', async () => {
+  it('lists no days for "@25/12" with no one to mention: it stays as typed, and the next day typed asks again', async () => {
     const element = document.body.appendChild(document.createElement('div'));
-    // Days alone: no people, so only the days could open a list for "@mai".
+    // Days alone: no people, so only the days could open a list for "@25/12".
     mounted = mountEditor(element, {
       profile: 'note',
       defaultValue: { type: 'doc', content: [{ type: 'paragraph' }] },
@@ -91,7 +91,7 @@ describe('a suggestion list whose code cannot load', () => {
     const before = tries.count;
     editor.commands.focus('end');
     await until(() => tries.count === before + 1);
-    editor.commands.insertContent('Hẹn @mai');
+    editor.commands.insertContent('Hẹn @25/12');
 
     // "@" asked for the list's code, which reads its days, in vain: no days, so no list opened to ask again.
     await until(() => tries.count === before + 2);
@@ -102,7 +102,7 @@ describe('a suggestion list whose code cannot load', () => {
     expect(editor.view.dom.hasAttribute('aria-activedescendant')).toBe(false);
     editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 
-    // A new line, "@mai" plain text as typed: no chip.
+    // A new line, "@25/12" plain text as typed: no chip.
     const chips: string[] = [];
     editor.state.doc.descendants((node) => {
       if (node.type.name === 'mention') {
@@ -110,10 +110,10 @@ describe('a suggestion list whose code cannot load', () => {
       }
     });
     expect(chips).toEqual([]);
-    expect(editor.state.doc.children.map((block) => block.textContent)).toEqual(['Hẹn @mai', '']);
+    expect(editor.state.doc.children.map((block) => block.textContent)).toEqual(['Hẹn @25/12', '']);
 
-    // The next "@" asks for it again.
-    editor.commands.insertContent('@');
+    // The next day typed asks for it again.
+    editor.commands.insertContent('@26/12');
     await until(() => tries.count === before + 3);
     await pause(50);
     expect(document.querySelector('[role="listbox"]')).toBeNull();
