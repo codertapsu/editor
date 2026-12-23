@@ -5,7 +5,14 @@ import {
   type ProfileCapabilities,
   safeMediaSrc,
 } from '@codertapsu/editor-core';
-import type { AnyExtension, ChainedCommands, Editor as CoreEditor, JSONContent, Range } from '@tiptap/core';
+import {
+  type AnyExtension,
+  type ChainedCommands,
+  type Editor as CoreEditor,
+  isiOS,
+  type JSONContent,
+  type Range,
+} from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { deleteSelection } from '@tiptap/pm/commands';
 import type { Transaction } from '@tiptap/pm/state';
@@ -52,6 +59,7 @@ import { withMediaView } from './editor/media-view.js';
 import { createMentionSuggestion } from './editor/mention-suggestion.js';
 import { PictureViewer, viewPicture } from './editor/picture-viewer.js';
 import { NativeFormatInput } from './editor/native-format-input.js';
+import { pageScrolls } from './editor/page-scrolls.js';
 import { chipKit } from './editor/references.js';
 import { insertableContent, SAFE_INSERT } from './editor/safe-insert.js';
 import { SCHEMA_LOAD, SchemaCeiling } from './editor/schema-ceiling.js';
@@ -1040,7 +1048,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     if (!editor || placement !== 'keyboard') {
       return undefined;
     }
-    const margin = { top: 24, bottom: metrics.inset + Math.max(DOCK_HEIGHT, find.cover) + 24, left: 0, right: 0 };
+    // A page that scrolls itself is measured by ProseMirror as what is visible
+    // of it, the keyboard left out: counted here too, it takes a caret in view
+    // on to the top of the screen, and a short page to its end. Only on an
+    // iPhone, where it was seen.
+    const covered = isiOS() && pageScrolls(editor.view.dom) ? 0 : metrics.inset;
+    const margin = { top: 24, bottom: covered + Math.max(DOCK_HEIGHT, find.cover) + 24, left: 0, right: 0 };
     const apply = () => {
       editor.view.setProps({ scrollMargin: margin, scrollThreshold: margin });
       if (focused && metrics.keyboardOpen) {
