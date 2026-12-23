@@ -229,11 +229,14 @@ test('"/" offers the same entries, and the chip takes the place of what was type
   await press(page.getByRole('listbox', { name: 'Blocks' }).getByRole('option', { name: /Link a task/ }));
   const sheet = page.getByRole('dialog', { name: 'Link a task' });
   const search = sheet.getByRole('searchbox', { name: 'Search tasks' });
+  await expect(sheet.getByRole('button', { name: /Plan the spring launch/ })).toBeVisible();
   await search.fill('help pages');
-  // Enter takes the first result, once there is one.
-  await expect(sheet.getByRole('button', { name: /Translate the help pages/ })).toBeVisible();
-  await search.press('Enter');
-  await expect(sheet).toBeHidden();
+  // Enter takes the first result of what is typed, never of the list the sheet opened with, which is
+  // there until the answer: pressed at once, then until it takes one.
+  await expect(async () => {
+    await search.press('Enter', { timeout: 500 });
+    await expect(sheet).toBeHidden({ timeout: 200 });
+  }).toPass();
   await expect(lineWith(page, 'task')).toHaveText('Next: Translate the help pages');
 });
 

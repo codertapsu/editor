@@ -57,8 +57,9 @@ function initialOf(name: string): string {
  * each newer search aborting the one before. The list keeps what it shows
  * until the next answer, and "Nothing found" is said once a search for
  * something typed found nothing. One that failed, with no connection say,
- * says that instead, also as the sheet opens: typing on asks again. A tap on a result, or Enter for the first,
- * chooses it.
+ * says that instead, also as the sheet opens: typing on asks again. A tap on
+ * a result chooses it; so does Enter for the first, once the list answers
+ * what is typed.
  *
  * A modal dialog on SheetShell, riding the keyboard as the link sheet does:
  * focus starts in the field and stays inside (Tab wraps), and Escape, Close
@@ -105,14 +106,15 @@ export function ReferenceSheet({ request, container, onChoose, onClose, translat
   const failed = found !== null && found.results === null;
   const nothing = found !== null && found.query !== '' && results.length === 0;
 
-  // Enter takes the first result; not while a keyboard is composing, where it commits the word.
+  // Enter takes the first result, once the list answers what is typed: until then it is an earlier search's.
+  // Not while a keyboard is composing, where it commits the word.
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key !== 'Enter' || composing(event)) {
       return;
     }
     event.preventDefault();
     const first = results[0];
-    if (first) {
+    if (first && found?.query === query.trim()) {
       onChoose(first);
     }
   };

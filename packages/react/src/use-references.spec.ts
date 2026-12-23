@@ -303,6 +303,29 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
     expect(line()).toEqual([text('Đọc '), chip('note', 'n-2', 'Launch checklist')]);
   });
 
+  it('takes nothing with Enter from the list of an earlier search, only from the answer to what is typed', async () => {
+    const notes = fakeProvider(NOTES);
+    const editor = await mount([p(text('Đọc'))], { references: { note: notes.provider } });
+    toEnd(editor);
+    await openInsert();
+    insertItem('note')?.click();
+    await until(() => sheet('Link a note') !== null && results().length === 2);
+    const enter = () =>
+      field()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    // At once, as a quick typist does: the list still shows what it opened with.
+    typeInto(field()!, 'launch');
+    enter();
+    await pause(20);
+    expect(sheet('Link a note')).not.toBeNull();
+    expect(line()).toEqual([text('Đọc')]);
+
+    await until(() => results().length === 1);
+    enter();
+    await until(() => sheet('Link a note') === null);
+    expect(line()).toEqual([text('Đọc '), chip('note', 'n-2', 'Launch checklist'), text(' ')]);
+  });
+
   it('never shows what a search a newer one replaced answers late', async () => {
     const opening: { answer?: (items: ReferenceItem[]) => void } = {};
     const provider: ReferenceProvider = {
