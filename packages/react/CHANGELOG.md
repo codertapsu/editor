@@ -1,5 +1,23 @@
 # @codertapsu/editor-react
 
+## 0.7.0
+
+### Patch Changes
+
+- 3f0dd35: AI help's button and sheet are named "Write with AI", and "Viết cùng AI" in Vietnamese, not "AI help"
+  and "Trợ lý AI": a page that has an assistant of its own had two buttons that read the same. What the
+  sheet says when it cannot answer goes with the name.
+- 90e7d9f: A draft keeps typing that never pauses. Each change was saved once typing had paused for 800 ms, so a
+  WebView that closed the page in the middle of a long run of typing, with no event, kept none of it. A
+  change is now saved 1.5 seconds after it was made at the latest.
+- e4f237e: `onPendingUploadsChange(count, failed)` also says how many of the files on their way failed, and is
+  told when only that changes: an upload that fails, and one sent again with Retry. A page that holds
+  its Save back while files are on their way could not tell one still moving from one no waiting brings
+  in.
+- Updated dependencies [72afeb3]
+  - @codertapsu/editor-render@0.7.0
+  - @codertapsu/editor-core@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes
