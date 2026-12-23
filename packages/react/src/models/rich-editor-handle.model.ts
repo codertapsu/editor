@@ -13,9 +13,13 @@ export interface RichEditorHandle {
   insertContent(content: string | JSONContent | JSONContent[]): RichEditorInsertResult;
   /**
    * Drops the draft kept for this editor (RichEditorProps.draft), and any
-   * change still waiting to be saved, and ends a notice or offer of it: call
-   * it once what was typed is sent or saved, before the editor is emptied or
-   * taken out. With the editor gone by then, discardDraft() does the same.
+   * change still waiting to be saved, and ends a notice of it: call it once
+   * what was typed is sent or saved, before the editor is emptied or taken
+   * out. With the editor gone by then, call discardDraft() instead.
+   *
+   * An older draft, offered above the text and not answered yet, is not what
+   * was sent: it stays, and is offered until it is answered, here or the next
+   * time. discardDraft() drops that one too.
    */
   clearDraft(): void;
   /**

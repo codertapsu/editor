@@ -59,11 +59,11 @@ interface DraftState {
  *   ends with the next change, as a delete's Undo does (Discard would take
  *   the new words too), or when the draft is let go of;
  * - one that holds other words keeps them, and offers the draft (`offer`)
- *   until it is answered, Restore or Discard, or the draft is let go of. No
- *   time or edit ends it: until it is answered, the draft offered stays at
- *   hand, and Restore is an edit Undo takes back, so answering late loses
- *   nothing typed meanwhile. Discard says so with Undo, which brings the
- *   draft and its offer back, until the next change;
+ *   until it is answered, Restore or Discard. No time, edit or clearDraft()
+ *   ends it: until it is answered, the draft offered stays at hand, and
+ *   Restore is an edit Undo takes back, so answering late loses nothing
+ *   typed meanwhile. Discard says so with Undo, which brings the draft and
+ *   its offer back, until the next change;
  * - one that holds the same says nothing.
  */
 export function useDraft(editor: Editor | null, options: DraftOptions): DraftState {
@@ -83,8 +83,9 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftSta
   // then, it ends with the next change.
   const said = useRef<EditorNotice | null>(null);
   const [offer, setOffer] = useState<DraftOffer | null>(null);
-  // Whether a draft is offered, and whether the person typed since it was.
-  const offered = useRef<{ typed: boolean } | null>(null);
+  // The draft offered, while it is: whether the person typed since (what
+  // they typed is then the one kept), and whether the document says it too.
+  const offered = useRef<{ doc: JSONContent; typed: boolean; written: () => boolean } | null>(null);
   // The key the draft was read with, to tell a host that changes it later.
   const [firstKey] = useState(() => options.draft?.key ?? null);
   const warned = useRef(false);
@@ -145,10 +146,22 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftSta
         cancel();
         settled.current = true;
         withdraw();
-        endOffer();
-        if (kept) {
-          removeDraft(kept.storage, kept.key);
+        const waiting = offered.current;
+        if (!kept) {
+          return;
         }
+        if (waiting && !waiting.written()) {
+          // What was sent is not the draft offered, and nobody answered
+          // that yet: it is the one kept again, and goes on being offered.
+          if (waiting.typed) {
+            waiting.typed = false;
+            writeDraft(kept.storage, kept.key, waiting.doc, { now: Date.now(), ttlDays: kept.ttlDays });
+          }
+
+          return;
+        }
+        endOffer();
+        removeDraft(kept.storage, kept.key);
       },
     };
   });
@@ -301,7 +314,7 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftSta
         say(discarded);
       };
       const offerDraft = (typed: boolean) => {
-        offered.current = { typed };
+        offered.current = { doc: stored.doc, typed, written: () => draft.eq(editor.state.doc) };
         setOffer({ restore, discard });
       };
       offerDraft(false);

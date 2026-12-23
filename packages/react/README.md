@@ -296,9 +296,12 @@ back the first time it takes edits, after `ready`, so a value the host loads fir
   draft. Discard says so with Undo, which offers the draft again, until the next change to the
   document.
 
-Call `handle.clearDraft()` once what was typed is sent or saved: it drops the draft and ends either
-notice. When the editor may be gone by then (a composer that closes on Send, a page left while the
-request was out), call `discardDraft(storage, key)` with the host's storage instead: it needs no editor.
+Call `handle.clearDraft()` once what was typed is sent or saved: it drops the draft and ends its notice.
+An older draft that is offered, and not answered yet, is not what was sent: it stays, and is offered until
+it is answered, in this editor or the next. When the editor may be gone by then (a composer that closes on
+Send, a page left while the request was out), call `discardDraft(storage, key)` with the host's storage
+instead: it needs no editor, and drops whatever is kept. With the editor still there, call only
+`clearDraft()`.
 `discardDrafts(storage, { keyPrefix })` drops every draft whose key starts with the prefix, for signing
 out on a shared device.
 

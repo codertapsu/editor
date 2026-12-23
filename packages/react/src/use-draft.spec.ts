@@ -299,17 +299,75 @@ describe('drafts in the editor', () => {
     expect(offerBar()).toBeNull();
   });
 
-  it('withdraws an offer when the draft is let go of', async () => {
-    keep('sent-offer', 'Bản nháp');
-    mounted = mountEditor(element, { host: { storage }, draft: { key: 'sent-offer' }, defaultValue: '<p>Đã lưu</p>' });
+  it('keeps a draft nobody answered, and its offer, when other words are sent', async () => {
+    keep('unanswered', 'Bản nháp');
+    const props = { host: { storage }, draft: { key: 'unanswered' }, defaultValue: '<p>Đã lưu</p>' };
+    mounted = mountEditor(element, props);
     await until(() => offerBar() !== null);
     const handle = await built();
 
+    // A Save with nothing typed: another field was changed.
+    handle.clearDraft();
+    await pause(50);
+    expect(offerBar()).not.toBeNull();
+    expect(textOf(kept('unanswered')?.doc)).toBe('Bản nháp');
+
+    // A Save of words typed since, which were the draft kept until then; one more is not saved yet.
+    handle.insertContent('Mới');
+    await until(() => textOf(kept('unanswered')?.doc).includes('Mới'), DRAFT_SAVE_DELAY_MS + 2000);
+    handle.insertContent(' hơn');
+    handle.clearDraft();
+    await pause(DRAFT_SAVE_DELAY_MS + 100);
+    expect(textOf(kept('unanswered')?.doc)).toBe('Bản nháp');
+    expect(offerBar()).not.toBeNull();
+
+    // The page is left while the next Save is on its way, and opened again.
+    handle.insertContent('!');
+    mounted.destroy();
+    expect(textOf(kept('unanswered')?.doc)).toContain('!');
+    handle.clearDraft();
+    expect(textOf(kept('unanswered')?.doc)).toBe('Bản nháp');
+    mounted = mountEditor(element, { ...props, defaultValue: '<p>Đã lưu Mới hơn</p>' });
+    await until(() => offerBar() !== null);
+    offerButton('Restore')!.click();
+    await until(() => content() === 'Bản nháp');
+  });
+
+  it('drops an offered draft with Discard after a Save, and with a Save that comes after its answer', async () => {
+    const open = async (key: string) => {
+      keep(key, 'Bản nháp');
+      mounted?.destroy();
+      mounted = mountEditor(element, { host: { storage }, draft: { key }, defaultValue: '<p>Đã lưu</p>' });
+      await until(() => offerBar() !== null);
+
+      return built();
+    };
+    const saved = await open('saved-then-discarded');
+    saved.insertContent('Mới');
+    await until(() => textOf(kept('saved-then-discarded')?.doc).includes('Mới'), DRAFT_SAVE_DELAY_MS + 2000);
+    saved.clearDraft();
+    offerButton('Discard')!.click();
+    await until(() => offerBar() === null);
+    expect(kept('saved-then-discarded')).toBeNull();
+
+    const restored = await open('restored-then-saved');
+    offerButton('Restore')!.click();
+    await until(() => offerBar() === null);
+    restored.clearDraft();
+    await pause(DRAFT_SAVE_DELAY_MS + 100);
+    expect(kept('restored-then-saved')).toBeNull();
+  });
+
+  it('drops an offered draft with a Save of the same words', async () => {
+    keep('same', 'Bản nháp');
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'same' }, defaultValue: '<p>Bản</p>' });
+    await until(() => offerBar() !== null);
+    const handle = await built();
+
+    handle.setContent('<p>Bản nháp</p>');
     handle.clearDraft();
     await until(() => offerBar() === null);
-
-    expect(kept('sent-offer')).toBeNull();
-    expect(content()).toBe('Đã lưu');
+    expect(kept('same')).toBeNull();
   });
 
   it('shows no offer while the editor takes no edits', async () => {
