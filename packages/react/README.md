@@ -950,6 +950,9 @@ Every color, radius, inset and layer is a `--ze-*` custom property with a defaul
 Map your theme's tokens to them, on `:root` so the sheets and menus drawn in `<body>` get them too. A
 dark theme sets `data-theme="dark"` on `<html>`, for the palette and code colors.
 
+The editor's text is 15px, and 16px on an iPhone, where iOS zooms the page for less as the text takes
+the focus, and never back.
+
 What the screen keeps at its edges, a status bar or a home indicator, is `env(safe-area-inset-*)` by
 default. An app that measures it itself, or that has more there, such as the buttons a messenger draws
 over a corner of its mini apps, gives it in `--ze-safe-area-top` and `--ze-safe-area-bottom`: sheets,
