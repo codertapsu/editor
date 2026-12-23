@@ -22,7 +22,7 @@ import { type TableSize, TableSizePicker } from './table-size-picker.js';
 /**
  * What a "+" item does: run an editor command, open a file picker, ask a
  * table's size, ask for a link to embed, search for a task or a note to link,
- * choose a day, or list the host's templates.
+ * choose a day, record a voice note, or list the host's templates.
  */
 export type InsertAction =
   | { kind: 'command'; run: (chain: ChainedCommands, editor: CoreEditor) => ChainedCommands }
@@ -30,6 +30,7 @@ export type InsertAction =
   | { kind: 'table' }
   | { kind: 'embed' }
   | ReferenceEntry
+  | { kind: 'voice' }
   | { kind: 'templates' };
 
 /** A chip to put in: a task or a note found by a search, or a day from the date sheet. */
@@ -76,6 +77,9 @@ interface InsertSheetProps {
   /** Whether the host's templates are offered here (useTemplates), and what opens their sheet. */
   templates: boolean;
   onTemplates: () => void;
+  /** Whether a voice note can be recorded here (useVoiceNotes), and what opens its sheet. */
+  voice: boolean;
+  onVoice: () => void;
   /** Opened by "/table": straight to the table's size. */
   startWithTable: boolean;
   /** Inserts the table where the sheet was opened, or in place of "/table". */
@@ -87,8 +91,9 @@ interface InsertSheetProps {
 /**
  * What this surface can insert from the sheet, within the schema ceiling
  * (`allowed`): stack B's blocks only where the profile has them and schema 2
- * may be written; the chips `references` offers, then the host's templates
- * where they are offered (`templates`), last. Empty when there is nothing.
+ * may be written; a voice note after the files, where one can be recorded
+ * (`voice`); the chips `references` offers, then the host's templates where
+ * they are offered (`templates`), last. Empty when there is nothing.
  */
 export function insertItems(
   capabilities: Readonly<ProfileCapabilities>,
@@ -97,6 +102,7 @@ export function insertItems(
   t: EditorTranslate,
   references: ReferenceOffer = { kinds: [], dates: false },
   templates = false,
+  voice = false,
 ): InsertItem[] {
   const items: Omit<InsertItem, 'schema'>[] = [];
   const newer: InsertItem[] = [];
@@ -121,6 +127,14 @@ export function insertItems(
         action: { kind: 'pick', media: 'file' },
       },
     );
+    if (voice) {
+      items.push({
+        id: 'voice',
+        label: t('rich-editor.insert-voice', 'Voice note'),
+        hint: t('rich-editor.insert-voice-hint', 'Records what you say'),
+        action: { kind: 'voice' },
+      });
+    }
   }
   if (capabilities.embeds) {
     items.push({
@@ -335,6 +349,8 @@ export function InsertSheet({
   onReference,
   templates,
   onTemplates,
+  voice,
+  onVoice,
   startWithTable,
   onInsertTable,
   onClose,
@@ -379,7 +395,7 @@ export function InsertSheet({
   const inTable = isInTable(editor.state);
   const at = editor.state.selection.to;
   const chips = chipFits(editor.state, at, at);
-  const items = insertItems(capabilities, canMention, allowed(), t, references, templates).filter(
+  const items = insertItems(capabilities, canMention, allowed(), t, references, templates, voice).filter(
     (item) =>
       !(item.id === 'table' && inTable) && (chips || (item.action.kind !== 'reference' && item.action.kind !== 'date')),
   );
@@ -466,6 +482,9 @@ export function InsertSheet({
                         // In the same tap: a phone raises its keyboard for a search only inside one.
                         onClose();
                         onReference(action);
+                      } else if (action.kind === 'voice') {
+                        onClose();
+                        onVoice();
                       } else if (action.kind === 'templates') {
                         onClose();
                         onTemplates();

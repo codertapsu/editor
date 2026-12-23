@@ -11,6 +11,7 @@ import type { ReferenceKind } from './reference-kind.model.js';
 import type { ReferenceProvider } from './reference-provider.model.js';
 import type { TodoAction } from './todo-action.model.js';
 import type { UploadOptions } from './upload-options.model.js';
+import type { VoiceNotes } from './voice-notes.model.js';
 
 /**
  * What the page around the editor lends it (EditorHostProvider). All of it
@@ -52,6 +53,15 @@ export interface EditorHost {
    * extensions): read when it opens. Without it, or empty, any file.
    */
   acceptedFileTypes?: () => readonly string[];
+  /**
+   * Voice notes: with it, and with `upload`, "+" and "/" offer to record one
+   * where the browser has a microphone to ask for, on the surfaces that take
+   * files. A recording goes in as a file block, AAC in an MP4 where the
+   * browser can write one, else Opus, and plays where it is, in the editor
+   * and in the read view. An empty object takes the defaults (VoiceNotes).
+   * Without it, nothing of it shows.
+   */
+  voiceNotes?: VoiceNotes;
   /**
    * Where the recent emoji and the drafts (RichEditorProps.draft) are kept,
    * device-local. The editor uses nothing else: without it, neither is kept.

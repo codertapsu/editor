@@ -19,6 +19,7 @@ const INSERTS: Readonly<Record<string, { icon: IconName; keywords: readonly stri
   image: { icon: 'image', keywords: ['image', 'picture', 'photo', 'img', 'anh', 'hinh'] },
   video: { icon: 'videocam', keywords: ['video', 'clip', 'movie'] },
   file: { icon: 'attach_file', keywords: ['file', 'attachment', 'upload', 'document', 'pdf', 'tep', 'tai lieu'] },
+  voice: { icon: 'mic', keywords: ['voice', 'record', 'audio', 'microphone', 'memo', 'ghi am', 'thu am', 'giong noi'] },
   embed: { icon: 'smart_display', keywords: ['embed', 'youtube', 'vimeo', 'figma', 'link', 'nhung'] },
   table: { icon: 'table', keywords: ['table', 'grid', 'bang'] },
   details: {
@@ -61,6 +62,8 @@ interface Offer {
   ai?: boolean;
   /** The host's templates are offered here (useTemplates). */
   templates?: boolean;
+  /** A voice note can be recorded here (useVoiceNotes). */
+  voice?: boolean;
 }
 
 /**
@@ -73,7 +76,7 @@ interface Offer {
  */
 export function slashItems(
   editor: Editor,
-  { capabilities, canMention, allowed, references, ai = false, templates }: Offer,
+  { capabilities, canMention, allowed, references, ai = false, templates, voice }: Offer,
   t: EditorTranslate,
 ): SlashItem[] {
   const { state } = editor;
@@ -93,7 +96,7 @@ export function slashItems(
     // callout is the one above; its mention inserts "@" after a space, which
     // "/" already stands after. A chip only where one can go: not in a
     // section's or a tab's title.
-    ...insertItems(capabilities, false, allowed, t, references)
+    ...insertItems(capabilities, false, allowed, t, references, false, voice)
       .filter(
         (item) =>
           item.id in INSERTS &&

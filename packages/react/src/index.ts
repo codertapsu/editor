@@ -34,6 +34,7 @@ export type { TodoAction } from './models/todo-action.model.js';
 export type { TodoChip } from './models/todo-chip.model.js';
 export type { TodoLine } from './models/todo-line.model.js';
 export type { UploadOptions } from './models/upload-options.model.js';
+export type { VoiceNotes } from './models/voice-notes.model.js';
 export { mountEditor } from './mount-editor.js';
 export { RichEditorErrorFallback } from './rich-editor-error-fallback.js';
 export { type EditorTranslate, editorWord, interpolate, useEditorI18n } from './rich-editor-i18n.js';

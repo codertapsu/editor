@@ -8,7 +8,7 @@ export type { RichContentOptions } from './models/rich-content-options.model.js'
 export type { RichContentTexts } from './models/rich-content-texts.model.js';
 export type { TextLanguage } from './models/text-language.model.js';
 export type { TocEntry } from './models/toc-entry.model.js';
-export { docToDisplayHtml, renderRichContent } from './render-rich-content.js';
+export { docToDisplayHtml, isAudioFile, renderRichContent } from './render-rich-content.js';
 export {
   ENGLISH_TEXTS,
   fill,

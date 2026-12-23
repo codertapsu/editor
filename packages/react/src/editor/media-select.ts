@@ -30,16 +30,20 @@ export const SelectMediaOnTap = Extension.create({
             click: (view, event) => {
               const target = event.target instanceof Element ? event.target : null;
               // The block's own element: a picture's or a video's frame (MediaView), a file's
-              // link, a table of contents' box (ContentsView), an embed's card (EmbedFacade,
-              // whose play button marks its click handled), a divider's line (its tap area).
-              const dom = target?.closest('.zre-media, a[data-type="file"], .zre-contents, .zre-embed, hr');
+              // link, or the box a sound file has around it and its player (AudioFileView), a
+              // table of contents' box (ContentsView), an embed's card (EmbedFacade, whose play
+              // button marks its click handled), a divider's line (its tap area).
+              const dom =
+                target?.closest('.zre-audio') ??
+                target?.closest('.zre-media, a[data-type="file"], .zre-contents, .zre-embed, hr');
               if (
                 event.defaultPrevented ||
                 event.shiftKey ||
                 !view.editable ||
                 !dom ||
                 !view.dom.contains(dom) ||
-                target?.closest('.zre-media__handle')
+                // A sound's player is its own: a press on it plays, or moves in it.
+                target?.closest('.zre-media__handle, audio')
               ) {
                 return false;
               }

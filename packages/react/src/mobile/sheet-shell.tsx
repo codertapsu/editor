@@ -30,6 +30,8 @@ interface SheetShellProps {
   onBack?: () => void;
   /** Controls for the whole sheet, in its header between the title and Close ("Save this version"). */
   actions?: ReactNode;
+  /** A tap outside does nothing: for a sheet that would lose what cannot be had again (a recording). */
+  stays?: boolean;
   /** Close, Escape or a tap outside. */
   onClose: () => void;
   /** The panel: where the sheet puts focus on opening, and what Tab stays inside. */
@@ -54,6 +56,7 @@ export function SheetShell({
   size,
   onBack,
   actions,
+  stays = false,
   onClose,
   panelRef,
   children,
@@ -85,7 +88,13 @@ export function SheetShell({
       aria-label={title}
       onKeyDown={onKeyDown}>
       {/* The close button in the header is the keyboard's way out; a tap outside is the finger's. */}
-      <div className="zre-sheet__backdrop" aria-hidden="true" onClick={onClose} />
+      <div
+        className="zre-sheet__backdrop"
+        aria-hidden="true"
+        // The focus stays too: gone to the page, Escape and Tab would no longer be the sheet's.
+        onMouseDown={stays ? (event) => event.preventDefault() : undefined}
+        onClick={stays ? undefined : onClose}
+      />
       <div ref={panel} className="zre-sheet__panel">
         <div className="zre-sheet__header">
           {onBack && (

@@ -1388,6 +1388,24 @@ $host: ".zre-host" !default;
     text-decoration: none;
   }
 
+  // A sound file (AudioFileView): the browser's player under its card, as
+  // the read view draws them.
+  .zre-audio {
+    margin: 0.5em 0;
+
+    audio {
+      display: block;
+      width: 100%;
+      max-width: 480px;
+      margin-top: 0.25em;
+    }
+  }
+
+  &.ProseMirror-focused .zre-audio.ProseMirror-selectednode > a {
+    outline: 2px solid var(--ze-accent, #2563eb);
+    outline-offset: 2px;
+  }
+
   // A file on its way to the host's upload service (UploadCards), where its
   // block will go: a picture's preview, the file's name, how far it has got,
   // and Cancel; once the upload failed, why, with Retry and Remove. A widget,
@@ -3183,6 +3201,88 @@ $host: ".zre-host" !default;
       color: HighlightText;
       forced-color-adjust: none;
     }
+  }
+}
+
+// --- the voice sheet ------------------------------------------------------------
+
+.zre-voice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px 4px;
+  text-align: center;
+}
+
+.zre-voice__said {
+  margin: 0;
+}
+
+.zre-voice__time {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+// How loud it is heard: a bar that grows from its middle (VoiceSheet sets the
+// level, 0 to 1). Never quite empty, so that it is seen to be one.
+.zre-voice__meter {
+  position: relative;
+  width: 200px;
+  max-width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--ze-border, #e5e7eb);
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    border-radius: 3px;
+    background: var(--ze-accent, #2563eb);
+    transform: scaleX(calc(0.04 + 0.96 * var(--zre-voice-level, 0)));
+    content: "";
+  }
+}
+
+.zre-voice__stop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ze-danger, #b42318);
+  color: #ffffff;
+  touch-action: manipulation;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 3px;
+  }
+}
+
+.zre-voice__player {
+  width: 100%;
+}
+
+.zre-voice__again {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: transparent;
+  color: var(--ze-accent, #2563eb);
+  font: inherit;
+  touch-action: manipulation;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
   }
 }
 

@@ -96,12 +96,14 @@ const LATER = [
   'editor/templates.ts',
   'editor/todo-actions.ts',
   'editor/todo-line.ts',
+  'editor/voice-recorder.ts',
   'mobile/chip-row.tsx',
   'mobile/date-sheet.tsx',
   'mobile/month-calendar.tsx',
   'mobile/reference-sheet.tsx',
   'mobile/suggestion-list.tsx',
   'mobile/template-sheet.tsx',
+  'mobile/voice-sheet.tsx',
 ];
 
 describe('what loads as it is first needed', () => {
@@ -135,6 +137,7 @@ describe('what loads as it is first needed', () => {
       'use-references.tsx: editor-chip-row <- mobile/chip-row.tsx',
       'use-templates.tsx: editor-templates <- mobile/template-sheet.tsx',
       'use-todo-actions.ts: editor-todo-actions <- editor/todo-actions.ts',
+      'use-voice-notes.tsx: editor-voice <- mobile/voice-sheet.tsx',
     ]);
   });
 });

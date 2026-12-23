@@ -477,6 +477,7 @@ export const host: EditorHost = {
   todoActions: [createTask],
   ai: scriptedAi,
   templates,
+  voiceNotes: {},
 };
 
 /** Whom "@" lists: made-up people. */

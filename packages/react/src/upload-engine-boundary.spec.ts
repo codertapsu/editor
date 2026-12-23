@@ -71,10 +71,11 @@ describe('where what sends files is imported', () => {
     expect(importers(/(?:^|\/)upload-card-spots(?:\.js)?$/)).toEqual(['upload-engine.ts (static)']);
   });
 
-  it("what tells a file's type: only by the engine, and what makes pictures smaller and cleans them and films", () => {
+  it("what tells a file's type: only by the engine, what makes pictures smaller and cleans them and films, and the voice recorder", () => {
     expect(importers(/(?:^|\/)file-types(?:\.js)?$/)).toEqual([
       'editor/movie-location.ts (static)',
       'editor/prepare-image.ts (static)',
+      'editor/voice-recorder.ts (static)',
       'editor/without-location.ts (static)',
       'upload-engine.ts (static)',
     ]);

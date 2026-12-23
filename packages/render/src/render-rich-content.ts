@@ -98,7 +98,7 @@ const AUDIO_SUBTYPES = new Set([
  * extension (so a file stated a PDF is no player, whatever its name says);
  * else by its name's extension (its address's, without a name).
  */
-function isAudio(format: unknown, name: string): boolean {
+export function isAudioFile(format: unknown, name: string): boolean {
   const stated = typeof format === 'string' ? format.trim().toLowerCase() : '';
   if (stated.includes('/')) {
     // Its parameters (;codecs=opus) aside.
@@ -542,7 +542,7 @@ function block(node: JSONContent, draw: Draw): string {
       const card = `<p class="zdoc-file-row"><a${attrs({ class: 'zdoc-file', href, download: name })}>${escapeText(name)}</a></p>`;
       // An audio file plays where it is too: a player under its card, named
       // by the file, that loads nothing before it is played (preload none).
-      return isAudio(attr(node, 'format'), name)
+      return isAudioFile(attr(node, 'format'), name)
         ? `${card}<audio${attrs({ class: 'zdoc-audio', src: href, controls: true, preload: 'none', 'aria-label': name })}></audio>`
         : card;
     }

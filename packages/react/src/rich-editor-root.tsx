@@ -21,6 +21,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 
 import { richContentTexts } from '@codertapsu/editor-render';
 import { AddButtons } from './editor/add-buttons.js';
+import { withAudioPlayer } from './editor/audio-file-view.js';
 import { CodeHighlight } from './editor/code-highlight.js';
 import { deleting, selectedDeleted, slideDeleted, undoOffer } from './editor/deleted.js';
 import { withDetailsToggle } from './editor/details-view.js';
@@ -125,6 +126,7 @@ import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
 import { useAi } from './use-ai.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
+import { useVoiceNotes } from './use-voice-notes.js';
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { SearchFailed } from './search-failed.js';
@@ -434,6 +436,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
               text: translate.current('rich-editor.insert-video', 'Video'),
               label: translate.current('rich-editor.media-options-video', 'Video options'),
             })),
+          file: (file) => withAudioPlayer(file),
           embed: (embed) =>
             withEmbedFacade(embed, (provider) =>
               translate.current('rich-editor.embed-play', 'Play {{ provider }}', { provider }),
@@ -939,6 +942,22 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNotice,
     translate: t,
   });
+  // Voice notes, from "+" and "/", which list them where files can go in (insertItems).
+  const voice = useVoiceNotes(editor, {
+    voice: host.voiceNotes ?? null,
+    editable,
+    touch,
+    language: chips.locale(),
+    container: dialog ?? document.body,
+    insert: (file, range) =>
+      uploads.insert([file], {
+        media: 'file',
+        ...range,
+        text: range.from < range.to ? (editor?.state.doc.textBetween(range.from, range.to) ?? '') : '',
+      }),
+    notify: setNotice,
+    translate: t,
+  });
   // "/" is for notes, with a mouse: phones keep the dock and "+", and the
   // comment and description composers never had it.
   slashEnabled.current = !touch && props.profile === 'note';
@@ -958,6 +977,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         references: references.offer,
         ai: ai.open !== null,
         templates: templates.offered,
+        voice: voice.offered,
       },
       translate.current,
     );
@@ -1015,6 +1035,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !moreSheet &&
     !history.open &&
     !templates.open &&
+    !voice.open &&
     !outline.sheet &&
     !shortcuts.sheet &&
     !infoSheet &&
@@ -1145,7 +1166,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const insertable = insertableWith(capabilities, host);
   const canMention = capabilities.mentions && Boolean(props.getMentionResource());
   const canInsert =
-    insertItems(insertable, canMention, props.allowedSchema(), t, references.offer, templates.offered).length > 0;
+    insertItems(insertable, canMention, props.allowedSchema(), t, references.offer, templates.offered, voice.offered)
+      .length > 0;
 
   // The sheet edits the link the caret is in, links the selection, or puts a
   // new link at the caret, asking for its text. Not in code: no link goes there.
@@ -1555,6 +1577,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       insertReference(action);
     } else if (action.kind === 'templates') {
       templates.show(takeInsertPlace());
+    } else if (action.kind === 'voice') {
+      voice.show(takeInsertPlace());
     } else {
       setEmojiSheet(true);
     }
@@ -2144,6 +2168,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         onReference={insertReference}
         templates={templates.offered}
         onTemplates={() => templates.show(takeInsertPlace())}
+        voice={voice.offered}
+        onVoice={() => voice.show(takeInsertPlace())}
         startWithTable={sheetTable}
         onInsertTable={insertTable}
         onClose={() => {
@@ -2284,6 +2310,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       {ai.view}
       {/* Loaded as the templates first open (useTemplates). */}
       {templates.view}
+      {/* Loaded as the first voice note is asked for (useVoiceNotes). */}
+      {voice.view}
       <LinkSheet
         request={linkSheet}
         container={dialog ?? document.body}

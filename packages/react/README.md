@@ -137,6 +137,7 @@ const host: EditorHost = {
   openReference: ({ kind, id }) => openItem(kind, id), // a chip's Open; without it, a chip has none
   todoActions: [createTask], // buttons in a to-do: see To-do actions
   templates, // what "+" and "/" put in: see Templates; without it, no templates
+  voiceNotes: {}, // "+" and "/" offer to record one: see Voice notes; without it, none
 };
 ```
 
@@ -244,6 +245,35 @@ metadata; should its bytes show some all the same, it fails closed too.
 Without `upload`, the editor takes no files, since it keeps none it cannot send: it offers no picker
 (no picture, video, file or image slider in the "+" sheet or the "/" menu, no Replace, and no picture
 to add to a slider or change in it), and leaves files pasted or dropped on it to the page.
+
+## Voice notes
+
+With the host's `voiceNotes`, and its `upload`, the "+" sheet offers Voice note, and a note's "/" menu too,
+where the browser has a microphone to ask for (a page over https; not every app's web view does). It opens
+a sheet that records at once, once the microphone is allowed, and shows how long it is and how loud it is
+heard. Stopped, it can be heard, recorded again or put in. It ends by itself at its longest; when the
+microphone is taken away, by a call say; and on a phone as the app is left or the screen locked, since the
+phone gives silence from then on. What was said is kept each time, and the sheet says why it stopped. The
+screen stays on while it records, where the browser can keep it so. A press beside the sheet does nothing,
+so that none loses a recording. The microphone is on only while it records.
+
+```ts
+const voiceNotes: VoiceNotes = {
+  // Optional: the app's own way to the microphone, asked for first (a mini app's permission, a consent).
+  // False, and the sheet says it isn't allowed, with Retry.
+  allow: () => app.askForMicrophone(),
+  maxSeconds: 300, // the default
+};
+```
+
+A recording goes in as a file block, through `upload` as any file does, named by its day and time: AAC in
+an MP4 (`.m4a`) where the browser can write one, which every phone plays, else Opus in a WebM (`.weba`) or
+an Ogg, about half a megabyte a minute. Let `acceptedFileTypes` and the server take `audio/mp4`,
+`audio/webm` and `audio/ogg`. A sound file, recorded here or not, plays where it is, in the editor as in the read view:
+its card, and the browser's player under it, which loads nothing before it is played.
+
+The recorder is a chunk of its own, with its Vietnamese, loaded as the sheet first opens. A page that sends
+a `Permissions-Policy` header has to allow `microphone` in it.
 
 ## Drafts
 
