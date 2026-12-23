@@ -733,7 +733,7 @@ sheet, the note is copied instead.
 
 AI help is the host's to lend, with its [Markdown](#markdown), as the input and the answer are
 Markdown. Without `ai`, or without `markdown`, nothing of it shows. With both, the toolbar's text row
-has a ✨ button, "AI help", on every surface; a note with a mouse also has it in the toolbar over the
+has a ✨ button, "Write with AI", on every surface; a note with a mouse also has it in the toolbar over the
 selection, and as the last item of "/". It shows only while the editor takes edits, and never in
 code. It works on the selection, without the spaces and line breaks at its ends, which stay where
 they are, or on the whole text with nothing selected, or from "/". Two or more of a table's cells
@@ -821,7 +821,7 @@ only a busy or off host's `message`, as it is: the host's words for the person, 
 | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------- | ------------------------- |
 | 429                 | `busy`        | `message`, else that it is busy; with `retryAfterSec`, a line of its own says when it can be used again | off until `retryAfterSec` |
 | 503, or no answer   | `unavailable` | that it isn't working right now                                                                         | yes                       |
-| 403, 501            | `off`         | `message`, else that AI help isn't available here                                                       | none: it would not help   |
+| 403, 501            | `off`         | `message`, else that writing with AI isn't available here                                               | none: it would not help   |
 | anything else       | `failed`      | that it couldn't answer this time                                                                       | yes                       |
 
 A wait may be seconds, for a rate, or hours, for a spending cap; one longer than a month is taken as

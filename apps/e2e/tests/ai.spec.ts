@@ -15,8 +15,9 @@ const FIRST =
 const firstParagraph = (page: Page): Locator =>
   documentEditor(page).locator('p', { hasText: 'Everything here can be edited.' });
 const lastParagraph = (page: Page): Locator => documentEditor(page).locator('p', { hasText: 'Trình soạn thảo' });
-const sheet = (page: Page): Locator => page.getByRole('dialog', { name: 'AI help' });
-const dockAi = (page: Page): Locator => page.locator('.zre-dock').getByRole('button', { name: 'AI help', exact: true });
+const sheet = (page: Page): Locator => page.getByRole('dialog', { name: 'Write with AI' });
+const dockAi = (page: Page): Locator =>
+  page.locator('.zre-dock').getByRole('button', { name: 'Write with AI', exact: true });
 
 /**
  * Selects all of `block`'s text and opens AI help on it: with a mouse a triple click and the
@@ -27,7 +28,9 @@ async function aiOnSelection(page: Page, block: Locator, phone: boolean, press: 
   if (!phone) {
     await block.click({ clickCount: 3 });
     await press(
-      page.getByRole('toolbar', { name: 'Format selection' }).getByRole('button', { name: 'AI help', exact: true }),
+      page
+        .getByRole('toolbar', { name: 'Format selection' })
+        .getByRole('button', { name: 'Write with AI', exact: true }),
     );
     return;
   }
@@ -85,7 +88,7 @@ test('the whole note summarised goes in below it', async ({ page, phone, press }
     // "/" on a new line, then AI help: the whole note, "/ai" gone.
     await newLineAfter(last, press);
     await page.keyboard.type('/ai');
-    await press(page.getByRole('listbox', { name: 'Blocks' }).getByRole('option', { name: 'AI help' }));
+    await press(page.getByRole('listbox', { name: 'Blocks' }).getByRole('option', { name: 'Write with AI' }));
   }
 
   const ai = sheet(page);
@@ -114,7 +117,7 @@ test("a busy host's words show as they are, with Retry off while it asks to wait
   const ai = sheet(page);
   await press(ai.getByRole('button', { name: 'Make it shorter' }));
 
-  await expect(ai.getByRole('alert')).toHaveText("You've asked this playground's AI help a lot just now.");
+  await expect(ai.getByRole('alert')).toHaveText("You've asked this playground's AI a lot just now.");
   // The host's words take the reason's place, never the time's: the sheet says it in a line of its own.
   const retry = ai.getByRole('button', { name: 'Retry' });
   await expect(retry).toHaveAttribute('aria-disabled', 'true');
@@ -160,7 +163,7 @@ test("AI help switched off says so in the host's words, with no Retry", async ({
   const ai = sheet(page);
   await press(ai.getByRole('button', { name: 'Make it shorter' }));
 
-  await expect(ai.getByRole('alert')).toHaveText('AI help is turned off on this playground.');
+  await expect(ai.getByRole('alert')).toHaveText('Write with AI is turned off on this playground.');
   await expect(ai.getByRole('button', { name: 'Retry' })).toHaveCount(0);
   await expect(firstParagraph(page)).toHaveText(FIRST);
 });

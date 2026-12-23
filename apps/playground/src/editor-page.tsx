@@ -85,7 +85,7 @@ function EditorPage() {
         <p>
           One surface for the mouse and for the on-screen keyboard. On a phone, the toolbar docks on the keyboard; with
           a mouse it sits above the editor, and notes add a &ldquo;/&rdquo; menu and a toolbar over selected text. Find,
-          in More options (&#8943;) or with Ctrl+F (&#8984;F on a Mac), finds and replaces in a note. AI help (✨)
+          in More options (&#8943;) or with Ctrl+F (&#8984;F on a Mac), finds and replaces in a note. Write with AI (✨)
           answers from a script here, and sends nothing anywhere. Uploads stay in this browser. The document is kept
           here between visits.
         </p>

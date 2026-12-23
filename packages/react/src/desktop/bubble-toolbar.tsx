@@ -222,7 +222,7 @@ export function BubbleToolbar({
       {onAi && (
         <>
           <span className="zre-dock__divider" aria-hidden="true" />
-          <DockButton label={t('rich-editor.ai', 'AI help')} onPress={onAi}>
+          <DockButton label={t('rich-editor.ai', 'Write with AI')} onPress={onAi}>
             <Icon name="auto_awesome" />
           </DockButton>
         </>

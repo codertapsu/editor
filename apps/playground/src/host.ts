@@ -169,15 +169,13 @@ function aiFailure(kind: AiFailure, locale: AiRequest['locale']): AiRunError {
     case 'busy':
       return new AiRunError(
         'busy',
-        vi
-          ? 'Bạn vừa dùng trợ lý AI của trang thử nghiệm khá nhiều.'
-          : "You've asked this playground's AI help a lot just now.",
+        vi ? 'Bạn vừa nhờ AI của trang thử nghiệm khá nhiều.' : "You've asked this playground's AI a lot just now.",
         { retryAfterSec: 30 },
       );
     case 'off':
       return new AiRunError(
         'off',
-        vi ? 'Trợ lý AI đã tắt trên trang thử nghiệm này.' : 'AI help is turned off on this playground.',
+        vi ? 'Viết cùng AI đã tắt trên trang thử nghiệm này.' : 'Write with AI is turned off on this playground.',
       );
     case 'unavailable':
       return new AiRunError('unavailable');

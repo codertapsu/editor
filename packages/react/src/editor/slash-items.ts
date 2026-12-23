@@ -140,7 +140,7 @@ export function slashItems(
     ai
       ? {
           id: 'ai',
-          label: t('rich-editor.ai', 'AI help'),
+          label: t('rich-editor.ai', 'Write with AI'),
           icon: 'auto_awesome',
           keywords: ['ai', 'assistant', 'rewrite', 'translate', 'summarise', 'summarize', 'tro ly', 'viet lai', 'dich'],
           schema: SCHEMA_1,

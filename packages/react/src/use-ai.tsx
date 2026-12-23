@@ -111,9 +111,9 @@ function AiLoading({ container, onClose, translate: t }: AiLoadingProps) {
   }, []);
 
   return (
-    <SheetShell title={t('rich-editor.ai', 'AI help')} container={container} onClose={onClose} translate={t}>
+    <SheetShell title={t('rich-editor.ai', 'Write with AI')} container={container} onClose={onClose} translate={t}>
       <div ref={body} className="zre-ai__body" tabIndex={-1} aria-busy="true">
-        <p className="zre-ai__meta">{t('rich-editor.ai-loading', 'Loading AI help…')}</p>
+        <p className="zre-ai__meta">{t('rich-editor.ai-loading', 'Opening Write with AI…')}</p>
       </div>
     </SheetShell>
   );
@@ -214,7 +214,7 @@ export function useAi(editor: Editor | null, options: AiOptions): AiHelp {
       close();
       const t = latest.current.translate.current;
       latest.current.notify({
-        text: t('rich-editor.ai-load-failed', "Couldn't load AI help. Check your connection and try again."),
+        text: t('rich-editor.ai-load-failed', "Couldn't open Write with AI. Check your connection and try again."),
         undo: false,
       });
       if (!latest.current.touch) {

@@ -41,15 +41,15 @@ const NOTE: JSONContent = {
   type: 'doc',
   content: [{ type: 'paragraph', content: [{ type: 'text', text: 'We chose the hall.' }] }],
 };
-const UNAVAILABLE = "Couldn't load AI help. Check your connection and try again.";
-const LOADING = 'Loading AI help…';
+const UNAVAILABLE = "Couldn't open Write with AI. Check your connection and try again.";
+const LOADING = 'Opening Write with AI…';
 
 describe("AI help's sheet, loaded the first time it opens", () => {
   let element: HTMLElement;
   let mounted: MountedEditor | null;
 
-  const ai = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
-  const sheet = () => document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="AI help"]');
+  const ai = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
+  const sheet = () => document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Write with AI"]');
   /** The sheet itself, its code in: its actions show, past its frame. */
   const actions = () => sheet()?.querySelector('.zre-sheet__item') != null;
   const notice = () => element.querySelector('.zre__notice')?.textContent;
@@ -161,7 +161,7 @@ describe("AI help's sheet, loaded the first time it opens", () => {
     const other = document.body.appendChild(document.createElement('div'));
     mounted = mountEditor(element, { defaultValue: NOTE, host });
     const second = mountEditor(other, { defaultValue: NOTE, host });
-    const secondAi = () => other.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+    const secondAi = () => other.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
     try {
       await until(() => ai() !== null && secondAi() !== null);
 

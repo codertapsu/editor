@@ -83,7 +83,7 @@ describe('AI help', () => {
       (each) => each.textContent === words || each.getAttribute('aria-label') === words,
     ) ?? null;
   const alert = () => sheet()?.querySelector('[role="alert"]')?.textContent ?? null;
-  const dockAi = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+  const dockAi = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
   const bubble = () => document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Format selection"]');
   const notice = () => element.querySelector('.zre__notice')?.textContent;
   const options = () =>
@@ -169,32 +169,32 @@ describe('AI help', () => {
       await until(() => bubble()?.querySelector('button[aria-label="Bold"]') != null);
 
       expect(dockAi()).toBeNull();
-      expect(bubble()?.querySelector('button[aria-label="AI help"]')).toBeNull();
+      expect(bubble()?.querySelector('button[aria-label="Write with AI"]')).toBeNull();
       editor().commands.focus('end');
       editor().commands.insertContent(' /');
       await until(() => options().length > 0);
-      expect(options().some((option) => option.includes('AI help'))).toBe(false);
+      expect(options().some((option) => option.includes('Write with AI'))).toBe(false);
     });
 
     it('in the toolbar, over the selection and last in "/" on a note', async () => {
       await mount();
       editor().view.focus();
       select('about the venue');
-      await until(() => bubble()?.querySelector('button[aria-label="AI help"]') != null);
+      await until(() => bubble()?.querySelector('button[aria-label="Write with AI"]') != null);
 
       expect(dockAi()).not.toBeNull();
       editor().commands.focus('end');
       editor().commands.insertContent(' /');
       await until(() => options().length > 0);
-      expect(options().at(-1)).toContain('AI help');
+      expect(options().at(-1)).toContain('Write with AI');
     });
 
     it("with the sheet's own words in Vietnamese, which come with its code", async () => {
       await mount({ host: lend({}, { i18n: { locale: () => 'vi-VN', subscribe: () => () => undefined } }) });
-      await open(() => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Trợ lý AI"]'));
+      await open(() => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Viết cùng AI"]'));
 
       // Its title, in the first load's words; what it would send, its actions and its hint, in the chunk's.
-      expect(sheet()?.getAttribute('aria-label')).toBe('Trợ lý AI');
+      expect(sheet()?.getAttribute('aria-label')).toBe('Viết cùng AI');
       expect(sheet()?.textContent).toContain('Toàn bộ văn bản: ');
       expect(inSheet('Viết ngắn hơn')).not.toBeNull();
       expect(sheet()?.textContent).toContain('Chưa có gì được gửi đi cho đến khi bạn chọn một thao tác.');
@@ -224,7 +224,7 @@ describe('AI help', () => {
       editor().view.focus();
       select('Words');
       await settled();
-      expect(bubble()?.querySelector('button[aria-label="AI help"]') ?? null).toBeNull();
+      expect(bubble()?.querySelector('button[aria-label="Write with AI"]') ?? null).toBeNull();
     });
   });
 
@@ -237,7 +237,7 @@ describe('AI help', () => {
       });
       await open();
 
-      expect(sheet()?.getAttribute('aria-label')).toBe('AI help');
+      expect(sheet()?.getAttribute('aria-label')).toBe('Write with AI');
       expect(sheet()?.textContent).toContain('The selection: 39 / 8,000 characters');
       expect(sheet()?.querySelector('.zre-ai__input')?.textContent).toBe('Ask [Mai Võ](user:mai) about the venue.');
       expect(run).not.toHaveBeenCalled();
@@ -267,7 +267,7 @@ describe('AI help', () => {
       editor().commands.focus('end');
       editor().commands.splitBlock();
       editor().commands.insertContent('/ai');
-      await until(() => options()[0]?.includes('AI help') === true);
+      await until(() => options()[0]?.includes('Write with AI') === true);
       surface()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       await until(() => sheet()?.querySelector('.zre-sheet__item') != null);
       // "/ai" is gone, and the whole text is what would be sent.
@@ -294,7 +294,7 @@ describe('AI help', () => {
 
       expect(sheet()?.textContent).toContain(`${NOTE_MARKDOWN.length} / 40 characters`);
       expect(sheet()?.textContent).toContain(
-        `This is ${NOTE_MARKDOWN.length} characters long, and AI help takes up to 40. Select a part of it, then try again.`,
+        `This is ${NOTE_MARKDOWN.length} characters long, and AI takes up to 40. Select a part of it, then try again.`,
       );
       expect(inSheet('Make it shorter')?.getAttribute('aria-disabled')).toBe('true');
       await choose('Make it shorter');
@@ -346,9 +346,9 @@ describe('AI help', () => {
 
     it('speaks the editor’s language: Vietnamese, else English', async () => {
       await mount({ host: lend({}, { i18n: { locale: () => 'vi-VN', subscribe: () => () => undefined } }) });
-      await open(() => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Trợ lý AI"]'));
+      await open(() => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Viết cùng AI"]'));
 
-      expect(sheet()?.getAttribute('aria-label')).toBe('Trợ lý AI');
+      expect(sheet()?.getAttribute('aria-label')).toBe('Viết cùng AI');
       expect(sheet()?.textContent).toContain('8.000 ký tự');
       await choose('Viết ngắn hơn');
       expect(run.mock.calls[0]?.[0].locale).toBe('vi');
@@ -410,7 +410,7 @@ describe('AI help', () => {
 
       await choose('Make it shorter');
       await until(() => alert() !== null);
-      expect(alert()).toBe("AI help couldn't answer this time. Try again.");
+      expect(alert()).toBe("AI couldn't answer this time. Try again.");
       expect(sheet()?.textContent).not.toContain('timed out');
       expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBeNull();
       inSheet('Retry')?.click();
@@ -491,7 +491,7 @@ describe('AI help', () => {
       run.mockRejectedValueOnce(error);
       if (vietnamese) {
         await mount({ host: lend({}, { i18n: { locale: () => 'vi-VN', subscribe: () => () => undefined } }) });
-        await open(() => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Trợ lý AI"]'));
+        await open(() => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Viết cùng AI"]'));
       } else {
         await mount();
         await open();
@@ -502,9 +502,9 @@ describe('AI help', () => {
     };
 
     it.each<[string, number | undefined, string, string | null]>([
-      ['no wait', undefined, 'AI help is busy right now. Try again later.', null],
-      ['seconds', 30, 'AI help is busy right now.', 'You can try again in a moment.'],
-      ['minutes', 9 * 60 + 20, 'AI help is busy right now.', 'You can try again in 10 minutes.'],
+      ['no wait', undefined, 'AI is busy right now. Try again later.', null],
+      ['seconds', 30, 'AI is busy right now.', 'You can try again in a moment.'],
+      ['minutes', 9 * 60 + 20, 'AI is busy right now.', 'You can try again in 10 minutes.'],
     ])('says a busy host’s wait in its own words: %s', async (_, retryAfterSec, words, when) => {
       await fail(new AiRunError('busy', '', retryAfterSec === undefined ? {} : { retryAfterSec }));
 
@@ -549,7 +549,7 @@ describe('AI help', () => {
         hour: 'numeric',
         minute: '2-digit',
       });
-      expect(alert()).toBe('AI help is busy right now.');
+      expect(alert()).toBe('AI is busy right now.');
       expect(waitLine()).toBe(`You can try again on ${day.format(new Date(2026, 11, 22 + 31, 10))}.`);
       expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBe('true');
       expect(editor().getText()).toContain('Book the room.');
@@ -559,7 +559,7 @@ describe('AI help', () => {
       await busyAt(10, new AiRunError('busy', '', { retryAfterSec: 3 * 3600 }), true);
 
       const time = new Intl.DateTimeFormat('vi', { hour: 'numeric', minute: '2-digit' });
-      expect(alert()).toBe('Trợ lý AI đang bận.');
+      expect(alert()).toBe('AI đang bận.');
       expect(waitLine()).toBe(`Bạn có thể thử lại lúc ${time.format(new Date(2026, 11, 22, 13))}.`);
     });
 
@@ -586,7 +586,7 @@ describe('AI help', () => {
 
       inSheet('Make it shorter')?.click();
       await untilFaked(() => alert() !== null);
-      expect(alert()).toBe('AI help is busy right now.');
+      expect(alert()).toBe('AI is busy right now.');
       expect(waitLine()).toBe('You can try again in 2 minutes.');
       expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBe('true');
       inSheet('Retry')?.click();
@@ -613,7 +613,7 @@ describe('AI help', () => {
       inSheet('Back')?.click();
       await untilFaked(() => inSheet('Make it clearer') !== null);
       expect(inSheet('Make it clearer')?.getAttribute('aria-disabled')).toBe('true');
-      expect(sheet()?.textContent).toContain('AI help is busy right now. You can try again in 2 minutes.');
+      expect(sheet()?.textContent).toContain('AI is busy right now. You can try again in 2 minutes.');
       inSheet('Make it clearer')?.click();
       inSheet('Translate to…')?.click();
       await untilFaked(() => true);
@@ -631,7 +631,7 @@ describe('AI help', () => {
     it('says the service is unavailable, never with its words, and Retry sends the same again', async () => {
       await fail(new AiRunError('unavailable', 'upstream 503 at the model, request id 42'));
 
-      expect(alert()).toBe("AI help isn't working right now. Try again.");
+      expect(alert()).toBe("AI isn't working right now. Try again.");
       expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBeNull();
       run.mockResolvedValue('Short.');
       inSheet('Retry')?.click();
@@ -642,7 +642,7 @@ describe('AI help', () => {
 
     it.each<[string, string, string]>([
       ['in its own words', 'AI help is turned off for this workspace.', 'AI help is turned off for this workspace.'],
-      ['without them', '', "AI help isn't available here."],
+      ['without them', '', "Writing with AI isn't available here."],
     ])('says it is off %s, with no Retry, which cannot help', async (_, message, words) => {
       await fail(new AiRunError('off', message));
 
@@ -668,11 +668,11 @@ describe('AI help', () => {
       expect(element.querySelectorAll('.zre-dock button:not([tabindex="-1"])').length).toBeGreaterThan(0);
       select('about the venue');
       await until(() => bubble()?.querySelector('button[aria-label="Bold"]') != null);
-      expect(bubble()?.querySelector('button[aria-label="AI help"]')).toBeNull();
+      expect(bubble()?.querySelector('button[aria-label="Write with AI"]')).toBeNull();
       editor().commands.focus('end');
       editor().commands.insertContent(' /');
       await until(() => options().length > 0);
-      expect(options().some((option) => option.includes('AI help'))).toBe(false);
+      expect(options().some((option) => option.includes('Write with AI'))).toBe(false);
 
       // Another AI help of the host's brings them back.
       mounted?.update({ host: lend() });
@@ -704,7 +704,7 @@ describe('AI help', () => {
     ])('says it went wrong after %s, never with its words, and offers Retry', async (_, error) => {
       await fail(error);
 
-      expect(alert()).toBe("AI help couldn't answer this time. Try again.");
+      expect(alert()).toBe("AI couldn't answer this time. Try again.");
       expect(sheet()?.textContent).not.toMatch(/token|secret|Bad request/);
       expect(inSheet('Retry')?.getAttribute('aria-disabled')).toBeNull();
     });
@@ -750,7 +750,7 @@ describe('AI help', () => {
       await choose('Make it shorter');
 
       await until(() => alert() !== null);
-      expect(alert()).toBe("AI help couldn't answer this time. Try again.");
+      expect(alert()).toBe("AI couldn't answer this time. Try again.");
       expect(sheet()?.querySelector('.zre-ai__preview')).toBeNull();
     });
 

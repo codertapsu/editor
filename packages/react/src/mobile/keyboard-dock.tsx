@@ -704,7 +704,7 @@ export function KeyboardDock({
       )}
       <span className="zre-dock__divider" aria-hidden="true" />
       {onAi && !state.codeBlockAt && (
-        <DockButton label={t('rich-editor.ai', 'AI help')} onPress={onAi}>
+        <DockButton label={t('rich-editor.ai', 'Write with AI')} onPress={onAi}>
           <Icon name="auto_awesome" />
         </DockButton>
       )}

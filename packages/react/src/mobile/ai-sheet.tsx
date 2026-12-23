@@ -314,7 +314,7 @@ export function AiSheet({
       : length > max
         ? t(
             'rich-editor.ai-too-long',
-            'This is {{ length }} characters long, and AI help takes up to {{ max }}. Select a part of it, then try again.',
+            'This is {{ length }} characters long, and AI takes up to {{ max }}. Select a part of it, then try again.',
             { length: count(length), max: count(max) },
           )
         : null;
@@ -471,8 +471,8 @@ export function AiSheet({
   const busyText = (message: string, waits: boolean): string =>
     message ||
     (waits
-      ? t('rich-editor.ai-busy-now', 'AI help is busy right now.')
-      : t('rich-editor.ai-busy', 'AI help is busy right now. Try again later.'));
+      ? t('rich-editor.ai-busy-now', 'AI is busy right now.')
+      : t('rich-editor.ai-busy', 'AI is busy right now. Try again later.'));
   const errorText = (error: Extract<View, { step: 'error' }>): string => {
     if (error.kind === 'busy') {
       return busyText(error.message, error.wait > 0);
@@ -481,12 +481,12 @@ export function AiSheet({
       return error.message;
     }
     if (error.kind === 'unavailable') {
-      return t('rich-editor.ai-unavailable', "AI help isn't working right now. Try again.");
+      return t('rich-editor.ai-unavailable', "AI isn't working right now. Try again.");
     }
 
     return error.kind === 'off'
-      ? t('rich-editor.ai-off', "AI help isn't available here.")
-      : t('rich-editor.ai-failed', "AI help couldn't answer this time. Try again.");
+      ? t('rich-editor.ai-off', "Writing with AI isn't available here.")
+      : t('rich-editor.ai-failed', "AI couldn't answer this time. Try again.");
   };
 
   const retry = (ask: Ask, waiting: boolean) => (
@@ -688,7 +688,7 @@ export function AiSheet({
 
   return (
     <SheetShell
-      title={t('rich-editor.ai', 'AI help')}
+      title={t('rich-editor.ai', 'Write with AI')}
       container={container}
       onBack={view.step === 'actions' || view.step === 'running' ? undefined : () => setView({ step: 'actions' })}
       onClose={() => leave(true)}

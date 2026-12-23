@@ -142,7 +142,7 @@ describe("AI help's answer, going in", () => {
   };
   /** The answer of `action` to what is selected (or the whole text), shown in the sheet. */
   const ask = async (action: string) => {
-    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
     await until(() => entry() !== null);
     entry()?.click();
     await until(() => inSheet(action) !== null);
@@ -357,7 +357,7 @@ describe("AI help's answer, going in", () => {
     const cellTexts = () => nodes().flatMap((node) => (node.type.name === 'tableCell' ? [node.textContent] : []));
     /** The sheet, opened on what is selected: the lines it shows of what would be sent. */
     const open = async (): Promise<(string | null)[]> => {
-      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
       await until(() => entry() !== null);
       entry()?.click();
       await until(() => inSheet('Make it clearer') !== null);
@@ -459,7 +459,7 @@ describe("AI help's answer, going in", () => {
     run.mockReturnValue(answer.promise);
     await mount();
     select('We chose the hall by the river.');
-    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
     await until(() => entry() !== null);
     entry()?.click();
     await until(() => inSheet('Make it shorter') !== null);
@@ -489,7 +489,7 @@ describe("AI help's answer, going in", () => {
     run.mockReturnValue(answer.promise);
     await mount();
     select('We chose the hall by the river.');
-    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+    const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
     await until(() => entry() !== null);
     entry()?.click();
     await until(() => inSheet('Make it shorter') !== null);
@@ -843,7 +843,7 @@ describe("AI help's answer, going in", () => {
       run.mockReturnValue(answer.promise);
       await mount();
       select('We chose the hall by the river.');
-      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
       await until(() => entry() !== null);
       entry()?.click();
       await until(() => inSheet('Make it shorter') !== null);
@@ -956,7 +956,7 @@ describe("AI help's answer, going in", () => {
       await mountLive();
       await until(() => blocks().length === 3);
       select('We chose the hall by the river.');
-      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="AI help"]');
+      const entry = () => element.querySelector<HTMLButtonElement>('.zre-dock button[aria-label="Write with AI"]');
       await until(() => entry() !== null);
       entry()?.click();
       await until(() => inSheet('Make it shorter') !== null);
