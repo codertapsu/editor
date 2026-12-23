@@ -18,6 +18,8 @@
  * first subscriber attaches the listeners, the last one detaches them.
  */
 
+import { isiOS } from '@tiptap/core';
+
 export interface KeyboardState {
   /** CSS px the keyboard covers at the bottom of the layout viewport, unrounded */
   inset: number;
@@ -26,6 +28,8 @@ export interface KeyboardState {
   /** the visual viewport: what is left above the keyboard */
   height: number;
   offsetTop: number;
+  /** where it begins as getBoundingClientRect counts: an iPhone counts from there, others from the layout viewport */
+  top: number;
 }
 
 // A keyboard is taller than this; smaller changes are browser bars moving.
@@ -36,25 +40,41 @@ const SETTLE_MS = 500;
 let baselineWidth = 0;
 let baselineHeight = 0;
 
+/**
+ * On an iPhone, how tall the layout viewport is: an element fixed to all its
+ * edges, as the bars that follow the keyboard are fixed to its bottom, unseen.
+ * innerHeight does not say it there. With the keyboard up it is only what the
+ * page still covers, less and less towards the page's end, and on a page iOS
+ * has zoomed (into text under 16px, as it takes the focus) the visible part.
+ */
+let ruler: HTMLElement | null = null;
+
 function measure(): KeyboardState {
   const viewport = window.visualViewport;
   const innerHeight = window.innerHeight;
-  const height = viewport?.height ?? innerHeight;
+  const layout = ruler?.getBoundingClientRect();
+  const layoutHeight = layout?.height || innerHeight;
+  const height = viewport?.height ?? layoutHeight;
   const offsetTop = viewport?.offsetTop ?? 0;
+  const top = (layout?.top ?? 0) + offsetTop;
 
   // The tallest layout viewport seen at this width (a rotation starts over):
   // a host that shrinks the layout viewport for the keyboard drops below it.
   if (window.innerWidth !== baselineWidth) {
     baselineWidth = window.innerWidth;
-    baselineHeight = innerHeight;
+    baselineHeight = layoutHeight;
   }
-  baselineHeight = Math.max(baselineHeight, innerHeight);
+  baselineHeight = Math.max(baselineHeight, layoutHeight);
 
   // Not rounded: half a pixel of error shows as a hairline of page.
-  const inset = Math.max(0, innerHeight - height - offsetTop);
-  const open = inset > KEYBOARD_MIN_PX || baselineHeight - innerHeight > KEYBOARD_MIN_PX;
+  const inset = Math.max(0, layoutHeight - height - offsetTop);
+  // On an iPhone a finger moves the visible part down to the layout viewport's
+  // end, where the keyboard covers none of it and is still up: there, what is
+  // missing of its height says so, whatever the page's zoom.
+  const covered = ruler ? layoutHeight - height * (viewport?.scale ?? 1) : inset;
+  const open = covered > KEYBOARD_MIN_PX || baselineHeight - layoutHeight > KEYBOARD_MIN_PX;
 
-  return { inset, open, innerHeight, height, offsetTop };
+  return { inset, open, innerHeight, height, offsetTop, top };
 }
 
 type Listener = (state: KeyboardState) => void;
@@ -102,6 +122,11 @@ function attach(): void {
   // Start over: what was measured while nobody listened may be stale.
   current = null;
   baselineWidth = 0;
+  if (isiOS()) {
+    ruler = document.createElement('div');
+    ruler.style.cssText = 'position: fixed; inset: 0; visibility: hidden; pointer-events: none;';
+    document.body.append(ruler);
+  }
   window.visualViewport?.addEventListener('resize', onViewportChange);
   window.visualViewport?.addEventListener('scroll', onViewportChange);
   window.addEventListener('resize', onViewportChange);
@@ -120,6 +145,8 @@ function detach(): void {
     cancelAnimationFrame(settleFrame);
     settleFrame = 0;
   }
+  ruler?.remove();
+  ruler = null;
   current = null;
 }
 
@@ -169,10 +196,9 @@ export function followVisibleViewport(element: HTMLElement | null): (() => void)
     return undefined;
   }
 
-  return onKeyboardChange(({ open, height, offsetTop }) => {
+  return onKeyboardChange(({ open, height, top: visibleTop }) => {
     const box = element.getBoundingClientRect();
-    const visibleTop = offsetTop;
-    const visibleBottom = offsetTop + height;
+    const visibleBottom = visibleTop + height;
     const shiftEnd = Math.min(0, visibleBottom - box.bottom);
     const top = Math.max(box.top, visibleTop);
     const bottom = Math.min(box.bottom, visibleBottom);

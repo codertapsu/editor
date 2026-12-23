@@ -11,6 +11,7 @@ type KeyboardModule = typeof import('./keyboard.js');
 class ViewportStub extends EventTarget {
   public height: number;
   public offsetTop = 0;
+  public scale = 1;
 
   public constructor(height: number) {
     super();
@@ -185,5 +186,100 @@ describe('keyboard follower', () => {
       // Visible: 50–500; of the dialog, 150–500 (centre 325, its own 400).
       expect(placed(sheet)).toEqual({ room: '434px', end: '-150px', center: '-75px', keyboard: 'open' });
     });
+  });
+
+  /**
+   * What iOS 27.2 says and draws, read off a web view that fills an iPhone 14's screen (844px), its keyboard 328px high.
+   * There a fixed bar's bottom is at `layout`, which getBoundingClientRect counts from the visible part.
+   */
+  describe('on an iPhone', () => {
+    const layout = 844;
+    let rects: MockInstance;
+    let viewport: ViewportStub;
+    let keyboard: KeyboardModule;
+
+    const ruler = () => document.body.querySelector<HTMLElement>(':scope > div');
+    const say = (inner: number, height: number, offsetTop: number, scale = 1) => {
+      Object.assign(viewport, { height, offsetTop, scale });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: inner });
+      viewport.dispatchEvent(new Event('scroll'));
+    };
+
+    beforeEach(async () => {
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue('iPhone');
+      ({ viewport, keyboard } = await setup(layout));
+      rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return this.style.position === 'fixed' ? new DOMRect(0, -viewport.offsetTop, 390, layout) : new DOMRect();
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      document.body.replaceChildren();
+    });
+
+    it.each([
+      ['no keyboard', [844, 844, 0], 0, false],
+      ['the keyboard up', [844, 516, 0], 328, true],
+      ['the page scrolled by a finger', [844, 516, 160], 168, true],
+      ['scrolled on: the bar stands on the keyboard by itself, which is still up', [844, 516, 328], 0, true],
+      ['a short page near its end, where innerHeight is only what the page covers', [784, 516, 60], 268, true],
+      ['at its end', [516, 516, 328], 0, true],
+      ['the page zoomed into small text', [791, 484, 44, 844 / 791], 316, true],
+      ['zoomed, the keyboard down again', [791, 791, 53, 844 / 791], 0, false],
+      ['zoomed by fingers, which is no keyboard', [422, 422, 422, 2], 0, false],
+    ] as const)('lifts a bar onto the keyboard, and knows it is up: %s', (_, facts, inset, open) => {
+      keyboard.onKeyboardChange(() => undefined);
+      say(facts[0], facts[1], facts[2], facts[3]);
+
+      expect(keyboard.keyboardState()).toMatchObject({ inset, open, top: 0 });
+    });
+
+    it('sees a keyboard for which the app makes its web view shorter', () => {
+      keyboard.onKeyboardChange(() => undefined);
+      rects.mockImplementation(() => new DOMRect(0, 0, 390, 516));
+      say(516, 516, 0);
+
+      expect(keyboard.keyboardState()).toMatchObject({ inset: 0, open: true });
+    });
+
+    it('stands a sheet on the keyboard where the visible part has moved', () => {
+      const sheet = document.createElement('div');
+      sheet.getBoundingClientRect = () => new DOMRect(0, -viewport.offsetTop, 390, layout);
+      keyboard.followVisibleViewport(sheet);
+      say(791, 484, 44, 844 / 791);
+
+      // Its bottom, 800px below the top of what is visible, moves up to where the keyboard begins.
+      expect(sheet.style.getPropertyValue('--sheet-shift-end')).toBe('-316px');
+    });
+
+    it('measures by an element nobody sees or meets, there only while something follows the keyboard', () => {
+      expect(ruler()).toBeNull();
+      const release = keyboard.onKeyboardChange(() => undefined);
+
+      expect(ruler()?.style.cssText).toBe('position: fixed; inset: 0px; visibility: hidden; pointer-events: none;');
+      release();
+      expect(ruler()).toBeNull();
+    });
+  });
+
+  it('goes by innerHeight anywhere but on an iPhone, and puts nothing in the page', async () => {
+    const { viewport, keyboard } = await setup(784);
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+    keyboard.onKeyboardChange(() => undefined);
+    viewport.height = 516;
+    viewport.offsetTop = 60;
+    viewport.dispatchEvent(new Event('scroll'));
+
+    expect(keyboard.keyboardState()).toEqual({
+      inset: 208,
+      open: true,
+      innerHeight: 784,
+      height: 516,
+      offsetTop: 60,
+      top: 60,
+    });
+    expect(document.body.childElementCount).toBe(0);
+    expect(rects).not.toHaveBeenCalled();
+    rects.mockRestore();
   });
 });
