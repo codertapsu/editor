@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { FILM_WITH_PLACE } from '../../../testing/film';
 import { exifSegment, gpsExif, locationIn, PHOTOSHOP, segment, xmpSegment } from '../../../testing/picture-metadata';
 import { caretAtEnd, documentEditor, expect, png, type Press, test } from './support';
 
@@ -382,4 +383,37 @@ test('a photo goes with nothing of where it was taken, as it is or encoded again
     [48, 64],
     [1536, 2048],
   ]);
+});
+
+test('a film goes without where it was filmed, and plays as it did', async ({ page, press, browserName }) => {
+  const film = Buffer.from(FILM_WITH_PLACE, 'base64');
+  expect(film.includes('loci')).toBe(true);
+  await caretAtEnd(documentEditor(page).locator('p').last(), press);
+  await press(page.getByRole('button', { name: 'Insert', exact: true }));
+  const chooser = page.waitForEvent('filechooser');
+  await press(page.getByRole('dialog', { name: 'Insert' }).getByRole('button', { name: 'Video A video file' }));
+  await (await chooser).setFiles([{ name: 'chuyến đi.mp4', mimeType: 'video/mp4', buffer: film }]);
+
+  const video = documentEditor(page).locator('video[src*="/editor/uploads/"]');
+  await expect(video).toHaveCount(1);
+  const sent = Buffer.from(
+    await video.evaluate(async (element: HTMLVideoElement) =>
+      Array.from(new Uint8Array(await (await fetch(element.src)).arrayBuffer())),
+    ),
+  );
+  expect(sent.length).toBe(film.length);
+  expect(sent.includes('loci')).toBe(false);
+
+  // Not every WebKit the tests run on can decode it: its bytes above are enough there.
+  test.skip(browserName !== 'chromium', 'plays where the browser has its codec');
+  const plays = await video.evaluate(async (element: HTMLVideoElement) => {
+    const copy = document.createElement('video');
+    copy.muted = true;
+    copy.src = URL.createObjectURL(await (await fetch(element.src)).blob());
+    await copy.play();
+    await new Promise((resolve) => copy.addEventListener('ended', resolve, { once: true }));
+
+    return [copy.videoWidth, copy.videoHeight, Math.round(copy.duration), copy.error];
+  });
+  expect(plays).toEqual([64, 64, 1, null]);
 });

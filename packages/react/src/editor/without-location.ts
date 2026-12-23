@@ -113,6 +113,10 @@ const HEIF_BOXES: ReadonlySet<string> = new Set(['ftyp', 'meta', 'mdat']);
 // its Exif, cleaned. Any other goes: its XMP, and a chunk of a name the
 // format does not have, which a writer may keep anything in.
 const WEBP_CHUNKS: ReadonlySet<string> = new Set(['VP8X', 'VP8 ', 'VP8L', 'ALPH', 'ANIM', 'ANMF', 'ICCP', 'EXIF']);
+// The application extensions a GIF keeps, by their name and version: how
+// often it plays, and its colours (an ICC profile). Any other goes: XMP
+// ("XMP DataXMP"), and what a program writes for itself.
+const GIF_APPLICATIONS: ReadonlySet<string> = new Set(['NETSCAPE2.0', 'ANIMEXTS1.0', 'ICCRGBG1012']);
 // The chunks a WebP animation's frame keeps, after the frame's own header
 // (FRAME_HEADER bytes): its alpha and its picture. Any other is zeroed in
 // place, as the frame's size says where the next one is.
@@ -565,6 +569,59 @@ function cleanWebp(bytes: Bytes, work: Work): Cleaned {
   return { bytes: out, changed };
 }
 
+/** Where a GIF's data ends: blocks of up to 255 bytes, each after its length, up to an empty one, or the file's end. */
+function afterBlocks(bytes: Uint8Array, from: number): number {
+  let at = from;
+  while (at < bytes.length) {
+    const length = bytes[at] ?? 0;
+    at += length + 1;
+    if (length === 0) {
+      return at;
+    }
+  }
+
+  return bytes.length;
+}
+
+/**
+ * A GIF without where it was made: of its extensions it keeps those that
+ * show it, how long a frame stays and text over it, how often it plays
+ * and its colours (GIF_APPLICATIONS). Any other goes, XMP and comments among
+ * them, and so does whatever follows its end. Its frames are the same bytes,
+ * so it moves as it did. One cut off keeps what there is of its last frame,
+ * as a browser shows it.
+ */
+function cleanGif(bytes: Bytes): Cleaned {
+  /** How long a table of colours is, as the byte before it says: three bytes a colour. */
+  const colours = (packed = 0) => ((packed & 0x80) === 0 ? 0 : 3 * 2 ** ((packed & 7) + 1));
+  let at = 13 + colours(bytes[10]);
+  need(at < bytes.length);
+  const kept: [number, number][] = [[0, at]];
+  while (at < bytes.length) {
+    if (bytes[at] === 0x3b) {
+      kept.push([at, at + 1]);
+      break;
+    }
+    const frame = bytes[at] === 0x2c;
+    need(frame || bytes[at] === 0x21);
+    const label = bytes[at + 1];
+    // A frame's data comes after where it is, its own colours, and how its pixels are coded.
+    const end = afterBlocks(bytes, frame ? at + 11 + colours(bytes[at + 9]) : at + 2);
+    if (
+      frame ||
+      label === 0xf9 ||
+      label === 0x01 ||
+      (label === 0xff && GIF_APPLICATIONS.has(text(bytes, at + 3, 11)))
+    ) {
+      kept.push([at, end]);
+    }
+    at = end;
+  }
+  const out = joined(bytes, kept);
+
+  return { bytes: out, changed: out.length !== bytes.length };
+}
+
 /** A box of a HEIF file: its type, and where it starts, where its contents do, and where it ends. */
 interface Box {
   type: string;
@@ -775,7 +832,7 @@ const keep = (bytes: Bytes): Cleaned => ({ bytes, changed: false });
 /**
  * What reads a picture of the container its bytes start as, if the editor
  * reads it, by what it is, whatever its type says: a JPEG, a PNG, a WebP,
- * a HEIF picture (HEIC, AVIF) or a classic TIFF; or what keeps a picture
+ * a HEIF picture (HEIC, AVIF), a GIF or a classic TIFF; or what keeps a picture
  * with no metadata (NO_METADATA) as it is. Null for any other: a JPEG XL, a
  * BigTIFF, a JPEG 2000, whose metadata may be compressed or laid out where
  * no read looks.
@@ -792,6 +849,9 @@ function cleanerOf(bytes: Uint8Array): ((bytes: Bytes, work: Work) => Cleaned) |
   }
   if (text(bytes, 4, 4) === 'ftyp') {
     return cleanHeif;
+  }
+  if (['GIF87a', 'GIF89a'].includes(text(bytes, 0, 6))) {
+    return cleanGif;
   }
 
   if (['II*\0', 'MM\0*'].includes(text(bytes, 0, 4))) {
@@ -857,7 +917,7 @@ function strayLocation(bytes: Uint8Array, work: Work, read: ReadonlySet<number> 
 }
 
 /**
- * `file`, a JPEG, PNG, WebP, HEIF (HEIC, AVIF) or TIFF picture (by its
+ * `file`, a JPEG, PNG, WebP, HEIF (HEIC, AVIF), GIF or TIFF picture (by its
  * bytes, whatever its type says), with its location taken out of it, in
  * place: its pixels, and the rest of its metadata (its Orientation, so
  * it still shows the right way up), untouched. For a picture that goes as
@@ -865,8 +925,8 @@ function strayLocation(bytes: Uint8Array, work: Work, read: ReadonlySet<number> 
  * directory and every value of it, XMP, Photoshop's resources (IPTC), and
  * ImageMagick's raw profiles; a JPEG's pictures after the first (and its
  * index of them, MPF) and a motion photo's video; any part of a JPEG, a
- * HEIF picture or a WebP that does not show it, whatever it holds
- * (JPEG_SEGMENTS, HEIF_BOXES, WEBP_CHUNKS); and anything after a picture's
+ * HEIF picture, a WebP or a GIF that does not show it, whatever it holds
+ * (JPEG_SEGMENTS, HEIF_BOXES, WEBP_CHUNKS, GIF_APPLICATIONS); and anything after a picture's
  * end. What stays: the rest of its Exif, its maker notes and its time zone
  * among them. A BMP or an ICO picture, whose formats hold no metadata
  * (NO_METADATA), goes as it is.

@@ -71,10 +71,33 @@ export function pictureType(bytes: Uint8Array): string {
   return '';
 }
 
-/** The type `file` is by its first bytes (pictureType); '' for no picture, or one that cannot be read. Never rejects. */
-export async function pictureTypeOf(file: File): Promise<string> {
+/** What `mediaTypeOf` calls a movie of ISO's base media format, or QuickTime's: one movieWithoutLocation reads. */
+export const MOVIE_TYPE = 'video/mp4';
+
+/**
+ * Whether a file's first bytes, which are no picture's (pictureType), start
+ * a movie in ISO's base media format (MP4, 3GP) or in QuickTime's, which it
+ * came from: by its file type box, unless its brand is one of sound alone
+ * (an M4A), or, as an old QuickTime movie starts, by a box of its own kind.
+ */
+function startsMovie(bytes: Uint8Array): boolean {
+  const text = (start: number) => String.fromCharCode(...bytes.subarray(start, start + 4));
+
+  return text(4) === 'ftyp'
+    ? !/^(?:M4[ABP]|F4[AB]) $/u.test(text(8))
+    : ['moov', 'mdat', 'wide', 'pnot'].includes(text(4));
+}
+
+/**
+ * The type `file` is by its first bytes: a picture's (pictureType), or
+ * MOVIE_TYPE for a movie (startsMovie). '' for anything else, or a file that
+ * cannot be read. Never rejects.
+ */
+export async function mediaTypeOf(file: File): Promise<string> {
   try {
-    return pictureType(new Uint8Array(await file.slice(0, SIGNATURE_BYTES).arrayBuffer()));
+    const bytes = new Uint8Array(await file.slice(0, SIGNATURE_BYTES).arrayBuffer());
+
+    return pictureType(bytes) || (startsMovie(bytes) ? MOVIE_TYPE : '');
   } catch {
     return '';
   }

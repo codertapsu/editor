@@ -218,13 +218,31 @@ describe('prepareImage', () => {
     expect(painted.at(-1)).toMatchObject({ width: 2048, height: 1536, filled: true });
   });
 
-  it('leaves a GIF, an SVG, what is no picture, and any picture with the policy off as they are, unread', async () => {
+  it("cleans a GIF, never encoding it again, as it may move: one it can't read goes as it is", async () => {
+    const start = [...ascii('GIF89a'), 2, 0, 2, 0, 0, 0, 0];
+    const frame = [0x2c, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 2, 0x4c, 0x01, 0];
+    const note = [0x21, 0xfe, 5, ...ascii('Place'), 0];
+    const moving = picture('quay.gif', 'image/gif', [...start, ...note, ...frame, 0x3b]);
+    const odd = picture('lạ.gif', 'image/gif', [...start, 7, 7, 7]);
+    sizes[moving.name] = sizes[odd.name] = { width: 4000, height: 3000 };
+
+    expect(canPrepare(moving, undefined)).toBe(true);
+    for (const shrink of [true, false]) {
+      const sent = await prepareImage(moving, undefined, { shrink });
+      expect([...(await bytesOf(sent!))]).toEqual([...start, ...frame, 0x3b]);
+    }
+    expect(await prepareImage(odd, undefined)).toBe(odd);
+    expect(await prepareImage(moving, false)).toBe(moving);
+    expect(decoded).toEqual([]);
+    expect(painted).toEqual([]);
+  });
+
+  it('leaves an SVG, what is no picture, and any picture with the policy off as they are, unread', async () => {
     const read = [vi.spyOn(Blob.prototype, 'arrayBuffer'), vi.spyOn(Blob.prototype, 'slice')];
-    // Whatever they hold: a GIF and an SVG are never touched, nor is a
-    // picture with the policy off, where it was taken included.
+    // Whatever they hold: an SVG is never touched, nor is a picture with the
+    // policy off, where it was taken included.
     const located = jpeg([exifSegment(gpsExif('II'))], { entropy: 300 * KB });
     const untouched = [
-      picture('quay.gif', 'image/gif', [...ascii('GIF89a'), ...exifSegment(gpsExif('II'))]),
       picture('logo.svg', 'image/svg+xml', [...ascii('<svg>'), ...XMP_PACKET, ...ascii('</svg>')]),
       file('tài-liệu.pdf', 'application/pdf', 3000 * KB),
     ];
@@ -774,13 +792,11 @@ describe('prepareImage', () => {
       await expect(
         prepareImage(heicPhoto, { unreadable: 'send' }, { type: 'image/heic', shrink: false }),
       ).resolves.toBe(heicPhoto);
-      // And none of it with the policy off, nor for what its bytes say is no picture, or a GIF.
+      // And none of it with the policy off, nor for what its bytes say is no picture.
       expect(canPrepare(heicPhoto, false, 'image/heic')).toBe(false);
       await expect(prepareImage(heicPhoto, false, { type: 'image/heic', shrink: false })).resolves.toBe(heicPhoto);
-      for (const type of ['', 'image/gif']) {
-        expect(canPrepare(broken, undefined, type)).toBe(false);
-        await expect(prepareImage(broken, undefined, { type, shrink: false })).resolves.toBe(broken);
-      }
+      expect(canPrepare(broken, undefined, '')).toBe(false);
+      await expect(prepareImage(broken, undefined, { type: '', shrink: false })).resolves.toBe(broken);
     });
   });
 });

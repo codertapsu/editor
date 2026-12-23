@@ -12,7 +12,7 @@ import {
   webp,
 } from '@testing/picture-metadata';
 
-import { pictureType, pictureTypeOf } from './picture-type.js';
+import { mediaTypeOf, MOVIE_TYPE, pictureType } from './picture-type.js';
 
 /** The file type box of an ISO base media file: its major brand, a minor version, then the brands it is compatible with. */
 const ftyp = (major: string, ...compatible: string[]): number[] =>
@@ -112,18 +112,44 @@ describe('pictureType', () => {
     ).toEqual(['', '', '', '', '', '', '', '', '', '', '', '']);
   });
 
+  it('tells a movie from a picture in the same container, and from sound alone', async () => {
+    const type = (bytes: ArrayLike<number>) => mediaTypeOf(new File([Uint8Array.from(bytes)], 'x', { type: '' }));
+
+    for (const movie of [
+      ftyp('isom', 'isom', 'iso2', 'avc1', 'mp41'),
+      ftyp('qt  ', 'qt  '),
+      ftyp('3gp4', 'isom', '3gp4'),
+      ftyp('MSNV', 'MSNV', 'mp42'),
+      // An old QuickTime movie, with no file type: it starts with its samples, or its index.
+      [...box('wide', []), ...box('mdat', [1, 2, 3])],
+      box('moov', [1, 2, 3]),
+    ]) {
+      expect(await type(movie)).toBe(MOVIE_TYPE);
+    }
+    for (const other of [
+      ftyp('M4A ', 'M4A ', 'mp42'),
+      box('free', []),
+      [0x1a, 0x45, 0xdf, 0xa3],
+      ascii('a moov'),
+      [],
+    ]) {
+      expect(await type(other)).toBe('');
+    }
+    expect(await type(heic(gpsExif('II')))).toBe('image/heic');
+  });
+
   it('reads only the first bytes of a file, and gives nothing for one that cannot be read', async () => {
     const photo = new File([Uint8Array.from(jpeg([], { entropy: 300 * 1024 }))], 'scan', { type: '' });
     const slice = vi.spyOn(Blob.prototype, 'slice');
 
-    expect(await pictureTypeOf(photo)).toBe('image/jpeg');
+    expect(await mediaTypeOf(photo)).toBe('image/jpeg');
     expect(slice.mock.calls).toEqual([[0, 256]]);
 
     const unreadable = new File([Uint8Array.from(jpeg([]))], 'gone.jpg', { type: 'image/jpeg' });
     vi.spyOn(unreadable, 'slice').mockImplementation(() => {
       throw new DOMException('The file could not be read.', 'NotReadableError');
     });
-    expect(await pictureTypeOf(unreadable)).toBe('');
+    expect(await mediaTypeOf(unreadable)).toBe('');
     vi.restoreAllMocks();
   });
 });

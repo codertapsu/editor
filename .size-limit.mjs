@@ -130,8 +130,8 @@ export default [
   // AI help, its sheet with its own Vietnamese, takes it to 198.17 kB: raised to 199.2 kB.
   // Templates (their sheet, and what reads a template and puts it in) take it to 200.87 kB: raised to
   // 201.9 kB. The calendar of the day sheet, with an iPhone's keyboard, takes it to 202.5 kB: raised to
-  // 203.5 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '203.5 kB'),
+  // 203.5 kB. What takes the place out of a film and a GIF takes it to 204.79 kB: raised to 205.8 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '205.8 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -229,7 +229,7 @@ export default [
   chunk(
     '@codertapsu/editor-react, sending files with the first file that goes',
     'packages/react/dist/upload-engine.js',
-    '9.6 kB',
+    '11.6 kB',
     'packages/react/dist/index.js',
   ),
   // What runs a host's to-do action (the line it is given, the to-do followed, the chip it gives

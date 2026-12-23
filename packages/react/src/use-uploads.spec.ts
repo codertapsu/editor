@@ -8,6 +8,7 @@ import {
   exifSegment,
   gpsExif,
   heic,
+  indexOf,
   jpeg,
   locationIn,
   plainPicture,
@@ -1453,8 +1454,9 @@ describe('uploads in the editor', () => {
     await until(() => asked.length === 3);
 
     // The photo in place, as a file: its location and its XMP left behind,
-    // never decoded, nor made smaller. The others as they were picked, and
-    // never said to be prepared.
+    // never decoded, nor made smaller. The others as they were picked: the
+    // video, looked at first, has nothing to take out, and the PDF is never
+    // said to be prepared.
     const sent = askedFor('ảnh-gốc.jpg').file;
     expect([askedFor('ảnh-gốc.jpg').options.kind, sent.name, sent.type, sent.size]).toEqual([
       'file',
@@ -1469,7 +1471,7 @@ describe('uploads in the editor', () => {
     expect([phasesOf(phases, 'ảnh-gốc.jpg'), phasesOf(phases, 'bảng.pdf'), phasesOf(phases, 'phim.mp4')]).toEqual([
       ['preparing', 'uploading'],
       ['uploading'],
-      ['uploading'],
+      ['preparing', 'uploading'],
     ]);
 
     askedFor('ảnh-gốc.jpg').resolve('https://example.com/anh-goc.jpg');
@@ -1649,6 +1651,43 @@ describe('uploads in the editor', () => {
     choose('image', [unreadable]);
     await until(() => asked.length === 2);
     expect(asked[1]!.file).toBe(unreadable);
+  });
+
+  it('sends a video without where it was filmed, picked as one or as a file, but as it was with the policy off', async () => {
+    const place = box('udta', box('\xa9xyz', ascii('+10.7769+106.7009/')));
+    const film = Uint8Array.from([
+      ...box('ftyp', [...ascii('isom'), 0, 0, 2, 0, ...ascii('isommp42')]),
+      ...box('mdat', [1, 2, 3]),
+      ...box('moov', [...box('mvhd', new Array<number>(100).fill(0)), ...place]),
+    ]);
+    const says = async (file: File) => indexOf(await bytesOf(file), ascii('106.7009')) !== -1;
+    const video = (name: string) => new File([film], name, { type: 'video/mp4' });
+    await mount({ host: { upload }, defaultValue: TWO_LINES });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+
+    await pickFromSheet('video');
+    choose('video', [video('đi-chơi.mp4')]);
+    await until(() => asked.length === 1);
+    await pickFromSheet('file');
+    choose('file', [video('gốc.mp4')]);
+    await until(() => asked.length === 2);
+    for (const name of ['đi-chơi.mp4', 'gốc.mp4']) {
+      const { file, options } = askedFor(name);
+      expect([name, options.kind, file.size, await says(file)]).toEqual([
+        name,
+        name === 'gốc.mp4' ? 'file' : 'video',
+        film.length,
+        false,
+      ]);
+    }
+
+    mounted!.update({ host: { upload, imagePolicy: false } });
+    const asIs = video('nguyên.mp4');
+    await pickFromSheet('video');
+    choose('video', [asIs]);
+    await until(() => asked.length === 3);
+    expect(askedFor('nguyên.mp4').file).toBe(asIs);
+    expect(await says(asIs)).toBe(true);
   });
 
   it('tells a picture by its bytes: a JPEG that came as a GIF or an SVG goes without where it was taken', async () => {

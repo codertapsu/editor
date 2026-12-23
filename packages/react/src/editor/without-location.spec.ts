@@ -513,6 +513,57 @@ describe('withoutLocation', () => {
     ]);
   });
 
+  describe('of a GIF', () => {
+    const blocks = (...data: readonly number[][]): number[] => [...data.flatMap((part) => [part.length, ...part]), 0];
+    const extension = (label: number, ...data: readonly number[][]): number[] => [0x21, label, ...blocks(...data)];
+    // Two by two pixels, and two colours.
+    const START = [...ascii('GIF89a'), 2, 0, 2, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255];
+    const PLAYS_ON = extension(0xff, ascii('NETSCAPE2.0'), [1, 0, 0]);
+    const COLOURS = extension(0xff, ascii('ICCRGBG1012'), ascii('a profile'));
+    const FOR = extension(0xf9, [0, 10, 0, 0]);
+    const FRAME = [0x2c, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2, ...blocks([0x4c, 0x01], [0x21, 0xff, 0x3b])];
+    /** One with colours of its own: four of them. */
+    const OWN = [0x2c, 0, 0, 0, 0, 2, 0, 2, 0, 0x81, ...new Array<number>(12).fill(9), 2, ...blocks([0x4c, 0x01])];
+    const END = [0x3b];
+    // As Adobe writes it: not in blocks, but before bytes that lead whoever reads it as blocks to its end.
+    const XMP = [
+      ...[0x21, 0xff, 11, ...ascii('XMP DataXMP'), ...XMP_PACKET, 1],
+      ...Array.from({ length: 256 }, (_, index) => 255 - index),
+      0,
+    ];
+    const gif = (...parts: readonly number[][]) => picture('động.gif', 'image/gif', parts.flat());
+
+    it('takes its XMP, its comments and what follows its end, and keeps every frame, its times and how often it plays', async () => {
+      const made = gif(
+        ...[START, XMP, PLAYS_ON, COLOURS, extension(0xfe, ascii('Taken at 10.77, 106.70')), FOR, FRAME],
+        ...[extension(0xff, ascii('SOMEPROG1.0'), ascii('106.70')), FOR, OWN, END, [...ascii('more'), ...XMP_PACKET]],
+      );
+      expect(locationIn(await bytesOf(made))).not.toEqual([]);
+      const sent = await withoutLocation(made);
+
+      expect([...(await bytesOf(sent!))]).toEqual([START, PLAYS_ON, COLOURS, FOR, FRAME, FOR, OWN, END].flat());
+      expect([sent?.name, sent?.type]).toEqual(['động.gif', 'image/gif']);
+    });
+
+    it('leaves one with nothing to take out as it is: the same file', async () => {
+      const made = gif(START, PLAYS_ON, FOR, FRAME, extension(0x01, new Array<number>(12).fill(1), ascii('Hi')), END);
+
+      expect(await withoutLocation(made)).toBe(made);
+    });
+
+    it('keeps what there is of a frame cut off, and still takes the XMP before it', async () => {
+      const cut = OWN.slice(0, -2);
+      const sent = await withoutLocation(gif(START, XMP, FOR, FRAME, cut));
+
+      expect([...(await bytesOf(sent!))]).toEqual([START, FOR, FRAME, cut].flat());
+    });
+
+    it('cannot read one with anything between its parts, or no more than its start', async () => {
+      expect(await withoutLocation(gif(START, FRAME, [7, 7], XMP, END))).toBeNull();
+      expect(await withoutLocation(picture('x.gif', 'image/gif', ascii('GIF89a')))).toBeNull();
+    });
+  });
+
   it('takes it out of a TIFF picture, its XMP with it, its Orientation kept', async () => {
     for (const order of ['II', 'MM'] as const) {
       const scan = picture(`quét-${order}.tif`, 'image/tiff', tiffPicture(order));

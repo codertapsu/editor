@@ -205,7 +205,7 @@ slides, Replace) or as a file (from the file picker, through "+" or "/", Replace
 paste or a drop of one whose type does not say it is a picture), and then only ever cleaned, never made
 smaller, its block giving the size of the file that went. Either way, a picture is told by its bytes,
 whatever its type or name says, and by its type only when they say nothing: a JPEG that came as a GIF
-loses where it was taken as any JPEG does, and a GIF named as a JPEG goes as it is, still moving. It
+loses where it was taken as any JPEG does, and a GIF named as a JPEG stays one, still moving. It
 goes with none of its metadata when it was encoded again, and when it goes as it is, a JPEG, PNG, WebP,
 HEIC, HEIF, AVIF or TIFF picture with its pixels untouched, without its Exif GPS directory and every
 value in it (the latitude and the longitude, the height, the place's name), its XMP, a JPEG's Photoshop
@@ -214,12 +214,20 @@ motion photo's video), a PNG's raw profiles, and whatever else a JPEG, a HEIF pi
 that does not show it, which a maker or a program may keep a place in as no look finds it: a JPEG keeps
 only JFIF's header, its Exif, an ICC profile and Adobe's colour transform, a HEIF picture its file
 type, metadata and media data (any other box, a motion photo's video among them, is blanked in place),
-and a WebP its picture, alpha, animation, ICC profile and Exif; except that its maker notes, which some
+a WebP its picture, alpha, animation, ICC profile and Exif, and a GIF its frames, their times, how often
+it plays and its ICC profile; except that its maker notes, which some
 cameras write a place's name in, and the rest of its Exif (its Orientation, so it still shows the right
-way up, its time and time zone, a caption) stay, and that a GIF or an SVG picture, a camera's raw file
-in a format of its own (one not laid out as a TIFF), a video, which may say where it was filmed, any
-other file, and every picture with `imagePolicy: false` go as they were picked, where they were taken
-included.
+way up, its time and time zone, a caption) stay, and that an SVG picture, a camera's raw file
+in a format of its own (one not laid out as a TIFF), any other file, and every picture and video with
+`imagePolicy: false` go as they were picked, where they were taken included.
+
+A video goes without where it was filmed too, as a video or as a file, where it is in the container
+phones film in (MP4, MOV, 3GP): the metadata and the user data of the film and its tracks, its title and
+chapters among them, any box a player has no need of, a track of metadata over time (an action camera's
+places, a phone's), and a drone's subtitles that say its place. They are blanked in place, so nothing is
+encoded again and the film is the same, bit for bit; only its index is read into memory, never the film.
+A video in another container (WebM, MKV, AVI), or one the editor cannot read, goes as it was picked,
+since no browser can encode a film again.
 
 A picture the editor cannot read that way fails closed, whatever its bytes show, since its metadata may
 be compressed or laid out where no look finds it: one in a container the editor does not read (a JPEG

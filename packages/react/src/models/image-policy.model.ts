@@ -33,11 +33,16 @@
  * photo's video), and a PNG's raw profiles; except that its maker notes,
  * which some cameras write a place's name in, and the rest of its Exif (its
  * Orientation, so it still shows the right way up, its time zone, a caption)
- * stay, and that a GIF or an SVG, never touched, a camera's raw file in a
- * format of its own (one not laid out as a TIFF), a video, any other file,
- * and every picture with the policy off (`false`) go as they were picked,
- * where they were taken included. One the editor cannot read that way: see
- * `unreadable`.
+ * stay, and that an SVG, never touched, a camera's raw file in a format of
+ * its own (one not laid out as a TIFF), any other file, and every picture and
+ * video with the policy off (`false`) go as they were picked, where they were
+ * taken included. One the editor cannot read that way: see `unreadable`. A
+ * GIF, which may move, is only ever cleaned: without its XMP and comments.
+ *
+ * With the policy on, a video in the container phones film in (MP4, MOV,
+ * 3GP) goes without where it was filmed too, whether it goes in as one or as
+ * a file: cleaned in place, never encoded again. One in any other container,
+ * or that cannot be read, goes as it was picked.
  *
  * What makes pictures smaller loads with what sends files, with the first
  * file that goes rather than with the editor; a picture's card says

@@ -8,7 +8,8 @@ import { insertImageSlide } from './editor/carousel.js';
 import { formatFileSize } from './editor/file-size.js';
 import { accepts, fileType, kindOf, withFileType } from './editor/file-types.js';
 import { insertBlock } from './editor/insert-block.js';
-import { pictureTypeOf } from './editor/picture-type.js';
+import { movieWithoutLocation } from './editor/movie-location.js';
+import { mediaTypeOf, MOVIE_TYPE } from './editor/picture-type.js';
 import { canPrepare, canShrink, prepareImage } from './editor/prepare-image.js';
 import { trackChanges, type TrackedChanges } from './editor/track-changes.js';
 import { drawCards, landCard } from './editor/upload-card-spots.js';
@@ -313,18 +314,19 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
         name,
       },
     );
-  // Whether a file uploaded as `media` may be made ready first: while the
-  // host's policy is on, a picture, or a file sent as a file (only cleaned),
-  // whose bytes then say what it is (typeOf), and which goes as it is if
-  // prepareImage does nothing with that (a GIF, an SVG, no picture at
-  // all); never a video. And whether it may come out smaller (canShrink):
+  // Whether a file may be made ready first: while the host's policy is on.
+  // Its bytes then say what it is (typeOf): a picture, made smaller or, sent
+  // as a file, only cleaned; or a movie, only cleaned. Anything else goes as
+  // it is (`readies`). And whether it may come out smaller (canShrink):
   // measured only once it was made ready, then, rather than at once too.
-  const prepares = (media: MediaKind) => media !== 'video' && latest.current.host.imagePolicy !== false;
+  const prepares = () => latest.current.host.imagePolicy !== false;
+  const readies = (file: File, type: string) =>
+    type === MOVIE_TYPE || canPrepare(file, latest.current.host.imagePolicy, type);
   const shrinks = (file: File, media: MediaKind) =>
     media === 'image' && canShrink(file, latest.current.host.imagePolicy);
   /**
-   * The type `file`, going in as `media`, is made ready as (prepareImage):
-   * what its first bytes say, its container's signature (pictureTypeOf),
+   * The type `file`, going in as `media`, is made ready as (`made`): what
+   * its first bytes say, its container's signature (mediaTypeOf),
    * whatever type it came with, or none, and whatever its name. So a JPEG
    * that came as a GIF or an SVG loses where it was taken as any JPEG does,
    * a GIF named as a JPEG goes as it is, still moving, and a photo sent as
@@ -333,10 +335,15 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
    * editor cannot read fails closed, and a file's none: it goes as it is.
    */
   const typeOf = async (file: File, media: MediaKind): Promise<string> =>
-    (await pictureTypeOf(file)) || (media === 'image' ? fileType(file) : '');
-  /** `file`, going in as `media`, made ready as `type`: a file sent as a file is only cleaned, never made smaller. */
+    (await mediaTypeOf(file)) || (media === 'image' ? fileType(file) : '');
+  /**
+   * `file`, going in as `media`, made ready as `type`: a picture sent as a
+   * file is only cleaned, never made smaller, and so is a movie, always.
+   */
   const made = (file: File, media: MediaKind, type: string) =>
-    prepareImage(file, latest.current.host.imagePolicy, { type, shrink: media !== 'file' });
+    type === MOVIE_TYPE
+      ? movieWithoutLocation(file)
+      : prepareImage(file, latest.current.host.imagePolicy, { type, shrink: media !== 'file' });
   /**
    * Why `file`, going in as `media`, may not go by its size, known at once:
    * past the host's limit; or, for a picture that may come out smaller,
@@ -517,11 +524,12 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
   };
 
   /**
-   * The picture made ready (prepareImage), in its turn (`inTurn`): made
-   * smaller, and without where it was taken, the card saying "Preparing…"
-   * meanwhile, waiting included. A file sent as a file only if its bytes
-   * say it is a picture (typeOf), and then only cleaned: anything else goes
-   * as it is, and is never said to be prepared. Either way it is measured
+   * The file made ready (`made`), in its turn (`inTurn`): a picture made
+   * smaller, and without where it was taken, a movie without where it was
+   * filmed, the card saying "Preparing…" meanwhile, waiting included. A
+   * file sent as a file only if its bytes say it is one of them (typeOf),
+   * and then only cleaned: anything else goes as it is, and is never said
+   * to be prepared. Either way it is measured
    * then, as it will go: a 12 MB photo that becomes 1.5 MB goes in under a
    * 2 MB limit, and a GIF named as a JPEG, which its name took past the
    * check made at once (refusedSizeNow: a photo may come out smaller), is
@@ -535,7 +543,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       return null;
     }
     let ready: File | null = job.file;
-    if (canPrepare(job.file, latest.current.host.imagePolicy, type)) {
+    if (prepares() && readies(job.file, type)) {
       job.card.setPhase('preparing');
       ready = await inTurn(
         () => job.state === 'live',
@@ -614,7 +622,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       // Nothing to send it to: the editor takes no files (EditorHost.upload).
       return null;
     }
-    const prepared = prepares(kind);
+    const prepared = prepares();
     const refused = refusedType(file, kind) ?? refusedSizeNow(file, kind);
     if (refused) {
       return { error: refused };
@@ -630,7 +638,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       // will go; a file sent as a file only if its bytes say it is one.
       const type = prepared ? await typeOf(file, kind) : '';
       const ready =
-        prepared && canPrepare(file, latest.current.host.imagePolicy, type)
+        prepared && readies(file, type)
           ? await inTurn(
               () => !controller.signal.aborted,
               () => made(file, kind, type),
@@ -780,7 +788,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       // A file that may be made ready first is measured once prepare had
       // it, made ready or not; at once too, unless it may come out smaller,
       // and then only against the ceiling (refusedSizeNow).
-      const prepared = prepares(media);
+      const prepared = prepares();
       const refused = refusedType(file, media) ?? refusedSizeNow(file, media);
       if (refused) {
         said.push(refused);

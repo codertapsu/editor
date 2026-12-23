@@ -25,9 +25,11 @@ const PHOTOS: ReadonlySet<string> = new Set(['image/jpeg', 'image/heic', 'image/
 // Pictures that keep their type, for their transparency and their crisp
 // text (a screenshot): only ever scaled down, and only when too large.
 const KEPT: ReadonlySet<string> = new Set(['image/png', 'image/webp']);
-// Pictures never touched, whatever they hold: a GIF, which may move, and an
-// SVG, which is text, with no pixels to scale.
-const UNTOUCHED: ReadonlySet<string> = new Set(['image/gif', 'image/svg+xml']);
+// Pictures only ever cleaned, never encoded again: a GIF, which may move.
+const MOVING = 'image/gif';
+// Pictures never touched, whatever they hold: an SVG, which is text, with no
+// pixels to scale.
+const UNTOUCHED: ReadonlySet<string> = new Set(['image/svg+xml']);
 // The types few browsers show: a photo of one of these always goes in
 // encoded again, even when the original was smaller.
 const UNSHOWN: ReadonlySet<string> = new Set(['image/heic', 'image/heif']);
@@ -129,9 +131,9 @@ async function encode(
 /**
  * Whether `prepareImage` does anything with `file` under `policy`, known
  * without decoding it: a policy at all (not `false`), and a picture of
- * `type` other than a GIF or an SVG, which are never touched. Its type is
+ * `type` other than an SVG, which is never touched. Its type is
  * its `fileType` (so a HEIC photo that came with no type too) unless the
- * caller read it from the file's first bytes (pictureTypeOf), as the
+ * caller read it from the file's first bytes (mediaTypeOf), as the
  * editor's uploads do for every picture and file. When it does not, the
  * file goes as it is, at once: nothing is shown as being prepared.
  */
@@ -308,7 +310,7 @@ async function encodeAgain(
  * there is something to gain, and without where it was taken whichever way
  * it goes. `file` itself when there is nothing to make of it; null when it
  * may not go at all (below). Never rejects. A picture of `type`: its
- * `fileType` unless the caller read it from its bytes (pictureTypeOf).
+ * `fileType` unless the caller read it from its bytes (mediaTypeOf).
  *
  * Loaded with what sends files (loadUploadEngine), in a chunk of its own:
  * what decodes, scales, encodes and cleans pictures is no part of the
@@ -345,8 +347,11 @@ async function encodeAgain(
  * closed as any picture does, encoded again at its own size, or not at
  * all.
  *
- * Never touched: a GIF (it may move), an SVG (it has no pixels), and any
- * picture with the policy off (`false`), where it was taken included.
+ * Never encoded again: a GIF, as it may move. Its location is taken out in
+ * place, and one the editor cannot read that way goes as it is.
+ *
+ * Never touched: an SVG (it has no pixels), and any picture with the policy
+ * off (`false`), where it was taken included.
  */
 export async function prepareImage(
   file: File,
@@ -355,6 +360,9 @@ export async function prepareImage(
 ): Promise<File | null> {
   if (!canPrepare(file, policy, type)) {
     return file;
+  }
+  if (type === MOVING) {
+    return (await withoutLocation(file)) ?? file;
   }
   const given = policyOf(policy || {});
   // Only cleaned: were it encoded again, at its own size, whatever its edge.
