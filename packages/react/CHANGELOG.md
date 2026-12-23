@@ -1,5 +1,34 @@
 # @codertapsu/editor-react
 
+## 0.7.2
+
+### Patch Changes
+
+- 88725f3: "Date" works on phones. In "+" and "/", and with Change on a day's chip, it opened the browser's date
+  picker through `showPicker()` on an unseen field. An iPhone does nothing when a date field is asked so,
+  nor does Android for one that has just been made, and neither says so: nobody could choose a day. It now
+  opens a sheet that asks nothing of the browser: today, tomorrow and next week's Monday side by side, each
+  with its day written out, and under them a month's calendar of the editor's own for any other day. One
+  press puts a day in. With a keyboard the calendar is a grid of dates: the arrows, Home, End, PageUp and
+  PageDown move in it.
+- a03cd67: On an iPhone, the text and its toolbar stay in place as the keyboard comes up:
+  
+  - The toolbar stands on the keyboard wherever the page is scrolled. It lay partly behind it at the end of
+    a short page, floated above it or went away while a long text was scrolled, and so did the sheets with
+    a search on a page iOS had zoomed.
+  - The page no longer scrolls up when the caret is in view already.
+  - The text is 16px there, not 15px. iOS zooms the page for less as the text takes the focus, and never
+    back.
+  - The search in the emoji sheet is 16px there too, not 14px, and the sheet's other words 17px, not 15px. A
+    tap in it zoomed the page by 14%, which cut off the sheet's right side, with its Close.
+  - With `autoFocus`, the first tap puts the caret where the finger is, also on the first page of a web view
+    nobody has touched yet. It stayed at the end of the text, and the page went there.
+- 2545400: Enter in the search for a task, a note or a person takes the first result of what is typed. Pressed right
+  after typing, before the answer was there, it took the first of the list still shown from before, and put
+  in a chip of another task.
+- @codertapsu/editor-core@0.7.2
+  - @codertapsu/editor-render@0.7.2
+
 ## 0.7.1
 
 ### Patch Changes
