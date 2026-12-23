@@ -85,7 +85,7 @@
   },
   "devDependencies": {
     "@codertapsu/editor-core": "workspace:*",
-    "@tiptap/core": "3.35.1",
+    "@tiptap/core": "3.35.3",
     "sass": "1.109.0",
     "typescript": "6.0.3"
   },
