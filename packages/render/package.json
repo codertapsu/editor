@@ -1,6 +1,6 @@
 {
   "name": "@codertapsu/editor-render",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Read-only HTML for @codertapsu/editor documents, its stylesheet, and what makes a read view interactive: carousels, tabs, embeds, highlighted code and a picture viewer. Framework-free; the HTML renders on Node too.",
   "keywords": [
     "tiptap",

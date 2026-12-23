@@ -1,6 +1,6 @@
 {
   "name": "@codertapsu/editor-core",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "The document model of @codertapsu/editor: a versioned Tiptap 3 schema, converters (Yoopta, HTML, text, Markdown), static renderers and Yjs helpers. Framework-free and Node-safe.",
   "keywords": [
     "tiptap",

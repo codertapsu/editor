@@ -1,5 +1,28 @@
 # @codertapsu/editor-react
 
+## 0.7.1
+
+### Patch Changes
+
+- 750ad61: An empty editor shows its placeholder as soon as it takes edits. One made with `ready={false}` or
+  `readOnly`, and opened later, showed none, also with the caret in it, until something was typed and
+  deleted again. So did a section's or a step's empty title there. Read-only, and while a value is still
+  on its way, none shows, as before.
+  
+  A text emptied at one go, as a page empties the comment it sent, or with Select all and Delete, shows
+  it at once too, not only once the caret moves.
+- 943049e: `#` and `[[` say when they could not search. A provider's `search` that rejects, with no connection
+  say, showed nothing at all, as one that finds nothing does, so nobody could tell the two apart. A
+  quiet line now says it in the list's place once something was typed after the sign, a screen reader
+  hears it, Escape puts it away, and the next letter asks again. The search sheet of "+" and of a chip's
+  row, which said "Nothing found", says it too.
+- b8f9bce: With the keyboard open, a sheet with a search field (emoji, code languages, the tasks and notes to
+  link) stays below the status bar. Where the page is drawn under it, as in an app on an iPhone, a long
+  list took the sheet to 16px below the top of the screen, and its Close button under the clock. It now
+  keeps clear of `--ze-safe-area-top`, as a full-screen sheet does.
+- @codertapsu/editor-core@0.7.1
+  - @codertapsu/editor-render@0.7.1
+
 ## 0.7.0
 
 ### Patch Changes
