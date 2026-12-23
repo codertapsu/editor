@@ -816,7 +816,13 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   useEffect(() => {
     if (editor && editable && latest.current.autoFocus && !autoFocused.current) {
       autoFocused.current = true;
-      editor.commands.focus('end');
+      // The first page of an iPhone's web view, not touched yet, has no focus
+      // to give: the text would hear of its own only with the first tap. The
+      // dock coming up within that tap makes iOS take it for a hover, and send
+      // no click: the caret stayed at the end, wherever the finger was.
+      if (!isiOS() || document.hasFocus()) {
+        editor.commands.focus('end');
+      }
     }
   }, [editor, editable]);
 

@@ -100,4 +100,34 @@ describe('the text and its toolbar as the keyboard comes up, by touch', () => {
       await until(() => bottom(editor) === 328 + DOCK);
     });
   });
+
+  describe('autoFocus', () => {
+    const DEVICES = ['iPhone', 'Linux armv8l'] as const;
+    const mountFocused = async () => {
+      const editor = await mount(document.body, { autoFocus: true });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      return document.activeElement === editor.view.dom;
+    };
+
+    it.each(DEVICES)('puts the caret in the text: %s', async (device) => {
+      onAn(device);
+
+      expect(await mountFocused()).toBe(true);
+      expect(dock()).not.toBeNull();
+    });
+
+    it.each([
+      ['iPhone', false],
+      ['Linux armv8l', true],
+    ] as const)(
+      'leaves a page nobody has touched yet alone on an iPhone, for the first tap: %s',
+      async (device, takes) => {
+        onAn(device);
+        vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+        expect(await mountFocused()).toBe(takes);
+      },
+    );
+  });
 });
