@@ -41,6 +41,9 @@ test('a version restored from More options replaces the note, and Undo brings th
   const preview = history.locator('.zre-history__preview');
   await expect(preview.locator('h1')).toHaveText('A tour of the editor');
   await expect(preview).not.toContainText(later);
+  // As in the read view: no room left above the first block, nor under the last.
+  await expect(preview.locator('.zdoc > :first-child')).toHaveCSS('margin-top', '0px');
+  await expect(preview.locator('.zdoc > :last-child')).toHaveCSS('margin-bottom', '0px');
 
   await press(history.getByRole('button', { name: 'Restore this version' }));
   await expect(history).toBeHidden();

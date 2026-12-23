@@ -47,6 +47,8 @@ test('a template goes in where "/" or "+" was opened, and one Undo takes all of 
   const preview = sheet.locator('.zre-templates__preview');
   await expect(preview.getByRole('heading', { level: 2 })).toHaveText('Meeting notes');
   await expect(preview.locator('table')).toHaveCount(1);
+  await expect(preview.locator('.zdoc > :first-child')).toHaveCSS('margin-top', '0px');
+  await expect(preview.locator('.zdoc > :last-child')).toHaveCSS('margin-bottom', '0px');
   // Back to the list, its row ready for a press.
   await press(sheet.getByRole('button', { name: 'Back', exact: true }));
   const row = sheet.getByRole('button', { name: /^Meeting notes/ });

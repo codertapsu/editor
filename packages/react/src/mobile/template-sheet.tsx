@@ -226,7 +226,9 @@ export function TemplateSheet({
         // The renderer's markup alone goes in as HTML: docToDisplayHtml escapes
         // every text and attribute it writes, and checks every address again,
         // which is the only reason it may.
-        <div className="zdoc-view zre-templates__preview" dangerouslySetInnerHTML={{ __html: html }} />
+        <div className="zdoc-view zre-templates__preview">
+          <div className="zdoc" dangerouslySetInnerHTML={{ __html: html }} />
+        </div>
       ) : (
         <p className="zre-templates__unusable">{t('rich-editor.template-unusable', "This template can't be used.")}</p>
       )}

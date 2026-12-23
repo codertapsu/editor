@@ -571,9 +571,9 @@ export function AiSheet({
             <div
               className="zdoc-view zre-ai__preview"
               role="region"
-              aria-label={t('rich-editor.ai-answer', 'The answer')}
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
+              aria-label={t('rich-editor.ai-answer', 'The answer')}>
+              <div className="zdoc" dangerouslySetInnerHTML={{ __html: html }} />
+            </div>
             {view.ask.action !== 'continue' &&
               (input.cells ? (
                 <p className="zre-ai__note">

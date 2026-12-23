@@ -458,7 +458,9 @@ export function HistorySheet({
             text and attribute it writes, and checks every address again, which is the
             only reason it may. Nothing of the host's (a version's value, its name, its
             author) ever goes in as HTML: those are text. */}
-        <div className="zdoc-view zre-history__preview" dangerouslySetInnerHTML={{ __html: html }} />
+        <div className="zdoc-view zre-history__preview">
+          <div className="zdoc" dangerouslySetInnerHTML={{ __html: html }} />
+        </div>
       </>
     );
   };
