@@ -301,23 +301,32 @@ describe("the host's to-do actions", () => {
         todosNow[2]?.text,
         todosNow[1]?.text,
       ]);
+      const mai = { kind: 'user', id: 'mai', label: 'Mai Võ' };
+      const friday = { kind: 'date', id: '2026-12-25', label: 'Thứ 6, 25/12/2026' };
+      const lease = { kind: 'task', id: '104', label: 'Renew the office lease' };
       expect(run.mock.calls[0]?.[0]).toEqual({
         text: LINE_TEXT,
-        chips: [
-          { kind: 'user', id: 'mai', label: 'Mai Võ' },
-          { kind: 'date', id: '2026-12-25', label: 'Thứ 6, 25/12/2026' },
-          { kind: 'task', id: '104', label: 'Renew the office lease' },
-        ],
+        chips: [mai, friday, lease],
+        parts: ['Call ', mai, ' about the contract before ', friday, ' for ', lease],
         checked: false,
       });
-      expect(run.mock.calls[1]?.[0]).toEqual({ text: 'Water the plants', chips: [], checked: true });
-      expect(run.mock.calls[2]?.[0]).toEqual({ text: 'Bring the signed copy', chips: [], checked: true });
+      const only = (text: string) => ({ text, chips: [], parts: [text], checked: true });
+      expect(run.mock.calls[1]?.[0]).toEqual(only('Water the plants'));
+      expect(run.mock.calls[2]?.[0]).toEqual(only('Bring the signed copy'));
     });
 
-    it("says a person's chip that stores no kind as 'user', and a line break as one", async () => {
+    it("says a person's chip that stores no kind as 'user', a line break as one, and marked words as one with the rest", async () => {
       mounted = mountEditor(element, {
         defaultValue: doc(
-          todos(item(false, [chip(null, 'an', 'An Nguyễn'), t(' and'), { type: 'hardBreak' }, t('more ')])),
+          todos(
+            item(false, [
+              chip(null, 'an', 'An Nguyễn'),
+              t(' and'),
+              { type: 'hardBreak' },
+              { ...t('mo'), marks: [{ type: 'bold' }] },
+              t('re '),
+            ]),
+          ),
         ),
         profile: 'note',
         host: { todoActions: [action] },
@@ -331,6 +340,7 @@ describe("the host's to-do actions", () => {
       expect(run.mock.calls[0]?.[0]).toEqual({
         text: docTodos(editor().getJSON())[0]?.text,
         chips: [{ kind: 'user', id: 'an', label: 'An Nguyễn' }],
+        parts: [{ kind: 'user', id: 'an', label: 'An Nguyễn' }, ' and\nmore '],
         checked: false,
       });
       expect(run.mock.calls[0]?.[0].text).toBe('@An Nguyễn and\nmore');

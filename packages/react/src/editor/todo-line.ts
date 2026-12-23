@@ -17,20 +17,34 @@ const leafText = (leaf: ProseMirrorNode): string =>
 /**
  * A to-do item as a to-do action is given it: its own line (its first text
  * block, as docTodos reads it, without the items nested under it) as text,
- * the chips on that line in order as stored, and whether it is ticked.
+ * the chips on that line in order as stored, the words and the chips in the
+ * order they stand in, and whether it is ticked.
  */
 export function todoLine(item: ProseMirrorNode): TodoLine {
   const line = item.firstChild?.isTextblock ? item.firstChild : null;
   const chips: TodoChip[] = [];
+  const parts: (string | TodoChip)[] = [];
   line?.forEach((node) => {
     if (node.type.name === 'mention') {
-      chips.push(storedChip(node.attrs));
+      const chip = storedChip(node.attrs);
+      chips.push(chip);
+      parts.push(chip);
+
+      return;
+    }
+    const words = node.text ?? leafText(node);
+    const last = parts.at(-1);
+    if (typeof last === 'string') {
+      parts[parts.length - 1] = last + words;
+    } else if (words) {
+      parts.push(words);
     }
   });
 
   return {
     text: line ? line.textBetween(0, line.content.size, undefined, leafText).trim() : '',
     chips,
+    parts,
     checked: item.attrs['checked'] === true,
   };
 }

@@ -14,6 +14,14 @@ export interface TodoLine {
   text: string;
   /** The chips on that line, in order, as stored: a person's kind is 'user' when it has none. */
   chips: readonly TodoChip[];
+  /**
+   * The line in order, its words and its chips: ['Gọi ', chip, ' trước ',
+   * chip]. For a host that puts what a chip says in a field of its own, and
+   * so names the task without it: a day at the end, say, which is when it is
+   * due. The words are as typed, spaces at both ends included, in one string
+   * between two chips whatever their marks; none is empty.
+   */
+  parts: readonly (string | TodoChip)[];
   /** Whether the to-do is ticked. */
   checked: boolean;
 }

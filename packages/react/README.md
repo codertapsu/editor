@@ -498,7 +498,9 @@ const createTask: TodoAction = {
 - **What it is given.** The to-do's own line (its first paragraph, not the items nested under it) as
   `text`, its chips said as editor-core's `chipAsText` says them, the same text `docTodos` gives for it:
   "Gọi @Mai Võ về hợp đồng trước Thứ 6, 25/12/2026". Its `chips`, in order, as stored
-  (`{ kind, id, label }`, a person's kind `'user'`), and whether it is `checked`.
+  (`{ kind, id, label }`, a person's kind `'user'`), and whether it is `checked`. Its `parts` are the same
+  line in order, words and chips, `['Gọi ', chip, ' về hợp đồng trước ', chip]`: for a host whose task has a
+  field for the day, say, and so needs no day at the end of its name.
 - **Inside the tap.** `run` is called in the tap itself, before any await or change of state, so a window
   or a sheet the host opens there is allowed. While it runs, its button shows it is working
   (`aria-busy`), and no action starts again for that to-do; another to-do's are free. A label is read
