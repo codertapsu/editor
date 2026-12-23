@@ -326,3 +326,30 @@ test('scrolls at once in a box that scrolls smoothly, and the page only for what
   expect(match && frame && match.y >= frame.y && match.y + match.height <= frame.y + frame.height).toBe(true);
   expect(await page.evaluate(() => scrollY)).toBe(before);
 });
+
+test("finds a person's name in a chip, highlights the whole chip, and Replace leaves it", async ({
+  page,
+  phone,
+  press,
+}) => {
+  const person = (name: string) =>
+    `<span data-type="mention" data-mention="true" data-mention-id="${name}" data-mention-name="${name}" data-mention-type="user">@${name}</span>`;
+  await keepDocument(page, `<p>Ask ${person('Mai Võ')} if vo is a word, or ${person('Võ An')}</p>`);
+  const bar = await openFind(page, phone, press);
+  await bar.getByRole('textbox', { name: 'Find in note' }).fill('vo');
+  const matches = documentEditor(page).locator('.zre-find-match');
+  await expect(matches).toHaveText(['@Mai Võ', 'vo', '@Võ An']);
+  // Seen on a chip as on the text, though a chip has a background of its own.
+  const looks = await matches.evaluateAll((all) =>
+    all.map((each) => [each.classList.contains('zre-find-match--current'), getComputedStyle(each).backgroundColor]),
+  );
+  expect(looks.filter(([current]) => current)).toHaveLength(1);
+  for (const [current, background] of looks) {
+    expect(background).toBe(current ? 'rgba(249, 115, 22, 0.55)' : 'rgba(250, 204, 21, 0.35)');
+  }
+
+  await press(bar.getByRole('button', { name: 'Replace', exact: true }).first());
+  await bar.getByRole('textbox', { name: 'Replace with' }).fill('or');
+  await press(bar.getByRole('button', { name: 'Replace all' }));
+  await expect(documentEditor(page).locator('p').first()).toHaveText('Ask @Mai Võ if or is a word, or @Võ An');
+});

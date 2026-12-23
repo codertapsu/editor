@@ -2005,6 +2005,17 @@ $host: ".zre-host" !default;
   box-shadow: 0 0 0 1px var(--ze-find-match-current-ring, rgb(234 88 12 / 85%));
 }
 
+// A chip has colours of its own: highlighted, it has the text's, which its
+// accent could not be read on.
+.zre__doc .zre-chip.zre-find-match {
+  background: var(--ze-find-match, rgb(250 204 21 / 35%));
+  color: var(--ze-text, #1f2328);
+
+  &.zre-find-match--current {
+    background: var(--ze-find-match-current, rgb(249 115 22 / 55%));
+  }
+}
+
 // The find bar (FindBar), in the dock's place while it is open, coloured as
 // the dock is. Its targets are touch-sized everywhere.
 .zre-find {

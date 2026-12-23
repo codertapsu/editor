@@ -243,6 +243,7 @@ const editors = new Set<EditorView>();
 class ChipView implements NodeView {
   public readonly dom: HTMLElement;
   private look: Look | null = null;
+  private classes: string[] = [];
   private state: ReferenceState | undefined;
   private day: ChipDay | null;
   private stopAsking: () => void = () => undefined;
@@ -279,6 +280,11 @@ class ChipView implements NodeView {
     views.add(this);
     this.ask();
     this.render();
+  }
+
+  /** Its node, and the words it shows. */
+  public get shown(): readonly [ProseMirrorNode, string] {
+    return [this.node, this.look?.text ?? ''];
   }
 
   private get kind(): string {
@@ -385,7 +391,10 @@ class ChipView implements NodeView {
       return;
     }
     this.look = look;
-    this.dom.className = `mention zre-chip zre-chip--${look.kind}${look.modifiers ? ` ${look.modifiers}` : ''}`;
+    // ProseMirror puts classes of its own on it, a found word's highlight say: only this view's change.
+    this.dom.classList.remove(...this.classes);
+    this.classes = ['mention', 'zre-chip', `zre-chip--${look.kind}`, ...(look.modifiers ? [look.modifiers] : [])];
+    this.dom.classList.add(...this.classes);
     if (!look.icon && !look.spoken) {
       this.dom.textContent = look.text;
 
@@ -497,6 +506,17 @@ class ChipView implements NodeView {
     this.stopLanguage();
     chipViews.get(this.view)?.delete(this);
   }
+}
+
+/**
+ * What each chip in an editor says now, for Find, which reads what the
+ * person sees: a task by the name resolve gave it last, a day as it reads
+ * today. As stored where no view draws the chip.
+ */
+export function wordsShown(view: EditorView): (chip: ProseMirrorNode) => string {
+  const shown = new Map([...(chipViews.get(view) ?? [])].map((chip) => chip.shown));
+
+  return (chip) => shown.get(chip) ?? chipAsText(storedChip(chip.attrs));
 }
 
 /**

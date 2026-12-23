@@ -120,6 +120,24 @@ describe('replace', () => {
     expect(editor.getText()).toBe('aa b aa');
   });
 
+  it('leaves a chip as it is: Replace passes over it, and Replace all changes the text around it', () => {
+    const mai: JSONContent = { type: 'mention', attrs: { id: 'u1', label: 'Mai Võ', kind: 'user' } };
+    create('mai', p(mai, text(' hỏi mai')), p(text('mai')));
+
+    expect(session.get()).toMatchObject({ count: 3, current: 0, replaceable: 2 });
+    expect(session.reveal()).toBe(false);
+    expect(replaceCurrent(editor, session, 'Lan')).toBe(false);
+    expect(session.get()).toMatchObject({ count: 3, current: 1 });
+    expect(replaceCurrent(editor, session, 'Lan')).toBe(true);
+    expect(editor.getText({ blockSeparator: '|' })).toBe('@Mai Võ hỏi Lan|mai');
+
+    expect(replaceAll(editor, session, 'Lan')).toBe(1);
+    expect(editor.getText({ blockSeparator: '|' })).toBe('@Mai Võ hỏi Lan|Lan');
+    expect(session.get()).toMatchObject({ count: 1, replaceable: 0 });
+    expect(replaceAll(editor, session, 'Lan')).toBe(0);
+    expect(editor.getText({ blockSeparator: '|' })).toBe('@Mai Võ hỏi Lan|Lan');
+  });
+
   it('replaces every match in one change, which one Undo takes back, and not the typing before it', () => {
     create('hai', p(text('một hai')), p(text('hai ba hai')));
     // Typed just after the last match a moment before, where Replace all

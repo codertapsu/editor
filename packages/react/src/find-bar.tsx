@@ -422,7 +422,7 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
           id={replaceId}
           editor={editor}
           session={session}
-          count={result.count}
+          count={result.replaceable}
           notify={notify}
           language={language}
           translate={t}

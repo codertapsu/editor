@@ -4,6 +4,10 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
+import type { ReferenceProvider } from '../models/reference-provider.model.js';
+import type { ReferenceState } from '../models/reference-state.model.js';
+
+import { withChipView } from './chip-view.js';
 import { withDetailsToggle } from './details-view.js';
 import { Find } from './find.js';
 import {
@@ -129,15 +133,113 @@ describe('find', () => {
     expect(found('')).toEqual([]);
   });
 
-  it('reads a mention as one character no query holds, and maps a match after it to where it is', () => {
+  it('finds the words of a chip, as the whole chip, and maps a match after it to where it is', () => {
     create(p('Gửi ', mention('Mai Võ'), ' bản Mai sửa'));
 
-    // The mention's name is not text of the note: only the word after it is found.
-    expect(found('mai')).toEqual(['Mai']);
-    const [match] = findMatches(editor.state.doc, query('bản mai'));
-    expect(match).toEqual({ from: 1 + 'Gửi '.length + 1 + ' '.length, to: 1 + 'Gửi '.length + 1 + ' bản Mai'.length });
+    // "Gửi " from 1, the chip at 5, and " bản Mai" from 6.
+    expect(findMatches(editor.state.doc, query('mai'))).toEqual([
+      { from: 5, to: 6, chip: true },
+      { from: 11, to: 14 },
+    ]);
+    expect(findMatches(editor.state.doc, query('bản mai'))).toEqual([{ from: 7, to: 14 }]);
     expect(found('i  b')).toEqual([]);
-    expect(found('\uFFFC')).toEqual([]);
+  });
+
+  it('takes a match that runs into a chip, or out of one, to the end of it, as the text reads', () => {
+    create(p('Gửi ', mention('Mai Võ'), ' xem, rồi ', mention('An')));
+
+    expect(findMatches(editor.state.doc, query('gửi @mai'))).toEqual([{ from: 1, to: 6, chip: true }]);
+    expect(findMatches(editor.state.doc, query('võ xem'))).toEqual([{ from: 5, to: 10, chip: true }]);
+    expect(findMatches(editor.state.doc, query('vo xem, roi @a'))).toEqual([{ from: 5, to: 17, chip: true }]);
+    expect(findMatches(editor.state.doc, query(' xem, rồi '))).toEqual([{ from: 6, to: 16 }]);
+  });
+
+  it('finds a chip once, however often its words have what is looked for', () => {
+    create(p('na ', mention('Na Na'), ' na'));
+
+    expect(findMatches(editor.state.doc, query('na'))).toEqual([
+      { from: 1, to: 3 },
+      { from: 4, to: 5, chip: true },
+      { from: 6, to: 8 },
+    ]);
+  });
+
+  it('searches a block again once a chip in it says something else, though the note is the same', () => {
+    create(p(mention('Mai')), p('Lan'));
+    const { doc } = editor.state;
+
+    expect(findMatches(doc, query('lan'), () => 'Mai')).toEqual([{ from: 4, to: 7 }]);
+    expect(findMatches(doc, query('lan'), () => 'Lan')).toEqual([
+      { from: 1, to: 2, chip: true },
+      { from: 4, to: 7 },
+    ]);
+    // The second block was searched once: it has no chip, so nothing in it can say anything else.
+    expect(findAll).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads a chip as it shows now: a day as today has it, a task by its new name', async () => {
+    let rename: (states: Record<string, ReferenceState>) => void = () => undefined;
+    const states = new Promise<Record<string, ReferenceState>>((resolve) => (rename = resolve));
+    const provider: ReferenceProvider = { search: () => Promise.resolve([]), resolve: () => states };
+    const chip = (kind: string, id: string, label: string): JSONContent => ({
+      type: 'mention',
+      attrs: { kind, id, label },
+    });
+    editor = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: [
+        ...createSchemaExtensions({
+          extend: {
+            mention: (extension) =>
+              withChipView(extension, {
+                provider: () => provider,
+                locale: () => 'vi',
+                words: () => ({
+                  noAccess: 'Không có quyền truy cập',
+                  done: 'xong',
+                  closed: 'đã đóng',
+                  overdue: 'Quá hạn',
+                }),
+                now: () => new Date(2026, 11, 21, 10),
+                pressed: () => undefined,
+                open: () => undefined,
+                canOpen: () => false,
+              }),
+          },
+        }),
+        Find,
+      ],
+      content: {
+        type: 'doc',
+        content: [p(chip('date', '2026-12-22', 'Thứ 3, 22/12/2026')), p(chip('task', 't1', 'Tên cũ'))],
+      },
+    });
+    session = createFindSession(editor, () => ({ top: 0, bottom: 800 }));
+    stop = session.subscribe(() => undefined);
+    const count = (value: string) => {
+      session.search(query(value));
+
+      return session.get().count;
+    };
+
+    expect([count('ngày mai'), count('22/12')]).toEqual([1, 0]);
+    expect([count('tên cũ'), count('tên mới')]).toEqual([1, 0]);
+    // Drawn on the chip itself, which keeps its own look, and the highlight as it is drawn anew.
+    count('tên');
+    const task = editor.view.dom.querySelector('.zre-chip--task')!;
+    expect(task.classList.contains('zre-find-match')).toBe(true);
+    rename({ t1: { access: true, label: 'Tên mới', status: 'done' } });
+    await vi.waitFor(() => expect(task.textContent).toContain('Tên mới'));
+    expect([...task.classList].sort()).toEqual([
+      'mention',
+      'zre-chip',
+      'zre-chip--done',
+      'zre-chip--task',
+      'zre-find-match',
+      'zre-find-match--current',
+    ]);
+    // The document is the same one: only what its chip says is new.
+    expect([count('tên cũ'), count('tên mới')]).toEqual([0, 1]);
   });
 
   it('finds in every kind of text block: code, table cells, tab and step titles', () => {

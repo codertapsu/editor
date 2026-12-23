@@ -389,8 +389,10 @@ Mod-F again, anywhere in the bar, selects the field's text. Escape or Close clos
 the highlights away, and the text has focus again, with the current match selected if it was gone to or
 could be seen.
 
-Each block is searched on its own, so no match runs from one block into the next, and a mention or a
-line break reads as one character that no query holds. Case and accents count only while Match case
+Each block is searched on its own, so no match runs from one block into the next, and a line break reads
+as one character that no query holds. A chip is read as the words it shows, a person's name, a task as
+it is called now, "Tomorrow" for a day, and a match in them takes the whole chip; Replace leaves chips as
+they are. Case and accents count only while Match case
 ("Aa") or Match accents ("Áá") is on: by default "viet" finds "Việt" and "VIỆT", as editor-core's
 `findAll` finds them. The matches follow the document as it changes: found again at most every 150 ms
 while this person types, and at once after a change from someone else on a shared document. The

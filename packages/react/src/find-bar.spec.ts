@@ -335,6 +335,28 @@ describe('the find bar', () => {
     await until(() => tiptap().getText() === `${'Tiếng'.normalize('NFD')} Nam`);
   });
 
+  it('finds a name in a chip, which Replace has nothing to do with', async () => {
+    await mount({
+      defaultValue: {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'mention', attrs: { id: 'u1', label: 'Mai Võ', kind: 'user' } }] },
+        ],
+      },
+    });
+    modF();
+    await until(() => field() !== null);
+    await find('vo', '1/1');
+    expect(highlights()).toEqual(['@Mai Võ']);
+    replaceToggle()!.click();
+    await until(() => replaceField() !== null);
+
+    expect(['Replace', 'Replace all'].map((name) => button(name)?.getAttribute('aria-disabled'))).toEqual([
+      'true',
+      'true',
+    ]);
+  });
+
   it('closes on Escape: the highlights go, and the editor has focus at the current match', async () => {
     await open('một hai một');
     await find('một', '1/2');

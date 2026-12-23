@@ -1,10 +1,11 @@
-import { findAll } from '@codertapsu/editor-core';
+import { chipAsText, findAll } from '@codertapsu/editor-core';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
 import { type EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 import { offSlide, showSlide } from './carousel.js';
+import { wordsShown } from './chip-view.js';
 import { drawFindHighlights, findHighlights } from './find.js';
 import { shownTab } from './tabs.js';
 import { isSyncChange } from './y-keys.js';
@@ -39,13 +40,19 @@ export interface FindQuery {
 export interface FindMatch {
   from: number;
   to: number;
+  /** It has words of a chip, the whole of which it takes: Replace passes over it. */
+  chip?: true;
 }
 
-/** What the find bar shows: the text looked for, how many matches, and which one is current (-1: none). */
+/**
+ * What the find bar shows: the text looked for, how many matches, which one
+ * is current (-1: none), and how many of them Replace may change.
+ */
 export interface FindResult {
   text: string;
   count: number;
   current: number;
+  replaceable: number;
 }
 
 /** Where on the screen a match is in view: between the bar and the far edge, in CSS pixels from the top. */
@@ -54,7 +61,7 @@ export interface FindBand {
   bottom: number;
 }
 
-/** An inline atom (a mention) as find reads it: one character no query holds, so nothing matches across it. */
+/** A line break as find reads it: one character no query holds, so nothing matches across it. */
 const ATOM = '\uFFFC';
 const MATCH = 'zre-find-match';
 const CURRENT = 'zre-find-match zre-find-match--current';
@@ -66,35 +73,93 @@ const highlightOf = (match: FindMatch): Decoration => Decoration.inline(match.fr
 const currentOf = (match: FindMatch): Decoration =>
   Decoration.inline(match.from, match.to, { class: CURRENT }, { current: true });
 
-/**
- * A text block's text as find reads it: its text nodes' text, and any other
- * inline node (a mention) as one ATOM for each position it takes, so that
- * an index in the text is where that character is in the block's content.
- */
-function blockText(block: ProseMirrorNode): string {
-  let text = '';
-  block.forEach((child) => {
-    text += child.isText ? (child.text ?? '') : ATOM.repeat(child.nodeSize);
-  });
+/** The words a chip says (wordsShown). */
+type ChipReader = (chip: ProseMirrorNode) => string;
 
-  return text;
+const storedWords: ChipReader = (chip) => chipAsText(chip.attrs);
+
+/** Where a chip's words stand in a block's text, and how much of the block's content the chip takes. */
+interface ChipSpan {
+  from: number;
+  to: number;
+  size: number;
 }
 
-/** Each text block's matches for a query, from the block's content start: a node never changes in place. */
-const found = new WeakMap<ProseMirrorNode, { key: string; matches: readonly FindMatch[] }>();
+/**
+ * A text block's text as find reads it: its text nodes' text, a chip as the
+ * words it says, and any other inline node (a line break) as one ATOM for
+ * each position it takes.
+ */
+function blockText(block: ProseMirrorNode, words: ChipReader): { text: string; chips: ChipSpan[] } {
+  let text = '';
+  const chips: ChipSpan[] = [];
+  block.forEach((child) => {
+    if (child.type.name === 'mention') {
+      const from = text.length;
+      text += words(child);
+      chips.push({ from, to: text.length, size: child.nodeSize });
+    } else {
+      text += child.isText ? (child.text ?? '') : ATOM.repeat(child.nodeSize);
+    }
+  });
+
+  return { text, chips };
+}
+
+/**
+ * Where an index in a block's text is in its content, as a match's start or
+ * its end. Within a chip's words there is no place: the start is before the
+ * chip and the end after it, so that a match takes the whole chip.
+ */
+function placeIn(chips: readonly ChipSpan[], index: number, end: boolean): number {
+  // How much longer the text is than the content it says, up to here.
+  let longer = 0;
+  for (const { from, to, size } of chips) {
+    if (end ? index <= from : index < from) {
+      break;
+    }
+    if (end ? index <= to : index < to) {
+      return from - longer + (end ? size : 0);
+    }
+    longer += to - from - size;
+  }
+
+  return index - longer;
+}
+
+/**
+ * Each text block's matches for a query, from the block's content start: a
+ * node never changes in place, but what a chip in it says may (`text`).
+ */
+const found = new WeakMap<ProseMirrorNode, { key: string; text: string | null; matches: readonly FindMatch[] }>();
 
 const keyOf = (query: FindQuery): string => `${Number(query.matchCase)}${Number(query.matchAccents)}${query.text}`;
 
-function blockMatches(block: ProseMirrorNode, query: FindQuery, key: string): readonly FindMatch[] {
+function blockMatches(block: ProseMirrorNode, query: FindQuery, key: string, words: ChipReader): readonly FindMatch[] {
   const known = found.get(block);
-  if (known?.key === key) {
+  if (known?.key === key && known.text === null) {
     return known.matches;
   }
-  const text = blockText(block);
-  const matches = findAll(text, query.text, { matchCase: query.matchCase, matchAccents: query.matchAccents })
-    .filter((match) => !text.slice(match.from, match.to).includes(ATOM))
-    .map(({ from, to }) => ({ from, to }));
-  found.set(block, { key, matches });
+  const { text, chips } = blockText(block, words);
+  if (known?.key === key && known.text === text) {
+    return known.matches;
+  }
+  const matches: FindMatch[] = [];
+  let after = 0;
+  for (const match of findAll(text, query.text, { matchCase: query.matchCase, matchAccents: query.matchAccents })) {
+    if (text.slice(match.from, match.to).includes(ATOM)) {
+      continue;
+    }
+    const from = placeIn(chips, match.from, false);
+    // Found again in the words of a chip a match took already: once is enough.
+    if (from < after) {
+      continue;
+    }
+    after = placeIn(chips, match.to, true);
+    const chip = chips.some((span) => match.from < span.to && match.to > span.from);
+    matches.push({ from, to: after, ...(chip ? { chip } : {}) });
+  }
+  found.set(block, { key, text: chips.length > 0 ? text : null, matches });
 
   return matches;
 }
@@ -102,11 +167,12 @@ function blockMatches(block: ProseMirrorNode, query: FindQuery, key: string): re
 /**
  * Every match of `query` in `doc`, in order, as editor-core's findAll finds
  * them in each text block's text: by default "viet" finds "Việt" and "VIỆT".
- * A match never runs from one block into the next, nor across an inline
- * atom (a mention), which reads as one character no query holds. A block
+ * A chip is read as the words it says (`words`), and a match in them takes
+ * the whole chip. A match never runs from one block into the next, nor
+ * across a line break, which reads as one character no query holds. A block
  * unchanged since the last search is not searched again.
  */
-export function findMatches(doc: ProseMirrorNode, query: FindQuery): FindMatch[] {
+export function findMatches(doc: ProseMirrorNode, query: FindQuery, words: ChipReader = storedWords): FindMatch[] {
   const matches: FindMatch[] = [];
   if (query.text === '') {
     return matches;
@@ -116,8 +182,8 @@ export function findMatches(doc: ProseMirrorNode, query: FindQuery): FindMatch[]
     if (!node.isTextblock) {
       return true;
     }
-    for (const match of blockMatches(node, query, key)) {
-      matches.push({ from: pos + 1 + match.from, to: pos + 1 + match.to });
+    for (const match of blockMatches(node, query, key, words)) {
+      matches.push({ ...match, from: pos + 1 + match.from, to: pos + 1 + match.to });
     }
 
     return false;
@@ -126,7 +192,7 @@ export function findMatches(doc: ProseMirrorNode, query: FindQuery): FindMatch[]
   return matches;
 }
 
-/** The selection's text, to look for: some text in one block, with no inline atom in it; else null. */
+/** The selection's text, to look for: some text in one block, with no chip or line break in it; else null. */
 export function selectedText(state: EditorState): string | null {
   const { selection, doc } = state;
   if (!(selection instanceof TextSelection) || selection.empty || !selection.$from.sameParent(selection.$to)) {
@@ -485,14 +551,20 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
   let seen = false;
   // The first match highlighted: FIND_DRAWN of them at most, from this one on.
   let first = 0;
-  let result: FindResult = { text: '', count: 0, current: -1 };
+  let result: FindResult = { text: '', count: 0, current: -1, replaceable: 0 };
   let timer = 0;
   // A keyboard composed a word in the text while the highlights were to change: its end draws them.
   let undrawn = false;
 
   const publish = () => {
-    if (result.text !== query.text || result.count !== matches.length || result.current !== current) {
-      result = { text: query.text, count: matches.length, current };
+    const replaceable = matches.reduce((sum, match) => (match.chip ? sum : sum + 1), 0);
+    if (
+      result.text !== query.text ||
+      result.count !== matches.length ||
+      result.current !== current ||
+      result.replaceable !== replaceable
+    ) {
+      result = { text: query.text, count: matches.length, current, replaceable };
       for (const listener of [...listeners]) {
         listener();
       }
@@ -578,7 +650,7 @@ export function createFindSession(editor: Editor, band: () => FindBand): FindSes
 
   // The matches in the document as it is now.
   const findNow = () => {
-    matches = findMatches(editor.state.doc, query);
+    matches = findMatches(editor.state.doc, query, wordsShown(editor.view));
     searched = editor.state.doc;
     pick();
   };

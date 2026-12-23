@@ -32,11 +32,18 @@ function dispatchApart(editor: Editor, tr: Transaction): void {
  * for is never found again. A current match never shown (in a closed
  * section, a tab not shown, on a slide swiped away from) is gone to first,
  * and replaced on the next press: nothing changes that the person has not
- * seen. False when nothing was replaced, or the editor takes no edits.
+ * seen. One in a chip is passed over: its words are its target's, a person's
+ * name say, not the note's to change. False when nothing was replaced, or the
+ * editor takes no edits.
  */
 export function replaceCurrent(editor: Editor, session: FindSession, text: string): boolean {
   const match = session.current();
   if (!match || !editor.isEditable || session.reveal()) {
+    return false;
+  }
+  if (match.chip) {
+    session.next();
+
     return false;
   }
   const tr = editor.state.tr;
@@ -49,13 +56,14 @@ export function replaceCurrent(editor: Editor, session: FindSession, text: strin
 
 /**
  * Every match replaced with `text` in one change, so one Undo takes them all
- * back: the last first, so each one before it is still where it was found.
+ * back, but those in a chip: the last first, so each one before it is still
+ * where it was found.
  * The highlights go first: the change would move each one through each of
  * its steps, only for them to be drawn again for what is left. How many were
  * replaced; none while the editor takes no edits.
  */
 export function replaceAll(editor: Editor, session: FindSession, text: string): number {
-  const matches = session.matches();
+  const matches = session.matches().filter((match) => !match.chip);
   if (matches.length === 0 || !editor.isEditable) {
     return 0;
   }

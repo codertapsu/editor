@@ -12,7 +12,7 @@ interface ReplaceRowProps {
   id: string;
   editor: Editor;
   session: FindSession;
-  /** How many matches there are: with none, there is nothing to replace. */
+  /** How many matches Replace may change: with none, there is nothing to replace. */
   count: number;
   /** Says what Replace all did, with Undo: the editor's notice. */
   notify: (notice: EditorNotice) => void;
