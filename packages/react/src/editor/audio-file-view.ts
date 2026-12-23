@@ -1,5 +1,5 @@
 import { safeMediaSrc } from '@codertapsu/editor-core';
-import { isAudioFile } from '@codertapsu/editor-render';
+import { isAudioFile, keepPlace, type PlaceStorage } from '@codertapsu/editor-render';
 import type { AnyExtension, Node as TiptapNode } from '@tiptap/core';
 import { DOMSerializer, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { NodeView } from '@tiptap/pm/view';
@@ -26,19 +26,25 @@ function cardOf(node: ProseMirrorNode): HTMLElement {
 /**
  * A sound file in the editor, a voice note say: its card, as every file has,
  * and under it the browser's own player, as the read view draws them, which
- * loads nothing before it is played. The player takes every press on it; the
- * block is selected by its card.
+ * loads nothing before it is played, and then goes on where it was stopped
+ * (keepPlace). The player takes every press on it; the block is selected by
+ * its card.
  */
 class AudioFileView implements NodeView {
   public readonly dom = document.createElement('div');
   private readonly player = document.createElement('audio');
+  private readonly stopPlace: () => void;
   private card: HTMLElement | null = null;
 
-  public constructor(private node: ProseMirrorNode) {
+  public constructor(
+    private node: ProseMirrorNode,
+    storage: PlaceStorage | null | undefined,
+  ) {
     this.dom.className = 'zre-audio';
     this.dom.contentEditable = 'false';
     this.player.controls = true;
     this.player.preload = 'none';
+    this.stopPlace = storage ? keepPlace(this.player, storage) : () => undefined;
     this.render();
   }
 
@@ -80,6 +86,7 @@ class AudioFileView implements NodeView {
   }
 
   public destroy(): void {
+    this.stopPlace();
     this.player.pause();
   }
 }
@@ -87,13 +94,13 @@ class AudioFileView implements NodeView {
 /**
  * editor-core's file node, a sound file drawn with a player (AudioFileView).
  * Any other file is drawn by the node itself. A view, not schema: what is
- * stored is the same.
+ * stored is the same. `storage` keeps where each was stopped.
  */
-export function withAudioPlayer(file: AnyExtension): AnyExtension {
+export function withAudioPlayer(file: AnyExtension, storage?: PlaceStorage | null): AnyExtension {
   return (file as TiptapNode).extend({
     addNodeView() {
       // None for a file that does not play: ProseMirror then draws the node as its schema says.
-      return ({ node }) => (plays(node) ? new AudioFileView(node) : null) as NodeView;
+      return ({ node }) => (plays(node) ? new AudioFileView(node, storage) : null) as NodeView;
     },
   });
 }

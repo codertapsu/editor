@@ -63,8 +63,9 @@ export interface EditorHost {
    */
   voiceNotes?: VoiceNotes;
   /**
-   * Where the recent emoji and the drafts (RichEditorProps.draft) are kept,
-   * device-local. The editor uses nothing else: without it, neither is kept.
+   * Where the recent emoji, the drafts (RichEditorProps.draft) and the place
+   * each video and sound file was stopped at are kept, device-local. The
+   * editor uses nothing else: without it, none of them is kept.
    */
   storage?: EditorStorage;
   /**

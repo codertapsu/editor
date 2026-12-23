@@ -4,6 +4,7 @@ import type { Mock } from 'vitest';
 import type { openImageViewer } from './image-viewer.js';
 import type { EnhanceRichContentOptions } from './models/enhance-options.model.js';
 import type { RichContentTexts } from './models/rich-content-texts.model.js';
+import { INTERACTIVE_BLOCKS } from './interactive-block-selector.js';
 import { CAROUSEL_SETTLE_MS, enhanceRichContent, readerAllowsAutoplay } from './interactive-blocks.js';
 import { docToDisplayHtml } from './render-rich-content.js';
 import { VIETNAMESE_TEXTS } from './rich-content-texts.js';
@@ -78,6 +79,77 @@ function mount(...classes: string[]) {
   const video = playable(root.querySelector('video') as HTMLVideoElement);
   return { root, video };
 }
+
+describe('enhanceRichContent: where a video or a sound file was stopped', () => {
+  const file = (name: string) => ({ type: 'file', attrs: { src: `https://cdn.example.com/${name}`, name } });
+  const video = (name: string, attrs = {}) => ({
+    type: 'video',
+    attrs: { src: `https://cdn.example.com/${name}`, ...attrs },
+  });
+  const CONTENT = [
+    video('film.mp4'),
+    video('by-itself.mp4', { autoplay: true }),
+    video('bare.mp4', { controls: false }),
+    video('over-and-over.mp4', { loop: true }),
+    file('talk.m4a'),
+    file('table.pdf'),
+  ];
+
+  /** The content drawn anew, each player loaded; where each one is then. */
+  function open(storage?: Storage) {
+    const root = document.createElement('div');
+    root.innerHTML = docToDisplayHtml({ type: 'doc', content: CONTENT }, 2, TEXTS);
+    const players = Array.from(root.querySelectorAll<HTMLMediaElement>('video, audio'), (player) =>
+      Object.defineProperties(player, {
+        readyState: { value: 1 },
+        duration: { value: 600 },
+        currentTime: { value: 0, writable: true },
+      }),
+    );
+    const unwire = enhanceRichContent(root, TEXTS, storage && { storage });
+    const places = () =>
+      Object.fromEntries(players.map(({ src, currentTime }) => [src.slice(src.lastIndexOf('/') + 1), currentTime]));
+
+    return { players, places, unwire };
+  }
+  const START = { 'film.mp4': 0, 'by-itself.mp4': 0, 'bare.mp4': 0, 'over-and-over.mp4': 0, 'talk.m4a': 0 };
+
+  beforeEach(() => window.localStorage.clear());
+
+  it('is where it goes on: one with controls, which is played from its beginning to its end', () => {
+    const first = open(window.localStorage);
+    expect(first.places()).toEqual(START);
+    for (const player of first.players) {
+      player.currentTime = 100;
+      player.dispatchEvent(new Event('pause'));
+    }
+
+    expect(open(window.localStorage).places()).toEqual({ ...START, 'film.mp4': 100, 'talk.m4a': 100 });
+    // A host that lends no storage: every one starts at its beginning.
+    expect(open().places()).toEqual(START);
+  });
+
+  it('is kept no more once the wiring is undone', () => {
+    const { players, unwire } = open(window.localStorage);
+    unwire();
+    for (const player of players) {
+      player.currentTime = 100;
+      player.dispatchEvent(new Event('pause'));
+    }
+    expect(open(window.localStorage).places()).toEqual(START);
+  });
+
+  it.each([
+    ['a video', [video('film.mp4')], true],
+    ['a sound file', [file('talk.m4a')], true],
+    ['another file', [file('table.pdf')], false],
+    ['words', [{ type: 'paragraph', content: [{ type: 'text', text: 'video' }] }], false],
+  ])('has the code load, or not, for %s', (_what, content, loads) => {
+    const root = document.createElement('div');
+    root.innerHTML = docToDisplayHtml({ type: 'doc', content }, 2, TEXTS);
+    expect(root.querySelector(INTERACTIVE_BLOCKS) !== null).toBe(loads);
+  });
+});
 
 describe('enhanceRichContent: videos', () => {
   // The globals each spec sets: jsdom has neither.

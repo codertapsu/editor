@@ -286,7 +286,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   hostNow.current = host;
   // Read when a file is picked: the host fills its limit in from the server.
   const maxFileSize = () => host.maxFileSize?.() ?? DEFAULT_MAX_FILE_SIZE;
-  // Where the recent emoji are kept, device-local by design (emoji-recents.ts).
+  // Where the recent emoji are kept, and where each video was stopped, device-local by design
+  // (emoji-recents.ts, editor-render's keepPlace).
   const [storage] = useState(() => host.storage ?? null);
 
   const placeholder = useRef(props.placeholder);
@@ -432,11 +433,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
             ),
           image: (image) => withMediaView(image),
           video: (video) =>
-            withMediaView(video, () => ({
-              text: translate.current('rich-editor.insert-video', 'Video'),
-              label: translate.current('rich-editor.media-options-video', 'Video options'),
-            })),
-          file: (file) => withAudioPlayer(file),
+            withMediaView(
+              video,
+              () => ({
+                text: translate.current('rich-editor.insert-video', 'Video'),
+                label: translate.current('rich-editor.media-options-video', 'Video options'),
+              }),
+              storage,
+            ),
+          file: (file) => withAudioPlayer(file, storage),
           embed: (embed) =>
             withEmbedFacade(embed, (provider) =>
               translate.current('rich-editor.embed-play', 'Play {{ provider }}', { provider }),

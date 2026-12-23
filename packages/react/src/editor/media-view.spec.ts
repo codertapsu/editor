@@ -13,13 +13,13 @@ describe('MediaView', () => {
   let editor: Editor;
 
   /** With `button`, the labels the editor gives media for its "⋯ Video" button. */
-  const create = (node: JSONContent, button?: () => { text: string; label: string }) => {
+  const create = (node: JSONContent, button?: () => { text: string; label: string }, storage?: Storage) => {
     editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),
       extensions: createSchemaExtensions({
         extend: {
           image: (image) => withMediaView(image, button),
-          video: (video) => withMediaView(video, button),
+          video: (video) => withMediaView(video, button, storage),
         },
       }),
       content: { type: 'doc', content: [node, { type: 'paragraph' }] },
@@ -59,6 +59,64 @@ describe('MediaView', () => {
     expect(video.hasAttribute('controls')).toBe(true);
     expect(video.hasAttribute('autoplay')).toBe(false);
     expect(video.getAttribute('playsinline')).toBe('true');
+  });
+
+  describe('where a video was stopped', () => {
+    const FILM = { type: 'video', attrs: { src: 'https://cdn.example.com/v.mp4' } };
+
+    beforeEach(() => window.localStorage.clear());
+
+    /** The video as the browser has it once it is loaded: ten minutes long. */
+    const load = (): HTMLVideoElement => {
+      const video = Object.defineProperties(frame().querySelector('video') as HTMLVideoElement, {
+        readyState: { value: 1 },
+        duration: { value: 600 },
+        currentTime: { value: 0, writable: true },
+      });
+      video.dispatchEvent(new Event('loadedmetadata'));
+
+      return video;
+    };
+    const stopAt = (video: HTMLVideoElement, time: number) => {
+      video.currentTime = time;
+      video.dispatchEvent(new Event('pause'));
+    };
+
+    it('is where it goes on as the note is opened again, resized meanwhile or not', () => {
+      create(FILM, labels, window.localStorage);
+      const video = load();
+      expect(video.currentTime).toBe(0);
+      editor.commands.setNodeSelection(0);
+      editor.commands.updateAttributes('video', { width: 300 });
+      expect(frame().querySelector('video')).toBe(video);
+      stopAt(video, 100);
+      editor.destroy();
+      // Its view is gone: what it does now is nobody's.
+      stopAt(video, 200);
+
+      create(FILM, labels, window.localStorage);
+      expect(load().currentTime).toBe(100);
+      editor.destroy();
+      create(FILM, labels);
+      expect(load().currentTime).toBe(0);
+    });
+
+    it.each([{ autoplay: true }, { loop: true }, { controls: false }])(
+      'is not kept for one that is not followed from its beginning to its end: %o',
+      (attrs) => {
+        create(FILM, labels, window.localStorage);
+        const video = load();
+        editor.commands.setNodeSelection(0);
+        editor.commands.updateAttributes('video', attrs);
+        stopAt(video, 100);
+        expect(window.localStorage).toHaveLength(0);
+
+        // Followed again, it has one.
+        editor.commands.updateAttributes('video', { autoplay: null, loop: null, controls: null });
+        stopAt(video, 110);
+        expect(window.localStorage).toHaveLength(1);
+      },
+    );
   });
 
   it("draws schema 2's place, a picture's corners and a video's fit, as editor-core reads them", () => {

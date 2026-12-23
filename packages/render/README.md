@@ -64,6 +64,22 @@ Both are their own entries, to load when a document needs them. `INTERACTIVE_BLO
 that tells whether it does. To play an embed in place when its card is tapped, `buildEmbedPlayer`
 builds the player in code.
 
+A video and a sound file go on where they were stopped, on this device, once they have a storage to keep
+their places in:
+
+```ts
+enhanceRichContent(element, texts, { storage: window.localStorage });
+```
+
+A place is kept every few seconds while it plays, and as it stops. A video shows it as it loads, a sound
+file as it is played, so their controls say where they are and go back from there. One played to its end
+starts over; so does one under half a minute, and one nobody follows from its beginning to its end: a
+video that plays by itself, over and over, or without controls. The last 50 places are kept, for 30 days,
+under one key (`zre.places`) with a number made of each address, never the address itself, which may hold
+a signature. The editor does the same through its host's `storage`, so what was stopped in one goes on in
+the other. `keepPlace(player, storage)`, from the package's main entry, does it for a player of the
+page's own.
+
 A picture, a carousel's slides among them, becomes a button that opens the picture viewer: full
 screen, every picture of the content in order, with zoom (a pinch, a double tap, Ctrl or ⌘ and the
 wheel, its buttons and the + − 0 keys), swipes and arrow keys between pictures, and Escape, its Close

@@ -19,10 +19,13 @@ describe('a sound file in the editor', () => {
     document.body.replaceChildren();
   });
 
-  const create = (attrs: Record<string, unknown>) => {
+  const create = (attrs: Record<string, unknown>, storage?: Storage) => {
     editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),
-      extensions: [...createSchemaExtensions({ extend: { file: (file) => withAudioPlayer(file) } }), SelectMediaOnTap],
+      extensions: [
+        ...createSchemaExtensions({ extend: { file: (file) => withAudioPlayer(file, storage) } }),
+        SelectMediaOnTap,
+      ],
       content: {
         type: 'doc',
         content: [
@@ -89,6 +92,35 @@ describe('a sound file in the editor', () => {
     set({ name: 'bảng.pdf', format: 'pdf' });
     expect(player()).toBeNull();
     expect(window.HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+  });
+
+  it('goes on where it was stopped, on this device', () => {
+    window.localStorage.clear();
+    /** The player as the browser has it once it is loaded: ten minutes long. */
+    const load = (): HTMLAudioElement => {
+      const audio = Object.defineProperties(player()!, {
+        readyState: { value: 1 },
+        duration: { value: 600 },
+        currentTime: { value: 0, writable: true },
+      });
+      audio.dispatchEvent(new Event('loadedmetadata'));
+
+      return audio;
+    };
+    create(VOICE, window.localStorage);
+    const first = load();
+    expect(first.currentTime).toBe(0);
+    first.currentTime = 100;
+    // The note closes while it plays: its place is kept as its view goes.
+    editor.destroy();
+    first.currentTime = 200;
+    first.dispatchEvent(new Event('pause'));
+
+    create(VOICE, window.localStorage);
+    expect(load().currentTime).toBe(100);
+    editor.destroy();
+    create(VOICE);
+    expect(load().currentTime).toBe(0);
   });
 
   it('is selected by a tap on its card, and not by one on its player, which is the player’s own', () => {

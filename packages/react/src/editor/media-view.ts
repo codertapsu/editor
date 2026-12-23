@@ -1,4 +1,5 @@
 import { IMAGE_FITS, imageRadius, mediaAlign, safeMediaSrc } from '@codertapsu/editor-core';
+import { keepPlace, type PlaceStorage } from '@codertapsu/editor-render';
 import type { AnyExtension, Node as TiptapNode } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
@@ -37,11 +38,19 @@ const positive = (value: unknown): number | null =>
  * (its text, and its accessible name, read as the view is drawn and again
  * on a language change): a video's own controls take every touch on the
  * player, so a tap there only plays it.
+ *
+ * Given `storage`, a video goes on where it was stopped (keepPlace), as in
+ * the read view: not one set to play by itself, over and over, or without
+ * controls.
  */
-export function withMediaView(media: AnyExtension, button?: () => ButtonWords): AnyExtension {
+export function withMediaView(
+  media: AnyExtension,
+  button?: () => ButtonWords,
+  storage?: PlaceStorage | null,
+): AnyExtension {
   return (media as TiptapNode).extend({
     addNodeView() {
-      return ({ node, view, getPos }) => new MediaView(node, view, getPos, button);
+      return ({ node, view, getPos }) => new MediaView(node, view, getPos, button, storage);
     },
   });
 }
@@ -59,6 +68,7 @@ class MediaView implements NodeView {
   // "⋯ Video", with where its words go and where they come from; null for a picture.
   private readonly more: { button: HTMLButtonElement; text: HTMLElement; words: () => ButtonWords } | null = null;
   private readonly stopLanguage: () => void = () => undefined;
+  private readonly stopPlace: () => void = () => undefined;
   private drag: { pointer: number; startX: number; startWidth: number; width: number } | null = null;
 
   public constructor(
@@ -66,6 +76,7 @@ class MediaView implements NodeView {
     private readonly view: EditorView,
     private readonly getPos: () => number | undefined,
     button?: () => ButtonWords,
+    storage?: PlaceStorage | null,
   ) {
     this.dom = document.createElement('div');
     this.dom.className = `zre-media zre-media--${node.type.name}`;
@@ -86,6 +97,13 @@ class MediaView implements NodeView {
       this.frame.append(this.more.button);
       this.sayWords();
       this.stopLanguage = onLanguageChange(view, this.sayWords);
+    }
+    if (storage && this.media instanceof HTMLVideoElement) {
+      this.stopPlace = keepPlace(this.media, storage, () => {
+        const { autoplay, loop, controls } = this.node.attrs;
+
+        return autoplay !== true && loop !== true && controls !== false;
+      });
     }
     this.dom.append(this.frame);
     this.render();
@@ -259,5 +277,6 @@ class MediaView implements NodeView {
   public destroy(): void {
     this.drag = null;
     this.stopLanguage();
+    this.stopPlace();
   }
 }

@@ -1,4 +1,5 @@
 import type { openImageViewer } from './image-viewer.js';
+import { keepPlace } from './keep-place.js';
 import type { EnhanceRichContentOptions } from './models/enhance-options.model.js';
 import type { ImageViewer } from './models/image-viewer.model.js';
 import type { RichContentTexts } from './models/rich-content-texts.model.js';
@@ -139,6 +140,13 @@ function tapToPlay(videos: readonly HTMLVideoElement[], texts: RichContentTexts)
     }
   };
 }
+
+/**
+ * The videos and sound files that go on where they were stopped: those with
+ * controls, which show the place and go back from it. One that plays by
+ * itself, or over and over, is not followed from its beginning to its end.
+ */
+const FOLLOWED = 'video.zdoc-video:not(.zdoc-video--autoplay):not(.zdoc-video--bare):not([loop]), audio.zdoc-audio';
 
 /** The heading a table of contents' entry goes to: its place among the markup's h1, h2 and h3 (render-rich-content). */
 const TOC_TARGET = /(?:^|\s)zdoc-toc-to-(\d+)(?:\s|$)/;
@@ -556,9 +564,13 @@ export function enhanceRichContent(
     return NOTHING;
   }
   const videos = (selector: string) => Array.from(root.querySelectorAll<HTMLVideoElement>(selector));
+  const { storage } = options;
   const unwire = [
     playOnScreen(videos('video.zdoc-video--autoplay'), view),
     tapToPlay(videos('video.zdoc-video--bare'), texts),
+    ...(storage
+      ? Array.from(root.querySelectorAll<HTMLMediaElement>(FOLLOWED), (player) => keepPlace(player, storage))
+      : []),
     contents(root, view),
     ...Array.from(root.querySelectorAll<HTMLElement>('.zdoc-tabs'), (group) => tabGroup(group)),
     ...Array.from(root.querySelectorAll<HTMLElement>('.zdoc-carousel'), (box) => carousel(box, texts, view)),

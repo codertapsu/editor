@@ -5,8 +5,8 @@ import { openReference, referenceUrl } from './host';
 
 /**
  * A stored value as a reader sees it: editor-render's markup, with tabs, slides and contents made to
- * work, pictures opening in the picture viewer, and code highlighted. Each part loads only when the
- * document has one. A chip is a link: a plain click on it goes through openReference, as an app's router
+ * work, pictures opening in the picture viewer, videos and sound files going on where they were stopped,
+ * and code highlighted. Each part loads only when the document has one. A chip is a link: a plain click on it goes through openReference, as an app's router
  * would take it.
  */
 export function ReadView({ value, language }: { value: string; language: string }) {
@@ -25,7 +25,7 @@ export function ReadView({ value, language }: { value: string; language: string 
     if (root.querySelector(INTERACTIVE_BLOCKS)) {
       void import('@codertapsu/editor-render/interactive').then(({ enhanceRichContent }) => {
         if (!gone) {
-          unwire = enhanceRichContent(root, texts);
+          unwire = enhanceRichContent(root, texts, { storage: window.localStorage });
         }
       });
     }

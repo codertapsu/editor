@@ -125,7 +125,7 @@ const host: EditorHost = {
   imagePolicy: { maxEdge: 2048, quality: 0.82, type: 'image/jpeg' }, // the default; false sends pictures as they are
   maxFileSize: () => 10 * 1024 * 1024,
   acceptedFileTypes: () => ['image/*', 'application/pdf'],
-  storage: window.localStorage, // where the recent emoji and the drafts are kept
+  storage: window.localStorage, // keeps the recent emoji, the drafts, and where a video was stopped
   openUrl: (url, kind, fileName) => window.open(url, '_blank', 'noopener'),
   i18n: { locale: () => 'vi', subscribe: (onChange) => () => undefined },
   codeFormatter: prettierFormatter, // without it, code blocks have no Beautify
@@ -271,6 +271,9 @@ an MP4 (`.m4a`) where the browser can write one, which every phone plays, else O
 an Ogg, about half a megabyte a minute. Let `acceptedFileTypes` and the server take `audio/mp4`,
 `audio/webm` and `audio/ogg`. A sound file, recorded here or not, plays where it is, in the editor as in the read view:
 its card, and the browser's player under it, which loads nothing before it is played.
+
+With the host's `storage`, a sound file and a video of half a minute or more go on where they were
+stopped, on this device. editor-render's README says how, and how the read view does it too.
 
 The recorder is a chunk of its own, with its Vietnamese, loaded as the sheet first opens. A page that sends
 a `Permissions-Policy` header has to allow `microphone` in it.

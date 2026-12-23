@@ -100,14 +100,21 @@ export default [
     '1.7 kB',
     'packages/core/dist/esm/index.js',
   ),
-  entry('@codertapsu/editor-render', 'packages/render/dist/esm/index.js', '5.5 kB'),
-  entry('@codertapsu/editor-render/interactive, first load', 'packages/render/dist/esm/interactive-blocks.js', '3 kB', {
-    entry: ['index'],
-  }),
+  // What keeps the place of a video or a sound file, which both the read view's interactive part and the
+  // editor use, takes these three to 5.7, 3.23 and 6.1 kB: each raised to what it measures plus about 0.3 kB.
+  entry('@codertapsu/editor-render', 'packages/render/dist/esm/index.js', '6 kB'),
+  entry(
+    '@codertapsu/editor-render/interactive, first load',
+    'packages/render/dist/esm/interactive-blocks.js',
+    '3.5 kB',
+    {
+      entry: ['index'],
+    },
+  ),
   entry(
     '@codertapsu/editor-render/interactive, with what it loads later',
     'packages/render/dist/esm/interactive-blocks.js',
-    '6.1 kB',
+    '6.4 kB',
   ),
   entry('@codertapsu/editor-render/image-viewer', 'packages/render/dist/esm/image-viewer.js', '3.25 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
