@@ -10,7 +10,8 @@ import tseslint from 'typescript-eslint';
 const typed = ['packages/*/src/**/*.{ts,tsx}', 'packages/core/test/**/*.ts', 'testing/**/*.ts'];
 
 export default defineConfig(
-  globalIgnores(['**/dist/', '**/coverage/']),
+  // What a build, or a run of the browser tests, leaves: a run also deletes it while lint may be reading.
+  globalIgnores(['**/dist/', '**/coverage/', '**/test-results/', '**/playwright-report/']),
   js.configs.recommended,
   // Prettier owns formatting. Placed before our rules so the `curly` below stays on: it turns
   // `curly` off, which can't fight Prettier with "all".
