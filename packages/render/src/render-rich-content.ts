@@ -16,6 +16,7 @@ import {
 } from '@codertapsu/editor-core';
 import type { JSONContent } from '@tiptap/core';
 
+import type { RichContentOptions } from './models/rich-content-options.model.js';
 import type { RichContentTexts } from './models/rich-content-texts.model.js';
 import type { TocEntry } from './models/toc-entry.model.js';
 import { chipIcon } from './chip-icon.js';
@@ -43,10 +44,14 @@ import { tocEntries } from './toc-entries.js';
  * which the highlighter reads. Text and attributes are escaped here, and
  * URLs validated again, before the sanitizer sees anything. `texts` are the
  * view's own words (a table of contents' default title) in the reader's
- * language.
+ * language; `options`, what the page lends it, such as where a chip leads.
  */
-export function renderRichContent(value: unknown, texts: RichContentTexts = ENGLISH_TEXTS): string {
-  return docToDisplayHtml(contentToDoc(value).doc, DRAWN_SCHEMA, texts);
+export function renderRichContent(
+  value: unknown,
+  texts: RichContentTexts = ENGLISH_TEXTS,
+  options: RichContentOptions = {},
+): string {
+  return docToDisplayHtml(contentToDoc(value).doc, DRAWN_SCHEMA, texts, options);
 }
 
 const ALIGNMENTS = new Set(['center', 'right', 'justify']);
@@ -137,10 +142,14 @@ interface Heading {
   text: string;
 }
 
-/** What drawing a document takes beyond its nodes: its headings, for a table of contents, and the view's words. */
+/**
+ * What drawing a document takes beyond its nodes: its headings, for a table
+ * of contents, the view's words, and what the page lends.
+ */
 interface Draw {
   headings: readonly Heading[];
   texts: RichContentTexts;
+  options: RichContentOptions;
 }
 
 const headingLevel = (node: JSONContent): number => Math.min(3, Math.max(1, Number(attr(node, 'level')) || 1));
@@ -185,29 +194,57 @@ function text(node: JSONContent): string {
 }
 
 /**
+ * Where a chip leads, as the page says (RichContentOptions.referenceUrl), if a
+ * link may lead there; null for one that leads nowhere. The page is asked for
+ * the chips the editor asks a host to open, and for no other: a person's, a
+ * task's or a note's, with an id editor-core keeps whole. An id may still be
+ * one the page throws for (encodeURIComponent does, on half a surrogate
+ * pair): that chip leads nowhere, and the document around it is drawn.
+ */
+function referenceHref(node: JSONContent, { options }: Draw): string | null {
+  const kind = attr(node, 'kind') ?? 'user';
+  const id = attr(node, 'id');
+  if (typeof id !== 'string' || id === '' || id.length > 128) {
+    return null;
+  }
+  if (kind !== 'user' && kind !== 'task' && kind !== 'note') {
+    return null;
+  }
+
+  try {
+    return safeHref(options.referenceUrl?.({ kind, id }));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A mention, drawn by its kind as the editor draws it, in classes a sanitizer
  * keeps: a task's, a note's or a day's chip as its icon and its stored label
  * (`zdoc-mention zdoc-mention--task`); a person, and a kind the read view does
- * not know, as "@Name". The label is the one stored with the chip: what a
- * host's resolve says of a task or a note now, and whether a day has passed,
- * the editor draws, and the read view does not yet.
+ * not know, as "@Name". A link where the page says where it leads. The label
+ * is the one stored with the chip: what a host's resolve says of a task or a
+ * note now, and whether a day has passed, the editor draws, and the read view
+ * does not yet.
  */
-function mention(node: JSONContent): string {
+function mention(node: JSONContent, draw: Draw): string {
   const kind = attr(node, 'kind');
   const icon = chipIcon(kind);
+  const href = referenceHref(node, draw);
+  const tag = href ? 'a' : 'span';
   if (!icon) {
     const label = attr(node, 'label') ?? attr(node, 'id');
-    return `<span class="zdoc-mention">@${escapeText(String(label ?? ''))}</span>`;
+    return `<${tag}${attrs({ class: 'zdoc-mention', href })}>@${escapeText(String(label ?? ''))}</${tag}>`;
   }
   // A chip without a label shows its id, as the editor's does.
   const label = escapeText(String(attr(node, 'label') || attr(node, 'id') || ''));
   return (
-    `<span class="zdoc-mention zdoc-mention--${String(kind)}">` +
-    `<span class="zdoc-icon zdoc-icon--${icon} zdoc-mention__icon" aria-hidden="true"></span>${label}</span>`
+    `<${tag}${attrs({ class: `zdoc-mention zdoc-mention--${String(kind)}`, href })}>` +
+    `<span class="zdoc-icon zdoc-icon--${icon} zdoc-mention__icon" aria-hidden="true"></span>${label}</${tag}>`
   );
 }
 
-function inline(content: JSONContent[] | undefined): string {
+function inline(content: JSONContent[] | undefined, draw: Draw): string {
   return (content ?? [])
     .map((node) => {
       switch (node.type) {
@@ -216,9 +253,9 @@ function inline(content: JSONContent[] | undefined): string {
         case 'hardBreak':
           return '<br>';
         case 'mention':
-          return mention(node);
+          return mention(node, draw);
         default:
-          return inline(node.content);
+          return inline(node.content, draw);
       }
     })
     .join('');
@@ -376,12 +413,12 @@ function tableRows(table: JSONContent, draw: Draw): string {
 function block(node: JSONContent, draw: Draw): string {
   switch (node.type) {
     case 'paragraph': {
-      const body = inline(node.content);
+      const body = inline(node.content, draw);
       return `<p${attrs({ class: blockClass(node) })}>${body || '<br>'}</p>`;
     }
     case 'heading': {
       const level = headingLevel(node);
-      return `<h${level}${attrs({ class: blockClass(node) })}>${inline(node.content)}</h${level}>`;
+      return `<h${level}${attrs({ class: blockClass(node) })}>${inline(node.content, draw)}</h${level}>`;
     }
     case 'blockquote':
       return `<blockquote class="zdoc-quote">${blocks(node.content, draw)}</blockquote>`;
@@ -436,7 +473,7 @@ function block(node: JSONContent, draw: Draw): string {
     case 'details': {
       const summary = node.content?.find((child) => child.type === 'detailsSummary');
       const body = node.content?.find((child) => child.type === 'detailsContent');
-      return `<details${attrs({ class: 'zdoc-details', open: attr(node, 'open') === true })}><summary>${inline(summary?.content)}</summary><div class="zdoc-details__body">${blocks(body?.content, draw)}</div></details>`;
+      return `<details${attrs({ class: 'zdoc-details', open: attr(node, 'open') === true })}><summary>${inline(summary?.content, draw)}</summary><div class="zdoc-details__body">${blocks(body?.content, draw)}</div></details>`;
     }
     case 'image': {
       const src = safeMediaSrc(attr(node, 'src'));
@@ -537,7 +574,7 @@ function block(node: JSONContent, draw: Draw): string {
     case 'step': {
       const title = node.content?.find((child) => child.type === 'stepTitle');
       const body = node.content?.filter((child) => child !== title);
-      return `<li class="zdoc-step"><p class="zdoc-step__title">${inline(title?.content)}</p>${blocks(body, draw)}</li>`;
+      return `<li class="zdoc-step"><p class="zdoc-step__title">${inline(title?.content, draw)}</p>${blocks(body, draw)}</li>`;
     }
     case 'tableOfContents':
       return tableOfContents(node, draw);
@@ -579,8 +616,9 @@ export function docToDisplayHtml(
   doc: JSONContent,
   drawn: number = DRAWN_SCHEMA,
   texts: RichContentTexts = ENGLISH_TEXTS,
+  options: RichContentOptions = {},
 ): string {
   const shown = requiredSchema(doc) > drawn ? lowerDoc(doc, drawn) : doc;
 
-  return blocks(shown.content, { headings: headingsOf(shown), texts });
+  return blocks(shown.content, { headings: headingsOf(shown), texts, options });
 }

@@ -364,11 +364,118 @@ describe('renderRichContent', () => {
     );
   });
 
+  it('draws a chip as a link where the page says where it leads, and asks for the chips the editor opens alone', () => {
+    const icon = (name: string) =>
+      `<span class="zdoc-icon zdoc-icon--${name} zdoc-mention__icon" aria-hidden="true"></span>`;
+    const referenceUrl = vi.fn(({ kind, id }: { kind: string; id: string }) => `https://example.com/${kind}/${id}?a&b`);
+
+    const linked =
+      '<p>' +
+      `<a class="zdoc-mention zdoc-mention--task" href="https://example.com/task/t-1?a&amp;b">${icon('task-alt')}Plan the launch</a> ` +
+      `<a class="zdoc-mention zdoc-mention--note" href="https://example.com/note/n-1?a&amp;b">${icon('description')}Meeting notes</a> ` +
+      `<span class="zdoc-mention zdoc-mention--date">${icon('event')}Fri 25 Dec 2026</span> ` +
+      `<a class="zdoc-mention zdoc-mention--task" href="https://example.com/task/t-2?a&amp;b">${icon('task-alt')}t-2</a> ` +
+      '<a class="zdoc-mention" href="https://example.com/user/mai?a&amp;b">@Mai Võ</a> ' +
+      // Stored without a kind, as before there were others: a person's.
+      '<a class="zdoc-mention" href="https://example.com/user/an?a&amp;b">@An Trần</a> ' +
+      '<span class="zdoc-mention">@Odd one</span>' +
+      '</p>';
+    expect(renderRichContent(CHIPS, undefined, { referenceUrl })).toBe(linked);
+    expect(referenceUrl.mock.calls.map(([{ kind, id }]) => `${kind}:${id}`)).toEqual([
+      'task:t-1',
+      'note:n-1',
+      'task:t-2',
+      'user:mai',
+      'user:an',
+    ]);
+    // A document already read draws the same, though nothing gave its chips the kind they were stored without.
+    expect(docToDisplayHtml(CHIPS, undefined, undefined, { referenceUrl })).toBe(linked);
+  });
+
+  it('draws a chip as before where the page has no address for it, or one no link may have', () => {
+    for (const address of [
+      null,
+      '',
+      'javascript:alert(1)',
+      'data:text/html,x',
+      '/tasks/1',
+      '//evil.example',
+      'tasks/1',
+    ]) {
+      expect(renderRichContent(CHIPS, undefined, { referenceUrl: () => address }), String(address)).toBe(
+        renderRichContent(CHIPS),
+      );
+    }
+    expect(renderRichContent(CHIPS, undefined, {})).toBe(renderRichContent(CHIPS));
+  });
+
+  it('draws the rest of a document, and the chip as before, where the page throws for its id', () => {
+    // Half a surrogate pair, which editor-core keeps as it is, and encodeURIComponent throws on.
+    const chip = { type: 'mention', attrs: { kind: 'task', id: '\uD800', label: 'Broken' } };
+    const doc = { type: 'doc', content: [p(t('Before '), chip), p(t('After'))] };
+    const referenceUrl = vi.fn(
+      ({ kind, id }: { kind: string; id: string }) => `https://example.com/${kind}/${encodeURIComponent(id)}`,
+    );
+
+    const html = renderRichContent(doc, undefined, { referenceUrl });
+
+    expect(referenceUrl.mock.results).toEqual([{ type: 'throw', value: expect.any(URIError) }]);
+    expect(html).toContain('<p>After</p>');
+    expect(html).toBe(renderRichContent(doc));
+  });
+
+  it('never asks where a chip leads whose id is none, or longer than a document keeps', () => {
+    const referenceUrl = vi.fn(() => 'https://example.com/');
+    const chip = (id: unknown) => ({ type: 'mention', attrs: { kind: 'task', id, label: 'x' } });
+    const html = docToDisplayHtml(
+      { type: 'doc', content: [p(chip(''), chip(null), chip(7), chip('x'.repeat(129)))] },
+      undefined,
+      undefined,
+      { referenceUrl },
+    );
+
+    expect(referenceUrl).not.toHaveBeenCalled();
+    expect(html).not.toContain('<a');
+    docToDisplayHtml({ type: 'doc', content: [p(chip('x'.repeat(128)))] }, undefined, undefined, { referenceUrl });
+    expect(referenceUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws a chip as a link wherever a line of text goes: a heading, a to-do, a section, a step, a cell', () => {
+    const line = [{ type: 'mention', attrs: { kind: 'task', id: '1', label: 'Việc' } }];
+    const paragraph = { type: 'paragraph', content: line };
+    const cell = { type: 'tableCell', content: [paragraph] };
+    const html = docToDisplayHtml(
+      {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { level: 2 }, content: line },
+          { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: false }, content: [paragraph] }] },
+          {
+            type: 'details',
+            content: [
+              { type: 'detailsSummary', content: line },
+              { type: 'detailsContent', content: [paragraph] },
+            ],
+          },
+          { type: 'steps', content: [{ type: 'step', content: [{ type: 'stepTitle', content: line }, paragraph] }] },
+          { type: 'table', content: [{ type: 'tableRow', content: [cell] }] },
+        ],
+      },
+      undefined,
+      undefined,
+      { referenceUrl: () => 'https://example.com/tasks/1' },
+    );
+
+    expect(html.match(/<a class="zdoc-mention zdoc-mention--task"/g)).toHaveLength(7);
+    expect(html).not.toContain('<span class="zdoc-mention');
+  });
+
   it('writes class-based markup that a strict sanitizer keeps: no inline style, handler, data or form control', () => {
     for (const html of [
       renderRichContent(SAMPLE),
       renderRichContent(EVERY_ATTRIBUTE),
       docToDisplayHtml(CHIPS),
+      docToDisplayHtml(CHIPS, undefined, undefined, { referenceUrl: ({ id }) => `https://example.com/${id}` }),
       docToDisplayHtml(SCHEMA_2_ATTRIBUTES, 2),
       docToDisplayHtml(STEPS_AND_CONTENTS, 2, TEXTS),
       ...SCHEMA_2_SAMPLES.map(({ doc }) => docToDisplayHtml(doc, 2, TEXTS)),
@@ -948,6 +1055,7 @@ describe('renderRichContent — untrusted content', () => {
             type: 'paragraph',
             content: [
               { type: 'mention', attrs: { kind: 'task', id: 't', label: '"><img src=x onerror=alert(1)>' } },
+              { type: 'mention', attrs: { kind: 'task', id: '" onclick="alert(1)"><script>', label: 'id' } },
               { type: 'mention', attrs: { kind: '" onclick="alert(1)', id: 'x', label: 'x' } },
             ],
           },
@@ -961,9 +1069,12 @@ describe('renderRichContent — untrusted content', () => {
         '<svg onload=alert(1)><a href="data:text/html,<script>alert(1)</script>">w</a>',
     ],
   ])('neutralises %s', (_label, value) => {
-    // Checked as markup, not as text: typed markup must still show, escaped.
+    // Checked as markup, not as text: typed markup must still show, escaped. With every chip a link too, to an
+    // address made from the document as carelessly as can be.
     const host = document.createElement('div');
-    host.innerHTML = rendered(value);
+    host.innerHTML =
+      rendered(value) +
+      renderRichContent(value, undefined, { referenceUrl: ({ kind, id }) => `https://example.com/${kind}/${id}` });
     expect(host.querySelectorAll('script, iframe, svg, object, embed, style').length).toBe(0);
     for (const node of Array.from(host.querySelectorAll('*'))) {
       for (const name of node.getAttributeNames()) {

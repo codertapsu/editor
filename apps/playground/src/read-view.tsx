@@ -1,10 +1,13 @@
 import { INTERACTIVE_BLOCKS, TAGGED_CODE, renderRichContent, richContentTextsIn } from '@codertapsu/editor-render';
-import { useEffect, useRef } from 'react';
+import { type MouseEvent, useEffect, useRef } from 'react';
+
+import { openReference, referenceUrl } from './host';
 
 /**
  * A stored value as a reader sees it: editor-render's markup, with tabs, slides and contents made to
  * work, pictures opening in the picture viewer, and code highlighted. Each part loads only when the
- * document has one.
+ * document has one. A chip is a link: a plain click on it goes through openReference, as an app's router
+ * would take it.
  */
 export function ReadView({ value, language }: { value: string; language: string }) {
   const element = useRef<HTMLDivElement>(null);
@@ -15,7 +18,7 @@ export function ReadView({ value, language }: { value: string; language: string 
       return;
     }
     const texts = richContentTextsIn(language);
-    root.innerHTML = renderRichContent(value, texts);
+    root.innerHTML = renderRichContent(value, texts, { referenceUrl });
 
     let gone = false;
     let unwire: (() => void) | undefined;
@@ -37,5 +40,14 @@ export function ReadView({ value, language }: { value: string; language: string 
     };
   }, [value, language]);
 
-  return <div ref={element} className="zdoc-view pg-read" data-testid="read-view" />;
+  const open = (event: MouseEvent) => {
+    const chip = (event.target as Element).closest<HTMLAnchorElement>('a.zdoc-mention');
+    if (chip && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      const [kinds = '', id = ''] = new URL(chip.href).pathname.slice(1).split('/');
+      openReference({ kind: kinds === 'people' ? 'user' : kinds.slice(0, -1), id });
+    }
+  };
+
+  return <div ref={element} className="zdoc-view pg-read" data-testid="read-view" onClick={open} />;
 }

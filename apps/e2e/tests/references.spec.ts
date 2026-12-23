@@ -246,3 +246,26 @@ test("a task's link pasted alone becomes its chip, and the notice's Undo puts th
   await expect(notice(page)).toHaveText('Action undone.');
   await expect(page.getByTestId('read-view').locator(`a[href="${url}"]`)).toHaveText(url);
 });
+
+test('a chip in the read view is a link, looks as a chip does, and opens with a press or Enter', async ({
+  page,
+  press,
+}) => {
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('See #release');
+  await press(
+    page.getByRole('listbox', { name: 'Link a task' }).getByRole('option', { name: /Write the release notes/ }),
+  );
+  const link = page.getByTestId('read-view').getByRole('link', { name: 'Write the release notes' });
+  await expect(link).toHaveAttribute('href', /^https:\/\/example\.com\/tasks\/\d+$/);
+  await expect(link).toHaveCSS('text-decoration-line', 'none');
+  await expect(link).toHaveCSS('display', 'inline-flex');
+
+  await press(link);
+  const said = page.locator('#pg-notice');
+  await expect(said).toHaveText('An app would open the task “Write the release notes” here.');
+  await expect(said).toHaveText('', { timeout: 8000 });
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(said).toHaveText('An app would open the task “Write the release notes” here.');
+});

@@ -31,9 +31,23 @@ the file states, a MIME type or an extension, decides; without one, its name's e
 A mention is drawn by its kind, as the editor draws it. A person's stays "@Name" (`zdoc-mention`). A
 task's, a note's or a day's chip is its icon and its label (`zdoc-mention zdoc-mention--task`, `--note`
 or `--date`): the label stored with it, a day's with its year ("Fri 25 Dec 2026"), since what a host
-says of a task now, and whether a day has passed, are the editor's to draw. `plainText` and `todoName`
-say a chip as editor-core's `chipAsText` does, as `docToText` reads it: a task's, a note's or a day's by
-its label alone, without the "@" a person's name keeps, and one with no label by its id.
+says of a task now, and whether a day has passed, are the editor's to draw. A chip is a link where the page
+says where it leads:
+
+```ts
+renderRichContent(stored, texts, {
+  // Kind and id come from the document, which whoever may write it wrote: check them first.
+  referenceUrl: ({ kind, id }) => (kind === 'task' && /^\d+$/.test(id) ? `https://example.com/tasks/${id}` : null),
+});
+```
+
+It is asked for a person (`'user'`), a task or a note, with an id of at most 128 characters, as the
+editor's `openReference` is, and gives a whole address, checked as any link's; null, or an error it
+throws, leaves the chip as it is. The link has the chip's classes and no `target`, so it opens in
+place; an app with a router listens for clicks on `a.zdoc-mention` and goes there itself.
+`plainText` and `todoName` say a chip as editor-core's `chipAsText` does, as `docToText` reads it: a
+task's, a note's or a day's by its label alone, without the "@" a person's name keeps, and one with
+no label by its id.
 
 ## The interactive parts
 

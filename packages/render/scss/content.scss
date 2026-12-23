@@ -280,6 +280,23 @@ $scope: ".zdoc-view" !default;
     flex: none;
   }
 
+  // One that leads somewhere is a link, and looks as a chip does: its shape
+  // says it can be pressed, and a line under it would run through the icon.
+  a.zdoc-mention {
+    text-decoration: none;
+
+    &:focus-visible {
+      border-radius: 999px;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+    }
+  }
+
   strong {
     font-weight: 700;
   }

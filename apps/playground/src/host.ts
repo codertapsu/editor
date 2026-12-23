@@ -338,13 +338,17 @@ const scriptedAi: EditorAi = {
   },
 };
 
+/** Where the read view's chips lead: the made-up site's pages, whose addresses `parseUrl` reads. */
+export const referenceUrl = ({ kind, id }: { kind: string; id: string }): string | null =>
+  /^[\w-]+$/.test(id) ? `https://example.com/${kind === 'user' ? 'people' : `${kind}s`}/${id}` : null;
+
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * What a chip's Open would do in an app (go to the task, the note, the person's profile), said in a
  * notice at the top of the page instead. The notice is put in the page the first time.
  */
-function openReference({ kind, id }: { kind: string; id: string }): void {
+export function openReference({ kind, id }: { kind: string; id: string }): void {
   const named =
     kind === 'task'
       ? TASKS.find((task) => task.id === id)?.label
