@@ -25,8 +25,9 @@ interface DateSheetProps {
 /**
  * A day for a date chip: today, tomorrow or next week at once, each with its
  * day written out, or any other in the browser's own date field, which the
- * person opens. The editor never does: iOS has no showPicker() for a date,
- * and asked for one does nothing and throws nothing (webkit.org/b/261703).
+ * person opens. The editor never does: iOS has no showPicker() for a date
+ * (webkit.org/b/261703), and Android passes over a field it has not laid out
+ * yet. Either does nothing then, and throws nothing.
  *
  * The field starts on a day, as an iPhone draws an empty one as a blank box.
  * Its day goes in with the button beside it, or Enter, which read the field
