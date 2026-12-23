@@ -18,7 +18,7 @@ import type { MediaKind } from './models/media-kind.model.js';
 import type { UploadCardPlace } from './models/upload-card-place.model.js';
 import type { UploadCardWords } from './models/upload-card-words.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
-import type { SentFile, SlideTarget, UploadsOptions, UploadTarget } from './use-uploads.js';
+import type { CountedFile, SentFile, SlideTarget, UploadsOptions, UploadTarget } from './use-uploads.js';
 
 /**
  * How often, at most, the notice of an upload says how far it has got: a
@@ -66,25 +66,25 @@ export interface UploadEngine {
    * once its file is. Only while the editor takes edits: otherwise the
    * place goes, and a notice says why. `since` is the selection as they
    * came, taken then by the hook: the last is selected once in only while
-   * the selection is still that one. `done` counts each file, in their
-   * order, off those on their way (useUploads), once it is in, called off,
-   * removed or refused.
+   * the selection is still that one. `counted` are the files, in their order,
+   * as those on their way (useUploads): each is counted off once it is in,
+   * called off, removed or refused, and marked while it has failed.
    */
   insert: (
     files: readonly File[],
     target: UploadTarget,
     held: number,
     since: Selection,
-    done: readonly (() => void)[],
+    counted: readonly CountedFile[],
   ) => void;
   /** One file uploaded behind the notice under the editor (Uploads.send). */
   send: (file: File, kind: MediaKind) => Promise<SentFile>;
   /**
    * A carousel's new slides, each uploaded in turn (Uploads.slides), and
-   * counted off those on their way by `done`, in their order, as it goes
+   * counted off those on their way (`counted`, in their order) as it goes
    * in, or not.
    */
-  slides: (files: readonly File[], target: SlideTarget, done: readonly (() => void)[]) => Promise<void>;
+  slides: (files: readonly File[], target: SlideTarget, counted: readonly CountedFile[]) => Promise<void>;
   /** Once the editor is taken out: every card goes, its preview's URL with it. */
   destroy: () => void;
 }
@@ -122,11 +122,11 @@ interface Job {
    */
   state: 'live' | 'failed' | 'in' | 'gone';
   /**
-   * Counts it off the files on their way (useUploads), once it is in or
-   * gone: a failed one is still on its way, as it waits for Retry or
-   * Remove. Called again, it does nothing.
+   * It among the files on their way (useUploads): counted off once it is in
+   * or gone. A failed one still is, as it waits for Retry or Remove, and is
+   * marked as failed meanwhile.
    */
-  done: () => void;
+  counted: CountedFile;
 }
 
 /**
@@ -393,7 +393,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
   // its way; the editor takes the focus back if the card had it.
   const takeAway = (job: Job) => {
     jobs.delete(job.id);
-    job.done();
+    job.counted.done();
     job.card.release();
     const target = editorNow();
     if (target && cardPlace(target.state, job.id)) {
@@ -439,7 +439,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     job.state = 'in';
     // Off the files on their way before its block goes in: whoever reads
     // the count as the document changes finds the two agree.
-    job.done();
+    job.counted.done();
     if (!target.isEditable) {
       takeAway(job);
       notify(t('rich-editor.not-editable-now', "This can't be edited right now."));
@@ -569,6 +569,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       return;
     }
     job.state = 'live';
+    job.counted.setFailed(false);
     const ready = job.ready ?? (await prepare(job));
     if (!ready) {
       return;
@@ -594,6 +595,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       // An upload called off may reject with anything: that is no failure.
       if (!controller.signal.aborted && job.state === 'live') {
         job.state = 'failed';
+        job.counted.setFailed(true);
         job.card.setPhase('failed');
         tell(job, t('rich-editor.upload-failed', 'Could not upload {{ name }}. Try again.', { name: job.file.name }));
       }
@@ -673,7 +675,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
    * own where it was, still in their order. What did not go in, and how
    * many went in on their own, is said once they are all done.
    */
-  const slides = async (picked: readonly File[], target: SlideTarget, done: readonly (() => void)[]) => {
+  const slides = async (picked: readonly File[], target: SlideTarget, counted: readonly CountedFile[]) => {
     const files = picked.map(withFileType);
     const said: string[] = [];
     let next = { carouselPos: target.carouselPos, index: target.index, anchor: target.anchor };
@@ -686,7 +688,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       for (const [index, file] of files.entries()) {
         const sent = await send(file, 'image');
         // Its upload is over: it goes in now, or not at all.
-        done[index]();
+        counted[index].done();
         const editor = editorNow();
         if (sent === null || !editor) {
           return;
@@ -755,14 +757,14 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
     at: UploadTarget,
     held: number,
     since: Selection,
-    done: readonly (() => void)[],
+    counted: readonly CountedFile[],
   ) => {
     const target = editorNow();
     const place = target ? cardPlace(target.state, held) : null;
     if (!target || !place || !target.isEditable) {
       // None of them shows as a card: none is on its way any more.
-      for (const one of done) {
-        one();
+      for (const one of counted) {
+        one.done();
       }
       // The editor takes no edits now: the place goes, and a notice says why.
       if (target && place) {
@@ -782,16 +784,16 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
       const refused = refusedType(file, media) ?? refusedSizeNow(file, media);
       if (refused) {
         said.push(refused);
-        done[index]();
+        counted[index].done();
       }
 
-      return refused ? [] : [{ file, media, prepared, counted: done[index] }];
+      return refused ? [] : [{ file, media, prepared, counted: counted[index] }];
     });
     if (said.length > 0) {
       notify(said.join(' '));
     }
     const batch: Batch = { jobs: [], said, since };
-    const places: UploadCardPlace[] = going.map(({ file, media, prepared, counted }) => {
+    const places: UploadCardPlace[] = going.map(({ file, media, prepared, counted: one }) => {
       const job: Job = {
         id: nextId(),
         batch,
@@ -800,7 +802,7 @@ export function createUploadEngine(context: UploadEngineContext): UploadEngine {
         media,
         controller: null,
         state: 'live',
-        done: counted,
+        counted: one,
         card: new UploadCard(
           target.view,
           file,

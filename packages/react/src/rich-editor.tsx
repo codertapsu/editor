@@ -38,7 +38,10 @@ export function RichEditor(props: RichEditorProps) {
   const onEditingChange = useCallback((editing: boolean) => latest.current.onEditingChange?.(editing), []);
   const onLocalEdit = useCallback(() => latest.current.onLocalEdit?.(), []);
   const onCharacterCountChange = useCallback((count: number) => latest.current.onCharacterCountChange?.(count), []);
-  const onPendingUploadsChange = useCallback((count: number) => latest.current.onPendingUploadsChange?.(count), []);
+  const onPendingUploadsChange = useCallback(
+    (count: number, failed: number) => latest.current.onPendingUploadsChange?.(count, failed),
+    [],
+  );
   const onContentError = useCallback(
     (disableCollaboration: () => void) => latest.current.onContentError?.(disableCollaboration),
     [],

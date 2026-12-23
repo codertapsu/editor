@@ -123,12 +123,14 @@ export interface RichEditorProps {
    * the moment its place is held, before its card shows, until it is in,
    * called off, removed or refused: a failed one too, as it waits for Retry
    * or Remove; and a replacement, and an image slider's new pictures, each
-   * until it is in, or not. Told each time the number changes, so that a
-   * host can hold its Save back meanwhile, since what it would save misses
-   * them; the handle's pendingUploads() gives the number at once. Taking
-   * the editor out ends them all: told 0 if it was more.
+   * until it is in, or not. `failed` is how many of them failed and wait so.
+   * Told each time either number changes, so that a host can hold its Save
+   * back meanwhile, since what it would save misses them, and say what to
+   * do once only failed ones are left, which no waiting brings in; the
+   * handle's pendingUploads() gives the count at once. Taking the editor
+   * out ends them all: told 0 and 0 if there were any.
    */
-  onPendingUploadsChange?: (count: number) => void;
+  onPendingUploadsChange?: (count: number, failed: number) => void;
   /** A shared document did not fit the schema (a newer app wrote it): stop writing to it. */
   onContentError?: (disableCollaboration: () => void) => void;
   /**

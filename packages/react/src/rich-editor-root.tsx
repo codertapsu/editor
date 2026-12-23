@@ -192,9 +192,9 @@ export interface RichEditorRootProps {
   onCharacterCountChange?: (count: number) => void;
   /**
    * The host follows the files on their way (RichEditorProps.onPendingUploadsChange):
-   * told each time the number changes.
+   * told each time their number changes, or how many of them failed.
    */
-  onPendingUploadsChange?: (count: number) => void;
+  onPendingUploadsChange?: (count: number, failed: number) => void;
   /** The document did not fit the schema (a newer app wrote it): the editor must stop writing. */
   onContentError?: (disableCollaboration: () => void) => void;
   /**

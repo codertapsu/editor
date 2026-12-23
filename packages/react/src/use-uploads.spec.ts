@@ -2271,22 +2271,23 @@ describe('uploads in the editor', () => {
     // Picked together: on their way at once, and the host told once.
     expect(handle.pendingUploads()).toBe(4);
     await until(() => asked.length === 4);
-    expect(told.mock.calls).toEqual([[4]]);
+    expect(told.mock.calls).toEqual([[4, 0]]);
 
     // A failed one waits for Retry or Remove: still on its way.
     askedFor('1.png').reject(new Error('offline'));
     askedFor('4.png').reject(new Error('offline'));
     await until(() => cards().filter((card) => card.dataset['phase'] === 'failed').length === 2);
     expect(handle.pendingUploads()).toBe(4);
+    await until(() => told.mock.lastCall?.[1] === 2);
 
     // Called off, then one in.
     action(cards()[1]!, 'cancel').click();
     expect(handle.pendingUploads()).toBe(3);
-    await until(() => told.mock.calls.length === 2);
+    await until(() => told.mock.lastCall?.[0] === 3);
     askedFor('3.png').resolve('https://example.com/3.png');
     await until(() => cards().length === 2);
     expect(handle.pendingUploads()).toBe(2);
-    await until(() => told.mock.calls.length === 3);
+    await until(() => told.mock.lastCall?.[0] === 2);
 
     // Sent again, it is still on its way until it is in; the other one removed.
     action(cards()[0]!, 'retry').click();
@@ -2295,13 +2296,22 @@ describe('uploads in the editor', () => {
     asked[4]!.resolve('https://example.com/1.png');
     await until(() => cards().length === 1);
     expect(handle.pendingUploads()).toBe(1);
-    await until(() => told.mock.calls.length === 4);
+    await until(() => told.mock.lastCall?.[0] === 1);
     action(cards()[0]!, 'remove').click();
     expect(handle.pendingUploads()).toBe(0);
-    await until(() => told.mock.calls.length === 5);
+    await until(() => told.mock.lastCall?.[0] === 0);
     await pause(20);
 
-    expect(told.mock.calls).toEqual([[4], [3], [2], [1], [0]]);
+    // Each with how many of them failed: the two that failed together, told once.
+    expect(told.mock.calls).toEqual([
+      [4, 0],
+      [4, 2],
+      [3, 2],
+      [2, 2],
+      [2, 1],
+      [1, 1],
+      [0, 0],
+    ]);
     expect(blocks(handle.getJSON())).toEqual([
       'p:Một',
       'p:Hai',
@@ -2314,6 +2324,33 @@ describe('uploads in the editor', () => {
       [1, 2],
       [2, 1],
     ]);
+  });
+
+  it('tells the host of a failure, and of a Retry, though as many files are on their way', async () => {
+    const told = vi.fn();
+    const handle = await mount({ host: { upload }, defaultValue: TWO_LINES, onPendingUploadsChange: told });
+    tiptap().commands.setTextSelection(endOf('Hai'));
+    fire(tiptap().view.dom, 'paste', { clipboardData: transfer([file('1.png', 'image/png')]) });
+    await until(() => asked.length === 1);
+    expect(told.mock.calls).toEqual([[1, 0]]);
+
+    asked[0]!.reject(new Error('offline'));
+    await until(() => told.mock.calls.length === 2);
+    expect(told.mock.lastCall).toEqual([1, 1]);
+
+    action(cards()[0]!, 'retry').click();
+    await until(() => told.mock.calls.length === 3);
+    expect(told.mock.lastCall).toEqual([1, 0]);
+
+    // Failed once more, then removed.
+    await until(() => asked.length === 2);
+    asked[1]!.reject(new Error('offline'));
+    await until(() => told.mock.calls.length === 4);
+    expect(told.mock.lastCall).toEqual([1, 1]);
+    action(cards()[0]!, 'remove').click();
+    await until(() => told.mock.calls.length === 5);
+    expect(told.mock.lastCall).toEqual([0, 0]);
+    expect(handle.pendingUploads()).toBe(0);
   });
 
   it('counts files from the moment their place is held, while what sends them loads', async () => {
@@ -2331,7 +2368,7 @@ describe('uploads in the editor', () => {
     // No card yet, and no upload asked for: on their way all the same.
     expect(handle.pendingUploads()).toBe(2);
     await until(() => told.mock.calls.length === 1);
-    expect([cards(), asked, told.mock.calls]).toEqual([[], [], [[2]]]);
+    expect([cards(), asked, told.mock.calls]).toEqual([[], [], [[2, 0]]]);
 
     load();
     await until(() => asked.length === 2);
@@ -2344,7 +2381,11 @@ describe('uploads in the editor', () => {
     await until(() => cards().length === 0);
     await until(() => told.mock.calls.length === 3);
 
-    expect(told.mock.calls).toEqual([[2], [1], [0]]);
+    expect(told.mock.calls).toEqual([
+      [2, 0],
+      [1, 0],
+      [0, 0],
+    ]);
     expect(handle.pendingUploads()).toBe(0);
   });
 
@@ -2375,7 +2416,12 @@ describe('uploads in the editor', () => {
     expect(handle.pendingUploads()).toBe(0);
     await until(() => told.mock.calls.length === 4);
 
-    expect(told.mock.calls).toEqual([[1], [0], [2], [0]]);
+    expect(told.mock.calls).toEqual([
+      [1, 0],
+      [0, 0],
+      [2, 0],
+      [0, 0],
+    ]);
     expect([cards(), asked]).toEqual([[], []]);
   });
 
@@ -2409,7 +2455,12 @@ describe('uploads in the editor', () => {
     await until(() => cards().length === 0);
     await until(() => told.mock.lastCall?.[0] === 0);
 
-    expect(told.mock.calls).toEqual([[4], [2], [1], [0]]);
+    expect(told.mock.calls).toEqual([
+      [4, 0],
+      [2, 0],
+      [1, 0],
+      [0, 0],
+    ]);
   });
 
   it('counts a replacement until it is in, or not', async () => {
@@ -2440,7 +2491,12 @@ describe('uploads in the editor', () => {
     expect(handle.pendingUploads()).toBe(0);
     await until(() => told.mock.calls.length === 4);
 
-    expect(told.mock.calls).toEqual([[1], [0], [1], [0]]);
+    expect(told.mock.calls).toEqual([
+      [1, 0],
+      [0, 0],
+      [1, 0],
+      [0, 0],
+    ]);
     expect(blocks(handle.getJSON()).filter((block) => block !== 'p:')).toEqual(['image:https://example.com/new.png']);
   });
 
@@ -2478,7 +2534,14 @@ describe('uploads in the editor', () => {
     await until(() => handle.pendingUploads() === 0);
     await until(() => told.mock.lastCall?.[0] === 0);
 
-    expect(told.mock.calls).toEqual([[2], [0], [3], [2], [1], [0]]);
+    expect(told.mock.calls).toEqual([
+      [2, 0],
+      [0, 0],
+      [3, 0],
+      [2, 0],
+      [1, 0],
+      [0, 0],
+    ]);
     expect(blocks(handle.getJSON())).toEqual([
       'p:Trước',
       'carousel',
@@ -2572,12 +2635,17 @@ describe('uploads in the editor', () => {
     askedFor('1.png').reject(new Error('offline'));
     await until(() => cards()[0]?.dataset['phase'] === 'failed');
     expect(handle.pendingUploads()).toBe(2);
+    await until(() => told.mock.calls.length === 2);
 
     mounted!.destroy();
     mounted = null;
     expect(handle.pendingUploads()).toBe(0);
-    await until(() => told.mock.calls.length === 2);
-    expect(told.mock.calls).toEqual([[2], [0]]);
+    await until(() => told.mock.calls.length === 3);
+    expect(told.mock.calls).toEqual([
+      [2, 0],
+      [2, 1],
+      [0, 0],
+    ]);
 
     // An editor nothing was uploaded in, taken out: nothing to tell.
     const quiet = vi.fn();
