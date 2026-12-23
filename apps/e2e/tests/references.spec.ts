@@ -70,6 +70,49 @@ test('"#" lists tasks once a letter follows it; "# " still makes a heading', asy
   await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveText('Write the release notes');
 });
 
+test('"#" says that it could not search with no connection, and lists again once there is one', async ({
+  page,
+  context,
+  press,
+  phone,
+}) => {
+  const tasks = page.getByRole('listbox', { name: 'Link a task' });
+  const failed = "Couldn't search right now. Check your connection.";
+  const line = page.locator('.zre-suggest');
+  await newLineAfter(lastHeading(page), press);
+  await page.keyboard.type('See #re');
+  await expect(tasks.getByRole('option').first()).toBeVisible();
+  const list = await line.boundingBox();
+
+  await context.setOffline(true);
+  await page.keyboard.type('l');
+  await expect(line).toHaveText(failed);
+  // Where the list was: by the words typed with a mouse, over the dock on a phone.
+  await expect(line).toBeInViewport({ ratio: 1 });
+  expect((await line.boundingBox())?.x).toBeCloseTo(list?.x ?? -1, 0);
+  if (!phone) {
+    const words = await documentEditor(page).locator('p', { hasText: 'See #rel' }).boundingBox();
+    const box = await line.boundingBox();
+    const [above, below] = [
+      (words?.y ?? 0) - ((box?.y ?? 0) + (box?.height ?? 0)),
+      (box?.y ?? 0) - ((words?.y ?? 0) + (words?.height ?? 0)),
+    ];
+    expect(Math.max(above, below)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(above, below)).toBeLessThan(24);
+  }
+  await expect(page.getByRole('status').filter({ hasText: failed })).toHaveCount(1);
+  await expect(tasks).toHaveCount(0);
+
+  await context.setOffline(false);
+  await page.keyboard.type('e');
+  await expect(tasks.getByRole('option', { name: /Write the release notes/ })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: failed })).toHaveCount(0);
+
+  // Something it searched for and did not find is not that: no line, no list.
+  await page.keyboard.type('zz');
+  await expect(line).toHaveCount(0);
+});
+
 test('a task the reader cannot see reads "No access", and keeps the label it was stored with', async ({
   page,
   press,

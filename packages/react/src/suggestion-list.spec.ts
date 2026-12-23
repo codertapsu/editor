@@ -67,6 +67,47 @@ describe('the suggestion list, drawn from a chunk of its own', () => {
     expect(editor.view.dom.hasAttribute('aria-controls')).toBe(false);
   });
 
+  it('says that "#" could not search in place of a list, to the eye and to a screen reader', async () => {
+    const search = vi.fn().mockRejectedValue(new Error('offline'));
+    mounted = mountEditor(element, {
+      profile: 'note',
+      host: { references: { task: { search } } },
+      defaultValue: { type: 'doc', content: [{ type: 'paragraph' }] },
+    });
+    await until(() => mounted?.handle != null);
+    const editor = editorOf();
+    // There, and empty, as the editor is: a status that comes with its words may go unheard.
+    const status = element.querySelector('.zre > .zre-visually-hidden[role="status"]');
+    expect(status?.textContent).toBe('');
+
+    editor.commands.focus('end');
+    editor.commands.insertContent('#abc');
+    const failed = "Couldn't search right now. Check your connection.";
+    await until(() => document.querySelector('.zre-suggest')?.textContent === failed);
+    expect(element.contains(status)).toBe(true);
+    expect(status?.textContent).toBe(failed);
+    // Said once, and no list of choices for the text to point at.
+    expect(document.querySelector('.zre-suggest')?.getAttribute('aria-hidden')).toBe('true');
+    expect(list()).toBeNull();
+    expect(editor.view.dom.hasAttribute('aria-controls')).toBe(false);
+    expect(editor.view.dom.hasAttribute('aria-activedescendant')).toBe(false);
+
+    // Enter is the editor's: a new line, and the text as typed.
+    enter();
+    expect(editor.getJSON().content).toHaveLength(2);
+    expect(editor.getText()).toContain('#abc');
+    await until(() => document.querySelector('.zre-suggest') === null);
+    expect(status?.textContent).toBe('');
+
+    // Not said to someone who has gone on to something else before the search failed.
+    editor.view.dom.blur();
+    editor.commands.insertContent('#xyz');
+    await until(() => search.mock.calls.length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.querySelector('.zre-suggest')).toBeNull();
+    expect(status?.textContent).toBe('');
+  });
+
   it('gives Enter back to the editor once its list hides, even with its menu open again', async () => {
     mounted = mountEditor(element, {
       profile: 'note',

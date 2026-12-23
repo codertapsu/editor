@@ -19,7 +19,7 @@ const noticeButton = (page: Page, phone: boolean, name: string): Locator =>
 test('a comment box keeps what is typed until it is sent, across reloads', async ({ page, press }) => {
   const composer = page.getByTestId('composer');
   const box = composer.getByRole('textbox', { name: 'Comment' });
-  const notice = composer.getByRole('status');
+  const notice = composer.locator('.zre__notice');
 
   await press(box);
   await page.keyboard.type('Chưa gửi');
@@ -43,7 +43,7 @@ test('a comment box keeps what is typed until it is sent, across reloads', async
 test('a draft that came back can be discarded', async ({ page, press, phone }) => {
   const composer = page.getByTestId('composer');
   const box = composer.getByRole('textbox', { name: 'Comment' });
-  const notice = composer.getByRole('status');
+  const notice = composer.locator('.zre__notice');
 
   await press(box);
   await page.keyboard.type('Bản nháp');

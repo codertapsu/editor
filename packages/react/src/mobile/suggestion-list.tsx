@@ -45,15 +45,19 @@ interface SuggestionListProps {
  * and its active option (aria-activedescendant), and arrows and Enter work
  * from there. A press keeps focus; the CLICK selects, so a finger that starts
  * scrolling the list never picks one by accident.
+ *
+ * Where "#" or "[[" could not search, a line says so in the list's place, for
+ * the eye: a screen reader hears it from the editor's own status
+ * (SearchFailed).
  */
 export function SuggestionList({ id, menu, placement, dockCover, translate: t }: SuggestionListProps) {
   const state = useStore(menu);
-  const listRef = useRef<HTMLUListElement | null>(null);
+  const listRef = useRef<HTMLElement | null>(null);
   const onKeyboard = placement === 'keyboard';
   const atCaret = placement === 'caret' && state.open ? state.rect : null;
   // One callback while the placement holds: on the keyboard, the list follows it.
   const attach = useCallback(
-    (element: HTMLUListElement | null) => {
+    (element: HTMLElement | null) => {
       listRef.current = element;
       const stop = onKeyboard ? followKeyboard(element) : undefined;
 
@@ -106,12 +110,16 @@ export function SuggestionList({ id, menu, placement, dockCover, translate: t }:
     return null;
   }
 
+  const { failed } = state;
+  // The line that the search failed takes the list's own place, in the same
+  // element: it stands where the list stood.
   const list = (
     <ul
       id={id}
       ref={attach}
       className={`zre-suggest zre-suggest--${placement}`}
-      role="listbox"
+      role={failed ? 'presentation' : 'listbox'}
+      aria-hidden={failed ? true : undefined}
       aria-label={
         state.kind === 'emoji'
           ? t('rich-editor.emoji', 'Emoji')
@@ -125,6 +133,11 @@ export function SuggestionList({ id, menu, placement, dockCover, translate: t }:
       }
       aria-busy={state.loading || undefined}
       style={{ '--zre-dock-cover': `${dockCover}px` } as CSSProperties}>
+      {failed && (
+        <li className="zre-suggest__loading">
+          {t('rich-editor.reference-failed', "Couldn't search right now. Check your connection.")}
+        </li>
+      )}
       {state.loading && state.kind === 'emoji' && (
         <li className="zre-suggest__loading" role="presentation">
           {t('rich-editor.emoji-loading', 'Loading emoji…')}

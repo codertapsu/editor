@@ -12,7 +12,7 @@ import { chipFits } from './chip-fits.js';
 import { CHIP_ICONS } from './chip-view.js';
 import { SAFE_INSERT } from './safe-insert.js';
 import type { Store } from './store.js';
-import { closeSuggestion, suggestionKeyDown } from './suggestion-menu.js';
+import { closeSuggestion, SUGGESTION_CLOSED, suggestionKeyDown } from './suggestion-menu.js';
 import { startsSuggestion } from './suggestion-start.js';
 
 /** At most this many in the list, as "@" lists: it must fit above the keyboard. */
@@ -111,7 +111,9 @@ interface ReferenceSuggestionOptions {
  * answers, it takes no pick until the answer comes, and Enter is the
  * editor's: a pick would put the chip in place of those words too. A query
  * that finds nothing closes it and leaves the text, and Enter, to the
- * editor. Words typed on after a query that found nothing are not asked
+ * editor. One that fails, with no connection say, leaves both too, and a
+ * quiet line says so where the list would be, since "nothing found" would
+ * not be true; the next letter asks again. Words typed on after a query that found nothing are not asked
  * about: "#1 is the plan", typed on, is one search, not one a word; a longer
  * word is, since a host may need more of it to find anything.
  *
@@ -132,6 +134,8 @@ export function createReferenceSuggestion({
   // The last query that found nothing, while the trigger stays: words typed
   // on after it find nothing either, and are not asked about.
   let fruitless: string | null = null;
+  // The last search failed, rather than found nothing.
+  let failed = false;
 
   const pick =
     (props: SuggestionProps<ReferenceItem, ReferenceItem>) =>
@@ -147,7 +151,7 @@ export function createReferenceSuggestion({
     if (props.loading) {
       // What shows stays, a pick taking the query as it is now: none once a
       // word has been typed past what it answers, which a pick would take.
-      if (current.open && current.kind === kind) {
+      if (current.open && current.kind === kind && !current.failed) {
         const moved = wordsIn(referenceQuery(kind, props.query) ?? '') > wordsIn(answers);
         menu.set({ ...current, loading: moved, rect: props.clientRect ?? null, select: moved ? null : pick(props) });
       }
@@ -155,7 +159,12 @@ export function createReferenceSuggestion({
       return;
     }
     if (props.items.length === 0) {
-      closeSuggestion(menu, kind);
+      // "[[" alone, which nobody may mean as a link yet, says nothing.
+      if (failed && referenceQuery(kind, props.query)) {
+        menu.set({ ...SUGGESTION_CLOSED, open: true, kind, failed: true, rect: props.clientRect ?? null });
+      } else {
+        closeSuggestion(menu, kind);
+      }
 
       return;
     }
@@ -181,6 +190,7 @@ export function createReferenceSuggestion({
     shown = new Map();
     answers = '';
     fruitless = null;
+    failed = false;
   };
 
   return Extension.create({
@@ -214,9 +224,13 @@ export function createReferenceSuggestion({
             try {
               found = readReferenceItems(await source.search(wanted, { signal }));
             } catch {
-              // A failed search is not an empty one: the next letter asks again.
+              // A failed search is not an empty one: it is said, and the next letter
+              // asks again. One a newer search aborted has not failed.
+              failed ||= !signal.aborted;
+
               return [];
             }
+            failed &&= signal.aborted;
             if (found.length === 0 && wanted && !signal.aborted) {
               fruitless = wanted;
             }

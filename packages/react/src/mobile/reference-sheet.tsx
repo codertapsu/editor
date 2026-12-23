@@ -56,7 +56,8 @@ function initialOf(name: string): string {
  * (its recent items) as it opens, then what it finds once typing pauses,
  * each newer search aborting the one before. The list keeps what it shows
  * until the next answer, and "Nothing found" is said once a search for
- * something typed found nothing. A tap on a result, or Enter for the first,
+ * something typed found nothing. One that failed, with no connection say,
+ * says that instead, also as the sheet opens: typing on asks again. A tap on a result, or Enter for the first,
  * chooses it.
  *
  * A modal dialog on SheetShell, riding the keyboard as the link sheet does:
@@ -66,7 +67,8 @@ function initialOf(name: string): string {
 export function ReferenceSheet({ request, container, onChoose, onClose, translate: t }: ReferenceSheetProps) {
   const [query, setQuery] = useState('');
   // The last answer, and what it was for: kept on screen until the next one.
-  const [found, setFound] = useState<{ query: string; results: SheetResult[] } | null>(null);
+  // Null results: that search failed.
+  const [found, setFound] = useState<{ query: string; results: SheetResult[] | null } | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const ids = useId();
 
@@ -77,19 +79,18 @@ export function ReferenceSheet({ request, container, onChoose, onClose, translat
   }, []);
 
   // Nothing typed is asked at once (as it opens, or once the field is
-  // cleared); anything else once typing pauses. A search that fails finds
-  // nothing, as far as the list goes.
+  // cleared); anything else once typing pauses.
   useEffect(() => {
     const wanted = query.trim();
     const controller = new AbortController();
-    const answer = (results: SheetResult[]) => {
+    const answer = (results: SheetResult[] | null) => {
       if (!controller.signal.aborted) {
         setFound({ query: wanted, results });
       }
     };
     const timer = setTimeout(
       () => {
-        request.search(wanted, controller.signal).then(answer, () => answer([]));
+        request.search(wanted, controller.signal).then(answer, () => answer(null));
       },
       wanted ? SHEET_SEARCH_DELAY_MS : 0,
     );
@@ -101,6 +102,7 @@ export function ReferenceSheet({ request, container, onChoose, onClose, translat
   }, [query, request]);
 
   const results = found?.results ?? [];
+  const failed = found !== null && found.results === null;
   const nothing = found !== null && found.query !== '' && results.length === 0;
 
   // Enter takes the first result; not while a keyboard is composing, where it commits the word.
@@ -163,7 +165,11 @@ export function ReferenceSheet({ request, container, onChoose, onClose, translat
       </div>
       {/* Always in the sheet, so a screen reader hears it as a search empties the list. */}
       <p className="zre-reference-sheet__empty" role="status">
-        {nothing ? t('rich-editor.reference-none', 'Nothing found') : null}
+        {failed
+          ? t('rich-editor.reference-failed', "Couldn't search right now. Check your connection.")
+          : nothing
+            ? t('rich-editor.reference-none', 'Nothing found')
+            : null}
       </p>
     </SheetShell>
   );

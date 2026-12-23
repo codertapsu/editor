@@ -13,6 +13,12 @@ export interface SuggestionMenu {
    * or "[[", once a word has been typed past what the list shows.
    */
   loading: boolean;
+  /**
+   * "#" or "[[" could not search: a quiet line says so in place of choices,
+   * and takes no key but Escape. Not the same as finding nothing, which
+   * closes the list.
+   */
+  failed?: boolean;
   items: SuggestionItem[];
   index: number;
   select: ((item: SuggestionItem) => void) | null;

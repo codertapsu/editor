@@ -290,7 +290,9 @@ const tasks: ReferenceProvider = {
   days, read in the editor's language by editor-core's `parseDateQuery`: "@mai" is a name, and
   tomorrow in Vietnamese, so the person comes first and the day after. The reading of days
   (editor-core's `./date-query`) loads with the list's own code, never in the first load. A list asks
-  `search` once typing pauses (about 200 ms), and a newer query aborts the request before.
+  `search` once typing pauses (about 200 ms), and a newer query aborts the request before. An empty
+  answer closes the list. Reject when the search could not be made, with no connection say: a quiet
+  line says so in the list's place, and typing on asks again.
 - **Without a trigger.** "Link a task" and "Link a note" in the "+" sheet, and on a desktop among the
   "/" items, open the same search in a sheet; "Date" opens the browser's own date picker. The chip
   goes in where the caret was, followed through whatever changed meanwhile, and only while the editor

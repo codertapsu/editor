@@ -478,6 +478,7 @@ export const EN = {
   'rich-editor.reference-search-task': 'Search tasks',
   'rich-editor.reference-search-note': 'Search notes',
   'rich-editor.reference-none': 'Nothing found',
+  'rich-editor.reference-failed': "Couldn't search right now. Check your connection.",
   'rich-editor.insert-date': 'Date',
   'rich-editor.insert-date-hint': 'Picks a day from the calendar',
   'rich-editor.chip-options': '{{ name }}: options',

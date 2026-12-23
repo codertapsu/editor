@@ -91,6 +91,10 @@ function madeUpProvider(items: readonly Made[], path: 'tasks' | 'notes'): Refere
     parseUrl: (url) => address.exec(url)?.[1] ?? null,
     search: async (query, { signal }) => {
       await pause(150, signal);
+      // Nothing here needs a connection, but an app's search does: with none, this one fails as it would.
+      if (!navigator.onLine) {
+        throw new TypeError('Failed to fetch');
+      }
       const words = folded(query).split(/\s+/).filter(Boolean);
       return items
         .filter((item) => words.every((word) => folded(`${item.label} ${item.detail ?? ''} ${item.id}`).includes(word)))

@@ -246,6 +246,26 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
     expect(editor.state.selection.from).toBe(11);
   });
 
+  it('says that it could not search, as it opens too, and never that nothing was found then', async () => {
+    const notes = fakeProvider(NOTES);
+    const search = vi.fn(notes.provider.search).mockRejectedValueOnce(new Error('offline'));
+    await mount([p(text('Đọc '), chip('note', 'n-1', 'Meeting notes'))], { references: { note: { search } } });
+    await change(chips()[0]);
+    const failed = "Couldn't search right now. Check your connection.";
+    await until(() => said() === failed);
+    expect(results()).toHaveLength(0);
+
+    typeInto(field()!, 'launch');
+    await until(() => results().length === 1);
+    expect(said()).toBe('');
+
+    // What it showed goes with the search that failed: it answers something else.
+    search.mockRejectedValueOnce(new Error('offline'));
+    typeInto(field()!, 'launches');
+    await until(() => said() === failed);
+    expect(results()).toHaveLength(0);
+  });
+
   it('searches once typing pauses, aborting the search before; says when nothing is found; Enter takes the first', async () => {
     const notes = fakeProvider(NOTES);
     await mount([p(text('Đọc '), chip('note', 'n-1', 'Meeting notes'))], { references: { note: notes.provider } });

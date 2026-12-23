@@ -76,6 +76,8 @@ export function closeSuggestion(menu: Store<SuggestionMenu>, kind: SuggestionMen
 /**
  * A physical keyboard in the open list of `kind`: the arrows move the
  * highlight, Enter picks, Escape closes. True when the key was the list's.
+ * A line in its place, that the search failed, has nothing to choose, and
+ * takes none (Escape still puts it away: Tiptap's own doing).
  * Never mid-composition, and on a phone the list is tapped; nor while this
  * editor names no drawn list (markSuggestionListDrawn): its code on its way
  * still, failed to load, or in but not drawn here yet, or the list hidden,
@@ -88,7 +90,14 @@ export function suggestionKeyDown(
   kind: SuggestionMenu['kind'],
 ): boolean {
   const current = menu.get();
-  if (!current.open || current.kind !== kind || current.loading || event.isComposing || !drawnLists.has(menu)) {
+  if (
+    !current.open ||
+    current.kind !== kind ||
+    current.loading ||
+    current.failed ||
+    event.isComposing ||
+    !drawnLists.has(menu)
+  ) {
     return false;
   }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

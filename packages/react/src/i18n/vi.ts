@@ -415,6 +415,7 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.reference-search-task': 'Tìm nhiệm vụ',
   'rich-editor.reference-search-note': 'Tìm ghi chú',
   'rich-editor.reference-none': 'Không tìm thấy',
+  'rich-editor.reference-failed': 'Không tìm được lúc này. Hãy kiểm tra kết nối.',
   'rich-editor.insert-date': 'Ngày',
   'rich-editor.insert-date-hint': 'Chọn một ngày trên lịch',
   'rich-editor.chip-options': '{{ name }}: tuỳ chọn',

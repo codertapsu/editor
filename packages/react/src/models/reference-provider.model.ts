@@ -13,7 +13,9 @@ export interface ReferenceProvider {
    * aborts once a newer query replaces this one. After a query that finds
    * nothing, more words typed on after it ("#12 is fixed" after "#12") are
    * not asked about, while a longer word is, for a search that needs more
-   * of one.
+   * of one. Reject where it could not be made (no connection, a server that
+   * is down): the editor says that it could not search, which an empty
+   * answer would hide, and typing on asks again.
    */
   search(query: string, options: { signal: AbortSignal }): Promise<ReferenceItem[]>;
   /**

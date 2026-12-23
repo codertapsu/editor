@@ -119,6 +119,7 @@ import { useAi } from './use-ai.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
 import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
+import { SearchFailed } from './search-failed.js';
 import { focusFree } from './focus-free.js';
 import { useFind } from './use-find.js';
 import { useDraft } from './use-draft.js';
@@ -967,16 +968,17 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     }
     const dom = editor.view.dom;
     const sync = () => {
-      const { open, index } = menu.get();
-      const named = open && listDrawn;
-      if (named) {
+      const { open, failed, index } = menu.get();
+      const drawn = open && listDrawn;
+      // A line that says the search failed is no list to name: a status says it.
+      if (drawn && !failed) {
         dom.setAttribute('aria-controls', listId);
         dom.setAttribute('aria-activedescendant', suggestionOptionId(listId, index));
       } else {
         dom.removeAttribute('aria-controls');
         dom.removeAttribute('aria-activedescendant');
       }
-      markSuggestionListDrawn(menu, named);
+      markSuggestionListDrawn(menu, drawn);
     };
     sync();
     const stop = menu.subscribe(sync);
@@ -2076,6 +2078,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           />
         )}
       </div>
+      <SearchFailed menu={menu} drawn={listDrawn} translate={t} />
       {/* After the notices: Tab reaches a notice's button right after the text, then the outline. */}
       {outline.panel && outline.views && (
         <outline.views.OutlinePanel

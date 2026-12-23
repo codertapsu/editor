@@ -261,18 +261,66 @@ describe('the "#" and "[[" lists', () => {
       expect(shown()).toEqual(['Sửa lỗi đăng nhập']);
     });
 
-    it('closes when a search fails, and the next letter asks again', async () => {
+    it('says so when a search fails, with nothing to choose, and the next letter asks again', async () => {
       tasks.mockRejectedValueOnce(new Error('offline'));
       create([p()]);
       toEnd();
       type('#s');
       await settle();
-      expect(menu.get().open).toBe(false);
+      expect(menu.get()).toMatchObject({ open: true, kind: 'task', failed: true, items: [], loading: false });
+      // The keys stay the editor's: Enter is a new line.
+      expect(press('ArrowDown')).toBe(true);
+      expect(menu.get().index).toBe(0);
 
       type('ử');
+      // What was said stays until the next answer: no flicker between letters.
+      expect(menu.get().failed).toBe(true);
       await settle();
       expect(tasks).toHaveBeenCalledTimes(2);
+      expect(menu.get().failed).toBeFalsy();
       expect(shown()).toEqual(['Sửa lỗi đăng nhập']);
+    });
+
+    it('puts that line away with Escape, as it does the list', async () => {
+      tasks.mockRejectedValue(new Error('offline'));
+      create([p()]);
+      toEnd();
+      type('#s');
+      await settle();
+      expect(menu.get().failed).toBe(true);
+
+      // Taken, so that it closes nothing else, a dialog say.
+      expect(press('Escape')).toBe(false);
+      expect(menu.get().open).toBe(false);
+    });
+
+    it('takes that line away once a search finds nothing', async () => {
+      tasks.mockRejectedValueOnce(new Error('offline'));
+      create([p()]);
+      toEnd();
+      type('#q');
+      await settle();
+      expect(menu.get().failed).toBe(true);
+
+      type('q');
+      await settle();
+      expect(tasks).toHaveBeenCalledTimes(2);
+      expect(menu.get().open).toBe(false);
+    });
+
+    it('never takes a search a newer one replaced for a failed one', async () => {
+      const waiting: { reject: (error: Error) => void }[] = [];
+      tasks.mockImplementationOnce(() => new Promise((_resolve, reject) => waiting.push({ reject })));
+      create([p()]);
+      toEnd();
+      type('#s');
+      await settle();
+      tasks.mockResolvedValue([]);
+      type('ử');
+      waiting[0]?.reject(new DOMException('Aborted', 'AbortError'));
+      await settle();
+
+      expect(menu.get().open).toBe(false);
     });
 
     it('waits for typing to pause before it asks, once for the whole word', async () => {
@@ -415,6 +463,20 @@ describe('the "#" and "[[" lists', () => {
       expect(notes.mock.calls.at(-1)?.[0]).toBe('kế hoạch');
       expect(shown()).toEqual(['Kế hoạch quý']);
       expect(tasks).not.toHaveBeenCalled();
+    });
+
+    it('says that a search failed only once something was typed after "[["', async () => {
+      notes.mockRejectedValue(new Error('offline'));
+      create([p()]);
+      toEnd();
+      type('[[');
+      await settle();
+      expect(notes).toHaveBeenCalledTimes(1);
+      expect(menu.get().open).toBe(false);
+
+      type('K');
+      await settle();
+      expect(menu.get()).toMatchObject({ open: true, kind: 'note', failed: true });
     });
 
     it('searches a name typed whole without its closing brackets, and inserts the note', async () => {
