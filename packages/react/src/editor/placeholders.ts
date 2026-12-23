@@ -1,4 +1,6 @@
+import { isNodeEmpty } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
+import { Plugin } from '@tiptap/pm/state';
 
 /** The words each empty title shows, and the note's own. */
 interface PlaceholderWords {
@@ -10,6 +12,17 @@ interface PlaceholderWords {
 /** Which words a node shows while empty: a step's title, a section's, or the note's own. */
 const wordsFor = (type: string): keyof PlaceholderWords =>
   type === 'stepTitle' ? 'stepTitle' : type === 'detailsSummary' ? 'detailsTitle' : 'empty';
+
+/**
+ * Marks the editor's own element while all of its text is empty
+ * (`data-empty`), from the text as it is now: the note's own words show only
+ * then. Tiptap's `is-editor-empty` asks the editor instead, which still holds
+ * the text from before the change: a text emptied at one go, as a sent
+ * comment is, would show none until the caret moved.
+ */
+const emptyText = new Plugin({
+  props: { attributes: ({ doc }): Record<string, string> => (isNodeEmpty(doc) ? { 'data-empty': '' } : {}) },
+});
 
 /**
  * The editor's placeholders: a step's or a section's empty title says what
@@ -25,8 +38,18 @@ const wordsFor = (type: string): keyof PlaceholderWords =>
  * the shared one: the change is gone for everyone (tabs-collab.spec.ts).
  */
 export function placeholders(words: () => PlaceholderWords) {
-  return Placeholder.configure({
+  return Placeholder.extend({
+    addProseMirrorPlugins() {
+      return [...(this.parent?.() ?? []), emptyText];
+    },
+  }).configure({
     includeChildren: true,
+    // Worked out whether or not the editor takes edits, and shown only while it
+    // does (editor.scss). Tiptap works them out as the editor is made, then as
+    // the document or the selection changes, never as the editor opens: one
+    // made before it takes edits (`ready`, `readOnly`) would show none until
+    // something was typed.
+    showOnlyWhenEditable: false,
     placeholder: ({ node }) => words()[wordsFor(node.type.name)],
   });
 }

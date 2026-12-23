@@ -59,6 +59,26 @@ export async function caretAtEnd(block: Locator, press: Press): Promise<void> {
   });
 }
 
+/**
+ * Selects all of `block`, once the caret is in it: no keyboard does it on every device, since an
+ * iPhone on another system than a Mac takes other keys.
+ */
+export async function selectAllOf(block: Locator): Promise<void> {
+  await block.evaluate(async (element) => {
+    // The editor reads the new selection on the selectionchange.
+    const read = new Promise((resolve) => {
+      document.addEventListener('selectionchange', resolve, { once: true });
+      setTimeout(resolve, 500);
+    });
+    const selection = getSelection();
+    selection?.removeAllRanges();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    selection?.addRange(range);
+    await read;
+  });
+}
+
 /** The text of `element` as its writer sees it, without other people's carets and their names. */
 export const ownText = (element: Locator): Promise<string | null> =>
   element.evaluate((node) => {

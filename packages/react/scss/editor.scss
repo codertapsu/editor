@@ -310,7 +310,10 @@ $host: ".zre-host" !default;
     }
   }
 
-  p.is-editor-empty:first-child::before {
+  // What goes in an empty place (the Placeholder's words) is there whether or
+  // not the editor takes edits (editor/placeholders.ts), and shows while it
+  // does. `:where` adds no weight a host's own rule would have to beat.
+  &:where([contenteditable="true"][data-empty]) p.is-empty:first-child::before {
     content: attr(data-placeholder);
     float: left;
     height: 0;
@@ -554,7 +557,7 @@ $host: ".zre-host" !default;
   @include blocks.steps('ol[data-type="steps"]', 'li[data-type="step"]', 'p[data-type="step-title"]');
 
   // A step's empty title says what goes there (the Placeholder's text).
-  p[data-type="step-title"].is-empty::before {
+  &:where([contenteditable="true"]) p[data-type="step-title"].is-empty::before {
     content: attr(data-placeholder);
     float: left;
     height: 0;
@@ -1060,7 +1063,7 @@ $host: ".zre-host" !default;
   }
 
   // An empty title says what goes there (the Placeholder's text), as a step's does.
-  summary.is-empty::before {
+  &:where([contenteditable="true"]) summary.is-empty::before {
     content: attr(data-placeholder);
     float: left;
     height: 0;
