@@ -171,6 +171,72 @@ describe('templates, from "+" and "/"', () => {
     await until(() => templateSheet() !== null);
   };
 
+  describe('the links of a preview', () => {
+    const LINKS = doc(
+      {
+        type: 'paragraph',
+        content: [{ ...text('The plan'), marks: [{ type: 'link', attrs: { href: 'https://example.com/plan' } }] }],
+      },
+      { type: 'file', attrs: { src: 'https://cdn.example.com/a.pdf', name: 'Kế hoạch: quý 1.pdf', format: 'pdf' } },
+      { type: 'embed', attrs: { provider: 'youtube', providerId: 'dQw4w9WgXcQ', url: 'https://youtu.be/dQw4w9WgXcQ' } },
+    );
+    const open = async (openUrl?: EditorHost['openUrl']) => {
+      const { provider } = templatesOf(() => Promise.resolve([{ id: 'links', name: 'Links', content: LINKS }]));
+      await mount([p('Text')], { templates: provider, ...(openUrl ? { openUrl } : {}) });
+      await openTemplates();
+      await pick('links');
+
+      return Array.from(preview()?.querySelectorAll('a') ?? []);
+    };
+    /** Clicks it; whether the browser is left to open it. */
+    const click = (link: Element | undefined, held: MouseEventInit = {}) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...held });
+      // jsdom opens nothing, and says so: the test's page takes what the editor leaves.
+      const left = (last: Event) => {
+        untouched = !last.defaultPrevented;
+        last.preventDefault();
+      };
+      let untouched = false;
+      window.addEventListener('click', left, { once: true });
+      link?.dispatchEvent(event);
+
+      return untouched;
+    };
+
+    it('open the way the page opens links, a file under its name', async () => {
+      const openUrl = vi.fn();
+      const [plan, file, video] = await open(openUrl);
+
+      expect([plan, file, video].map((link) => click(link))).toEqual([false, false, false]);
+      expect(openUrl.mock.calls).toEqual([
+        ['https://example.com/plan', 'link'],
+        ['https://cdn.example.com/a.pdf', 'file', 'Kế hoạch quý 1.pdf'],
+        ['https://youtu.be/dQw4w9WgXcQ', 'link'],
+      ]);
+      // The words around them are no link, and one in the text being written is there to be written in.
+      expect(click(preview() ?? undefined)).toBe(true);
+      await insert();
+      await until(() => element.querySelector('.ProseMirror a[href="https://example.com/plan"]') !== null);
+      click(element.querySelector('.ProseMirror a[href="https://example.com/plan"]') ?? undefined);
+      expect(openUrl).toHaveBeenCalledTimes(3);
+    });
+
+    it('are the browser’s with a key held, and where the page has no way of its own', async () => {
+      const openUrl = vi.fn();
+      const [plan] = await open(openUrl);
+      for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
+        expect(click(plan, { [key]: true })).toBe(true);
+      }
+      expect(openUrl).not.toHaveBeenCalled();
+      mounted?.destroy();
+      document.body.replaceChildren(element);
+
+      const [again] = await open();
+      expect(again?.getAttribute('target')).toBe('_blank');
+      expect(click(again)).toBe(true);
+    });
+  });
+
   describe('where they are offered', () => {
     it('is a tool of notes and descriptions: a comment is written as it comes', () => {
       const offered = Object.fromEntries(

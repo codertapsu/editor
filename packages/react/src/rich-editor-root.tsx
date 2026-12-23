@@ -17,7 +17,15 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { deleteSelection } from '@tiptap/pm/commands';
 import type { Transaction } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from '@tiptap/react';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type MouseEvent as ReactMouseEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { richContentTexts } from '@codertapsu/editor-render';
 import { AddButtons } from './editor/add-buttons.js';
@@ -2076,12 +2084,31 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       refuseFiles(event.nativeEvent);
     }
   };
+  // The links of a preview (a version, a template, an answer of AI help),
+  // which its sheet draws as the read view does: they open the way the page
+  // opens links, as the editor's own do, and reach the root as stray files
+  // do. A press with a key held, and every one without a host's way, is the
+  // browser's.
+  const openPreviewLink = (event: ReactMouseEvent) => {
+    const { target } = event;
+    const link = target instanceof Element ? target.closest<HTMLAnchorElement>('.zre-sheet .zdoc a[href]') : null;
+    if (!link || !openUrl || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    if (link.classList.contains('zdoc-file')) {
+      openUrl(link.href, 'file', downloadName(link.getAttribute('download'), 'file'));
+    } else {
+      openHref(link.href);
+    }
+  };
 
   return (
     <div
       ref={outline.rootRef}
       className={`zre zre--${placement}${touch ? ' zre--touch' : ''}${outline.panel ? ' zre--outline' : ''}${dropping ? ' zre--drop' : ''}`}
       data-readonly={props.readOnly || undefined}
+      onClick={openPreviewLink}
       onDragOver={refuseStrayFiles}
       onDrop={refuseStrayFiles}>
       {placement === 'inline' && (dock ?? find.bar)}
