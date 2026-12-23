@@ -2654,8 +2654,11 @@ $host: ".zre-host" !default;
   min-height: 48px;
 }
 
+// Beside a sheet's own controls on a narrow phone it may take two lines: about as long, not one word on the second.
 .zre-sheet__title {
   flex: 1;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
 // A text button's look: Close, and a sheet's own controls beside it.
@@ -3183,9 +3186,9 @@ $host: ".zre-host" !default;
   }
 
   // Its ring is the only border: forced colors would draw one of no color too.
+  // The number keeps the text's color, which is easy to read on every theme.
   &[aria-current="date"] span {
-    border: 1px solid;
-    color: var(--ze-accent, #2563eb);
+    border: 1px solid var(--ze-accent, #2563eb);
     font-weight: 600;
   }
 
