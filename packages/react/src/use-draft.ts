@@ -15,6 +15,11 @@ import { atSchema, isBlankDoc, readEditorValue } from './rich-editor-value.js';
 
 /** A change is saved once typing pauses this long, and at once when the page hides. */
 export const DRAFT_SAVE_DELAY_MS = 800;
+/**
+ * And this long after it was made at the latest, when typing never pauses:
+ * a WebView may close the page with no event to save it on.
+ */
+export const DRAFT_SAVE_WITHIN_MS = 1500;
 
 interface DraftOptions {
   /** Read once, when the editor is built: null for no draft (a live note's editor has none). */
@@ -42,13 +47,13 @@ interface DraftState {
 
 /**
  * Keeps this editor's draft (RichEditorProps.draft), through the host's
- * storage. Each change is saved once typing pauses, and a pending one at
- * once when the page hides, goes, or takes the editor out (the host's
- * setContent reports no change, so what it loads is never a draft):
- * whatever closes it, what was typed is kept until the host calls
- * clearDraft(). The draft is offered back the first time the editor takes
- * edits, so a value the host loads first (holding `ready` back meanwhile)
- * is in by then:
+ * storage. Each change is saved once typing pauses, or DRAFT_SAVE_WITHIN_MS
+ * after it was made if it does not, and a pending one at once when the page
+ * hides, goes, or takes the editor out (the host's setContent reports no
+ * change, so what it loads is never a draft): whatever closes it, what was
+ * typed is kept until the host calls clearDraft(). The draft is offered back
+ * the first time the editor takes edits, so a value the host loads first
+ * (holding `ready` back meanwhile) is in by then:
  * - an editor that holds nothing takes it back at once, with a notice to
  *   discard it. What that notice says is about the document as it was: it
  *   ends with the next change, as a delete's Undo does (Discard would take
@@ -69,8 +74,9 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftSta
       ? { storage: options.storage, key: options.draft.key, ttlDays: draftDays(options.draft.ttlDays) }
       : null,
   );
-  // The document to save once typing pauses, and the timer that will.
-  const pending = useRef<{ doc: ProseMirrorNode; timer: ReturnType<typeof setTimeout> } | null>(null);
+  // The document to save once typing pauses, the timer that will, and when
+  // the first change it holds unsaved was made.
+  const pending = useRef<{ doc: ProseMirrorNode; timer: ReturnType<typeof setTimeout>; since: number } | null>(null);
   // Whether the draft was offered back yet, or let go of (clearDraft).
   const settled = useRef(false);
   // What the draft said last, while it shows: about the document as it was
@@ -158,10 +164,15 @@ export function useDraft(editor: Editor | null, options: DraftOptions): DraftSta
       if (offered.current) {
         offered.current.typed = true;
       }
+      const now = performance.now();
+      const since = pending.current?.since ?? now;
       if (pending.current) {
         clearTimeout(pending.current.timer);
       }
-      pending.current = { doc: editor.state.doc, timer: setTimeout(controls.flush, DRAFT_SAVE_DELAY_MS) };
+      // A pause is waited for anew after each change, but never past the
+      // first one's time: typing without a pause would keep nothing.
+      const wait = Math.min(DRAFT_SAVE_DELAY_MS, Math.max(0, since + DRAFT_SAVE_WITHIN_MS - now));
+      pending.current = { doc: editor.state.doc, timer: setTimeout(controls.flush, wait), since };
     };
     // Any change ends what the draft said, the host's included. The draft's
     // own loads come before their notice, or are followed by the next one.

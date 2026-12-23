@@ -57,10 +57,10 @@ export interface RichEditorProps {
   /**
    * Keeps what is typed on this device until it is sent, through the host's
    * storage, so a reload or a WebView closed in the background loses
-   * nothing. Each change is saved once typing pauses, and at once when the
-   * page hides or the editor is taken out. The draft comes back the first
-   * time the editor takes edits (after `ready`, so a value the host loads
-   * first is in by then):
+   * nothing. Each change is saved once typing pauses, 1.5 seconds after it
+   * was made at the latest, and at once when the page hides or the editor is
+   * taken out. The draft comes back the first time the editor takes edits
+   * (after `ready`, so a value the host loads first is in by then):
    * - an editor that holds nothing takes it back at once, with a notice to
    *   discard it, until the next change;
    * - one that holds other words offers it above the text, Restore or

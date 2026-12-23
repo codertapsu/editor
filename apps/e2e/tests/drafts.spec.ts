@@ -58,3 +58,30 @@ test('a draft that came back can be discarded', async ({ page, press, phone }) =
   await expect(box).toHaveText('');
   await expect(notice).toHaveText('');
 });
+
+test('a page closed with no event keeps the word still being composed', async ({ browserName, page, press }) => {
+  test.skip(browserName !== 'chromium', 'compositions are sent through the Chrome DevTools Protocol');
+  const box = page.getByTestId('composer').getByRole('textbox', { name: 'Comment' });
+  await press(box);
+  await box.evaluate((element) => {
+    element.dataset['composed'] = 'no';
+    element.addEventListener('compositionend', () => (element.dataset['composed'] = 'yes'));
+  });
+
+  // As Android's keyboards do: a word stays composed while it is typed, with no pause in it.
+  const cdp = await page.context().newCDPSession(page);
+  const word = 'nghiêng';
+  const start = Date.now();
+  for (let i = 0; Date.now() - start < 2500; i += 1) {
+    const text = word.slice(0, (i % word.length) + 1);
+    await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await page.waitForTimeout(100);
+  }
+  await expect(box).toHaveAttribute('data-composed', 'no');
+
+  // Another page on the same storage, the first one never told to go: as after a WebView's process ends.
+  const returned = await page.context().newPage();
+  await returned.goto(page.url());
+  await expect(returned.getByTestId('composer').getByRole('textbox', { name: 'Comment' })).toHaveText(/^n/);
+  await returned.close();
+});

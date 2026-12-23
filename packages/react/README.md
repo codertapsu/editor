@@ -240,10 +240,10 @@ to add to a slider or change in it), and leaves files pasted or dropped on it to
 ## Drafts
 
 `draft={{ key }}` keeps what is typed on this device, through the host's `storage`, so a reload or a
-WebView the system closed in the background loses nothing. A change is saved once typing pauses, and
-at once when the page hides or the editor is taken out. The next editor built with the same key offers
-the draft back the first time it takes edits, after `ready`, so a value the host loads first is in by
-then:
+WebView the system closed in the background loses nothing. A change is saved once typing pauses, 1.5
+seconds after it was made at the latest, as some WebViews close with no event at all, and at once when
+the page hides or the editor is taken out. The next editor built with the same key offers the draft
+back the first time it takes edits, after `ready`, so a value the host loads first is in by then:
 
 - an empty editor takes the draft back at once, with a notice whose button discards it (Undo brings the
   draft back). The notice ends with the next change to the document, since Discard would then take the

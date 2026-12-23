@@ -13,7 +13,7 @@ import type { EditorStorage } from './models/editor-storage.model.js';
 import type { MountedEditor } from './models/mounted-editor.model.js';
 import { mountEditor } from './mount-editor.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
-import { DRAFT_SAVE_DELAY_MS, useDraft } from './use-draft.js';
+import { DRAFT_SAVE_DELAY_MS, DRAFT_SAVE_WITHIN_MS, useDraft } from './use-draft.js';
 
 /** Waits on real timers: React schedules its commits. */
 async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
@@ -430,7 +430,11 @@ describe('drafts in the editor', () => {
     mounted = mountEditor(element, { host: { storage }, draft: { key: 'comment' } });
     const handle = await built();
 
+    const timers = vi.spyOn(globalThis, 'setTimeout');
     handle.insertContent('Một');
+    // One change waits for a pause only, not as long as nonstop typing may.
+    expect(timers.mock.calls.map(([, wait]) => wait)).toContain(DRAFT_SAVE_DELAY_MS);
+    timers.mockRestore();
     expect(kept('comment')).toBeNull();
     await until(() => kept('comment') !== null, DRAFT_SAVE_DELAY_MS + 2000);
     expect(textOf(kept('comment')?.doc)).toBe('Một');
@@ -439,6 +443,44 @@ describe('drafts in the editor', () => {
     handle.clearDraft();
     await pause(DRAFT_SAVE_DELAY_MS + 100);
     expect(kept('comment')).toBeNull();
+  });
+
+  it('saves typing that never pauses, each change a moment later at the latest', async () => {
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'nonstop' }, profile: 'comment' });
+    const handle = await built();
+    const typed: { word: string; at: number }[] = [];
+    // Well past what the timers of a busy machine run late.
+    const late = DRAFT_SAVE_WITHIN_MS + 500;
+
+    while (typed.length === 0 || Date.now() - typed[0]!.at < late + 800) {
+      const word = `[${typed.length}]`;
+      handle.insertContent(word);
+      typed.push({ word, at: Date.now() });
+      await pause(DRAFT_SAVE_DELAY_MS / 8);
+
+      const saved = textOf(kept('nonstop')?.doc);
+      const missing = typed.filter(({ word: each, at }) => Date.now() - at > late && !saved.includes(each));
+      expect(missing).toEqual([]);
+    }
+    expect(textOf(kept('nonstop')?.doc)).toContain('[0]');
+  });
+
+  it('writes nothing while nothing changes', async () => {
+    mounted = mountEditor(element, { host: { storage }, draft: { key: 'still' } });
+    const handle = await built();
+    handle.insertContent('Đứng yên');
+    await until(() => kept('still') !== null, DRAFT_SAVE_DELAY_MS + 2000);
+
+    const write = vi.spyOn(storage, 'setItem');
+    const { editor } = element.querySelector('.ProseMirror') as unknown as { editor: Editor };
+    for (let at = 1; at < 6; at += 1) {
+      editor.commands.setTextSelection(at);
+      await pause(100);
+    }
+    await pause(DRAFT_SAVE_WITHIN_MS + 200);
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('saves a waiting change at once when the page hides', async () => {
