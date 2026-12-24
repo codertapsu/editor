@@ -20,6 +20,7 @@ export type { HistoryProvider } from './models/history-provider.model.js';
 export type { HistoryReason } from './models/history-reason.model.js';
 export type { ImagePolicy } from './models/image-policy.model.js';
 export type { MentionCandidate } from './models/mention-candidate.model.js';
+export type { MentionOffer } from './models/mention-offer.model.js';
 export type { MentionSource } from './models/mention-source.model.js';
 export type { MountedEditor } from './models/mounted-editor.model.js';
 export type { ReferenceItem } from './models/reference-item.model.js';

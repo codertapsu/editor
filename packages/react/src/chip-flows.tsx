@@ -19,7 +19,7 @@ import { ReferenceSheet, type ReferenceSheetRequest, type SheetResult } from './
 import type { EditorHost } from './models/editor-host.model.js';
 import type { InsertPlace } from './models/insert-place.model.js';
 import type { ReferenceKind } from './models/reference-kind.model.js';
-import type { MentionSource } from './rich-editor.models.js';
+import type { MentionCandidate, MentionSource } from './rich-editor.models.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
 
 export { DAYS_VI } from './i18n/days-vi.js';
@@ -42,6 +42,8 @@ export interface ChipFlowsOptions {
   host: EditorHost;
   /** Where "@" finds people: a person's chip is changed by searching them. */
   people: MentionSource | undefined;
+  /** Told once a person chosen in a sheet is in the text (MentionSource.onPick). */
+  picked: (person: MentionCandidate) => void;
   /** Where a sheet goes: the dialog the editor sits in, else <body>. */
   container: HTMLElement;
   /** A finger's page: a sheet with no text to type opens with the keyboard down. */
@@ -73,10 +75,15 @@ const personChip = (result: SheetResult): JSONContent => ({
   attrs: { id: result.id, label: result.label, kind: 'user' },
 });
 
-/** The search for a kind of chip: its provider's, or the people "@" lists. Null where the host lends none. */
+/**
+ * The search for a kind of chip: its provider's, or the people "@" lists,
+ * each found kept in `found` as the host gave them. Null where the host
+ * lends none.
+ */
 function sheetRequest(
   source: ReferenceKind | 'user',
   { host, people, translate }: ChipFlowsOptions,
+  found: Map<string, MentionCandidate>,
 ): ReferenceSheetRequest | null {
   if (source === 'user') {
     const name = translate('rich-editor.mention', 'Mention someone');
@@ -87,12 +94,12 @@ function sheetRequest(
           field: name,
           icon: null,
           search: async (query) =>
-            (await findMentionOptions(query, people)).map(({ id, name: label, avatar, detail }) => ({
-              id,
-              label,
-              ...(avatar ? { avatar } : {}),
-              ...(detail ? { detail } : {}),
-            })),
+            (await findMentionOptions(query, people)).map((person) => {
+              const { id, name: label, avatar, detail } = person;
+              found.set(id, person);
+
+              return { id, label, ...(avatar ? { avatar } : {}), ...(detail ? { detail } : {}) };
+            }),
         }
       : null;
   }
@@ -159,11 +166,12 @@ export function createChipFlows(
     editor.commands.focus();
   };
 
-  const land = (pending: ChipPending, chip: JSONContent): void => {
+  /** The chip goes where it was asked for; whether it did. */
+  const land = (pending: ChipPending, chip: JSONContent): boolean => {
     if (editor.isDestroyed) {
       settle(pending);
 
-      return;
+      return false;
     }
     // Not into an editor that stopped taking edits meanwhile: the server would drop it.
     if (!editor.isEditable) {
@@ -171,17 +179,18 @@ export function createChipFlows(
       const { notify, translate } = read();
       notify(translate('rich-editor.not-editable-now', "This can't be edited right now."));
 
-      return;
+      return false;
     }
     if (pending.kind === 'change') {
       const { node } = pending;
       const at = findAgain(editor.state.doc, pending.changes, pending.pos, (candidate) => candidate.eq(node));
       settle(pending);
       if (at === null) {
-        return;
+        return false;
       }
       const next = editor.schema.nodeFromJSON(chip);
-      editor
+
+      return editor
         .chain()
         .focus()
         .command(({ tr }) => {
@@ -191,15 +200,13 @@ export function createChipFlows(
           return true;
         })
         .run();
-
-      return;
     }
     const range = pending.range();
     settle(pending);
     // Never where a chip cannot go (code, a section's or a tab's title): the
     // place may have become one meanwhile.
     if (!chipFits(editor.state, range.from, range.to)) {
-      return;
+      return false;
     }
     const { doc } = editor.state;
     const $from = doc.resolve(range.from);
@@ -208,7 +215,8 @@ export function createChipFlows(
     const after = doc.resolve(range.to).nodeAfter;
     const to = after?.isText && after.text?.startsWith(' ') ? range.to + 1 : range.to;
     const space = { type: 'text', text: ' ' };
-    editor
+
+    return editor
       .chain()
       .focus()
       .insertContentAt(
@@ -221,7 +229,8 @@ export function createChipFlows(
 
   const openSheet = (source: ReferenceKind | 'user', pending: ChipPending) => {
     const options = read();
-    const request = sheetRequest(source, options);
+    const found = new Map<string, MentionCandidate>();
+    const request = sheetRequest(source, options, found);
     if (!request) {
       settle(pending);
 
@@ -237,7 +246,11 @@ export function createChipFlows(
         onChoose={(result) => {
           show(null);
           // Inside the tap: the editor's focus brings the keyboard back on iOS.
-          land(pending, source === 'user' ? personChip(result) : referenceChip(source, result));
+          const landed = land(pending, source === 'user' ? personChip(result) : referenceChip(source, result));
+          const person = found.get(result.id);
+          if (landed && person) {
+            read().picked(person);
+          }
         }}
         onClose={close}
         translate={options.translate}

@@ -135,7 +135,7 @@ import { useEditorI18n } from './rich-editor-i18n.js';
 import { useAi } from './use-ai.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
 import { useVoiceNotes } from './use-voice-notes.js';
-import type { MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
+import type { MentionCandidate, MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { SearchFailed } from './search-failed.js';
 import { focusFree } from './focus-free.js';
@@ -345,6 +345,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const openShortcuts = useRef<() => boolean>(() => false);
   // Mod-F likewise, for the find bar; false where the surface has no find.
   const openFindBar = useRef<() => boolean>(() => false);
+  // "@"'s list likewise, for what the host offers once a person is in.
+  const personPicked = useRef<(person: MentionCandidate) => void>(() => undefined);
   // Links open the way the host opens them (in a Mini App, through its shell).
   const [openUrl] = useState(() => host.openUrl ?? null);
   const [notice, setNoticeState] = useState<EditorNotice | null>(null);
@@ -531,6 +533,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         getResource: () => latest.current.getMentionResource(),
         // Days are built in: "@" offers them wherever the profile has mentions.
         dates: () => (EDITOR_PROFILES[latest.current.profile].mentions ? { locale: chips.locale() } : null),
+        picked: (person) => personPicked.current(person),
         menu,
       }),
       ...chips.suggestions,
@@ -634,12 +637,33 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     host,
     profile: props.profile,
     people: props.getMentionResource(),
+    picked: (person) => personPicked.current(person),
     container: dialog ?? document.body,
     touch: metrics.coarsePointer,
     locale: chips.locale,
     notify: setNotice,
     translate: t,
   });
+  // A person is in: what the host offers for them (MentionSource.onPick), to
+  // let them open what is written, say, is said as any notice with a button.
+  personPicked.current = (person) => {
+    const offer = latest.current.getMentionResource()?.onPick?.(person);
+    if (offer) {
+      setNoticeState({
+        text: offer.text,
+        undo: false,
+        action: {
+          label: offer.label,
+          run: ({ refocus }) => {
+            setNotice(offer.run() || null);
+            if (refocus) {
+              editor?.commands.focus();
+            }
+          },
+        },
+      });
+    }
+  };
   // Words, characters and reading time: under a note's text with a mouse, in
   // its Info sheet on touch, and a limit's counter on any surface.
   const tools = PROFILE_TOOLS[props.profile];
@@ -2136,7 +2160,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         />
       )}
       {placement === 'keyboard' && (dock ?? find.bar)}
-      <div className={noticeBar ? 'zre__notices zre__notices--twinned' : 'zre__notices'}>
+      <div
+        className={`zre__notices${noticeBar ? ' zre__notices--twinned' : noticeAction ? ' zre__notices--offering' : ''}`}>
         {/* Always in the page, so a screen reader hears each notice as it
             changes, and Tab reaches its button right after the editor. With
             the bar at the bottom of the screen, the row is seen only once

@@ -33,6 +33,8 @@ interface MentionSuggestionOptions {
    * where "@" lists people only. Without it, "@" lists people only.
    */
   dates?: () => { locale: string } | null;
+  /** Told once a person chosen here is in the text (MentionSource.onPick). */
+  picked?: (person: MentionCandidate) => void;
   /** What this editor's docked list renders. One per editor: a page can hold several. */
   menu: Store<SuggestionMenu>;
 }
@@ -69,7 +71,7 @@ const startsAsDay = (query: string): boolean => /^\s*\d/u.test(query);
  * (date-chips.ts). Days are built in: "@" lists them where the host lends no
  * people. Any day is in "+" and "/" too, in a calendar.
  */
-export function createMentionSuggestion({ getResource, dates, menu }: MentionSuggestionOptions) {
+export function createMentionSuggestion({ getResource, dates, picked, menu }: MentionSuggestionOptions) {
   const show = (props: SuggestionProps<AtChoice, AtChoice>): void => {
     // Spaces are allowed (Vietnamese names have them), so a query that matches
     // nobody is just text: keep the list closed and leave Enter to the editor.
@@ -149,11 +151,14 @@ export function createMentionSuggestion({ getResource, dates, menu }: MentionSug
               choice.kind === 'date'
                 ? { type: 'mention', attrs: { id: choice.iso, label: choice.stored, kind: 'date' } }
                 : { type: 'mention', attrs: { id: choice.person.id, label: choice.person.name, kind: 'user' } };
-            editor
+            const placed = editor
               .chain()
               .focus()
               .insertContentAt({ from: range.from, to }, [chip, { type: 'text', text: ' ' }], SAFE_INSERT)
               .run();
+            if (placed && choice.kind === 'user') {
+              picked?.(choice.person);
+            }
           },
           render: () => ({
             onStart: show,

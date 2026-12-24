@@ -117,14 +117,14 @@ function madeUpProvider(items: readonly Made[], path: 'tasks' | 'notes'): Refere
   };
 }
 
-/** Whom "@" lists: made-up people. */
+/** Whom "@" lists: made-up people, one of whom cannot open the page yet. */
 const PEOPLE: MentionCandidate[] = [
   { id: 'an', name: 'An Nguyễn' },
   { id: 'binh', name: 'Bình Trần' },
   { id: 'chi', name: 'Chi Lê' },
   { id: 'dung', name: 'Dũng Phạm' },
   { id: 'emma', name: 'Emma Wilson' },
-  { id: 'hana', name: 'Hana Sato' },
+  { id: 'hana', name: 'Hana Sato', detail: 'Not shared with yet' },
   { id: 'lucas', name: 'Lucas Martin' },
   { id: 'mai', name: 'Mai Võ' },
 ];
@@ -480,8 +480,18 @@ export const host: EditorHost = {
   voiceNotes: {},
 };
 
-/** Whom "@" lists: made-up people. */
-export const people: MentionSource = { initialData: PEOPLE };
+/** Whom "@" lists. Choosing the one who cannot open the page yet offers to share it, as an app would. */
+export const people: MentionSource = {
+  initialData: PEOPLE,
+  onPick: ({ id, name }) =>
+    id === 'hana'
+      ? {
+          text: `${name} can't open this yet.`,
+          label: 'Share it',
+          run: () => `An app would share it with ${name} now.`,
+        }
+      : undefined,
+};
 
 /** How long the playground's versions take to answer, as a server would. */
 const VERSIONS_LATENCY = 300;

@@ -148,6 +148,31 @@ test('@ mentions a person from the list', async ({ page, press }) => {
   await expect(editor).toBeFocused();
 });
 
+test('someone who cannot open the page is offered a way in, in sight wherever the text ends', async ({
+  page,
+  phone,
+  press,
+}) => {
+  const editor = documentEditor(page);
+  // Near the top of a text several screens long.
+  await newLineAfter(editor.locator('h2').first(), press);
+  await page.keyboard.type('Ask @hana');
+  const option = page.getByRole('option', { name: 'Hana Sato' });
+  await expect(option).toContainText('Not shared with yet');
+  await press(option);
+  await expect(editor.locator('[data-type="mention"]', { hasText: 'Hana Sato' })).toBeVisible();
+
+  const offer = page.locator(phone ? '.zre-undo-bar' : '.zre__notices');
+  await expect(offer).toContainText("Hana Sato can't open this yet.");
+  await expect(offer).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type('about it');
+  await press(offer.locator('.zre-undo'));
+  await expect(page.locator('.zre__notice')).toHaveText('An app would share it with Hana Sato now.');
+  // A press on it moves no focus: typing goes on where it was.
+  await page.keyboard.type(', please');
+  await expect(editor.locator('p', { hasText: 'Hana Sato about it, please' })).toBeVisible();
+});
+
 test('a picture uploads to this origin and is there after a reload', async ({ page, press }) => {
   const uploaded = 'img[src*="/editor/uploads/"]';
   await caretAtEnd(documentEditor(page).locator('p').last(), press);

@@ -44,6 +44,7 @@ describe('chips whose code cannot load', () => {
       host: {},
       profile: 'note',
       people: undefined,
+      picked: () => undefined,
       container: document.body,
       touch: false,
       locale: () => 'en',

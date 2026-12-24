@@ -78,7 +78,7 @@ alone, as with Next.js's `dynamic(..., { ssr: false })`. Importing the package o
 | `onChange(doc)`                                      | The document after each change                                                                                                                                                      |
 | `profile`                                            | `'note'` (default) offers every block, and on desktop the "/" menu and the bubble toolbar; `'comment'` and `'description'` are composers. Every profile shows what a document holds |
 | `host`                                               | What the page lends the editor (below)                                                                                                                                              |
-| `mentions`                                           | Whom `@` lists: `{ initialData }`, or `{ fetcher(query) }` to search                                                                                                                |
+| `mentions`                                           | Whom `@` lists: `{ initialData }`, or `{ fetcher(query) }` to search, see Mentions below                                                                                            |
 | `schemaCeiling()`                                    | The newest schema the editor may write; 1 keeps schema 2 out for older readers. Default: the newest                                                                                 |
 | `collaboration`                                      | Edit a shared document: see below                                                                                                                                                   |
 | `draft`                                              | Keep what is typed on this device until it is sent: `{ key, ttlDays? }`, see Drafts below                                                                                           |
@@ -142,6 +142,39 @@ const host: EditorHost = {
 ```
 
 Pass it as `host`, or once for many editors with `<EditorHostProvider host={host}>`.
+
+## Mentions
+
+`mentions` says whom `@` lists: everyone, in `initialData`, matched in the editor without tone marks and
+with the names that start with what is typed first; or `fetcher(query)`, for more people than a page
+holds. Eight show at once, in the order given.
+
+```ts
+const mentions: MentionSource = {
+  initialData: [
+    { id: me.id, name: me.name, avatar: me.avatar, detail: 'You', aliases: ['me'] },
+    { id: 'mai', name: 'Mai Võ', detail: 'Friend · not shared with yet' },
+  ],
+  // Once a person is in the text. For one who cannot open it, an offer to let them.
+  onPick: (person) =>
+    canOpen(person.id)
+      ? undefined
+      : {
+          text: `${person.name} can't open this note yet.`,
+          label: 'Let them see it',
+          run: () => {
+            share(person.id);
+            return `${person.name} can see it once you save.`;
+          },
+        },
+};
+```
+
+`detail` is a second line under the name: who they are to the reader, or which of two of one name.
+`aliases` are other words that find them, typed whole ("@me"). What `onPick` gives back shows under the
+editor with its button, on a phone in a bar over the keyboard, for ten seconds; what `run` gives back is
+said next. It is called too when a person's chip is changed to another person. A mention stores the
+person's id and name: `docMentionIds` in editor-core lists the ids, to tell them.
 
 ## Uploads
 
