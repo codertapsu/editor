@@ -246,6 +246,8 @@ test('the editor and its read view look the same on a page with a reset as on on
         )
         .toBe(true);
       await state.show?.(page, press);
+      // The mouse out of the way: a day of the calendar that opened under it is drawn as hovered, now or a moment later.
+      await page.mouse.move(0, 0);
       drawn.push(await look(page, !state.typed));
       await page.close();
     }
