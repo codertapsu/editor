@@ -10,6 +10,6 @@ export interface SuggestionItem {
   glyph?: string;
   /** An icon, shown in place of an avatar ("/" blocks, days, tasks and notes). */
   icon?: IconName;
-  /** A second, quieter line under the name: a task's project, a day's date with its year. */
+  /** A second, quieter line under the name: who a person is, a task's project, a day's date with its year. */
   detail?: string;
 }

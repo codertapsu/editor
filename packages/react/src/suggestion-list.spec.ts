@@ -67,6 +67,34 @@ describe('the suggestion list, drawn from a chunk of its own', () => {
     expect(editor.view.dom.hasAttribute('aria-controls')).toBe(false);
   });
 
+  it('draws who a person is under their name, where the host says it', async () => {
+    mounted = mountEditor(element, {
+      profile: 'comment',
+      mentions: {
+        initialData: [
+          { id: 'me', name: 'Lan Vũ', detail: 'Bạn' },
+          { id: 'mai', name: 'Mai Võ', avatar: 'https://example.com/mai.png', detail: 'Bạn bè' },
+          { id: 'an', name: 'An Trần' },
+        ],
+      },
+      defaultValue: { type: 'doc', content: [{ type: 'paragraph' }] },
+    });
+    await until(() => mounted?.handle != null);
+    editorOf().commands.focus('end');
+    editorOf().commands.insertContent('@');
+    await until(() => list() !== null);
+
+    const lines = Array.from(list()!.querySelectorAll('[role="option"]'), (option) => [
+      option.querySelector('.zre-suggest__name')?.textContent,
+      option.querySelector('.zre-suggest__detail')?.textContent ?? null,
+    ]);
+    expect(lines).toEqual([
+      ['Lan Vũ', 'Bạn'],
+      ['Mai Võ', 'Bạn bè'],
+      ['An Trần', null],
+    ]);
+  });
+
   it('says that "#" could not search in place of a list, to the eye and to a screen reader', async () => {
     const search = vi.fn().mockRejectedValue(new Error('offline'));
     mounted = mountEditor(element, {

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 
 import { type Store, useStore } from '../editor/store.js';
 import { suggestionOptionId } from '../editor/suggestion-menu.js';
+import type { SuggestionItem } from '../models/suggestion-item.model.js';
 import type { SuggestionMenu } from '../models/suggestion-menu.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
@@ -13,6 +14,18 @@ import type { DockPlacement } from './keyboard-dock.js';
 
 // What "@" reads as days, in this chunk with the list that draws them.
 export { dateChoices } from '../editor/date-choices.js';
+
+/** A choice's name, and under it, quieter, who a person is, a task's project or a day's date with its year. */
+function Words({ option: { name, detail } }: { option: SuggestionItem }) {
+  return detail ? (
+    <span className="zre-suggest__text">
+      <span className="zre-suggest__name">{name}</span>
+      <span className="zre-suggest__detail">{detail}</span>
+    </span>
+  ) : (
+    <span className="zre-suggest__name">{name}</span>
+  );
+}
 
 /** The initial shown for a person without an avatar: the given name, last in Vietnamese. */
 function initialOf(name: string): string {
@@ -167,15 +180,7 @@ export function SuggestionList({ id, menu, placement, dockCover, translate: t }:
               <span className="zre-suggest__icon" aria-hidden="true">
                 <Icon name={option.icon} />
               </span>
-              {option.detail ? (
-                // A task's project, a day's date with its year: under the name, quieter.
-                <span className="zre-suggest__text">
-                  <span className="zre-suggest__name">{option.name}</span>
-                  <span className="zre-suggest__detail">{option.detail}</span>
-                </span>
-              ) : (
-                <span className="zre-suggest__name">{option.name}</span>
-              )}
+              <Words option={option} />
             </>
           ) : (
             <>
@@ -186,7 +191,7 @@ export function SuggestionList({ id, menu, placement, dockCover, translate: t }:
                   {initialOf(option.name)}
                 </span>
               )}
-              <span className="zre-suggest__name">{option.name}</span>
+              <Words option={option} />
             </>
           )}
         </li>
