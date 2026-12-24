@@ -118,6 +118,26 @@ describe('the text and its toolbar as the keyboard comes up, by touch', () => {
     });
 
     it.each([
+      ['a title being written', '<input />', false],
+      ['a longer field', '<textarea></textarea>', false],
+      ['a choice', '<select><option>Một</option></select>', false],
+      ['the button that opened it', '<button>Viết</button>', true],
+      ['a box to tick', '<input type="checkbox" />', true],
+      ['another editor', '<div contenteditable="true" tabindex="0"></div>', true],
+    ])(
+      'leaves the focus with a field somebody is in, and takes it from anything else: %s',
+      async (_what, html, takes) => {
+        onAn('Linux armv8l');
+        const holder = document.body.appendChild(document.createElement('div'));
+        holder.innerHTML = html;
+        (holder.firstElementChild as HTMLElement).focus();
+        expect(document.activeElement).toBe(holder.firstElementChild);
+
+        expect(await mountFocused()).toBe(takes);
+      },
+    );
+
+    it.each([
       ['iPhone', false],
       ['Linux armv8l', true],
     ] as const)(

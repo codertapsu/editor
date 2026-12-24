@@ -138,7 +138,7 @@ import { useVoiceNotes } from './use-voice-notes.js';
 import type { MentionCandidate, MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { SearchFailed } from './search-failed.js';
-import { focusFree } from './focus-free.js';
+import { focusFree, inField } from './focus-free.js';
 import { useFind } from './use-find.js';
 import { useDraft } from './use-draft.js';
 import { useMarkdown } from './use-markdown.js';
@@ -860,7 +860,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       // to give: the text would hear of its own only with the first tap. The
       // dock coming up within that tap makes iOS take it for a hover, and send
       // no click: the caret stayed at the end, wherever the finger was.
-      if (!isiOS() || document.hasFocus()) {
+      // Nor from a field somebody went to while the editor loaded, the page's
+      // title say: the rest of what they type there would land in the text.
+      if ((!isiOS() || document.hasFocus()) && !inField(document)) {
         editor.commands.focus('end');
       }
     }

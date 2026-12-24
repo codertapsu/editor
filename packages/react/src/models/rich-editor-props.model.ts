@@ -97,6 +97,7 @@ export interface RichEditorProps {
   placeholder?: string;
   /** The textbox's accessible name; without one, the placeholder, then "Content". */
   ariaLabel?: string;
+  /** Takes focus once it can be typed in, unless the person is in another field of the page's by then. */
   autoFocus?: boolean;
   /** Classes for the element the editor is drawn in, besides `zre-host`. */
   className?: string;

@@ -2463,11 +2463,15 @@ $host: ".zre-host" !default;
   }
 }
 
+// Two lines at most: a name and what is said of it, an offer say, seldom fit one on a narrow phone.
 .zre-undo-bar__text {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 // On desktop: at the caret, placed by floating-ui (left, top, max-height).
