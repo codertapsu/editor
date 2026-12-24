@@ -4,8 +4,9 @@
 // row, the chips' search sheet and date sheet, what reads resolve's
 // answers, what makes a pasted link its chip, what runs a to-do action
 // (the line it is given, the to-do followed, the chip it gives back, its
-// notices), of which only the buttons are in the first load, and the
-// template sheet, with what reads a template and puts it in. A bundler
+// notices), of which only the buttons are in the first load, the template
+// sheet, with what reads a template and puts it in, and the grip a mouse
+// drags a block by, which a finger never needs. A bundler
 // splits a module out only while no module of the first load imports it
 // statically: one static import anywhere in it puts the chunk back in the
 // entry's, and the size budget with it. Type imports are erased, and may
@@ -86,9 +87,11 @@ function loaders(wanted: readonly string[]): string[] {
 }
 
 const LATER = [
+  'block-handle.tsx',
   'chip-flows.tsx',
   'editor/after-composition.ts',
   'editor/date-choices.ts',
+  'editor/drag-blocks.ts',
   'editor/link-chips.ts',
   'editor/month-days.ts',
   'editor/quick-days.ts',
@@ -133,6 +136,7 @@ describe('what loads as it is first needed', () => {
       'editor/chip-view.ts: editor-chip-states <- editor/reference-states.ts',
       'editor/pasted-links.ts: editor-link-chips <- editor/link-chips.ts',
       'editor/suggestion-menu.ts: editor-suggestions <- mobile/suggestion-list.tsx',
+      'use-block-handle.tsx: editor-block-handle <- block-handle.tsx',
       'use-references.tsx: editor-chip-flows <- chip-flows.tsx',
       'use-references.tsx: editor-chip-row <- mobile/chip-row.tsx',
       'use-templates.tsx: editor-templates <- mobile/template-sheet.tsx',

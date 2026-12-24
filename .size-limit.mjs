@@ -139,8 +139,9 @@ export default [
   // Templates (their sheet, and what reads a template and puts it in) take it to 200.87 kB: raised to
   // 201.9 kB. The calendar of the day sheet, with an iPhone's keyboard, takes it to 202.5 kB: raised to
   // 203.5 kB. What takes the place out of a film and a GIF takes it to 204.79 kB: raised to 205.8 kB.
-  // Voice notes, with the player a sound file has, take it to 208.27 kB: raised to 209.3 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '209.3 kB'),
+  // Voice notes, with the player a sound file has, take it to 208.27 kB: raised to 209.3 kB. The grip
+  // that drags blocks takes it to 211.95 kB: raised to 212.8 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '212.8 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -153,6 +154,13 @@ export default [
     '@codertapsu/editor-react, the outline when it first opens',
     'packages/react/dist/outline-chunk.js',
     '2 kB',
+    'packages/react/dist/index.js',
+  ),
+  // What it measures plus about 0.25 kB.
+  chunk(
+    '@codertapsu/editor-react, the grip that drags blocks when a mouse first comes over a note',
+    'packages/react/dist/block-handle.js',
+    '3 kB',
     'packages/react/dist/index.js',
   ),
   // With the Vietnamese only the shortcuts and the typing tips say, which comes with them rather

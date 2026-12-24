@@ -54,6 +54,7 @@ export const EN = {
   'rich-editor.align-justify': 'Justify',
   'rich-editor.align-unavailable': 'Only text can be aligned.',
   'rich-editor.block-duplicate': 'Duplicate block',
+  'rich-editor.block-drag': 'Drag to move',
   'rich-editor.block-move-up': 'Move block up',
   'rich-editor.block-move-down': 'Move block down',
   'rich-editor.block-delete': 'Delete block',

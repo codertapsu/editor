@@ -133,6 +133,7 @@ import { useViewportMetrics } from './mobile/use-viewport.js';
 import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
 import { useAi } from './use-ai.js';
+import { useBlockHandle } from './use-block-handle.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
 import { useVoiceNotes } from './use-voice-notes.js';
 import type { MentionCandidate, MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
@@ -806,6 +807,11 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   }, [focused, noKeyboard, metrics.keyboardOpen]);
 
   const editable = !props.readOnly && props.ready !== false;
+  // Blocks dragged by a grip at the text's edge: in notes, with a mouse, as "/" and the selection toolbar are.
+  const blockHandle = useBlockHandle(editor, {
+    enabled: props.profile === 'note' && editable && !metrics.coarsePointer,
+    translate: t,
+  });
   // The outline of the headings, from More: a panel beside a wide editor, else a sheet.
   const outline = useOutline(editor, {
     enabled: PROFILE_TOOLS[props.profile].outline && editable,
@@ -2147,6 +2153,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         />
       )}
       <EditorContent editor={editor} className="zre__content" />
+      {/* Loaded as a mouse first comes over a note (useBlockHandle). */}
+      {blockHandle}
       {counts.footer}
       {/* Notes with a mouse: over a selection, as "/" is at the caret. */}
       {!touch && props.profile === 'note' && editable && (

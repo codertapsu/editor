@@ -188,6 +188,61 @@ $host: ".zre-host" !default;
   }
 }
 
+// --- dragging a block, with a mouse ---------------------------------------------
+
+// Over the text's own margin and the frame's edge: nothing moves for it.
+.zre-block-handle {
+  position: absolute;
+  left: -7px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--ze-text-muted, #4b5565);
+  cursor: grab;
+  transform: translateY(-50%);
+  touch-action: none;
+  user-select: none;
+
+  &:hover {
+    background: var(--ze-surface-hover, #eef2ff);
+    color: var(--ze-text, #1f2328);
+  }
+}
+
+// Where it would land: over the text, in the middle of the room between two blocks.
+.zre-block-line {
+  position: absolute;
+  z-index: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ze-accent, #2563eb);
+  pointer-events: none;
+  transform: translateY(-50%);
+
+  @media (forced-colors: active) {
+    background: Highlight;
+  }
+}
+
+// Where it is.
+.zre-block-shade {
+  position: absolute;
+  border-radius: 6px;
+  background: var(--ze-accent, #2563eb);
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+// The hand holds it wherever the pointer goes.
+.zre-dragging-block,
+.zre-dragging-block * {
+  cursor: grabbing !important;
+}
+
 // On a phone, while the bar at the bottom of the screen shows them, the
 // notice and its Undo stay here for a screen reader and the keyboard, seen
 // once focus comes in (Tab), when the bar goes.

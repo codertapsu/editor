@@ -740,6 +740,18 @@ Until the outline first opens, the editor only reads the headings: the panel, th
 heading are a chunk of their own, which loads then. A press while it loads opens the outline once it
 has come, and a press whose load fails opens nothing, so the next one asks again.
 
+## Moving blocks
+
+In a note, with a mouse, a grip shows at the text's left edge beside the block the mouse is over: a list
+item, else a whole block, a callout or a table say. Dragged, it moves the block to where a line shows,
+scrolling at the edges of the screen, and one Undo takes it back; Escape calls it off. A list item goes
+anywhere in a list of its kind, its own or another, deeper as the mouse goes to the right. A click selects
+the block. It is drawn over the text's own margin, so nothing moves to make room, and its code loads as a
+mouse first comes over a note.
+
+Alt+Shift+↑ and ↓, and Move block up and down in the toolbar's block row, do the same by one place, on a
+phone too.
+
 ## Keyboard shortcuts and typing tips
 
 With a mouse, a note's More options offer "Keyboard shortcuts", which Mod-/ also opens from the text:

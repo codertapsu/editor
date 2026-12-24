@@ -9,8 +9,12 @@ import {
   type Transaction,
 } from '@tiptap/pm/state';
 
-/** List items move inside their list; any other block moves as its top-level block. */
+import type { Block } from '../models/block.model.js';
+
 const ITEMS: ReadonlySet<string> = new Set(['listItem', 'taskItem']);
+
+/** List items move inside their list; any other block moves as its top-level block. */
+export const isListItem = (node: ProseMirrorNode): boolean => ITEMS.has(node.type.name);
 
 /**
  * The block the dock's block actions act on: the list item the selection
@@ -18,11 +22,11 @@ const ITEMS: ReadonlySet<string> = new Set(['listItem', 'taskItem']);
  * section is the whole callout, table or section). A selected top-level
  * picture is itself.
  */
-export function blockAt(state: EditorState): { node: ProseMirrorNode; pos: number } | null {
+export function blockAt(state: EditorState): Block | null {
   const { selection } = state;
   const { $from } = selection;
   for (let depth = $from.depth; depth > 0; depth -= 1) {
-    if (ITEMS.has($from.node(depth).type.name)) {
+    if (isListItem($from.node(depth))) {
       return { node: $from.node(depth), pos: $from.before(depth) };
     }
   }
@@ -37,12 +41,7 @@ export function blockAt(state: EditorState): { node: ProseMirrorNode; pos: numbe
  * The selection again, its block moved from `from` to `to`: at the same
  * place in it. A selection reaching past the block keeps only its anchor.
  */
-function movedSelection(
-  state: EditorState,
-  tr: Transaction,
-  block: { node: ProseMirrorNode; pos: number },
-  to: number,
-): Selection {
+function movedSelection(state: EditorState, tr: Transaction, block: Block, to: number): Selection {
   const { selection } = state;
   const shift = to - block.pos;
   const end = block.pos + block.node.nodeSize;

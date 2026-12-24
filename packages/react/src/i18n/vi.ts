@@ -82,6 +82,7 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.align-justify': 'Căn đều hai bên',
   'rich-editor.align-unavailable': 'Chỉ căn lề được văn bản.',
   'rich-editor.block-duplicate': 'Nhân đôi khối',
+  'rich-editor.block-drag': 'Kéo để chuyển chỗ',
   'rich-editor.block-move-up': 'Chuyển khối lên',
   'rich-editor.block-move-down': 'Chuyển khối xuống',
   'rich-editor.block-delete': 'Xóa khối',
