@@ -203,6 +203,22 @@ describe('voice notes', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
   });
 
+  it('puts it in where it was asked for, in the middle of a note that changed meanwhile', async () => {
+    const line = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    await mount({}, { defaultValue: { type: 'doc', content: [line('Một'), line('Hai'), line('Ba')] } });
+    // The end of the second line, after "Hai".
+    tiptap().commands.setTextSelection(9);
+    await record();
+    tiptap().view.dispatch(tiptap().state.tr.insertText(' và nữa', 4));
+    button('Stop')!.click();
+    await until(() => said()?.startsWith('Recorded') === true);
+    button('Insert')!.click();
+    await until(() => blocks()?.some(([type]) => type === 'file') === true);
+
+    const lines = tiptap().state.doc.content.content.map((block) => block.textContent || block.type.name);
+    expect(lines).toEqual(['Một và nữa', 'Hai', 'file', 'Ba']);
+  });
+
   it('writes an MP4 where the browser can, and names it by the day in Vietnamese', async () => {
     FakeRecorder.types = ['audio/webm', 'audio/mp4;codecs=mp4a.40.2'];
     await mount({ i18n: { locale: () => 'vi', subscribe: () => () => undefined } });
