@@ -1,5 +1,74 @@
 # @codertapsu/editor-react
 
+## 0.8.0
+
+### Minor Changes
+
+- 81c8701: Blocks can be dragged with a mouse: in a note, a grip at the text's left edge moves the block the mouse is beside, or
+  a list item within its list and into another of its kind. A line shows where it lands, one Undo takes it back, Escape
+  calls it off, and a click selects the block. The text keeps its place on the page, and phones and comments are as
+  they were.
+- afaf765: Find reads the words a chip shows: a person's name, a task as it is called now, "Tomorrow" for a day. A match
+  in them highlights the whole chip. Replace passes over chips, and Replace all changes only the text around
+  them, as their words are not the note's to change.
+- 8befc98: A video and a sound file go on where they were stopped, on this device: in the editor through the host's
+  `storage`, in the read view with `enhanceRichContent(element, texts, { storage })`. One played to its end, or
+  under half a minute, starts at the beginning, as does a video that plays by itself, over and over, or without
+  controls. What is kept is a number made of each address, never the address.
+  
+  editor-render exports `keepPlace`, which does it for one player, and `INTERACTIVE_BLOCKS` now matches every
+  video and sound file, so a page that loads the interactive part by it loads it for them.
+- 52d2122: `mentions.onPick(person)` is called once a person chosen from the "@" list is in the text, or a person's chip is
+  changed to another. What it gives back, `{ text, label, run }`, is offered under the editor, on a phone in a bar over
+  the keyboard: to share a note with someone who cannot open it yet, say. What `run` gives back is said next.
+  
+  On a computer, a line under the editor that has a button (Undo, Discard, an offer) stays in sight at the bottom of
+  the screen while the end of a long text is further down.
+- 15b2c1f: `@` is for people: words after it list no days any more, whatever they could mean ("@m" listed tomorrow,
+  the day after and Monday in Vietnamese). A number still lists the day ("@25/12"), and any day is in "+"
+  and "/", in a calendar.
+  
+  - Names with a word that starts with what is typed come first, then those that have it inside.
+  - A `MentionCandidate` can say who somebody is, in a second line (`detail`: "You", "Friend"), and have other
+    words that find them once typed whole (`aliases`: "me").
+- bfe7e37: What a version, a template or an answer of AI help shows before it goes in is closer to the read view: its links
+  and files open through the host's `openUrl`, and it leaves no room above its first block or under its last.
+  
+  On a narrow phone, a sheet's title that needs two lines breaks in the middle. Today's number in the calendar has the
+  text's color, its ring the accent.
+- 2eb58f3: A to-do action is given the to-do's line in order too, `todo.parts`: its words and its chips as they stand, so that a
+  host can name a task without the day it puts in a field of its own.
+- 90934aa: `handle.clearDraft()` keeps an older draft that is offered ("You have an unsaved draft.") and not answered yet: it
+  is not what was sent, so it stays, and is offered until it is answered, in this editor or the next. Before, a Save
+  of anything else threw it away unseen. `discardDraft(storage, key)` still drops whatever is kept: with the editor
+  still there, call `clearDraft()` alone.
+- f95f1b1: A video and a GIF reach the host's `upload` without where they were made, as pictures already do while
+  `imagePolicy` is on.
+  
+  - A video in an MP4, MOV or 3GP file loses its metadata and user data, a track of places over time, as an
+    action camera writes, and a drone's subtitles that say its place. It is cleaned in place: nothing is
+    encoded again, and only the file's index is read into memory. A video in another container goes as it was
+    picked.
+  - A GIF loses its XMP and its comments, and still moves as it did.
+- 6591800: Voice notes: with the host's `voiceNotes` and `upload`, "+" and "/" offer to record one. A sheet shows how long
+  it is and how loud it is heard; stopped, it can be heard, recorded again or put in, as a file block that plays
+  where it is. The screen stays on while it records. A call, or on a phone leaving the app, ends it, and what was
+  said until then is kept.
+  
+  A sound file has a player under its card in the editor too, as the read view already drew it.
+  editor-render exports `isAudioFile`, which tells one.
+
+### Patch Changes
+
+- 17ffbfa: `autoFocus` leaves the focus with a field of the page's that somebody is in by the time the editor is ready: a title
+  typed while it loaded went on in the text. A button that opened it, or another editor, still gives it up.
+  
+  What a phone's bar over the keyboard says (Undo, an offer) may take two lines before it is cut.
+- Updated dependencies [8befc98]
+- Updated dependencies [6591800]
+  - @codertapsu/editor-render@0.8.0
+  - @codertapsu/editor-core@0.8.0
+
 ## 0.7.2
 
 ### Patch Changes

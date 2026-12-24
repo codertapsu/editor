@@ -1,5 +1,28 @@
 # @codertapsu/editor-render
 
+## 0.8.0
+
+### Minor Changes
+
+- 8befc98: A video and a sound file go on where they were stopped, on this device: in the editor through the host's
+  `storage`, in the read view with `enhanceRichContent(element, texts, { storage })`. One played to its end, or
+  under half a minute, starts at the beginning, as does a video that plays by itself, over and over, or without
+  controls. What is kept is a number made of each address, never the address.
+  
+  editor-render exports `keepPlace`, which does it for one player, and `INTERACTIVE_BLOCKS` now matches every
+  video and sound file, so a page that loads the interactive part by it loads it for them.
+- 6591800: Voice notes: with the host's `voiceNotes` and `upload`, "+" and "/" offer to record one. A sheet shows how long
+  it is and how loud it is heard; stopped, it can be heard, recorded again or put in, as a file block that plays
+  where it is. The screen stays on while it records. A call, or on a phone leaving the app, ends it, and what was
+  said until then is kept.
+  
+  A sound file has a player under its card in the editor too, as the read view already drew it.
+  editor-render exports `isAudioFile`, which tells one.
+
+### Patch Changes
+
+- @codertapsu/editor-core@0.8.0
+
 ## 0.7.2
 
 ### Patch Changes
