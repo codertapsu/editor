@@ -6,6 +6,7 @@ import type { OWN_TODOS_VI } from './own-todos-vi.js';
 import type { SHORTCUTS_VI } from './shortcuts-vi.js';
 import type { TEMPLATES_VI } from './templates-vi.js';
 import type { TODO_ACTIONS_VI } from './todo-actions-vi.js';
+import type { PICTURE_EDIT_VI } from './picture-edit-vi.js';
 import type { TRANSCRIBE_VI } from './transcribe-vi.js';
 import type { VOICE_VI } from './voice-vi.js';
 
@@ -15,7 +16,8 @@ import type { VOICE_VI } from './voice-vi.js';
  * (shortcuts-vi.ts), of what runs a to-do action (todo-actions-vi.ts), of
  * what keeps a to-do in step with its task (own-todos-vi.ts), of AI help
  * (ai-vi.ts), of the template sheet (templates-vi.ts), of the voice sheet
- * (voice-vi.ts), of what turns a recording into text (transcribe-vi.ts), and
+ * (voice-vi.ts), of what turns a recording into text (transcribe-vi.ts), of
+ * the sheet that crops and draws on a picture (picture-edit-vi.ts), and
  * of the day sheet (days-vi.ts). Each key of en.ts is in exactly one table,
  * this one or a chunk's, so VI below holds every key but these.
  */
@@ -25,6 +27,7 @@ type ChunkKey =
   | keyof typeof TODO_ACTIONS_VI
   | keyof typeof OWN_TODOS_VI
   | keyof typeof TRANSCRIBE_VI
+  | keyof typeof PICTURE_EDIT_VI
   | keyof typeof AI_VI
   | keyof typeof TEMPLATES_VI
   | keyof typeof DAYS_VI
@@ -443,6 +446,9 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.insert-voice': 'Ghi âm',
   'rich-editor.insert-voice-hint': 'Thu lại lời bạn nói',
   'rich-editor.voice-unavailable': 'Không mở được phần ghi âm. Hãy kiểm tra kết nối rồi thử lại.',
+  'rich-editor.picture-edit': 'Cắt và vẽ lên ảnh',
+  'rich-editor.picture-unavailable': 'Không mở được trình chỉnh ảnh. Hãy kiểm tra kết nối rồi thử lại.',
+  'rich-editor.picture-gone': 'Ảnh này không còn ở đây nữa, nên không có gì thay đổi.',
   'rich-editor.transcribe': 'Chuyển thành chữ',
   'rich-editor.transcribe-working': 'Đang chuyển thành chữ…',
   'rich-editor.transcribe-failed': 'Không chuyển được bản ghi âm này thành chữ. Hãy thử lại.',

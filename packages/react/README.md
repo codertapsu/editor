@@ -642,6 +642,23 @@ closes it. Focus then goes back to the picture, or, while the editor takes edits
 the picture still selected. The viewer's code, editor-render's `./image-viewer`, loads on the first
 picture opened, as a chunk of its own.
 
+Where the host takes files (`upload`), the row has Crop and draw too. It opens the picture in a sheet:
+a frame with grips crops it (the arrow keys move the frame, and with Shift change its size), Turn left
+turns it by a quarter, and a pen and an arrow, each in one of four colours, draw on it. The sheet's
+Undo takes back a step at a time, and leaving it with something done is asked first. Nothing is
+changed before Save: what comes out goes to `upload` as a new picture, as large as what is kept of
+the old one and no larger than `imagePolicy` has pictures, and then takes the old one's place, with
+its description and its title, as one step that the editor's Undo takes back. The old file stays
+where it is stored: the editor never asks for one to be deleted. A photo comes out as a JPEG, a PNG,
+or a picture that can be seen through, as a PNG, and a GIF that moves stands still from then on, which
+the sheet says as it opens one.
+
+The sheet reads the picture's own bytes (`fetch`), or the browser would not let it write what it
+painted. So pictures at another address than the page's must come with leave to be read there
+(`Access-Control-Allow-Origin`), and a page with a Content-Security-Policy must allow them in
+`connect-src`, and `blob:` in `img-src`; where one cannot be read, the sheet says that it couldn't
+open it. Its code loads on the first press, as a chunk of its own.
+
 ## Version history
 
 With the host's `history`, a note's More options offer Version history: the versions the host keeps,

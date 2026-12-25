@@ -145,6 +145,7 @@ import { focusFree, inField } from './focus-free.js';
 import { useFind } from './use-find.js';
 import { useDraft } from './use-draft.js';
 import { useMarkdown } from './use-markdown.js';
+import { type EditedPicture, usePictureEdit } from './use-picture-edit.js';
 import { useOutline } from './use-outline.js';
 import { usePrint } from './use-print.js';
 import { prepareChipFlows, useReferences } from './use-references.js';
@@ -238,7 +239,8 @@ type Media = 'image' | 'video' | 'file';
  */
 type PickTarget =
   | { kind: 'insert'; into?: 'carousel' }
-  | { kind: 'replace'; pos: number; src: unknown }
+  // `edited`: the same picture, cropped or drawn on, which keeps its description.
+  | { kind: 'replace'; pos: number; src: unknown; edited?: boolean }
   | { kind: 'slide'; carouselPos: number; index: number; anchor: ProseMirrorNode; changes: TrackedChanges };
 
 /**
@@ -1026,6 +1028,18 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNotice,
     translate: t,
   });
+  // The selected picture cropped, turned, drawn on: it goes in the place of the one it was, as a
+  // replaced one does (replaceMedia, below, once there is an editor).
+  const replacePicture = useRef<(file: File, picture: EditedPicture) => void>(() => undefined);
+  const pictureEdit = usePictureEdit(editor, {
+    enabled: editable && EDITOR_PROFILES[props.profile].media && Boolean(host.upload),
+    policy: host.imagePolicy,
+    fullScreen: placement === 'keyboard',
+    container: dialog ?? document.body,
+    replace: (file, picture) => replacePicture.current(file, picture),
+    notify: setNotice,
+    translate: t,
+  });
   // "/" is for notes, with a mouse: phones keep the dock and "+", and the
   // comment and description composers never had it.
   slashEnabled.current = !touch && props.profile === 'note';
@@ -1105,6 +1119,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     history.open ||
     templates.open ||
     voice.open ||
+    pictureEdit.isOpen ||
     outline.sheet ||
     shortcuts.sheet ||
     infoSheet ||
@@ -2036,7 +2051,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           ? { src, name: went.name, size: went.size, format: went.name.split('.').pop() ?? '' }
           : media === 'video'
             ? { src, poster: null, height: null }
-            : { src, height: null, alt: null, title: null };
+            : { src, height: null, ...(target.edited ? {} : { alt: null, title: null }) };
       editor
         .chain()
         .command(({ tr }) => {
@@ -2049,6 +2064,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     };
     await uploads.send(file, media, put).finally(() => changes.stop());
   };
+  replacePicture.current = (file, { pos, src }) =>
+    void replaceMedia('image', file, { kind: 'replace', pos, src, edited: true });
   // The selected picture full screen, with every picture of the document.
   const viewSelectedPicture = () => {
     const selected = selectedMedia(editor.state);
@@ -2152,6 +2169,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         onDividerDelete={deleteMedia}
         onMediaOpen={openUrl ? openMedia : null}
         onMediaView={viewSelectedPicture}
+        onPictureEdit={pictureEdit.open}
         translate={t}
       />
     ) : null;
@@ -2427,6 +2445,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       {templates.view}
       {/* Loaded as the first voice note is asked for (useVoiceNotes). */}
       {voice.view}
+      {pictureEdit.view}
       <LinkSheet
         request={linkSheet}
         container={dialog ?? document.body}

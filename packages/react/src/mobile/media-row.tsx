@@ -23,6 +23,8 @@ interface MediaRowProps {
   onDownload: (() => void) | null;
   /** Shows a picture full screen; null for a video, a file, or a picture with no address it may load. */
   onView: (() => void) | null;
+  /** Crops a picture, or draws on it; null where it may not, or there is no way to put the new one in. */
+  onEdit: (() => void) | null;
   onDelete: () => void;
   onBack: () => void;
   translate: EditorTranslate;
@@ -38,7 +40,7 @@ interface MediaRowProps {
  * the read view plays it. A picture: its description (alt text). Each:
  * replace it (where a file may be picked) and delete it first, in words,
  * then a picture's View, which shows it full screen among the document's
- * pictures, then the rest; open or download it last.
+ * pictures, and Crop and draw, then the rest; open or download it last.
  */
 export function MediaRow({
   media,
@@ -50,6 +52,7 @@ export function MediaRow({
   onOpen,
   onDownload,
   onView,
+  onEdit,
   onDelete,
   onBack,
   translate: t,
@@ -100,6 +103,11 @@ export function MediaRow({
       {onView && (
         <DockButton label={t('rich-editor.media-view-image', 'View picture')} onPress={onView}>
           <Icon name="open_in_full" />
+        </DockButton>
+      )}
+      {onEdit && (
+        <DockButton label={t('rich-editor.picture-edit', 'Crop and draw')} onPress={onEdit}>
+          <Icon name="crop" />
         </DockButton>
       )}
       <span className="zre-dock__divider" aria-hidden="true" />

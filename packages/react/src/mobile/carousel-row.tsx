@@ -29,6 +29,8 @@ interface CarouselRowProps {
   onChangeImage: (() => void) | null;
   /** Shows the slide's picture full screen; null for a slide of text, or a picture with no address it may load. */
   onView: (() => void) | null;
+  /** Crops the slide's picture, or draws on it; null where it may not. */
+  onEdit: (() => void) | null;
   /** Runs one of the carousel's commands, only while the editor takes edits. */
   run: (command: Command) => void;
   onBack: () => void;
@@ -53,6 +55,7 @@ export function CarouselRow({
   onAddImage,
   onChangeImage,
   onView,
+  onEdit,
   run,
   onBack,
   translate: t,
@@ -88,6 +91,11 @@ export function CarouselRow({
       {onView && (
         <DockButton label={t('rich-editor.media-view-image', 'View picture')} onPress={onView}>
           <Icon name="open_in_full" />
+        </DockButton>
+      )}
+      {onEdit && (
+        <DockButton label={t('rich-editor.picture-edit', 'Crop and draw')} onPress={onEdit}>
+          <Icon name="crop" />
         </DockButton>
       )}
       <DockButton

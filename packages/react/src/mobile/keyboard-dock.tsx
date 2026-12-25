@@ -167,6 +167,8 @@ interface DockProps {
   onMediaOpen: ((download: boolean) => void) | null;
   /** Opens the selected picture full screen, in the picture viewer, a carousel's slide too. */
   onMediaView: () => void;
+  /** Crops the selected picture, or draws on it; null where its place takes no new one. */
+  onPictureEdit: (() => void) | null;
   /** The selected table of contents: opens the sheet for its title. */
   onContentsTitle: () => void;
   /** A carousel's slide: opens the picker for a picture slide after it; null without an upload service. */
@@ -227,6 +229,7 @@ export function KeyboardDock({
   onCellColors,
   onMediaOpen,
   onMediaView,
+  onPictureEdit,
   onContentsTitle,
   onAddImageSlide,
   pendingRow,
@@ -903,6 +906,7 @@ export function KeyboardDock({
             onOpen={onMediaOpen && state.media.src ? () => onMediaOpen(false) : null}
             onDownload={onMediaOpen && state.media.src ? () => onMediaOpen(true) : null}
             onView={state.media.kind === 'image' && state.media.src ? onMediaView : null}
+            onEdit={state.media.kind === 'image' && state.media.src ? onPictureEdit : null}
             onDelete={onMediaDelete}
             onBack={() => setRow('text')}
             translate={t}
@@ -948,6 +952,7 @@ export function KeyboardDock({
             onAddImage={onAddImageSlide}
             onChangeImage={onMediaReplace}
             onView={state.media?.kind === 'image' && state.media.src ? onMediaView : null}
+            onEdit={state.media?.kind === 'image' && state.media.src ? onPictureEdit : null}
             run={runOnBlock}
             onBack={() => setRow('text')}
             translate={t}

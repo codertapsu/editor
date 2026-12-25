@@ -141,8 +141,9 @@ export default [
   // and who each is, take it to 72.24 kB: raised likewise. A sound file's player and what offers a voice
   // note take it to 73.15 kB: raised likewise. The words and icons of the chips for events, projects and
   // drawings, which "+" and "/" offer, take it to 75 kB: raised likewise. What asks a to-do's task, and a
-  // sound file's button that has it written out, take it to 76.08 kB: raised likewise.
-  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '77.1 kB', { entry: ['index'] }),
+  // sound file's button that has it written out, take it to 76.08 kB: raised likewise. What notices a link
+  // card, and what opens a picture to crop and draw on it, take it to 77.31 kB: raised likewise.
+  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '78.2 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
   // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
@@ -157,8 +158,9 @@ export default [
   // and drawings, take it to 213.14 kB: raised to 214.2 kB. Templates of the person's own take it to 215.37 kB:
   // raised to 216.4 kB. A to-do and its task in step take it to 217.9 kB: raised to 218.9 kB.
   // A recording written out takes it to 219.69 kB: raised to 220.7 kB. The grip for a finger takes it to
-  // 220.55 kB: raised to 221.6 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '221.6 kB'),
+  // 220.55 kB: raised to 221.6 kB. The sheet that crops, turns and draws on a picture takes it to 226.27 kB:
+  // raised to 226.9 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '226.9 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -303,6 +305,14 @@ export default [
     '3.15 kB',
     'packages/react/dist/index.js',
   ),
+  // With the Vietnamese only it says, which comes with it rather than in the first load: what it measures
+  // with it plus about 0.25 kB.
+  chunk(
+    '@codertapsu/editor-react, the sheet that crops and draws when it first opens',
+    'packages/react/dist/mobile/picture-sheet.js',
+    '4.7 kB',
+    'packages/react/dist/index.js',
+  ),
   // AI help's sheet, with what writes its input and puts its answer in, and the Vietnamese only it
   // says, which comes with it rather than in the first load: 6.10 kB when it came, so a budget of
   // that plus about 0.25 kB.
@@ -329,6 +339,6 @@ export default [
   // A document's stored chips are drawn in its first paint, and an upload's card the moment its file
   // is picked, pasted or dropped, so their styles are in the stylesheet, not in a chunk: raised with
   // each, to what it measures with them plus about 0.5 kB. A sound file's button and its line of status
-  // take it to 11.53 kB.
-  stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '12 kB'),
+  // take it to 11.53 kB. Link cards and the sheet that crops and draws take it to 12.16 kB.
+  stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '12.5 kB'),
 ];
