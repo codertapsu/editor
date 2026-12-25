@@ -174,6 +174,79 @@ describe('a to-do and the task made of it', () => {
     expect(setDone.mock.calls).toEqual([['t1', true]]);
   });
 
+  describe('for a page that may be closed at once', () => {
+    let told: [string, boolean | null][];
+
+    beforeEach(() => {
+      told = [];
+      provider.ticked = (...tick) => told.push(tick);
+    });
+
+    it('says what a task is to be at each press, and that it is settled once the host has answered', async () => {
+      const editor = await open(list(todo(false, line(task('t1')))));
+      expect(told).toEqual([]);
+      press(editor);
+      expect(told).toEqual([['t1', true]]);
+
+      let answer: () => void = () => undefined;
+      setDone.mockImplementationOnce(() => new Promise((done) => (answer = () => done(undefined))));
+      await settle(TICK_WAIT);
+      expect(told).toHaveLength(1);
+      // The answer is waited for though the editor is gone.
+      editor.destroy();
+      answer();
+      await settle();
+      expect(told).toEqual([
+        ['t1', true],
+        ['t1', null],
+      ]);
+    });
+
+    it('says so too of a slip that is never passed on, and of a tick the host refused', async () => {
+      const editor = await open(list(todo(false, line(task('t1')))));
+      press(editor);
+      press(editor);
+      await settle(TICK_WAIT);
+      expect(setDone).not.toHaveBeenCalled();
+      expect(told).toEqual([
+        ['t1', true],
+        ['t1', false],
+        ['t1', null],
+      ]);
+
+      told.length = 0;
+      setDone.mockRejectedValueOnce(new Error('No connection'));
+      press(editor);
+      await settle(TICK_WAIT);
+      expect(told).toEqual([
+        ['t1', true],
+        ['t1', null],
+      ]);
+    });
+
+    it('says nothing is settled while a later press still waits', async () => {
+      const editor = await open(list(todo(false, line(task('t1')))));
+      let answer: () => void = () => undefined;
+      setDone.mockImplementationOnce(() => new Promise((done) => (answer = () => done(undefined))));
+      press(editor);
+      await settle(TICK_WAIT);
+      press(editor);
+      answer();
+      await settle();
+      expect(told).toEqual([
+        ['t1', true],
+        ['t1', false],
+      ]);
+
+      await settle(TICK_WAIT);
+      expect(setDone.mock.calls).toEqual([
+        ['t1', true],
+        ['t1', false],
+      ]);
+      expect(told.at(-1)).toEqual(['t1', null]);
+    });
+  });
+
   it('takes the state the host gives back over its own guess', async () => {
     setDone.mockResolvedValue({ access: true, status: 'done', label: 'Call Mai (round 2)', own: true });
     const editor = await open(list(todo(false, line(task('t1', 'Call Mai')))));
@@ -477,6 +550,8 @@ describe('a to-do and the task made of it', () => {
 
     it('takes back what waits when somebody else changes the tick meanwhile', async () => {
       const { editor, other } = await live();
+      const told = vi.fn();
+      provider.ticked = told;
       press(editor);
       await settle(1_000);
       press(other);
@@ -485,6 +560,10 @@ describe('a to-do and the task made of it', () => {
 
       expect(setDone).not.toHaveBeenCalled();
       expect(drawn(editor)).toEqual([false]);
+      expect(told.mock.calls.slice(0, 2)).toEqual([
+        ['t1', true],
+        ['t1', null],
+      ]);
     });
 
     it('passes on their own undo there too', async () => {

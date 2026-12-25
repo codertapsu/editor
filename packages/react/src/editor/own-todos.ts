@@ -58,6 +58,7 @@ interface Tie {
 
 /** What is known of a tied to-do's tick. */
 interface Tick {
+  readonly provider: ReferenceProvider;
   /** As the document has it, and when that last changed here: newer than the task's answer, it is what the box shows. */
   stored: boolean;
   changedAt: number;
@@ -113,7 +114,15 @@ class OwnTodos {
       let tick = this.ticks.get(id);
       let early = false;
       if (!tick) {
-        tick = { stored, changedAt: -Infinity, wants: null, wait: undefined, sending: false, asks: undefined };
+        tick = {
+          provider: tie.chip.provider,
+          stored,
+          changedAt: -Infinity,
+          wants: null,
+          wait: undefined,
+          sending: false,
+          asks: undefined,
+        };
         this.ticks.set(id, tick);
         early = this.options.early.has(id);
       }
@@ -124,10 +133,10 @@ class OwnTodos {
         tick.changedAt = Date.now();
         clearTimeout(tick.wait);
         tick.wait = undefined;
-        tick.wants = null;
         if (pressed) {
           this.wait(id, tick, stored);
         } else {
+          this.settle(id, tick);
           this.askLater(id, tick);
         }
       }
@@ -181,6 +190,15 @@ class OwnTodos {
   private wait(id: string, tick: Tick, done: boolean): void {
     tick.wants = done;
     tick.wait = setTimeout(() => void this.passOn(id, tick), TICK_WAIT);
+    tick.provider.ticked?.(id, done);
+  }
+
+  /** Nothing is left for the host to hear of. */
+  private settle(id: string, tick: Tick): void {
+    if (tick.wants !== null) {
+      tick.wants = null;
+      tick.provider.ticked?.(id, null);
+    }
   }
 
   private askLater(id: string, tick: Tick): void {
@@ -219,11 +237,11 @@ class OwnTodos {
     }
     const chip = this.options.chips().find((each) => each.id === id);
     if (!chip || done === (chip.state.status === 'done')) {
-      tick.wants = null;
+      this.settle(id, tick);
 
       return;
     }
-    const { provider } = chip;
+    const { provider } = tick;
     tick.sending = true;
     let error: unknown = null;
     try {
@@ -233,12 +251,15 @@ class OwnTodos {
       error = reason ?? new Error('Refused');
     }
     tick.sending = false;
+    const last = tick.wants === done;
+    if (last) {
+      this.settle(id, tick);
+    }
     if (this.options.editor.isDestroyed) {
       return;
     }
     this.options.chips().forEach((each) => each.refresh());
-    if (tick.wants === done) {
-      tick.wants = null;
+    if (last) {
       if (error !== null) {
         this.putBack(id, tick, done);
         this.say(id, error);

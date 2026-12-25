@@ -433,7 +433,9 @@ const tasks: ReferenceProvider = {
   the document. Where `setDone` rejects, the tick goes back and a notice says why: with an error named
   `NotAllowedError`, that they may not change the task; `InvalidStateError`, that it can only be changed on
   its own page, with a button that opens it; any other, that it could not be reached. Somebody else's tick
-  is theirs to pass on: the task is asked about again a few seconds later. A to-do with two such tasks is
+  is theirs to pass on: the task is asked about again a few seconds later. A page closed right after a tick may
+  take the request with it: `ticked`, beside `setDone`, hears at each press what the task is to be, and `null`
+  once that is settled, so that you can write it down for the next start. A to-do with two such tasks is
   tied to neither. `own` is of one document, and answers are kept by provider: lend each document's
   editor a provider object of its own. A template saved of the document leaves its own tasks out.
 

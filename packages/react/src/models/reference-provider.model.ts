@@ -47,4 +47,12 @@ export interface ReferenceProvider extends ReferenceStates {
    * could not be reached.
    */
   setDone?(id: string, done: boolean): Promise<ReferenceState | void>;
+  /**
+   * Hears of each such press at once, seconds before `setDone`: what the task
+   * is to be by it, and null once that is settled, whether it could be or
+   * not. For a host that writes it down, as a page that is closed within
+   * those seconds may take the request with it: what is still written down
+   * as the app starts was never answered.
+   */
+  ticked?(id: string, done: boolean | null): void;
 }
