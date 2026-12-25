@@ -112,6 +112,8 @@ export const EN = {
   'rich-editor.typing-tips-hint':
     'Type these as you write: at the start of a line for a block, around words for a mark.',
   'rich-editor.back': 'Back',
+  'rich-editor.print': 'Print or save as PDF',
+  'rich-editor.print-failed': "Couldn't print. Check your connection and try again.",
   'rich-editor.history-title': 'Version history',
   'rich-editor.history-unavailable': "Couldn't load version history. Check your connection and try again.",
   'rich-editor.history-loading': 'Loading versions…',

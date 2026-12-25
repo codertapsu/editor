@@ -18,6 +18,7 @@ import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codert
 import { highlightRanges, type TokenRange } from '@codertapsu/editor-render/code-highlighter';
 import { openImageViewer, type ImageViewer } from '@codertapsu/editor-render/image-viewer';
 import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
+import { printRichContent, type PrintOptions } from '@codertapsu/editor-render/print';
 
 const texts: RichContentTexts = ENGLISH_TEXTS;
 const { doc } = contentToDoc('Hello');
@@ -48,3 +49,6 @@ export = {
   viewer,
   words,
 };
+
+const paper: PrintOptions = { title: 'Weekly plan', viewClass: 'my-content' };
+void ((stored: unknown): Promise<void> => printRichContent(stored, paper));

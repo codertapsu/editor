@@ -98,6 +98,21 @@ const viewer = openImageViewer([{ src, alt }], 0, { texts, opener: pressed });
 // viewer.close();
 ```
 
+## Printing
+
+```ts
+import { printRichContent } from '@codertapsu/editor-render/print';
+
+await printRichContent(stored, { title: 'Weekly plan', texts });
+```
+
+It prints the document by itself, or saves it as a PDF, which a browser offers among its printers: under its
+name, folded sections open, once its pictures are in (it waits ten seconds at most), with nothing of the page
+around it. The page needs the read view's styles; where they are for another class than `zdoc-view`, name it as
+`viewClass`. What is printed is put on `<body>`, never seen on the screen, and is taken out at the person's next
+press. It rejects where the page has no `window.print`. In the web view of a messenger there may be one that
+does nothing: offer it only where you know that the page can print.
+
 ## Styles
 
 `content.css` is the compiled stylesheet, for an element of class `zdoc-view`. It has no `@layer`, so

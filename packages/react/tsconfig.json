@@ -15,6 +15,7 @@
       "@codertapsu/editor-render/code-highlighter": ["../render/src/code-highlighter.ts"],
       "@codertapsu/editor-render/image-viewer": ["../render/src/image-viewer.ts"],
       "@codertapsu/editor-render/interactive": ["../render/src/interactive-blocks.ts"],
+      "@codertapsu/editor-render/print": ["../render/src/print.ts"],
       "@testing/*": ["../../testing/*"]
     }
   },

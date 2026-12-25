@@ -11,6 +11,7 @@ export type { EditorDraft } from './models/editor-draft.model.js';
 export type { EditorHost } from './models/editor-host.model.js';
 export type { EditorI18n } from './models/editor-i18n.model.js';
 export type { EditorMarkdown } from './models/editor-markdown.model.js';
+export type { EditorPrint } from './models/editor-print.model.js';
 export type { EditorStorage } from './models/editor-storage.model.js';
 export type { EditorTemplate } from './models/editor-template.model.js';
 export type { EditorTemplates } from './models/editor-templates.model.js';

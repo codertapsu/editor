@@ -11,6 +11,7 @@
 @use "./blocks";
 @use "./icon-masks";
 @use "./image-viewer";
+@use "./print";
 
 /// The element the rendered markup is put in.
 $scope: ".zdoc-view" !default;
@@ -1104,6 +1105,9 @@ $scope: ".zdoc-view" !default;
 // The picture viewer (_image-viewer.scss), outside the scope: it is built
 // on <body>.
 @include image-viewer.viewer;
+
+// A document printed by itself (_print.scss), on <body> as well.
+@include print.page;
 
 // A table wider than its space fades at the edge it can scroll towards, so a
 // table that happens to end on a column border still shows there is more.

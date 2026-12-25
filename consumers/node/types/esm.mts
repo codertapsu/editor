@@ -28,6 +28,7 @@ import { ENGLISH_TEXTS, renderRichContent, type RichContentTexts } from '@codert
 import { highlightCodeBlocks, type TokenRange } from '@codertapsu/editor-render/code-highlighter';
 import { openImageViewer, type ImageViewer, type ViewerImage } from '@codertapsu/editor-render/image-viewer';
 import { enhanceRichContent, type EnhanceRichContentOptions } from '@codertapsu/editor-render/interactive';
+import { printRichContent, type PrintOptions } from '@codertapsu/editor-render/print';
 import {
   RichEditor,
   mountEditor,
@@ -87,3 +88,6 @@ const highlighted: Promise<void> = highlightCodeBlocks(document.body);
 
 export type { TokenRange, ZdocEnvelope };
 export { RichEditor, conversion, highlighted, host, kit, markdown, mount, read, shared, shouting, unwire, viewer };
+
+const paper: PrintOptions = { title: 'Weekly plan', viewClass: 'my-content' };
+void ((stored: unknown): Promise<void> => printRichContent(stored, paper));

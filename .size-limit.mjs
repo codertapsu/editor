@@ -117,6 +117,8 @@ export default [
     '6.4 kB',
   ),
   entry('@codertapsu/editor-render/image-viewer', 'packages/render/dist/esm/image-viewer.js', '3.25 kB'),
+  // With the read view's own code, which an app that draws one has already.
+  entry('@codertapsu/editor-render/print', 'packages/render/dist/esm/print.js', '6.6 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
   stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
   // The counts and find and replace, together, take the first load past 68 kB, to 68.29 kB: raised by

@@ -2,6 +2,7 @@ import type { CodeFormatter } from './code-formatter.model.js';
 import type { EditorAi } from './editor-ai.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
 import type { EditorMarkdown } from './editor-markdown.model.js';
+import type { EditorPrint } from './editor-print.model.js';
 import type { EditorStorage } from './editor-storage.model.js';
 import type { EditorTemplates } from './editor-templates.model.js';
 import type { EditorTextFile } from './editor-text-file.model.js';
@@ -86,6 +87,20 @@ export interface EditorHost {
    * and save one by hand. Without it, nothing shows.
    */
   history?: HistoryProvider;
+  /**
+   * The document's name now, where the page keeps one of its own beside the
+   * text (a note's title): a heading over the text on paper, and the name a
+   * PDF is saved under. Asked each time it is needed; nothing, or blanks, and
+   * there is none.
+   */
+  title?: () => string | null | undefined;
+  /**
+   * Lends the browser's print: More options on a note offers "Print or save
+   * as PDF", and the handle's `print` does the same from the host's own menu.
+   * Leave it out where the page cannot print, as in the web view of a
+   * messenger's mini app, where `window.print` may be there and do nothing.
+   */
+  print?: EditorPrint;
   /**
    * editor-core's Markdown entry, which the editor loads the first time it
    * needs it: lend a function that imports `@codertapsu/editor-core/markdown`

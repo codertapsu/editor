@@ -478,6 +478,8 @@ export const host: EditorHost = {
   ai: scriptedAi,
   templates,
   voiceNotes: {},
+  title: () => 'A tour of the editor',
+  print: () => undefined,
 };
 
 /** Whom "@" lists. Choosing the one who cannot open the page yet offers to share it, as an app would. */

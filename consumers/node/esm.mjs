@@ -29,6 +29,7 @@ import { ENGLISH_TEXTS, renderRichContent, richContentTextsIn } from '@codertaps
 import { highlightRanges } from '@codertapsu/editor-render/code-highlighter';
 import { openImageViewer } from '@codertapsu/editor-render/image-viewer';
 import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
+import { printRichContent } from '@codertapsu/editor-render/print';
 import { RichEditor, mountEditor, writeEditorValue } from '@codertapsu/editor-react';
 import { collaborationExtensions } from '@codertapsu/editor-react/collab';
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
@@ -150,6 +151,7 @@ for (const entry of [enhanceRichContent, RichEditor, mountEditor, collaborationE
 }
 // The picture viewer, with no DOM: nothing opens, and closing it does no harm.
 openImageViewer([{ src: 'https://example.com/a.png', alt: 'A' }], 0, { texts: ENGLISH_TEXTS }).close();
+assert.equal(typeof printRichContent, 'function');
 
 // Beautify's formatter, without Prettier: an optional peer this project leaves
 // out. Its entry imports all the same, and says the formatter could not load.

@@ -641,6 +641,25 @@ the editor takes no edits, when the sheet shows each version with Copy text, and
 It returns false, and opens nothing, without `history`, or on a comment or a description. Once the
 sheet closes, focus goes back to what had it as it opened: the More button, or the host's own button.
 
+## Printing
+
+With the host's `print`, a note's More options offer "Print or save as PDF": the document as it is now, drawn
+as the read view draws it on paper, under its name, with nothing of the page around it.
+
+```ts
+const host: EditorHost = {
+  // The document's name, where the page keeps one beside the text.
+  title: () => note.title,
+  // Asked as somebody chooses to print: done once what the page needs for it is in.
+  print: () => import('@codertapsu/editor-render/content.css'),
+};
+```
+
+Leave `print` out where the page cannot print, as in the web view of a messenger's mini app. `handle.print()`
+does the same from the host's own menu, also while the editor takes no edits; it returns false, and prints
+nothing, without `print`, or on a comment or a description. What prints is a chunk of its own, loaded as it is
+asked for: where it cannot load, or `print` rejects, the notice under the editor says so.
+
 ## Counts
 
 A note counts its words, characters and reading time. With a mouse, a status line under the text,

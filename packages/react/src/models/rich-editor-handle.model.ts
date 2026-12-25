@@ -32,6 +32,13 @@ export interface RichEditorHandle {
    */
   openHistory(): boolean;
   /**
+   * Prints the document, or saves it as a PDF, for a host that offers it from
+   * its own menu as More options does: also while the editor takes no edits.
+   * False, with nothing printed, without the host's `print`, or on a surface
+   * that offers none (a comment, a description).
+   */
+  print(): boolean;
+  /**
    * The document's characters as the characterLimit counts them, editor-core's
    * docStats: so a host can check before sending, with no count of its own.
    * Only the text blocks that changed since the last count are counted again.

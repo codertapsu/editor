@@ -125,6 +125,8 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.shortcuts': 'Phím tắt',
   'rich-editor.typing-tips': 'Mẹo gõ nhanh',
   'rich-editor.back': 'Quay lại',
+  'rich-editor.print': 'In hoặc lưu PDF',
+  'rich-editor.print-failed': 'Không in được. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.history-title': 'Lịch sử phiên bản',
   'rich-editor.history-unavailable': 'Không tải được lịch sử phiên bản. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.history-restored': 'Đã khôi phục phiên bản.',

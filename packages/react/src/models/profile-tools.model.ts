@@ -10,6 +10,8 @@ export interface ProfileTools {
   history: boolean;
   /** Copy, and Download or Share, as Markdown, where the host lends Markdown (EditorHost.markdown). */
   markdown: boolean;
+  /** Printing, and saving as a PDF (More's "Print or save as PDF"), where the host lends it (EditorHost.print). */
+  print: boolean;
   /** The outline of the headings (More's "Outline"), to see the text's shape and go to a heading. */
   outline: boolean;
   /** The keyboard's shortcuts with a mouse, the typing tips by touch (More's "Keyboard shortcuts", Mod-/). */

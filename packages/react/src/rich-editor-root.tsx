@@ -144,6 +144,7 @@ import { useFind } from './use-find.js';
 import { useDraft } from './use-draft.js';
 import { useMarkdown } from './use-markdown.js';
 import { useOutline } from './use-outline.js';
+import { usePrint } from './use-print.js';
 import { prepareChipFlows, useReferences } from './use-references.js';
 import { useShortcuts } from './use-shortcuts.js';
 import { useCounts } from './use-counts.js';
@@ -331,6 +332,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const moreOpener = useRef<Opener | null>(null);
   // The handle is built once with the editor: its openHistory calls whatever opens the sheet now.
   const openVersionHistory = useRef<() => boolean>(() => false);
+  // As its print prints with what is lent now.
+  const printNow = useRef<() => boolean>(() => false);
   // Pasted text that looks like Markdown, for use-markdown.ts: null while the host lends no Markdown.
   const markdownPaste = useRef<((paste: PastedMarkdown) => void) | null>(null);
   // "Info" from the "⋯" sheet, on touch: a note's counts (CountsSheet).
@@ -758,6 +761,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       },
       clearDraft: () => drafts.clear(),
       openHistory: () => openVersionHistory.current(),
+      print: () => printNow.current(),
       characterCount: counts.characterCount,
       pendingUploads: uploads.pending,
     });
@@ -987,6 +991,15 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     notify: setNotice,
     translate: t,
   });
+  // Print or save as PDF, from More options and the handle.
+  const print = usePrint(editor, {
+    lend: (PROFILE_TOOLS[props.profile].print && host.print) || null,
+    title: host.title,
+    touch,
+    say: setNotice,
+    translate,
+  });
+  printNow.current = print.print;
   // Voice notes, from "+" and "/", which list them where files can go in (insertItems).
   const voice = useVoiceNotes(editor, {
     voice: host.voiceNotes ?? null,
@@ -1331,7 +1344,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   };
   // The "⋯" sheet's entries: the tools for the whole text this surface
   // offers, in one order for every tool, top to bottom: find, the outline,
-  // Info, Markdown's, version history, and help, always last.
+  // Info, Markdown's, print, version history, and help, always last.
   const moreItems: MoreItem[] = [];
   // The find bar, in the dock's place; with a mouse, the entry shows Mod-F, which does the same.
   if (PROFILE_TOOLS[props.profile].find) {
@@ -1356,6 +1369,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     });
   }
   moreItems.push(...markdown.items);
+  if (print.item) {
+    moreItems.push(print.item);
+  }
   if (history.item) {
     moreItems.push(history.item);
   }

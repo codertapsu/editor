@@ -48,6 +48,16 @@
         "default": "./dist/cjs/image-viewer.js"
       }
     },
+    "./print": {
+      "import": {
+        "types": "./dist/esm/print.d.ts",
+        "default": "./dist/esm/print.js"
+      },
+      "require": {
+        "types": "./dist/cjs/print.d.ts",
+        "default": "./dist/cjs/print.js"
+      }
+    },
     "./code-highlighter": {
       "import": {
         "types": "./dist/esm/code-highlighter.d.ts",
