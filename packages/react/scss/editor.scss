@@ -4153,10 +4153,11 @@ $host: ".zre-host" !default;
 }
 
 // Beside a wide editor, with a mouse, in the outline's place and laid out as it is; as high as a few comments take
-// though the text is shorter.
+// though the text is shorter: the text's own row grows then, not the toolbar over it.
 .zre--comments {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: auto 1fr;
   column-gap: 16px;
 
   > * {

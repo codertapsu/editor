@@ -34,6 +34,15 @@ async function begin(page: Page, press: Press, phone: boolean): Promise<void> {
   await expect(composer(page)).toBeFocused();
 }
 
+/** A page as wide as the editor needs for the comments beside its text. */
+async function openWide(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1500, height: 800 });
+  await page.goto('./');
+  await page.addStyleTag({
+    content: 'main { max-width: none !important; } .pg-columns { grid-template-columns: 1fr !important; }',
+  });
+}
+
 /** Whether all of it is on the screen. */
 const seen = (target: Locator): Promise<boolean> =>
   target.evaluate((element) => {
@@ -202,11 +211,7 @@ test('a copy of commented words takes nothing of the comment along', async ({ pa
 
 test('beside a wide text the comments stay while it is written in', async ({ page, phone, press }) => {
   test.skip(phone, 'a phone has a sheet');
-  await page.setViewportSize({ width: 1500, height: 800 });
-  await page.goto('./');
-  await page.addStyleTag({
-    content: 'main { max-width: none !important; } .pg-columns { grid-template-columns: 1fr !important; }',
-  });
+  await openWide(page);
   await begin(page, press, phone);
   const panel = page.getByRole('complementary', { name: 'Comments' });
   // Both on the screen, though the passage is a long way down.
@@ -228,4 +233,22 @@ test('beside a wide text the comments stay while it is written in', async ({ pag
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await expect(documentEditor(page)).toBeFocused();
+});
+
+test('beside a short text they take their room from it, not from the toolbar', async ({ page, phone, press }) => {
+  test.skip(phone, 'a phone has a sheet');
+  await openWide(page);
+  await caretAtEnd(last(page), press);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Short.');
+  await expect(documentEditor(page)).toHaveText('Short.');
+  const toolbar = page.locator('.zre', { has: documentEditor(page) }).locator('.zre-dock');
+  const before = (await toolbar.boundingBox())!.height;
+
+  await press(page.getByRole('button', { name: 'More options' }).first());
+  await press(page.getByRole('button', { name: 'Comments (1)' }));
+  const panel = page.getByRole('complementary', { name: 'Comments' });
+  await expect(panel).toBeVisible();
+  expect((await panel.boundingBox())!.height).toBeGreaterThan(400);
+  expect((await toolbar.boundingBox())!.height).toBeCloseTo(before, 0);
 });
