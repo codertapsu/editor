@@ -138,6 +138,42 @@ describe('SheetShell', () => {
     expect(dialog()?.className).toBe('zre-sheet zre-sheet--full');
   });
 
+  it('leaves nothing selected under a whole screen, where a phone would draw it over the sheet', () => {
+    const text = host.parentElement!.appendChild(document.createElement('p'));
+    text.textContent = 'Words of the text';
+    const select = (of: Node) => document.getSelection()?.selectAllChildren(of);
+    const selected = () => String(document.getSelection());
+
+    // Under any other sheet they show, and stay.
+    select(text);
+    render({ size: 'large' });
+    expect(selected()).toBe('Words of the text');
+
+    render({ size: 'full' });
+    expect(selected()).toBe('');
+
+    // Its own are its own.
+    act(() => root.render(null));
+    act(() =>
+      root.render(
+        createElement(SheetShell, {
+          title: 'Find',
+          container,
+          size: 'full',
+          onClose: () => undefined,
+          translate,
+          children: createElement(
+            'p',
+            { ref: (own: HTMLElement | null) => void (own && select(own)) },
+            'Words of the sheet',
+          ),
+        }),
+      ),
+    );
+    expect(selected()).toBe('Words of the sheet');
+    text.remove();
+  });
+
   it("puts the sheet's own controls in its header, between the title and Close, inside the Tab loop", () => {
     render({ actions: createElement('button', { type: 'button', className: 'save' }, 'Save this version') });
     const header = [...(dialog()?.querySelector('.zre-sheet__header')?.children ?? [])];

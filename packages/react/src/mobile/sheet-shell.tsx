@@ -1,4 +1,10 @@
-import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useRef } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import type { EditorTranslate } from '../rich-editor-i18n.js';
@@ -68,6 +74,15 @@ export function SheetShell({
   const panel = panelRef ?? ownPanel;
 
   const listOpen = useRef(false);
+
+  // A phone draws the tint of what is selected, and its two handles, over everything: over a sheet that covers the text
+  // too. The editor keeps its own selection, and puts it back on the page with the focus.
+  useLayoutEffect(() => {
+    const selection = size === 'full' ? document.getSelection() : null;
+    if (selection && !selection.isCollapsed && !panel.current?.contains(selection.anchorNode)) {
+      selection.removeAllRanges();
+    }
+  }, [size, panel]);
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
     // The sheet may hold an editor: its Tab may indent, and its Escape close a list.

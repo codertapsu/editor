@@ -407,6 +407,20 @@ describe('openImageViewer', () => {
     expect([document.documentElement.style.overflow, document.body.style.overflow]).toEqual(['', 'auto']);
   });
 
+  it('leaves nothing selected under it, where a phone would draw it over the picture', () => {
+    const text = document.body.appendChild(document.createElement('p'));
+    text.textContent = 'Words of the page';
+    document.getSelection()?.selectAllChildren(text);
+    expect(String(document.getSelection())).toBe('Words of the page');
+    // jsdom takes the selection along with the focus; a browser leaves it.
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => undefined);
+
+    open(0);
+
+    expect(String(document.getSelection())).toBe('');
+    focus.mockRestore();
+  });
+
   it('keeps focus inside: Tab goes round its buttons, and focus moved out comes back', () => {
     open(0);
     const outside = document.body.appendChild(document.createElement('button'));

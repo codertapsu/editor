@@ -583,6 +583,11 @@ export function openImageViewer(
   for (const { part } of locked) {
     part.style.overflow = 'hidden';
   }
+  // A phone draws the tint of what is selected, and its two handles, over everything: over the viewer too.
+  const selection = doc.getSelection();
+  if (selection && !selection.isCollapsed) {
+    selection.removeAllRanges();
+  }
   // Over the page; inside a native dialog the opener is in, where the page around it is inert.
   (options.opener?.closest('dialog[open]') ?? doc.body).append(root);
   view.addEventListener('resize', draw);
