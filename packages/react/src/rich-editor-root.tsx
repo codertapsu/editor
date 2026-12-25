@@ -62,6 +62,7 @@ import { downloadName, MEDIA_WIDTHS, mediaRatio, selectedMedia, setMediaAttrs, s
 import { BlockMoves } from './editor/blocks.js';
 import { LeaveBlock } from './editor/leave-block.js';
 import { MarkdownPaste, type PastedMarkdown } from './editor/markdown-paste.js';
+import { withoutPageColors } from './editor/pasted-colors.js';
 import { KeepSelectedMedia } from './editor/media-keep.js';
 import { SelectMediaOnTap } from './editor/media-select.js';
 import { withMediaView } from './editor/media-view.js';
@@ -614,6 +615,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     enableContentCheck: true,
     onContentError: ({ disableCollaboration }) => latest.current.onContentError?.(disableCollaboration),
     editorProps: {
+      transformPastedHTML: withoutPageColors,
       attributes: () => ({
         class: 'zdoc zre__doc',
         role: 'textbox',

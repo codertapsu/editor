@@ -9,6 +9,8 @@ import {
   docToHtml,
   getEditorSchema,
   htmlToDoc,
+  isChosenTextColor,
+  PALETTE_COLORS,
   paletteToken,
   textToDoc,
   yooptaFromHtml,
@@ -151,6 +153,55 @@ describe('htmlToDoc', () => {
     });
     const { doc } = yooptaToDoc(yoopta(RICH));
     expect(withoutDefaults(tokens(htmlToDoc(docToHtml(doc))))).toEqual(withoutDefaults(tokens(doc)));
+  });
+});
+
+describe('the colours of HTML', () => {
+  const marksOf = (html: string) =>
+    (htmlToDoc(html).content?.[0]?.content ?? []).map(({ text: words, marks = [] }) => [
+      words,
+      ...marks.map(({ type, attrs }) => (attrs ? `${type} ${paletteToken(attrs['color'])}` : type)).sort(),
+    ]);
+
+  it('are read off a page that shows a document by its classes, in whichever colours it draws them', () => {
+    expect(
+      marksOf(
+        '<p><span class="zdoc-color-gray" style="font-size: 15px">một</span> <span class="zdoc-color-red" style="color: rgb(248, 113, 113)">hai</span> <mark class="zdoc-highlight-green" style="background-color: rgb(20, 83, 45)">ba</mark></p>',
+      ),
+    ).toEqual([['một', 'textStyle gray'], [' '], ['hai', 'textStyle red'], [' '], ['ba', 'highlight green']]);
+  });
+
+  it('are no mark where a span names none, whatever else its style says', () => {
+    expect(
+      marksOf(
+        '<p><span style="font-size: 15px">một</span> <span style="font-weight: 700"><span style="color: red; color: #DC2626">hai</span></span> <span style="color: #DC2626"><span style="font-size: 15px">ba</span></span></p>',
+      ),
+    ).toEqual([['một '], ['hai', 'bold', 'textStyle red'], [' '], ['ba', 'textStyle red']]);
+  });
+
+  it('are told from the one a page draws all its text in', () => {
+    // Dark pages' text, light pages', and what is written beside it in small print.
+    const pages = [
+      'rgb(230, 237, 243)',
+      '#fff',
+      'rgb(31, 35, 40)',
+      '#000000',
+      '#081B3A',
+      'rgb(101, 104, 108)',
+      'hsl(0 0% 40%)',
+    ];
+    expect(pages.filter(isChosenTextColor)).toEqual([]);
+    expect(['', 'inherit', 'black', 'var(--text)', 'oklch(0.7 0.1 20)'].filter(isChosenTextColor)).toEqual([]);
+
+    const chosen = [
+      'rgb(248, 113, 113)',
+      '#1F4E79',
+      'red',
+      'hsl(30 50% 30%)',
+      PALETTE_COLORS.gray.text,
+      'rgb(107, 114, 128)',
+    ];
+    expect(chosen.filter((color) => !isChosenTextColor(color))).toEqual([]);
   });
 });
 

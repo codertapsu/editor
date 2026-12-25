@@ -28,19 +28,34 @@ function toHtml(color: unknown, kind: 'text' | 'highlight'): Record<string, stri
   return token ? { 'data-color': PALETTE_COLORS[token][kind], 'data-palette': token } : {};
 }
 
-/** The colour an element names: its token, else its colour, else its style. */
-const named = (element: HTMLElement, style: string): string | null =>
-  element.getAttribute('data-palette') ?? element.getAttribute('data-color') ?? style;
+/** The class a page that shows a document draws a colour by (editor-render): a copy of its words has it. */
+const SHOWN_AS = /(?:^|\s)zdoc-(?:color|highlight)-(\w+)/;
 
-/** Tiptap's TextStyle, which also reads a span whose only attribute is its colour token. */
+/** The colour an element names: its token, else its colour, else the one it is shown in, else its style. */
+const named = (element: HTMLElement, style: string): string | null =>
+  element.getAttribute('data-palette') ??
+  element.getAttribute('data-color') ??
+  SHOWN_AS.exec(element.className)?.[1] ??
+  style;
+
+/**
+ * Tiptap's TextStyle, which also reads a span whose only attribute is its
+ * colour token, and none that names no colour: a browser writes a style on
+ * whatever it copies off a page.
+ */
 export const PaletteTextStyle = TextStyle.extend({
   parseHTML() {
     return ((this.parent?.() ?? []) as TagParseRule[]).map((rule): TagParseRule => ({
       ...rule,
-      getAttrs: (element) =>
-        element.hasAttribute('data-palette') || element.hasAttribute('data-color')
-          ? {}
-          : (rule.getAttrs?.(element) ?? {}),
+      getAttrs: (element) => {
+        if (element.hasAttribute('data-palette') || element.hasAttribute('data-color')) {
+          return {};
+        }
+        // First, as it hands the span's style on to those within it.
+        const attrs = rule.getAttrs?.(element) ?? {};
+
+        return fromHtml(named(element, element.style.color), 'text') === null ? false : attrs;
+      },
     }));
   },
 });

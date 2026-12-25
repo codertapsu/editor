@@ -234,3 +234,22 @@ export function paletteToken(value: unknown): PaletteToken | null {
   }
   return 'pink';
 }
+
+/**
+ * Whether a text colour is one somebody gives to words, and not the one a
+ * page draws all its text in: a browser writes that beside whatever is copied
+ * off the page. The palette's own are, and Yoopta's presets; of any other,
+ * none close to black, to white or to gray.
+ */
+export function isChosenTextColor(value: string): boolean {
+  const color = normalized(value);
+  if (paletteToken(color) === null) {
+    return false;
+  }
+  if ((PALETTE as readonly string[]).includes(color) || KNOWN.has(color) || knownByValue(color)) {
+    return true;
+  }
+  const [, saturation = 0, lightness = 0] = hslOf(color) ?? [];
+
+  return saturation >= 25 && lightness >= 20 && lightness <= 85;
+}

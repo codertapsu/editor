@@ -29,7 +29,7 @@ export {
   type MediaAlign,
 } from './schema/nodes.js';
 export { Indent, MAX_INDENT, clampIndent } from './schema/attributes.js';
-export { PALETTE, PALETTE_COLORS, paletteToken, type PaletteToken } from './schema/palette.js';
+export { isChosenTextColor, PALETTE, PALETTE_COLORS, paletteToken, type PaletteToken } from './schema/palette.js';
 export {
   DIVIDER_VARIANTS,
   DividerStyle,
