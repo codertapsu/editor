@@ -42,4 +42,18 @@ export interface ReferenceProvider {
    * pasted link stays a link.
    */
   parseUrl?(url: string): string | null;
+  /**
+   * Marks a task done, or open again, as the to-do it was made of is ticked
+   * or unticked here (ReferenceState.own). Called a few seconds after the
+   * press, so that one taken back by then is never told of, nor anybody of
+   * it; at once as the page is hidden or the editor goes. May resolve with
+   * the task's state from then on; without one, it is taken for done, or
+   * open. Reject where it could not be: the box goes back to what it was, and
+   * a notice says so, never in the error's own words. An error whose name is
+   * `NotAllowedError` says that they may not change this task;
+   * `InvalidStateError`, that it can be changed on its own page alone, which
+   * the notice offers to open (EditorHost.openReference); any other, that it
+   * could not be reached.
+   */
+  setDone?(id: string, done: boolean): Promise<ReferenceState | void>;
 }

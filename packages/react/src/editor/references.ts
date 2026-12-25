@@ -85,6 +85,7 @@ export function chipKit({ host, translate, pressed, menu, notify }: ChipKitOptio
         pressed,
         open: (reference) => host().openReference?.(reference),
         canOpen: () => typeof host().openReference === 'function',
+        own: { translate, notify },
       }),
   };
 }

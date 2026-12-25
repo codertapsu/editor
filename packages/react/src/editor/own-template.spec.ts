@@ -10,6 +10,8 @@ const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({
 });
 const p = (...content: JSONContent[]): JSONContent =>
   content.length > 0 ? { type: 'paragraph', content } : { type: 'paragraph' };
+/** A line left with nothing on it. */
+const p2 = (): JSONContent => ({ type: 'paragraph', content: [] });
 const heading = (value: string): JSONContent => ({ type: 'heading', attrs: { level: 2 }, content: [text(value)] });
 const chip = (kind: string | null, id: string, label: string): JSONContent => ({
   type: 'mention',
@@ -53,6 +55,21 @@ describe('asTemplate', () => {
         p(text('An'), chip('task', 't-1', 'Kế hoạch')),
       ),
     );
+  });
+
+  it("leaves out the tasks made of the document's own to-dos, with the space before each, and no other", () => {
+    const isOwn = ({ attrs }: JSONContent) => attrs?.['id'] === 'own';
+    const own = chip('task', 'own', 'Gọi Mai');
+    const item = (...content: JSONContent[]): JSONContent => ({
+      type: 'taskList',
+      content: [{ type: 'taskItem', attrs: { checked: false }, content: [p(...content)] }],
+    });
+    const other = chip('task', 't-1', 'Kế hoạch');
+
+    expect(asTemplate(doc(item(text('Gọi Mai '), own), item(other, text(' '), own), item(own)), isOwn)).toEqual(
+      doc(item(text('Gọi Mai')), item(other), { ...item(), content: [{ ...item().content?.[0], content: [p2()] }] }),
+    );
+    expect(asTemplate(doc(item(text('Gọi Mai '), own)))).toEqual(doc(item(text('Gọi Mai '), own)));
   });
 
   it('gives a document the schema takes, and leaves the one it was given as it was', () => {

@@ -1,7 +1,9 @@
 import type { Editor } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { knownState, storedChip } from '../editor/chip-view.js';
 import { asTemplate, templateName } from '../editor/own-template.js';
+import { useEditorHost } from '../editor-host.js';
 import type { EditorTemplates } from '../models/editor-templates.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
@@ -37,6 +39,7 @@ export function TemplateSaveSheet({
   onClose,
   translate: t,
 }: TemplateSaveSheetProps) {
+  const tasks = useEditorHost().references?.task;
   const field = useRef<HTMLInputElement>(null);
   const [first] = useState(() => templateName(editor.state.doc, title));
   useEffect(() => {
@@ -56,7 +59,11 @@ export function TemplateSaveSheet({
     if (editor.isDestroyed) {
       return;
     }
-    const content = asTemplate(editor.getJSON());
+    const content = asTemplate(editor.getJSON(), ({ attrs }) => {
+      const { kind, id } = storedChip(attrs ?? {});
+
+      return kind === 'task' && tasks !== undefined && knownState(tasks, 'task', id)?.own === true;
+    });
     const say = (text: string) => {
       if (!editor.isDestroyed) {
         notify(text);

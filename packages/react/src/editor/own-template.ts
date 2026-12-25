@@ -14,15 +14,45 @@ const nameOf = (chip: JSONContent): JSONContent[] => {
 
 const isPerson = ({ type, attrs }: JSONContent) => type === 'mention' && (attrs?.['kind'] ?? 'user') === 'user';
 
+/** A line without the tasks made of its to-do, nor the space each was put in after. */
+function withoutOwn(line: readonly JSONContent[], isOwn: (chip: JSONContent) => boolean): JSONContent[] {
+  const kept: JSONContent[] = [];
+  for (const node of line) {
+    if (node.type !== 'mention' || !isOwn(node)) {
+      kept.push(node);
+      continue;
+    }
+    const before = kept.at(-1);
+    if (before?.type === 'text' && before.text?.endsWith(' ')) {
+      kept.pop();
+      const text = before.text.slice(0, -1);
+      if (text) {
+        kept.push({ ...before, text });
+      }
+    }
+  }
+
+  return kept;
+}
+
 /**
  * A document as a template of it is kept: to start from, not as it was left.
- * Its to-dos are not done yet, and the people named in it are words.
+ * Its to-dos are not done yet, and have no task: one made of a to-do in this
+ * document (`isOwn`) is this document's. The people named in it are words.
  */
-export function asTemplate({ content, ...node }: JSONContent): JSONContent {
+export function asTemplate(
+  { content, ...node }: JSONContent,
+  isOwn: (chip: JSONContent) => boolean = () => false,
+): JSONContent {
   const own = node.type === 'taskItem' ? { ...node, attrs: { ...node.attrs, checked: false } } : node;
 
   return content
-    ? { ...own, content: content.flatMap((child) => (isPerson(child) ? nameOf(child) : [asTemplate(child)])) }
+    ? {
+        ...own,
+        content: withoutOwn(content, isOwn).flatMap((child) =>
+          isPerson(child) ? nameOf(child) : [asTemplate(child, isOwn)],
+        ),
+      }
     : own;
 }
 

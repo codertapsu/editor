@@ -62,6 +62,11 @@ export function isLocalEdit(tr: Transaction): boolean {
   return !meta || meta.isUndoRedoOperation === true;
 }
 
+/** Whether the transaction is this person's undo or redo, on a live note or any other. */
+export function isUndoOrRedo(tr: Transaction): boolean {
+  return syncMeta(tr)?.isUndoRedoOperation === true || Boolean(tr.getMeta('history$'));
+}
+
 /** The sync plugin's state, on a live note's editor; undefined on any other. */
 export function syncState(state: EditorState): SyncState | undefined {
   return (state as unknown as PluginStates)[Y_SYNC] as SyncState | undefined;

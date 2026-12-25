@@ -2,7 +2,8 @@
 // downloads only then: the suggestion list (with Floating UI, which places
 // it, and editor-core's reading of typed days, which "@" lists), a chip's
 // row, the chips' search sheet and date sheet, what reads resolve's
-// answers, what makes a pasted link its chip, what runs a to-do action
+// answers, what keeps a to-do in step with its task, what makes a pasted
+// link its chip, what runs a to-do action
 // (the line it is given, the to-do followed, the chip it gives back, its
 // notices), of which only the buttons are in the first load, the template
 // sheet, with what reads a template and puts it in, and the grip a mouse
@@ -94,6 +95,7 @@ const LATER = [
   'editor/drag-blocks.ts',
   'editor/link-chips.ts',
   'editor/month-days.ts',
+  'editor/own-todos.ts',
   'editor/quick-days.ts',
   'editor/reference-states.ts',
   'editor/templates.ts',
@@ -134,6 +136,7 @@ describe('what loads as it is first needed', () => {
   it('is loaded with import() by one module each, in a chunk of its own name', () => {
     expect(loaders(LATER)).toEqual([
       'editor/chip-view.ts: editor-chip-states <- editor/reference-states.ts',
+      'editor/chip-view.ts: editor-own-todos <- editor/own-todos.ts',
       'editor/pasted-links.ts: editor-link-chips <- editor/link-chips.ts',
       'editor/suggestion-menu.ts: editor-suggestions <- mobile/suggestion-list.tsx',
       'use-block-handle.tsx: editor-block-handle <- block-handle.tsx',

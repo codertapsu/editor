@@ -94,7 +94,7 @@ function stateIn(answer: unknown, id: string): ReferenceState | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
-  const { access, label, status } = value as Record<string, unknown>;
+  const { access, label, status, own } = value as Record<string, unknown>;
   if (typeof access !== 'boolean') {
     return null;
   }
@@ -107,6 +107,9 @@ function stateIn(answer: unknown, id: string): ReferenceState | null {
   }
   if (status === 'open' || status === 'done' || status === 'closed') {
     state.status = status;
+  }
+  if (own === true) {
+    state.own = true;
   }
 
   return state;
@@ -196,6 +199,36 @@ export function freshReference(
   id: string,
 ): ReferenceState | null | undefined {
   return freshAnswer(answers.get(provider), `${kind}:${id}`)?.state;
+}
+
+/** When `provider` said that (knownReference), as Date.now tells it; before all time where it said nothing, or is doubted. */
+export function answeredAt(provider: ReferenceProvider, kind: ReferenceKind, id: string): number {
+  return answers.get(provider)?.known.get(`${kind}:${id}`)?.at ?? -Infinity;
+}
+
+/**
+ * What `provider` said about a target as it changed it (setDone), newer than
+ * anything its resolve said: read as an answer of resolve's is, over what was
+ * known. Nothing it can read leaves that as it was, with `status`.
+ */
+export function rememberReference(
+  provider: ReferenceProvider,
+  kind: ReferenceKind,
+  id: string,
+  answer: unknown,
+  status: ReferenceState['status'],
+): void {
+  const known = knownReference(provider, kind, id);
+  const state = { access: true, ...known, status, ...stateIn({ [id]: answer }, id) };
+  answersOf(provider).known.set(`${kind}:${id}`, { state, at: Date.now() });
+}
+
+/** What `provider` said about a target may no longer hold: still drawn, and asked for again at its chip's next need. */
+export function doubtReference(provider: ReferenceProvider, kind: ReferenceKind, id: string): void {
+  const answer = answers.get(provider)?.known.get(`${kind}:${id}`);
+  if (answer) {
+    answer.at = -Infinity;
+  }
 }
 
 /**

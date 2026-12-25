@@ -24,6 +24,10 @@ import { onLanguageChange } from './language.js';
  *   view, so there is no mutation to read; an island with no text in it gives
  *   a browser's own edit next to it (Android's Backspace) nothing to carry
  *   into the note. Tiptap keeps writing to that span, out of the page.
+ *
+ * Whether it is ticked is the document's to say, or its task's, where it was
+ * made one (own-todos): drawn on the item from outside its view, which is no
+ * edit to read either.
  */
 export function withTaskItemName(taskItem: AnyExtension, empty: () => string): AnyExtension {
   const nameOf = (node: ProseMirrorNode): string =>
@@ -58,6 +62,7 @@ export function withTaskItemName(taskItem: AnyExtension, empty: () => string): A
           },
           ignoreMutation: (mutation) =>
             (mutation.type !== 'selection' && label.contains(mutation.target)) ||
+            (mutation.type === 'attributes' && mutation.target === view.dom) ||
             (view.ignoreMutation?.(mutation) ?? false),
           destroy: () => {
             view.destroy?.();

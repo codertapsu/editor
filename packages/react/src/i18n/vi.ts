@@ -2,6 +2,7 @@ import type { AI_VI } from './ai-vi.js';
 import type { DAYS_VI } from './days-vi.js';
 import type { EN } from './en.js';
 import type { HISTORY_VI } from './history-vi.js';
+import type { OWN_TODOS_VI } from './own-todos-vi.js';
 import type { SHORTCUTS_VI } from './shortcuts-vi.js';
 import type { TEMPLATES_VI } from './templates-vi.js';
 import type { TODO_ACTIONS_VI } from './todo-actions-vi.js';
@@ -11,14 +12,17 @@ import type { VOICE_VI } from './voice-vi.js';
  * The keys a later chunk brings in its own table, with its code: those of
  * version history (history-vi.ts), of the shortcuts and the typing tips
  * (shortcuts-vi.ts), of what runs a to-do action (todo-actions-vi.ts), of
- * AI help (ai-vi.ts), of the template sheet (templates-vi.ts), of the voice
- * sheet (voice-vi.ts), and of the day sheet (days-vi.ts). Each key of en.ts is in exactly one table, this
- * one or a chunk's, so VI below holds every key but these.
+ * what keeps a to-do in step with its task (own-todos-vi.ts), of AI help
+ * (ai-vi.ts), of the template sheet (templates-vi.ts), of the voice sheet
+ * (voice-vi.ts), and of the day sheet (days-vi.ts). Each key of en.ts is in
+ * exactly one table, this one or a chunk's, so VI below holds every key but
+ * these.
  */
 type ChunkKey =
   | keyof typeof HISTORY_VI
   | keyof typeof SHORTCUTS_VI
   | keyof typeof TODO_ACTIONS_VI
+  | keyof typeof OWN_TODOS_VI
   | keyof typeof AI_VI
   | keyof typeof TEMPLATES_VI
   | keyof typeof DAYS_VI

@@ -1,19 +1,24 @@
 import { chipAsText, formatDateLabel, isIsoDate, isReferenceKind } from '@codertapsu/editor-core';
-import type { AnyExtension, Node as TiptapNode } from '@tiptap/core';
+import type { AnyExtension, Editor, Node as TiptapNode } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { Decoration, EditorView, NodeView } from '@tiptap/pm/view';
 
 import { keyboardState } from '../mobile/keyboard.js';
+import type { EditorNotice } from '../models/editor-notice.model.js';
 import type { IconName } from '../models/icon-name.model.js';
 import type { ReferenceKind } from '../models/reference-kind.model.js';
 import type { ReferenceProvider } from '../models/reference-provider.model.js';
 import type { ReferenceState } from '../models/reference-state.model.js';
+import { addEditorWords, type EditorTranslate } from '../rich-editor-i18n.js';
 
 import { type ChipDay, chipDayIn, chipDaysPlugin, chipNow } from './chip-days.js';
 import { icon } from './islands.js';
 import { onLanguageChange } from './language.js';
+import type { OwnChip, ownTodos, TickByHand } from './own-todos.js';
 import type { ReferenceListener } from './reference-states.js';
+import { TODO_PRESSED } from './task-toggle.js';
+import { isUndoOrRedo } from './y-keys.js';
 
 /**
  * Whether the host may be asked to open a chip (EditorHost.openReference):
@@ -108,6 +113,32 @@ function awaitState(
   };
 }
 
+type OwnTodosCode = typeof import('./own-todos.js');
+
+/**
+ * What keeps a to-do in step with the task made of it (own-todos), its own
+ * chunk, with its own Vietnamese: loaded by the first such task a provider
+ * tells of. One that fails to load leaves the two apart, and is asked for
+ * again as the editor is next drawn.
+ */
+let ownTodosLoading: Promise<OwnTodosCode> | null = null;
+
+function loadOwnTodos(): Promise<OwnTodosCode> {
+  ownTodosLoading ??= import(/* webpackChunkName: "editor-own-todos" */ './own-todos.js').then(
+    (code) => {
+      addEditorWords(code.OWN_TODOS_VI);
+
+      return code;
+    },
+    (error: unknown) => {
+      ownTodosLoading = null;
+      throw error;
+    },
+  );
+
+  return ownTodosLoading;
+}
+
 /** A chip's words that change with the language: said for a task's status, or a date that has passed. */
 export interface ChipWords {
   noAccess: string;
@@ -136,6 +167,11 @@ export interface ChipViewOptions {
   open: (reference: { kind: string; id: string }) => void;
   /** Whether the host opens chips (EditorHost.openReference), read as each chip is drawn. */
   canOpen: () => boolean;
+  /**
+   * The editor's words, and the notice under it, where a task that could not
+   * be done with its to-do says so. Without them, the two go their own ways.
+   */
+  own?: { translate: () => EditorTranslate; notify: (notice: EditorNotice | null) => void };
 }
 
 /** A stored string as editor-core's HTML writes it: trimmed, at most 512 characters, else ''. */
@@ -206,6 +242,9 @@ const OWN_EVENTS: ReadonlySet<string> = new Set(['pointerdown', 'mousedown', 'mo
 // each need for what resolve says.
 const chipViews = new WeakMap<EditorView, Set<ChipView>>();
 
+// What draws an editor's to-dos after their tasks (chipViewsPlugin): told as a task's answer comes.
+const drawTodos = new WeakMap<EditorView, () => void>();
+
 // The editors on the page, whose chips the page shown again is a need for.
 const editors = new Set<EditorView>();
 
@@ -240,11 +279,11 @@ const editors = new Set<EditorView>();
  * createSchemaExtensions' `extend`, with the same attributes on its element
  * as editor-core's HTML. Stored HTML and text keep "@label" for every kind.
  */
-class ChipView implements NodeView {
+class ChipView implements NodeView, OwnChip {
   public readonly dom: HTMLElement;
   private look: Look | null = null;
   private classes: string[] = [];
-  private state: ReferenceState | undefined;
+  private told: ReferenceState | undefined;
   private day: ChipDay | null;
   private stopAsking: () => void = () => undefined;
   private readonly stopLanguage: () => void;
@@ -291,9 +330,37 @@ class ChipView implements NodeView {
     return storedChip(this.node.attrs).kind;
   }
 
-  private get id(): string {
+  public get id(): string {
     return storedChip(this.node.attrs).id;
   }
+
+  /** Whether its task was made of a to-do in this document, which its provider can pass a tick on for. */
+  public get own(): boolean {
+    return (
+      this.options.own !== undefined &&
+      this.kind === 'task' &&
+      this.told?.own === true &&
+      typeof this.options.provider('task')?.setDone === 'function'
+    );
+  }
+
+  // Asked of an own one alone (OwnChip): its provider and what that told are there.
+  public get provider(): ReferenceProvider {
+    return this.options.provider('task') as ReferenceProvider;
+  }
+
+  public get state(): ReferenceState {
+    return this.told as ReferenceState;
+  }
+
+  public get pos(): number | undefined {
+    return this.getPos();
+  }
+
+  public readonly refresh = (): void => {
+    this.ask();
+    this.render();
+  };
 
   /**
    * Asks the kind's provider what the chip points at now, unless it said so
@@ -311,11 +378,12 @@ class ChipView implements NodeView {
     if (typeof provider?.resolve !== 'function' || !isReferenceKind(kind)) {
       return;
     }
-    this.state = knownState(provider, kind, id);
+    this.told = knownState(provider, kind, id);
     const before = this.stopAsking;
     this.stopAsking = awaitState(provider, kind, id, () => {
-      this.state = knownState(provider, kind, id);
+      this.told = knownState(provider, kind, id);
       this.render();
+      drawTodos.get(this.view)?.();
     });
     // The ask before is let go of only now: a call on its way for the chip
     // is waited for still, not aborted and made again.
@@ -327,14 +395,14 @@ class ChipView implements NodeView {
     const chip = storedChip(this.node.attrs);
     const { kind } = chip;
     const words = this.options.words();
-    const text = chipText(chip, this.state, {
+    const text = chipText(chip, this.told, {
       noAccess: words.noAccess,
       locale: this.options.locale(),
       now: chipNow(this.view.state) ?? this.options.now?.() ?? new Date(),
     });
     if (isReferenceKind(kind)) {
-      const denied = this.state?.access === false;
-      const status = denied ? undefined : this.state?.status;
+      const denied = this.told?.access === false;
+      const status = denied ? undefined : this.told?.status;
       const modifiers = denied
         ? 'zre-chip--denied'
         : status === 'done'
@@ -484,7 +552,7 @@ class ChipView implements NodeView {
     this.day = chipDayIn(decorations);
     if (other) {
       this.stopAsking();
-      this.state = undefined;
+      this.told = undefined;
       this.ask();
     }
     this.render();
@@ -546,14 +614,58 @@ const pageShown = () => editors.forEach(need);
  * the editor's plugins say it takes none, so they are told then too. And
  * each need for what resolve says (ChipView.ask): the editor's focus, and
  * the page shown again, which is one need for every editor's.
+ *
+ * And the to-dos their tasks were made of (own-todos): drawn after each
+ * change, as the item's own view draws the document's tick again with it,
+ * and told which change was this person's hand on a tick.
  */
-function chipViewsPlugin(): Plugin {
-  return new Plugin({
+function chipViewsPlugin(editor: Editor, options: ChipViewOptions): Plugin {
+  const key = new PluginKey<TickByHand | null>('zreChipViews');
+
+  return new Plugin<TickByHand | null>({
+    key,
+    state: {
+      init: () => null,
+      apply: (tr, before) => {
+        // What a plugin appends to it is still that change.
+        if (tr.getMeta('appendedTransaction')) {
+          return before;
+        }
+        const at = tr.getMeta(TODO_PRESSED) as number | undefined;
+
+        return at !== undefined ? { at } : isUndoOrRedo(tr) ? { at: null } : null;
+      },
+    },
     view: (view) => {
       let editable = view.editable;
       const tell = () => chipViews.get(view)?.forEach((chip) => chip.render());
       const focused = () => need(view);
+      let todos: ReturnType<typeof ownTodos> | null = null;
+      let gone = false;
+      const own = () => [...(chipViews.get(view) ?? [])].filter((chip) => chip.own);
+      const draw = () => {
+        if (todos) {
+          todos.draw(key.getState(view.state) ?? null);
+        } else if (!gone && own().length > 0) {
+          loadOwnTodos().then(
+            (code) => {
+              if (!gone && !todos && options.own) {
+                todos = code.ownTodos({
+                  ...options.own,
+                  editor,
+                  chips: own,
+                  open: options.canOpen() ? (id) => options.open({ kind: 'task', id }) : undefined,
+                });
+                draw();
+              }
+            },
+            () => undefined,
+          );
+        }
+      };
+      drawTodos.set(view, draw);
       tell();
+      draw();
       editors.add(view);
       view.dom.addEventListener('focus', focused);
       // One listener for the page: the same one added again is not added twice.
@@ -565,8 +677,12 @@ function chipViewsPlugin(): Plugin {
             editable = view.editable;
             tell();
           }
+          draw();
         },
         destroy: () => {
+          gone = true;
+          todos?.destroy();
+          drawTodos.delete(view);
           editors.delete(view);
           view.dom.removeEventListener('focus', focused);
           if (editors.size === 0) {
@@ -590,7 +706,11 @@ export function withChipView(mention: AnyExtension, options: ChipViewOptions): A
       return ({ node, view, getPos, decorations }) => new ChipView(node, view, getPos, decorations, options);
     },
     addProseMirrorPlugins() {
-      return [...(this.parent?.() ?? []), chipDaysPlugin(options.now ?? (() => new Date())), chipViewsPlugin()];
+      return [
+        ...(this.parent?.() ?? []),
+        chipDaysPlugin(options.now ?? (() => new Date())),
+        chipViewsPlugin(this.editor, options),
+      ];
     },
   });
 }

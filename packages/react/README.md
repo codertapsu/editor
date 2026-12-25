@@ -356,9 +356,11 @@ offered only where its provider is; days are built in, offered wherever `@` is.
 const tasks: ReferenceProvider = {
   // The items for what was typed: { id, label, detail? }, detail a second line (a project's name).
   search: async (query, { signal }) => (await fetch(`/api/tasks?q=${encodeURIComponent(query)}`, { signal })).json(),
-  // What each chip shows now, by id: { access, label?, status?: 'open' | 'done' | 'closed' }.
+  // What each chip shows now, by id: { access, label?, status?: 'open' | 'done' | 'closed', own? }.
   resolve: async (ids, { signal }) =>
     (await fetch('/api/tasks/states', { method: 'POST', body: JSON.stringify(ids), signal })).json(),
+  // A tick on the to-do a task was made of: see "A to-do and its task".
+  setDone: (id, done) => api.setTaskDone(id, done),
 };
 ```
 
@@ -408,10 +410,23 @@ const tasks: ReferenceProvider = {
   yours take) and encode them before building an address from them. The editor asks it only for a
   person's chip (`'user'`) or one of the kinds above, whose id is at most 128 characters long.
 
+- **A to-do and its task.** A task made of a to-do in this very document (by one of the host's
+  [`todoActions`](#to-do-actions), say) is told by `own: true` in what `resolve` says of it. With
+  `setDone` as well, the two are done together: the box shows the task's status, and ticking it, or
+  taking the tick back, tells `setDone`, three seconds after the last press, so that a slip is never
+  passed on, and at once as the page is hidden or the editor goes. The status is drawn, not written into
+  the document. Where `setDone` rejects, the tick goes back and a notice says why: with an error named
+  `NotAllowedError`, that they may not change the task; `InvalidStateError`, that it can only be changed on
+  its own page, with a button that opens it; any other, that it could not be reached. Somebody else's tick
+  is theirs to pass on: the task is asked about again a few seconds later. A to-do with two such tasks is
+  tied to neither. `own` is of one document, and answers are kept by provider: lend each document's
+  editor a provider object of its own. A template saved of the document leaves its own tasks out.
+
 What only a chip being asked for needs loads then, so an editor that links nothing never downloads it:
 the search sheet and the date sheet as the "+" sheet opens, "/" lists its items or a chip's row comes
-up; the row itself as the toolbar first shows a chip's button; and what reads resolve's answers with
-the first chip whose provider has one. Where that code cannot load, offline say, Change and the
+up; the row itself as the toolbar first shows a chip's button; what reads resolve's answers with the first
+chip whose provider has one; and what keeps a to-do in step with its task with the first such task.
+Where that code cannot load, offline say, Change and the
 entries in "+" and "/" say so in the notice under the editor, and the next press asks for it again;
 an entry from "/" takes out what was typed for it, as every "/" item does. Remove needs nothing more
 than the row.

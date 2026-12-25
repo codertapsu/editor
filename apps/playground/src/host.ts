@@ -31,6 +31,8 @@ interface Made extends ReferenceItem {
   status?: ReferenceState['status'];
   /** Moved where the reader may not follow: resolve says they have no access. */
   private?: boolean;
+  /** Made of a to-do in the page's document: ticked with it. */
+  own?: boolean;
 }
 
 /**
@@ -122,13 +124,37 @@ function madeUpProvider(items: readonly Made[], path: string): ReferenceProvider
         if (item) {
           states[id] = item.private
             ? { access: false }
-            : { access: true, label: item.label, ...(item.status ? { status: item.status } : {}) };
+            : {
+                access: true,
+                label: item.label,
+                ...(item.status ? { status: item.status } : {}),
+                ...(item.own ? { own: true } : {}),
+              };
         }
       }
       return states;
     },
   };
 }
+
+/** What a tick on a to-do's own task meets, as the page's address says (`?tick=refuse`, `elsewhere` or `fail`). */
+const tick = param('tick', ['refuse', 'elsewhere', 'fail']);
+
+/** The tasks' provider passes a tick on too, as an app's would: a task the playground made of a to-do is that to-do's own. */
+const tasks: ReferenceProvider = {
+  ...madeUpProvider(TASKS, 'tasks'),
+  setDone: async (id, done) => {
+    await pause(300, new AbortController().signal);
+    if (tick) {
+      const name = { refuse: 'NotAllowedError', elsewhere: 'InvalidStateError', fail: 'NetworkError' }[tick];
+      throw new DOMException('The made-up server says no.', name);
+    }
+    const task = TASKS.find((each) => each.id === id);
+    if (task) {
+      task.status = done ? 'done' : 'open';
+    }
+  },
+};
 
 /** Whom "@" lists: made-up people, one of whom cannot open the page yet. */
 const PEOPLE: MentionCandidate[] = [
@@ -432,6 +458,7 @@ const createTask: TodoAction = {
           label: Array.from(todo.text).slice(0, 80).join('').trim() || 'Untitled task',
           detail: 'From a to-do',
           status: 'open',
+          own: true,
         };
         TASKS.unshift(task);
         resolve({ kind: 'task', id: task.id, label: task.label });
@@ -510,7 +537,7 @@ export const host: EditorHost = {
   storage: window.localStorage,
   codeFormatter: prettierFormatter,
   references: {
-    task: madeUpProvider(TASKS, 'tasks'),
+    task: tasks,
     note: madeUpProvider(NOTES, 'notes'),
     event: madeUpProvider(EVENTS, 'events'),
     project: madeUpProvider(PROJECTS, 'projects'),

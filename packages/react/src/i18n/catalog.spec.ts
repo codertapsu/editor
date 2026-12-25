@@ -13,6 +13,7 @@ import { AI_VI } from './ai-vi.js';
 import { DAYS_VI } from './days-vi.js';
 import { EN } from './en.js';
 import { HISTORY_VI } from './history-vi.js';
+import { OWN_TODOS_VI } from './own-todos-vi.js';
 import { SHORTCUTS_VI } from './shortcuts-vi.js';
 import { TEMPLATES_VI } from './templates-vi.js';
 import { TODO_ACTIONS_VI } from './todo-actions-vi.js';
@@ -67,6 +68,8 @@ const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
     table: 'TODO_ACTIONS_VI',
     words: TODO_ACTIONS_VI,
   },
+  // What keeps a to-do in step with its task, which editor/chip-view.ts loads.
+  { entry: 'editor/own-todos.ts', catalog: 'i18n/own-todos-vi.ts', table: 'OWN_TODOS_VI', words: OWN_TODOS_VI },
   // AI help's sheet, which use-ai.tsx loads.
   { entry: 'mobile/ai-sheet.tsx', catalog: 'i18n/ai-vi.ts', table: 'AI_VI', words: AI_VI },
   // The template sheet, which use-templates.tsx loads.

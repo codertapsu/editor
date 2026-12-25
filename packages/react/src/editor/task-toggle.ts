@@ -1,6 +1,9 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
+/** On the change a press on a to-do's box makes: where its item is. */
+export const TODO_PRESSED = 'zreTodoPressed';
+
 /**
  * Ticking a to-do must not open the keyboard. Tiptap's TaskItem toggles through
  * `editor.chain().focus()`, and on iOS and Android focus() focuses the editor
@@ -46,11 +49,11 @@ export const TaskToggleWithoutFocus = Extension.create({
 
               return;
             }
+            const pos = $start.before();
             view.dispatch(
-              view.state.tr.setNodeMarkup($start.before(), undefined, {
-                ...node.attrs,
-                checked: box.checked,
-              }),
+              view.state.tr
+                .setNodeMarkup(pos, undefined, { ...node.attrs, checked: box.checked })
+                .setMeta(TODO_PRESSED, pos),
             );
           };
 

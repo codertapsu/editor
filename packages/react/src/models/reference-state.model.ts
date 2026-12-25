@@ -10,4 +10,12 @@ export interface ReferenceState {
   label?: string;
   /** A task's, or of whatever else ends (an event that is over): done is drawn struck through, closed muted. */
   status?: 'open' | 'done' | 'closed';
+  /**
+   * A task made of a to-do in this very document (a to-do action's, say): the
+   * to-do whose line it stands on and the task are done together from then
+   * on. The box shows the task's status, and ticking it tells the provider
+   * (ReferenceProvider.setDone, without which this says nothing). Answers are
+   * kept by provider, so lend each document's editor a provider of its own.
+   */
+  own?: boolean;
 }

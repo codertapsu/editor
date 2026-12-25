@@ -147,8 +147,8 @@ export default [
   // Voice notes, with the player a sound file has, take it to 208.27 kB: raised to 209.3 kB. The grip
   // that drags blocks takes it to 211.95 kB: raised to 212.8 kB. Printing, and the chips for events, projects
   // and drawings, take it to 213.14 kB: raised to 214.2 kB. Templates of the person's own take it to 215.37 kB:
-  // raised to 216.4 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '216.4 kB'),
+  // raised to 216.4 kB. A to-do and its task in step take it to 217.9 kB: raised to 218.9 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '218.9 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -190,6 +190,13 @@ export default [
     '@codertapsu/editor-react, chip states when the first chip needs them',
     'packages/react/dist/editor/reference-states.js',
     '1.15 kB',
+    'packages/react/dist/index.js',
+  ),
+  // With the Vietnamese only its notices say: what it measures with it plus about 0.25 kB.
+  chunk(
+    '@codertapsu/editor-react, a to-do and its task in step when the first such task is drawn',
+    'packages/react/dist/editor/own-todos.js',
+    '2.35 kB',
     'packages/react/dist/index.js',
   ),
   chunk(
@@ -283,11 +290,11 @@ export default [
   ),
   // The template sheet with its preview, and what reads a template and puts it in, with the Vietnamese
   // only they say, which comes with them rather than in the first load: what it measures with them plus
-  // about 0.25 kB.
+  // about 0.25 kB. What a kept note loses of itself, its own tasks now too, takes it to 4.88 kB.
   chunk(
     '@codertapsu/editor-react, templates when they first open',
     'packages/react/dist/mobile/template-sheet.js',
-    '4.85 kB',
+    '5.1 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
