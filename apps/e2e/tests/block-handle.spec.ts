@@ -183,7 +183,9 @@ test('none for a mouse on a bar that lies over the text', async ({ page }) => {
   await grip(page, editor.locator('blockquote').first());
 });
 
-test('none as a sheet opens from the toolbar, which goes and moves the text up under the mouse', async ({ page }) => {
+test('none as a sheet opens from the toolbar, and the text stays where it is, under a toolbar out of reach', async ({
+  page,
+}) => {
   const editor = documentEditor(page);
   await editor.locator('p').first().click();
   await grip(page, editor.locator('p').first());
@@ -204,9 +206,15 @@ test('none as a sheet opens from the toolbar, which goes and moves the text up u
     }
     return frames;
   });
-  await expect(page.getByRole('dialog', { name: 'Insert' })).toBeVisible();
-  expect((await editor.boundingBox())!.y).toBeLessThan(top);
+  const sheet = page.getByRole('dialog', { name: 'Insert' });
+  await expect(sheet).toBeVisible();
+  expect((await editor.boundingBox())!.y).toBe(top);
   expect(framesWithOne).toBe(0);
+  const outOfReach = () => page.locator('.zre-dock').evaluate((bar: HTMLElement) => bar.inert);
+  expect(await outOfReach()).toBe(true);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(outOfReach).toBe(false);
+  expect((await editor.boundingBox())!.y).toBe(top);
 });
 
 test('a comment has none, nor a note that takes no edits', async ({ page }) => {

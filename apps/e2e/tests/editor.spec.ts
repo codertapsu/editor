@@ -72,7 +72,11 @@ test('typed shortcuts make blocks and marks', async ({ page, press }) => {
   }
 });
 
-test("Beautify formats a code block with the page's formatter, in a language it takes", async ({ page, press }) => {
+test("Beautify formats a code block with the page's formatter, in a language it takes", async ({
+  page,
+  press,
+  phone,
+}) => {
   const editor = documentEditor(page);
   await newLineAfter(lastHeading(page), press);
   await page.keyboard.type('``` const a={b:1}');
@@ -85,8 +89,10 @@ test("Beautify formats a code block with the page's formatter, in a language it 
   await press(
     page.getByRole('dialog', { name: 'Code language' }).getByRole('button', { name: 'JavaScript', exact: true }),
   );
-  // The dock comes back on its text row, as after every sheet.
-  await press(page.getByRole('button', { name: 'Code block options' }));
+  // Over the keyboard the dock comes back on its text row, as after every sheet; above the text it stayed as it was.
+  if (phone) {
+    await press(page.getByRole('button', { name: 'Code block options' }));
+  }
   await expect(page.getByRole('button', { name: 'Language: JavaScript' })).toBeVisible();
   await press(page.getByRole('button', { name: 'Beautify code' }));
   await expect(block).toHaveText('const a = { b: 1 };');

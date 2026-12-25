@@ -1072,28 +1072,33 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     };
   }, [editor, menu, listId, listDrawn]);
 
+  const sheetUp =
+    sheetOpen ||
+    Boolean(colorSheet) ||
+    tableSheet ||
+    languageSheet ||
+    emojiSheet ||
+    moreSheet ||
+    history.open ||
+    templates.open ||
+    voice.open ||
+    outline.sheet ||
+    shortcuts.sheet ||
+    infoSheet ||
+    altSheet !== undefined ||
+    contentsTitle !== undefined ||
+    Boolean(linkSheet) ||
+    references.sheetOpen ||
+    ai.sheetOpen;
   const dockShown =
     Boolean(editor) &&
     editable &&
-    !sheetOpen &&
-    !colorSheet &&
-    !tableSheet &&
-    !languageSheet &&
-    !emojiSheet &&
-    !moreSheet &&
-    !history.open &&
-    !templates.open &&
-    !voice.open &&
-    !outline.sheet &&
-    !shortcuts.sheet &&
-    !infoSheet &&
-    altSheet === undefined &&
-    contentsTitle === undefined &&
-    !linkSheet &&
-    !references.sheetOpen &&
+    !sheetUp &&
     !findShown &&
-    !ai.sheetOpen &&
     (placement === 'inline' || (focused && !keyboardDismissed));
+  // Above the text, the dock stays while a sheet is open over the page, taking no press: gone, it would let the text
+  // move up under it, and back down as the sheet closes. Over the keyboard, a sheet comes in its place.
+  const dockWaits = Boolean(editor) && editable && placement === 'inline' && sheetUp && !findShown;
   // The bottom bar makes way for the dock on a phone, or the find bar in its
   // place, with the keyboard up or down, and for typing with the keyboard up
   // (a dialog's dock is inline).
@@ -2072,47 +2077,49 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // its place) above what the page keeps there.
   const noticeBar = Boolean(noticeAction) && placement === 'keyboard';
 
-  const dock = dockShown ? (
-    <KeyboardDock
-      editor={editor}
-      placement={placement}
-      capabilities={capabilities}
-      canMention={canMention}
-      canInsert={canInsert}
-      allowed={() => latest.current.allowedSchema()}
-      onInsert={openInsert}
-      onEmoji={openEmoji}
-      onMore={moreItems.length > 0 ? openMore : null}
-      onAi={ai.open && (() => ai.open?.(false))}
-      onLink={openLink}
-      onOpenLink={openHref}
-      chips={references.chips}
-      onColors={openColors}
-      onCodeLanguage={openLanguages}
-      onCopyCode={copyCode}
-      canFormatCode={canFormatCode}
-      onBeautifyCode={() => void beautifyCode()}
-      onMediaSize={sizeMedia}
-      noteSettings={props.profile === 'note'}
-      onCellColors={openCellColors}
-      onMediaAttrs={setMediaAttributes}
-      onMediaAlt={openAlt}
-      onContentsTitle={openContentsTitle}
-      onAddImageSlide={host.upload ? addImageSlide : null}
-      pendingRow={pendingRow}
-      onPendingRowShown={pendingRowShown}
-      todoActions={todoActions}
-      onMediaReplace={host.upload ? pickReplacement : null}
-      onMediaDelete={deleteMedia}
-      onEmbedDelete={deleteMedia}
-      onDividerAttrs={setDividerAttributes}
-      onDividerColor={openDividerColors}
-      onDividerDelete={deleteMedia}
-      onMediaOpen={openUrl ? openMedia : null}
-      onMediaView={viewSelectedPicture}
-      translate={t}
-    />
-  ) : null;
+  const dock =
+    dockShown || dockWaits ? (
+      <KeyboardDock
+        editor={editor}
+        placement={placement}
+        waits={dockWaits}
+        capabilities={capabilities}
+        canMention={canMention}
+        canInsert={canInsert}
+        allowed={() => latest.current.allowedSchema()}
+        onInsert={openInsert}
+        onEmoji={openEmoji}
+        onMore={moreItems.length > 0 ? openMore : null}
+        onAi={ai.open && (() => ai.open?.(false))}
+        onLink={openLink}
+        onOpenLink={openHref}
+        chips={references.chips}
+        onColors={openColors}
+        onCodeLanguage={openLanguages}
+        onCopyCode={copyCode}
+        canFormatCode={canFormatCode}
+        onBeautifyCode={() => void beautifyCode()}
+        onMediaSize={sizeMedia}
+        noteSettings={props.profile === 'note'}
+        onCellColors={openCellColors}
+        onMediaAttrs={setMediaAttributes}
+        onMediaAlt={openAlt}
+        onContentsTitle={openContentsTitle}
+        onAddImageSlide={host.upload ? addImageSlide : null}
+        pendingRow={pendingRow}
+        onPendingRowShown={pendingRowShown}
+        todoActions={todoActions}
+        onMediaReplace={host.upload ? pickReplacement : null}
+        onMediaDelete={deleteMedia}
+        onEmbedDelete={deleteMedia}
+        onDividerAttrs={setDividerAttributes}
+        onDividerColor={openDividerColors}
+        onDividerDelete={deleteMedia}
+        onMediaOpen={openUrl ? openMedia : null}
+        onMediaView={viewSelectedPicture}
+        translate={t}
+      />
+    ) : null;
   // Files dragged onto the editor but not its text, as on its toolbar, are
   // refused there while they go in (refuseFiles). React brings the root the
   // events of what it shows outside it too: the dock a phone keeps over the

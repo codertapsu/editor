@@ -155,7 +155,7 @@ describe('counts on touch', () => {
     ]);
   });
 
-  it('in a dialog, where the dock sits over the text, has the dock make way while it is open', async () => {
+  it('in a dialog, where the dock sits over the text, has the dock wait while it is open', async () => {
     const dialog = document.body.appendChild(document.createElement('div'));
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
@@ -169,11 +169,11 @@ describe('counts on touch', () => {
       dialog.querySelector<HTMLElement>('[data-item="info"]')!.click();
       await until(() => sheet() !== null);
 
-      // In the dialog, not out of a screen reader's reach; the dock away meanwhile.
+      // In the dialog, not out of a screen reader's reach; the dock waits meanwhile.
       expect(dialog.contains(sheet())).toBe(true);
-      expect(element.querySelector('.zre-dock')).toBeNull();
+      expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(true);
       sheet()!.querySelector<HTMLButtonElement>('.zre-sheet__close')!.click();
-      await until(() => element.querySelector('.zre-dock') !== null);
+      await until(() => element.querySelector<HTMLElement>('.zre-dock')?.inert === false);
     } finally {
       mounted?.destroy();
       dialog.remove();

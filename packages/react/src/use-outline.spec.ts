@@ -199,7 +199,7 @@ describe('the outline', () => {
   });
 
   describe('on a narrow editor', () => {
-    it('is a sheet in the dock’s place, the headings indented by level, an untitled one named', async () => {
+    it('is a sheet over the page, the dock out of reach, the headings indented by level, an untitled one named', async () => {
       await mount();
       await chooseOutline();
       await until(sheetOpen);
@@ -214,7 +214,7 @@ describe('the outline', () => {
       expect(entry('Untitled heading')?.hasAttribute('data-untitled')).toBe(true);
       expect(entry('Lists')?.hasAttribute('data-untitled')).toBe(false);
       expect(panel()).toBeNull();
-      expect(element.querySelector('.zre-dock')).toBeNull();
+      expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(true);
       expect(document.activeElement).toBe(entry('Tour'));
     });
 

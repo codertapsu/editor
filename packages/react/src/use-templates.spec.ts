@@ -320,14 +320,14 @@ describe('templates, from "+" and "/"', () => {
       const signal = list.mock.calls[0]?.[0].signal;
       expect(signal?.aborted).toBe(false);
       expect(message()).toBe('Loading templates…');
-      // The dock makes way for the sheet.
-      expect(dockButton('Insert')).toBeNull();
+      // The dock waits for the sheet.
+      expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(true);
 
       await closeTemplates();
       expect(signal?.aborted).toBe(true);
       await pause(20);
       expect(notice()).toBe('');
-      expect(dockButton('Insert')).not.toBeNull();
+      expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(false);
       expect(document.activeElement).toBe(editor.view.dom);
       expect(blocks()).toEqual(written(p('Hello')));
     });

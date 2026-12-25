@@ -304,11 +304,12 @@ describe('version history, behind More options', () => {
     await until(() => sheet('[data-item="history"]') !== null);
     sheet('[data-item="history"]')?.click();
     await until(() => sheet('.zre-history__body') !== null);
-    // The dock makes way for the sheet, its More button with it.
-    expect(button('More options')).toBeNull();
+    // The dock waits for the sheet, its More button with it.
+    expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(true);
 
     sheet('.zre-sheet__close')?.click();
-    await until(() => button('More options') !== null && document.activeElement === button('More options'));
+    await until(() => document.activeElement === button('More options'));
+    expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(false);
   });
 
   it("says the sheet's own words in Vietnamese, which come with its code", async () => {

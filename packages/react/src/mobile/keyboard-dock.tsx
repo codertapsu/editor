@@ -108,6 +108,8 @@ type DockRow =
 interface DockProps {
   editor: Editor;
   placement: DockPlacement;
+  /** Above the text, while a sheet is open over the page: drawn as it is, and taking no press. */
+  waits: boolean;
   capabilities: Readonly<ProfileCapabilities>;
   /** Members to mention exist: the @ button is offered. */
   canMention: boolean;
@@ -195,6 +197,7 @@ interface DockProps {
 export function KeyboardDock({
   editor,
   placement,
+  waits,
   capabilities,
   canMention,
   canInsert,
@@ -439,6 +442,13 @@ export function KeyboardDock({
     }
   };
   const onKeyboard = placement === 'keyboard';
+  // Set on the element: React 18 knows no `inert`, and React 19 no empty one.
+  const inline = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (inline.current) {
+      inline.current.inert = waits;
+    }
+  }, [waits]);
   const hasBlockRow = capabilities.headings || capabilities.quotes || capabilities.code || capabilities.callouts;
 
   const lists = capabilities.lists ? (
@@ -846,7 +856,7 @@ export function KeyboardDock({
   // dock and the keyboard (keepFocusAround).
   const dock = (
     <div
-      ref={onKeyboard ? followKeyboard : undefined}
+      ref={onKeyboard ? followKeyboard : inline}
       role="toolbar"
       aria-label={t('rich-editor.toolbar', 'Formatting')}
       className={`zre-dock zre-dock--${placement}`}

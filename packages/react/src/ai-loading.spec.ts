@@ -3,7 +3,7 @@
 // when it fails. Here its chunk fails to load once, as it would offline, and
 // then the host's Markdown does: each time the editor says so in its notice,
 // gives focus back and leaves nothing open or waiting, and the next press
-// asks again, the dock out of the way while it comes, and the sheet's frame
+// asks again, the dock out of reach while it comes, and the sheet's frame
 // in its place, with Close. The first spec must run first: once the chunk is
 // in, it stays in.
 import * as markdown from '@codertapsu/editor-core/markdown';
@@ -84,8 +84,8 @@ describe("AI help's sheet, loaded the first time it opens", () => {
     ai()?.click();
     await until(() => notice() === UNAVAILABLE);
     expect(sheet()).toBeNull();
-    // The dock is back: nothing is left open, nor waiting.
-    expect(ai()).not.toBeNull();
+    // The dock takes presses again: nothing is left open, nor waiting.
+    expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(false);
     await until(() => document.activeElement === element.querySelector('.ProseMirror'));
     expect(chunk.asked).toBe(1);
 
@@ -94,9 +94,9 @@ describe("AI help's sheet, loaded the first time it opens", () => {
       release = resolve;
     });
     ai()?.click();
-    // While it comes, the dock makes way, as for every sheet, and the sheet's frame shows at once,
+    // While it comes, the dock waits, as for every sheet, and the sheet's frame shows at once,
     // with focus in it: a line that says it is loading, and Close.
-    await until(() => element.querySelector('.zre-dock') === null);
+    await until(() => element.querySelector<HTMLElement>('.zre-dock')?.inert === true);
     expect(sheet()?.textContent).toContain(LOADING);
     expect(sheet()?.contains(document.activeElement)).toBe(true);
     expect(sheet()?.querySelector('.zre-sheet__close')).not.toBeNull();

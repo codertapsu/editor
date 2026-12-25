@@ -131,9 +131,12 @@ describe('voice notes', () => {
     await until(() => mounted?.handle != null);
     tiptap().commands.setTextSelection(4);
   };
+  /** One a person can press: the dock's wait while a sheet is open. */
   const button = (name: string) =>
     [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-      (each) => (each.getAttribute('aria-label') ?? each.textContent) === name,
+      (each) =>
+        (each.getAttribute('aria-label') ?? each.textContent) === name &&
+        !each.closest<HTMLElement>('.zre-dock')?.inert,
     );
   const entry = () => document.querySelector<HTMLButtonElement>('.zre-sheet__item[data-item="voice"]');
   const sheet = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Voice note"]');

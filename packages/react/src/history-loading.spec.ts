@@ -1,7 +1,7 @@
 // Version history's sheet loads the first time it opens (use-version-history.ts).
 // Here its chunk fails to load, as it would offline: the editor says so in its
 // notice and gives focus back, unless something else took it meanwhile, and the
-// next press loads it, the dock out of the way while it comes.
+// next press loads it, the dock out of reach while it comes.
 import type { JSONContent } from '@tiptap/core';
 
 import type { HistoryProvider } from './models/history-provider.model.js';
@@ -97,7 +97,7 @@ describe("version history's sheet, loaded the first time it opens", () => {
       const letGo = hold();
       chunk.failures = 1;
       await chooseHistory();
-      await until(() => button('More options') === null);
+      await until(() => element.querySelector<HTMLElement>('.zre-dock')?.inert === true);
       // The page's title, say, while the code is on its way: what is typed there stays there.
       title.focus();
       letGo();
@@ -117,18 +117,18 @@ describe("version history's sheet, loaded the first time it opens", () => {
     const letGo = hold();
     chunk.failures = 1;
     await chooseHistory();
-    await until(() => button('More options') === null);
+    await until(() => element.querySelector<HTMLElement>('.zre-dock')?.inert === true);
     const text = element.querySelector<HTMLElement>('.ProseMirror')!;
     text.focus();
     letGo();
     await until(() => notice() === UNAVAILABLE);
-    await until(() => button('More options') !== null);
+    await until(() => element.querySelector<HTMLElement>('.zre-dock')?.inert === false);
     await pause(50);
     // Not pulled out of the text to the More button, where a space typed would open it.
     expect(document.activeElement).toBe(text);
   });
 
-  it('says so when it cannot load, and loads it on the next press, the dock out of the way meanwhile', async () => {
+  it('says so when it cannot load, and loads it on the next press, the dock out of reach meanwhile', async () => {
     // As the page opens: the specs before this one asked twice.
     chunk.asked = 0;
     chunk.failures = 1;
@@ -137,12 +137,12 @@ describe("version history's sheet, loaded the first time it opens", () => {
     await chooseHistory();
     await until(() => notice() === UNAVAILABLE);
     expect(sheet('.zre-history__body')).toBeNull();
-    expect(button('More options')).not.toBeNull();
+    expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(false);
     await until(() => document.activeElement === element.querySelector('.ProseMirror'));
 
     const letGo = hold();
     await chooseHistory();
-    await until(() => button('More options') === null);
+    await until(() => element.querySelector<HTMLElement>('.zre-dock')?.inert === true);
     expect(sheet('.zre-history__body')).toBeNull();
 
     letGo();

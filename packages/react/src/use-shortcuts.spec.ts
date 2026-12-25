@@ -153,8 +153,8 @@ describe('the shortcuts', () => {
       expect(all).toHaveLength(31);
       expect(document.activeElement).toBe(sheet?.querySelector('input[type="search"]'));
       expect(sheet?.querySelector('input[type="search"]')?.getAttribute('placeholder')).toBe('Search shortcuts');
-      // The dock makes way, as for every sheet.
-      expect(element.querySelector('.zre-dock')).toBeNull();
+      // The dock waits, as for every sheet.
+      expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(true);
     });
 
     it("show Apple's symbols on Apple's devices", async () => {

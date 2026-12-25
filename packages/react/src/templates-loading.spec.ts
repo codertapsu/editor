@@ -2,7 +2,7 @@
 // its chunk fails to load once, as it would offline: the editor says so in
 // its notice, lets go of the place it was opened at (from "/", what was
 // typed for it goes, as every "/" command's does), and the next press loads
-// it, the dock out of the way while it comes.
+// it, the dock out of reach while it comes.
 import type { Editor, JSONContent } from '@tiptap/core';
 
 import type { EditorTemplates } from './models/editor-templates.model.js';
@@ -74,7 +74,7 @@ describe('the template sheet, loaded the first time it opens', () => {
     document.body.querySelectorAll('.zre-sheet').forEach((left) => left.remove());
   });
 
-  it('says so when it cannot load, leaving nothing stuck, and loads it on the next press, the dock out of the way meanwhile', async () => {
+  it('says so when it cannot load, leaving nothing stuck, and loads it on the next press, the dock out of reach meanwhile', async () => {
     chunk.failures = 1;
     mounted = mountEditor(element, {
       defaultValue: { type: 'doc', content: [p('Xem')] },
@@ -91,10 +91,10 @@ describe('the template sheet, loaded the first time it opens', () => {
 
     option()?.click();
     await until(() => notice() === UNAVAILABLE);
-    // The "/temp" typed for it goes, as every "/" command's does; no sheet, and the dock is back.
+    // The "/temp" typed for it goes, as every "/" command's does; no sheet, and the dock takes presses again.
     expect(editor.state.doc.textContent).toBe('Xem ');
     expect(sheet('[role="dialog"]')).toBeNull();
-    expect(dockButton('Insert')).not.toBeNull();
+    expect(element.querySelector<HTMLElement>('.zre-dock')?.inert).toBe(false);
     expect(chunk.asked).toBe(1);
 
     let letGo: () => void = () => undefined;
@@ -102,7 +102,7 @@ describe('the template sheet, loaded the first time it opens', () => {
     dockButton('Insert')?.click();
     await until(() => sheet('[data-item="templates"]') !== null);
     sheet('[data-item="templates"]')?.click();
-    await until(() => dockButton('Insert') === null);
+    await until(() => element.querySelector<HTMLElement>('.zre-dock')?.inert === true);
     expect(sheet('.zre-templates__body')).toBeNull();
 
     letGo();
