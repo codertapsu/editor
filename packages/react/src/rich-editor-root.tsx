@@ -134,6 +134,7 @@ import { DEFAULT_MAX_FILE_SIZE, useEditorHost } from './editor-host.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
 import { useAi } from './use-ai.js';
 import { useBlockHandle } from './use-block-handle.js';
+import { useSpeechToText } from './use-speech-to-text.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
 import { prepareVoiceSheet, useVoiceNotes } from './use-voice-notes.js';
 import type { MentionCandidate, MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
@@ -422,6 +423,14 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     }),
   );
 
+  // A sound file's "Turn into text" is drawn by its view, built with the editor as well.
+  const speechText = useSpeechToText({
+    voice: host.voiceNotes,
+    editable: !props.readOnly && props.ready !== false,
+    notify: setNoticeState,
+    translate,
+  });
+
   // Built once: useEditor compares its options on every render and calls
   // setOptions when one changed, which here would be every frame of the
   // keyboard animation. Callbacks are exempt, and read the latest props.
@@ -455,7 +464,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
               }),
               storage,
             ),
-          file: (file) => withAudioPlayer(file, storage),
+          file: (file) => withAudioPlayer(file, storage, speechText.speech),
           embed: (embed) =>
             withEmbedFacade(embed, (provider) =>
               translate.current('rich-editor.embed-play', 'Play {{ provider }}', { provider }),
@@ -627,6 +636,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     },
   }));
   const editor = useEditor(options);
+  speechText.attach(editor);
   // What is typed, kept on this device until it is sent; never on a live note.
   const { controls: drafts, offer: draftOffer } = useDraft(editor, {
     draft: props.collaboration ? null : (props.draft ?? null),

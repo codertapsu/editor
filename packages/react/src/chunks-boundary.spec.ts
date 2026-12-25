@@ -6,7 +6,8 @@
 // link its chip, what runs a to-do action
 // (the line it is given, the to-do followed, the chip it gives back, its
 // notices), of which only the buttons are in the first load, the template
-// sheet, with what reads a template and puts it in, and the grip a mouse
+// sheet, with what reads a template and puts it in, what turns a recording
+// into text, and the grip a mouse
 // drags a block by, which a finger never needs. A bundler
 // splits a module out only while no module of the first load imports it
 // statically: one static import anywhere in it puts the chunk back in the
@@ -101,6 +102,7 @@ const LATER = [
   'editor/templates.ts',
   'editor/todo-actions.ts',
   'editor/todo-line.ts',
+  'editor/transcribe.ts',
   'editor/voice-recorder.ts',
   'mobile/chip-row.tsx',
   'mobile/date-sheet.tsx',
@@ -142,6 +144,7 @@ describe('what loads as it is first needed', () => {
       'use-block-handle.tsx: editor-block-handle <- block-handle.tsx',
       'use-references.tsx: editor-chip-flows <- chip-flows.tsx',
       'use-references.tsx: editor-chip-row <- mobile/chip-row.tsx',
+      'use-speech-to-text.ts: editor-transcribe <- editor/transcribe.ts',
       'use-templates.tsx: editor-templates <- mobile/template-sheet.tsx',
       'use-todo-actions.ts: editor-todo-actions <- editor/todo-actions.ts',
       'use-voice-notes.tsx: editor-voice <- mobile/voice-sheet.tsx',

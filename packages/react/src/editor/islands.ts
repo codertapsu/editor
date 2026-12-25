@@ -34,7 +34,7 @@ export function icon(name: IconName, className?: string): SVGSVGElement {
  * do: the keyboard stays as it was. Touch only (tabIndex -1): a keyboard
  * reaches the same from the dock's rows.
  */
-export function islandButton(className: string, onClick: () => void, ...content: Node[]): HTMLButtonElement {
+export function islandButton(className: string, onClick: () => void, ...content: (Node | string)[]): HTMLButtonElement {
   const control = document.createElement('button');
   control.type = 'button';
   control.className = className;

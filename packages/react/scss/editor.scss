@@ -1482,6 +1482,41 @@ $host: ".zre-host" !default;
     }
   }
 
+  // "Turn into text" under the player, or that it works, with Cancel after it.
+  .zre-audio__text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ze-text-muted, #4b5565);
+    font-size: 0.875em;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .zre-audio__button {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ze-link, #1d4ed8);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ze-accent, #2563eb);
+      outline-offset: -2px;
+    }
+  }
+
   &.ProseMirror-focused .zre-audio.ProseMirror-selectednode > a {
     outline: 2px solid var(--ze-accent, #2563eb);
     outline-offset: 2px;

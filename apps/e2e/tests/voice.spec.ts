@@ -98,3 +98,39 @@ test('on a phone, leaving the app ends it, and keeps what was said until then', 
   expect(heard).toBeGreaterThan(1.5);
   expect(heard).toBeLessThan(4);
 });
+
+test('a voice note is turned into text, right below it, and one Undo takes the words away', async ({
+  page,
+  phone,
+  press,
+}) => {
+  await caretAtEnd(documentEditor(page).locator('p').last(), press);
+  await press(page.getByRole('button', { name: 'Insert', exact: true }));
+  await press(
+    page.getByRole('dialog', { name: 'Insert' }).getByRole('button', { name: 'Voice note Records what you say' }),
+  );
+  const sheet = page.getByRole('dialog', { name: 'Voice note' });
+  await page.waitForTimeout(1_200);
+  await press(sheet.getByRole('button', { name: 'Stop' }));
+  await press(sheet.getByRole('button', { name: 'Insert', exact: true }));
+
+  // The sample has a recording of its own, further up.
+  await expect(documentEditor(page).locator('.zre-audio')).toHaveCount(2);
+  const file = documentEditor(page).locator('.zre-audio').last();
+  await press(file.getByRole('button', { name: 'Turn into text' }));
+  await expect(file.getByRole('status')).toHaveText('Turning it into text…');
+  // Cancelled, and asked for again.
+  await press(file.getByRole('button', { name: 'Cancel' }));
+  await press(file.getByRole('button', { name: 'Turn into text' }));
+  const below = file.locator('xpath=following-sibling::p');
+  await expect(below.nth(0)).toHaveText('Mai họp lúc chín giờ.');
+  await expect(below.nth(1)).toHaveText('Nhớ mang báo cáo.');
+  await expect(page.getByTestId('read-view')).toContainText('Nhớ mang báo cáo.');
+  const box = await file.getByRole('button', { name: 'Turn into text' }).boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+
+  // Beside the notice that says so.
+  await press(page.locator(phone ? '.zre-undo-bar .zre-undo' : '.zre__notices .zre-undo'));
+  await expect(documentEditor(page)).not.toContainText('Mai họp lúc chín giờ.');
+  await expect(documentEditor(page).locator('.zre-audio')).toHaveCount(2);
+});

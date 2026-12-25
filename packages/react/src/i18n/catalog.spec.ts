@@ -17,6 +17,7 @@ import { OWN_TODOS_VI } from './own-todos-vi.js';
 import { SHORTCUTS_VI } from './shortcuts-vi.js';
 import { TEMPLATES_VI } from './templates-vi.js';
 import { TODO_ACTIONS_VI } from './todo-actions-vi.js';
+import { TRANSCRIBE_VI } from './transcribe-vi.js';
 import { VI } from './vi.js';
 import { VOICE_VI } from './voice-vi.js';
 
@@ -76,6 +77,8 @@ const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
   { entry: 'mobile/template-sheet.tsx', catalog: 'i18n/templates-vi.ts', table: 'TEMPLATES_VI', words: TEMPLATES_VI },
   // The day sheet, with the search for a chip, which use-references.tsx loads.
   { entry: 'chip-flows.tsx', catalog: 'i18n/days-vi.ts', table: 'DAYS_VI', words: DAYS_VI },
+  // What turns a recording into text, which use-speech-to-text.ts loads.
+  { entry: 'editor/transcribe.ts', catalog: 'i18n/transcribe-vi.ts', table: 'TRANSCRIBE_VI', words: TRANSCRIBE_VI },
   // The voice sheet, which use-voice-notes.tsx loads.
   { entry: 'mobile/voice-sheet.tsx', catalog: 'i18n/voice-vi.ts', table: 'VOICE_VI', words: VOICE_VI },
 ];

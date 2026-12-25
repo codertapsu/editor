@@ -7,7 +7,7 @@ import type { TodoAction } from '../models/todo-action.model.js';
 import type { TodoChip } from '../models/todo-chip.model.js';
 import type { TodoRunOptions } from '../use-todo-actions.js';
 
-import { afterComposition } from './after-composition.js';
+import { composed } from './after-composition.js';
 import { chipFits } from './chip-fits.js';
 import { todoAt } from './todo-at.js';
 import { followTodo, type TodoFollower, todoLine, todoNow } from './todo-line.js';
@@ -62,31 +62,6 @@ function chipOf(value: unknown): TodoChip | null {
   return name !== '' && name.length <= 32 && key !== '' && key.length <= 128
     ? { kind: name, id: key, label: typeof label === 'string' ? label.trim().slice(0, 512) : '' }
     : null;
-}
-
-/**
- * Once no word is being composed, or the editor is gone: a chip added in
- * the middle of one (an Android keyboard composes each word, Telex and VNI
- * too) would move the keyboard's place in the text under it. A keyboard may
- * start on the next word before the task the wait ends in: it then waits
- * for that one too, until none is being composed.
- */
-function composed(editor: Editor): Promise<void> {
-  if (editor.isDestroyed || !editor.view.composing) {
-    return Promise.resolve();
-  }
-
-  return new Promise((resolve) => {
-    const stopWaiting = afterComposition(editor, () => {
-      editor.off('destroy', gone);
-      resolve(composed(editor));
-    });
-    const gone = () => {
-      stopWaiting();
-      resolve();
-    };
-    editor.on('destroy', gone);
-  });
 }
 
 /**

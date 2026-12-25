@@ -296,6 +296,8 @@ const voiceNotes: VoiceNotes = {
   // False, and the sheet says it isn't allowed, with Retry.
   allow: () => app.askForMicrophone(),
   maxSeconds: 300, // the default
+  // Optional: speech to text, for "Turn into text" on each sound file. See below.
+  transcribe: async ({ url, name, seconds }, { signal }) => (await api.transcribe(url, { signal })).text,
 };
 ```
 
@@ -310,6 +312,15 @@ stopped, on this device. editor-render's README says how, and how the read view 
 
 The recorder is a chunk of its own, with its Vietnamese, loaded as the sheet first opens. A page that sends
 a `Permissions-Policy` header has to allow `microphone` in it.
+
+**Into text.** With `transcribe`, each sound file in a text that takes edits offers "Turn into text" under its
+player. Nothing is sent before the press, and a host may ask for a consent of its own then: reject with an
+`AbortError` where it is not given, and nothing is said. While it works, the file says so and offers Cancel, which
+aborts the `signal`; so does the editor going. The words go in right below the recording, a paragraph for each
+line, wherever it is by then, as one step the notice offers to undo. Resolve with `''` where nobody speaks: the
+editor says so. Reject with an `AiRunError`, as [AI help](#ai-help) does, where you limit it now (`busy`) or it is
+off (`off`): its message is shown, in your words; any other error reads as "Couldn't turn this recording into
+text". Lend `transcribe` only while it may be used, and take it back when not: the button comes and goes with it.
 
 ## Drafts
 

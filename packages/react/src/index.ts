@@ -26,6 +26,7 @@ export type { MentionSource } from './models/mention-source.model.js';
 export type { MountedEditor } from './models/mounted-editor.model.js';
 export type { ReferenceItem } from './models/reference-item.model.js';
 export type { ReferenceKind } from './models/reference-kind.model.js';
+export type { RecordingFile } from './models/recording-file.model.js';
 export type { ReferenceProvider } from './models/reference-provider.model.js';
 export type { ReferenceState } from './models/reference-state.model.js';
 export type { RichEditorHandle } from './models/rich-editor-handle.model.js';

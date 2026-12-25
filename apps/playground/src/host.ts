@@ -137,6 +137,9 @@ function madeUpProvider(items: readonly Made[], path: string): ReferenceProvider
   };
 }
 
+/** What the next recording turned into text meets, as the page's address says. */
+const speech = param('speech', ['none', 'busy', 'fail']);
+
 /** What a tick on a to-do's own task meets, as the page's address says (`?tick=refuse`, `elsewhere` or `fail`). */
 const tick = param('tick', ['refuse', 'elsewhere', 'fail']);
 
@@ -548,7 +551,20 @@ export const host: EditorHost = {
   todoActions: [createTask],
   ai: scriptedAi,
   templates,
-  voiceNotes: {},
+  voiceNotes: {
+    // What a server would hear, a second and a half later: `?speech=none`, `busy` and `fail` in the address make it hear
+    // nobody, or say no.
+    transcribe: async (_recording, { signal }) => {
+      await pause(1_500, signal);
+      if (speech === 'busy') {
+        throw new AiRunError('busy', 'The made-up server has heard enough for today.');
+      }
+      if (speech === 'fail') {
+        throw new Error('The made-up server could not hear it.');
+      }
+      return speech === 'none' ? '' : 'Mai họp lúc chín giờ.\nNhớ mang báo cáo.';
+    },
+  },
   title: () => 'A tour of the editor',
   print: () => undefined,
 };
