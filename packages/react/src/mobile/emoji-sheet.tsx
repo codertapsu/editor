@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { createEmojiPicker } from '../editor/emoji-data.js';
@@ -6,6 +6,7 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { swallowEscapeKeyup } from './insert-sheet.js';
 import { followVisibleViewport } from './keyboard.js';
+import { useFollower } from './use-follower.js';
 
 interface EmojiSheetProps {
   open: boolean;
@@ -43,22 +44,21 @@ const searchIn = (host: HTMLElement | null): HTMLElement | null =>
  */
 export function EmojiSheet({ open, container, coarse, onPick, onClose, translate: t }: EmojiSheetProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const dialog = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDivElement | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   // Read when emoji-mart calls back: the latest, not those of the opening.
   const latest = useRef({ onPick, onClose, t });
   latest.current = { onPick, onClose, t };
-  // One callback for the sheet's life: it rides on the keyboard, and is found for Escape.
-  const [attach] = useState(() => (element: HTMLDivElement | null) => {
-    dialog.current = element;
-    const stop = followVisibleViewport(element);
-
-    return () => {
-      dialog.current = null;
-      stop?.();
-    };
-  });
+  // It rides on the keyboard, and is found for Escape.
+  const follower = useFollower(followVisibleViewport);
+  const attach = useCallback(
+    (element: HTMLDivElement | null) => {
+      dialog.current = element;
+      follower(element);
+    },
+    [follower],
+  );
 
   useEffect(() => {
     if (!open) {

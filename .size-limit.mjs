@@ -271,12 +271,12 @@ export default [
     'packages/react/dist/index.js',
   ),
   // The find bar measured 4.39 kB as it landed. Finding while a word is still composed, showing a match
-  // in a wide table and scrolling at once in a box that scrolls smoothly take it to 4.83 kB: raised to
-  // that plus about a quarter of a kilobyte.
+  // in a wide table and scrolling at once in a box that scrolls smoothly take it to 4.83 kB, and a ref
+  // that React 18 takes too to 5.11 kB: raised to that plus about a quarter of a kilobyte.
   chunk(
     '@codertapsu/editor-react, the find bar when it first opens',
     'packages/react/dist/find-bar.js',
-    '5.1 kB',
+    '5.35 kB',
     'packages/react/dist/index.js',
     { entry: ['index'] },
   ),

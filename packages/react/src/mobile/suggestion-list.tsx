@@ -11,6 +11,7 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 import { Icon } from './dock-button.js';
 import { followKeyboard } from './keyboard.js';
 import type { DockPlacement } from './keyboard-dock.js';
+import { useFollower } from './use-follower.js';
 
 // What "@" reads as days, in this chunk with the list that draws them.
 export { dateChoices } from '../editor/date-choices.js';
@@ -68,18 +69,14 @@ export function SuggestionList({ id, menu, placement, dockCover, translate: t }:
   const listRef = useRef<HTMLElement | null>(null);
   const onKeyboard = placement === 'keyboard';
   const atCaret = placement === 'caret' && state.open ? state.rect : null;
-  // One callback while the placement holds: on the keyboard, the list follows it.
+  // On the keyboard, the list follows it.
+  const follower = useFollower(onKeyboard ? followKeyboard : null);
   const attach = useCallback(
     (element: HTMLElement | null) => {
       listRef.current = element;
-      const stop = onKeyboard ? followKeyboard(element) : undefined;
-
-      return () => {
-        listRef.current = null;
-        stop?.();
-      };
+      follower(element);
     },
-    [onKeyboard],
+    [follower],
   );
 
   // At the caret: under the query, above it where there is no room below,

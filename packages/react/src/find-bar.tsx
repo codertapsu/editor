@@ -19,6 +19,7 @@ import { DockButton, Icon, keepFocus } from './mobile/dock-button.js';
 import { swallowEscapeKeyup } from './mobile/insert-sheet.js';
 import { followKeyboard } from './mobile/keyboard.js';
 import { DOCK_HEIGHT, type DockPlacement } from './mobile/keyboard-dock.js';
+import { useFollower } from './mobile/use-follower.js';
 import type { EditorNotice } from './models/editor-notice.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
 
@@ -211,13 +212,13 @@ export function FindBar({ editor, asked, placement, editable, notify, onCover, o
     rowShown.current = replaceShown;
   }, [session, replaceShown]);
 
+  const follower = useFollower(onKeyboard ? followKeyboard : null);
   const attach = useCallback(
     (element: HTMLDivElement | null) => {
       root.current = element;
-
-      return onKeyboard ? followKeyboard(element) : undefined;
+      follower(element);
     },
-    [onKeyboard],
+    [follower],
   );
 
   const close = () => {

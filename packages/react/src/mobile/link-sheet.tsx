@@ -8,6 +8,7 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { swallowEscapeKeyup, wrapTab } from './insert-sheet.js';
 import { followVisibleViewport } from './keyboard.js';
+import { useFollower } from './use-follower.js';
 
 /**
  * Whether a key press belongs to a composition (a keyboard's word in
@@ -90,6 +91,7 @@ function LinkPanel({ request, container, onApply, onEmbed, onRemove, onClose, tr
   const address = useRef<HTMLInputElement>(null);
   const textField = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const follower = useFollower(followVisibleViewport);
   const ids = useId();
 
   // Focus starts in the address, once the panel is there.
@@ -160,7 +162,7 @@ function LinkPanel({ request, container, onApply, onEmbed, onRemove, onClose, tr
 
   return createPortal(
     <div
-      ref={followVisibleViewport}
+      ref={follower}
       className="zre-sheet zre-sheet--keyboard"
       role="dialog"
       aria-modal="true"

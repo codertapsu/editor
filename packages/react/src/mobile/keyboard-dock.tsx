@@ -44,6 +44,7 @@ import { StepsRow } from './steps-row.js';
 import { type TableDockRow, TableRows } from './table-rows.js';
 import { TabsRow } from './tabs-row.js';
 import { TodoActionButtons } from './todo-action-buttons.js';
+import { useFollower } from './use-follower.js';
 
 /**
  * Text alignments the Aa row offers; left is the default, stored as none.
@@ -451,6 +452,7 @@ export function KeyboardDock({
     }
   };
   const onKeyboard = placement === 'keyboard';
+  const follower = useFollower(onKeyboard ? followKeyboard : null);
   // Set on the element: React 18 knows no `inert`, and React 19 no empty one.
   const inline = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -883,7 +885,7 @@ export function KeyboardDock({
   // dock and the keyboard (keepFocusAround).
   const dock = (
     <div
-      ref={onKeyboard ? followKeyboard : inline}
+      ref={onKeyboard ? follower : inline}
       role="toolbar"
       aria-label={t('rich-editor.toolbar', 'Formatting')}
       className={`zre-dock zre-dock--${placement}`}

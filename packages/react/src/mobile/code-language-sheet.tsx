@@ -8,6 +8,7 @@ import { Icon } from './dock-button.js';
 import { swallowEscapeKeyup, wrapTab } from './insert-sheet.js';
 import { followVisibleViewport } from './keyboard.js';
 import { composing } from './link-sheet.js';
+import { useFollower } from './use-follower.js';
 
 /** The languages by name, as the sheet lists them after Plain text. */
 const BY_NAME = [...CODE_LANGUAGES].sort((a, b) => a.label.localeCompare(b.label, 'en'));
@@ -50,6 +51,7 @@ export function CodeLanguageSheet({
 }: CodeLanguageSheetProps) {
   const [query, setQuery] = useState('');
   const panel = useRef<HTMLDivElement>(null);
+  const follower = useFollower(followVisibleViewport);
   const search = useRef<HTMLInputElement>(null);
   const ids = useId();
 
@@ -107,7 +109,7 @@ export function CodeLanguageSheet({
 
   return createPortal(
     <div
-      ref={followVisibleViewport}
+      ref={follower}
       className="zre-sheet zre-sheet--keyboard"
       role="dialog"
       aria-modal="true"

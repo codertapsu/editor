@@ -12,6 +12,7 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 import { Icon } from './dock-button.js';
 import { listOpenAt, swallowEscapeKeyup, wrapTab } from './insert-sheet.js';
 import { followVisibleViewport } from './keyboard.js';
+import { useFollower } from './use-follower.js';
 
 interface SheetShellProps {
   /** Names the dialog, and heads it. */
@@ -72,6 +73,7 @@ export function SheetShell({
 }: SheetShellProps) {
   const ownPanel = useRef<HTMLDivElement>(null);
   const panel = panelRef ?? ownPanel;
+  const follower = useFollower(keyboard ? followVisibleViewport : null);
 
   const listOpen = useRef(false);
 
@@ -117,7 +119,7 @@ export function SheetShell({
 
   return createPortal(
     <div
-      ref={keyboard ? followVisibleViewport : undefined}
+      ref={follower}
       className={['zre-sheet', ...modifiers].join(' ')}
       role="dialog"
       aria-modal="true"

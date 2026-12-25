@@ -207,9 +207,10 @@ function keepFieldInSight(sheet: HTMLElement): void {
 }
 
 /**
- * A ref callback for a sheet that keeps the keyboard up (the link sheet):
- * from mount to unmount, in the same frame as each viewport change, the
- * element gets where its panel fits in what the keyboard leaves visible.
+ * For a sheet that keeps the keyboard up (the link sheet), as its ref
+ * (useFollower): until what it returns is called, in the same frame as each
+ * viewport change, the element gets where its panel fits in what the keyboard
+ * leaves visible.
  *
  * Measured against the element's own box, not the screen: a sheet opened in
  * a dialog (a bottom sheet, a centred dialog) is bounded by it, since the
@@ -227,10 +228,7 @@ function keepFieldInSight(sheet: HTMLElement): void {
  *
  * What is written in stays in sight as the panel gets shorter.
  */
-export function followVisibleViewport(element: HTMLElement | null): (() => void) | undefined {
-  if (!element) {
-    return undefined;
-  }
+export function followVisibleViewport(element: HTMLElement): () => void {
   let before = 0;
 
   return onKeyboardChange(({ open, height, top: visibleTop }) => {
@@ -254,15 +252,13 @@ export function followVisibleViewport(element: HTMLElement | null): (() => void)
 }
 
 /**
- * A ref callback: from mount to unmount the element gets `--kb-inset` (the lift
- * its CSS applies) and `data-keyboard="open|closed"`, set in the same frame as
- * the viewport change. Data attributes and a custom property that React does not
- * manage, so a re-render never resets them.
+ * For a bar on the keyboard, as its ref (useFollower): until what it returns is
+ * called the element gets `--kb-inset` (the lift its CSS applies) and
+ * `data-keyboard="open|closed"`, set in the same frame as the viewport change.
+ * Data attributes and a custom property that React does not manage, so a
+ * re-render never resets them.
  */
-export function followKeyboard(element: HTMLElement | null): (() => void) | undefined {
-  if (!element) {
-    return undefined;
-  }
+export function followKeyboard(element: HTMLElement): () => void {
   return onKeyboardChange(({ inset, open }) => {
     element.style.setProperty('--kb-inset', `${inset}px`);
     element.dataset['keyboard'] = open ? 'open' : 'closed';

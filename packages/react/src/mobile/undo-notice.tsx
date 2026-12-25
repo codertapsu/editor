@@ -6,6 +6,7 @@ import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { keepFocus } from './dock-button.js';
 import { followKeyboard } from './keyboard.js';
+import { useFollower } from './use-follower.js';
 
 /** The notice of a delete from the controls ("Đã xóa bảng."): it names what the delete took. */
 export function deletedWords(what: DeletedBlock, t: EditorTranslate): string {
@@ -102,9 +103,11 @@ export function UndoBar({
   label: string;
   onUndo: () => void;
 }) {
+  const follower = useFollower(followKeyboard);
+
   return createPortal(
     <div
-      ref={followKeyboard}
+      ref={follower}
       className="zre-undo-bar"
       aria-hidden="true"
       data-dock={dockCover > 0 || undefined}
