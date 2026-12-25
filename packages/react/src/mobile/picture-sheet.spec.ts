@@ -115,6 +115,37 @@ describe('the sheet that crops and draws', () => {
     expect(onSave).toHaveBeenCalledExactlyOnceWith(FILE);
   });
 
+  it('keeps all of a press that is over before any of it was drawn', async () => {
+    const saved = vi.fn(() => Promise.resolve(FILE));
+    stored.save = saved;
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 200));
+    await mount();
+    /** Down, along these places and up again, as fast as events come: a press is drawn at once, a move a moment later. */
+    const drag = async (target: Element, ...places: [number, number][]) => {
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+      const [first = [0, 0], last = [0, 0]] = [places[0], places.at(-1)];
+      for (const [type, [clientX, clientY]] of [
+        ['pointerdown', first],
+        ...places.slice(1).map((place) => ['pointermove', place] as const),
+        ['pointerup', last],
+      ] as const) {
+        const at = { bubbles: true, cancelable: true, button: 0, clientX, clientY };
+        target.dispatchEvent(Object.assign(new MouseEvent(type, at), { pointerId: 1 }));
+        await Promise.resolve();
+      }
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    };
+    await drag(sheet().querySelector('[data-sides="1,1"]')!, [400, 200], [300, 150], [200, 100]);
+    await press('Pen');
+    await drag(sheet().querySelector('.zre-picture__canvas')!, [40, 100], [200, 100], [360, 100]);
+    await press('Save');
+
+    const { frame: kept, strokes } = (saved.mock.calls as unknown as [unknown, PictureEdit][])[0]![1];
+    expect(kept).toEqual({ left: 0, top: 0, right: 0.5, bottom: 0.5 });
+    expect(strokes.map(({ points }) => points.length)).toEqual([3]);
+  });
+
   it('asks before it throws away what was done, and goes on where that was a slip', async () => {
     await mount();
     await press('Turn left');

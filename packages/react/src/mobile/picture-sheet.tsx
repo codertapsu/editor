@@ -47,6 +47,16 @@ interface PictureSheetProps {
 
 type Tool = 'arrow' | 'crop' | 'pen';
 
+/** A finger, or the mouse, that is down on the picture. */
+interface Press {
+  pointer: number;
+  from: Spot;
+  sides: Sides | null;
+  stroke: Stroke | null;
+  /** What it has come to by now; null for nothing yet. */
+  made: PictureEdit | null;
+}
+
 /** Colors that are seen on most pictures, by the names the text's colors have. */
 const COLORS = [
   { value: '#e5342b', label: (t: EditorTranslate) => t('rich-editor.color-red', 'Red') },
@@ -88,13 +98,13 @@ export function PictureSheet({ src, policy, fullScreen, container, onSave, onClo
   const [tool, setTool] = useState<Tool>('crop');
   const [color, setColor] = useState<(typeof COLORS)[number]>(RED);
   const [state, setState] = useState<'asked' | 'failed' | 'open' | 'saving'>('open');
-  // What is under a finger still down: a step only once it lifts.
+  // What is under a finger still down, to be drawn: a step only once it lifts.
   const [under, setUnder] = useState<PictureEdit | null>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const press = useRef<{ pointer: number; from: Spot; sides: Sides | null; stroke: Stroke | null } | null>(null);
+  const press = useRef<Press | null>(null);
   const edit = under ?? steps.at(-1) ?? UNTOUCHED;
   const ready = picture && picture !== 'failed' ? picture : null;
 
@@ -180,6 +190,11 @@ export function PictureSheet({ src, policy, fullScreen, container, onSave, onClo
   };
   const least: Spot = [LEAST_KEPT / Math.max(1, width), LEAST_KEPT / Math.max(1, height)];
   const add = (next: PictureEdit) => setSteps((before) => [...before, next]);
+  /** What a press has come to: kept with it too, as it may be over before that is drawn. */
+  const come = (current: Press, made: PictureEdit) => {
+    current.made = made;
+    setUnder(made);
+  };
 
   const onDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (!ready || event.button !== 0 || press.current || state === 'saving') {
@@ -200,14 +215,16 @@ export function PictureSheet({ src, policy, fullScreen, container, onSave, onClo
             width: (THICK * Math.max(shown.width, shown.height)) / Math.max(whole.width, whole.height),
             points: [spotOf(event)],
           };
-    press.current = {
+    const begun: Press = {
       pointer: event.pointerId,
       from: placeOf(event),
       sides: tool === 'crop' ? ({ x, y } as Sides) : null,
       stroke,
+      made: null,
     };
+    press.current = begun;
     if (stroke) {
-      setUnder({ ...edit, strokes: [...edit.strokes, stroke] });
+      come(begun, { ...edit, strokes: [...edit.strokes, stroke] });
     }
   };
   const onMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -219,7 +236,7 @@ export function PictureSheet({ src, policy, fullScreen, container, onSave, onClo
     if (current.sides) {
       const [x, y] = placeOf(event);
       const frame = moveFrame(before.frame, current.sides, x - current.from[0], y - current.from[1], least);
-      setUnder({ ...before, frame });
+      come(current, { ...before, frame });
     } else if (current.stroke) {
       const at = spotOf(event);
       const { points } = current.stroke;
@@ -227,7 +244,7 @@ export function PictureSheet({ src, policy, fullScreen, container, onSave, onClo
         ...current.stroke,
         points: tool === 'arrow' ? [points[0] ?? at, at] : [...points, at],
       };
-      setUnder({ ...before, strokes: [...before.strokes, current.stroke] });
+      come(current, { ...before, strokes: [...before.strokes, current.stroke] });
     }
   };
   const onUp = (event: ReactPointerEvent<HTMLElement>) => {
@@ -238,8 +255,8 @@ export function PictureSheet({ src, policy, fullScreen, container, onSave, onClo
     press.current = null;
     // An arrow that goes nowhere is a press that slipped.
     const slipped = current.stroke?.tool === 'arrow' && current.stroke.points.length < 2;
-    if (under && !slipped && event.type !== 'pointercancel') {
-      add(under);
+    if (current.made && !slipped && event.type !== 'pointercancel') {
+      add(current.made);
     }
     setUnder(null);
   };
