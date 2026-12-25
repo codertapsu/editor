@@ -29,7 +29,7 @@ export const AI_VI = {
   'rich-editor.ai-too-long':
     'Đoạn này dài {{ length }} ký tự, còn AI chỉ nhận tối đa {{ max }} ký tự. Hãy chọn một phần rồi thử lại.',
   'rich-editor.ai-running': 'Đang viết…',
-  'rich-editor.ai-cancel': 'Huỷ',
+  'rich-editor.ai-cancel': 'Hủy',
   'rich-editor.ai-answer': 'Câu trả lời',
   'rich-editor.ai-replace': 'Thay thế',
   'rich-editor.ai-insert-below': 'Chèn bên dưới',

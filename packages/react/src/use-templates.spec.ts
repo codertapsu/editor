@@ -650,6 +650,301 @@ describe('templates, from "+" and "/"', () => {
     });
   });
 
+  describe('the person’s own', () => {
+    const own = (id: string, name: string): EditorTemplate => ({ id, name, own: true, content: doc(p(name)) });
+    const ready: EditorTemplate = { id: 'ready', name: 'Meeting', content: MEETING };
+    /** A host that keeps templates, as a server would. */
+    const keeping = (...first: EditorTemplate[]) => {
+      const kept = [...first];
+      const provider = {
+        list: vi.fn(() => Promise.resolve([...kept, ready])),
+        save: vi.fn<NonNullable<EditorTemplates['save']>>(({ name, content }) => {
+          kept.push({ id: `own-${kept.length}`, name, own: true, content });
+          return Promise.resolve();
+        }),
+        rename: vi.fn<NonNullable<EditorTemplates['rename']>>(() => Promise.resolve()),
+        remove: vi.fn<NonNullable<EditorTemplates['remove']>>(() => Promise.resolve()),
+      };
+
+      return provider;
+    };
+    const moreItem = (id: string) => document.querySelector<HTMLButtonElement>(`[data-item="${id}"]`);
+    const openMore = async () => {
+      dockButton('More options')?.click();
+      await until(() => moreItem('find') !== null);
+    };
+    const saveSheet = () => sheet('Save as template');
+    const field = () => document.querySelector<HTMLInputElement>('[role="dialog"] .zre-link-sheet__input');
+    const button = (label: string) =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+        (each) => each.textContent === label,
+      );
+    const write = (value: string) => {
+      const input = field()!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const headings = () =>
+      Array.from(templateSheet()?.querySelectorAll('.zre-templates__heading') ?? [], (each) => each.textContent);
+    const status = () => templateSheet()?.querySelector('.zre-templates__status')?.textContent;
+    const openSave = async () => {
+      await openMore();
+      moreItem('template-save')?.click();
+      await until(() => saveSheet() !== null);
+    };
+
+    it('are kept from More options, under a name to change, made to start from', async () => {
+      const provider = keeping();
+      const task = (checked: boolean): JSONContent => ({
+        type: 'taskList',
+        content: [{ type: 'taskItem', attrs: { checked }, content: [p('Send the summary')] }],
+      });
+      const person: JSONContent = { type: 'mention', attrs: { id: 'mai', label: 'Mai', kind: 'user' } };
+      const note = [heading(2, 'Weekly plan'), { type: 'paragraph', content: [person] }, task(true), p('End')];
+      const editor = await mount(note, { templates: provider });
+      await openSave();
+      expect(field()?.value).toBe('Weekly plan');
+      await until(() => document.activeElement === field());
+      write('  Our week ');
+      button('Save')?.click();
+
+      await until(() => notice() === 'Saved as a template.');
+      expect(saveSheet()).toBeNull();
+      expect(provider.save).toHaveBeenCalledExactlyOnceWith({
+        name: 'Our week',
+        content: { type: 'doc', content: written(heading(2, 'Weekly plan'), p('Mai'), task(false), p('End')) },
+      });
+      // The note itself stays as it was.
+      expect(blocks()).toEqual(written(...note));
+      await until(() => document.activeElement === editor.view.dom);
+    });
+
+    it("start from the page's name for the note, and take no blank one", async () => {
+      const provider = keeping();
+      await mount([p('Hello')], { templates: provider, title: () => 'Tuần 52' });
+      await openSave();
+      expect(field()?.value).toBe('Tuần 52');
+      write('   ');
+      expect(button('Save')?.getAttribute('aria-disabled')).toBe('true');
+      button('Save')?.click();
+      await pause(20);
+      expect(saveSheet()).not.toBeNull();
+      expect(provider.save).not.toHaveBeenCalled();
+    });
+
+    it('say when there are as many as may be, and when one could not be kept, however the host fails', async () => {
+      const provider = keeping();
+      await mount([p('Hello')], { templates: provider });
+      for (const [fail, said] of [
+        [
+          () => Promise.reject(new DOMException('', 'QuotaExceededError')),
+          'You have as many templates as you can keep. Delete one first.',
+        ],
+        [
+          () => Promise.reject(Object.assign(new Error('300 kB'), { name: 'TooLongError' })),
+          'This note is too long for a template.',
+        ],
+        [() => Promise.reject(new Error('down')), "Couldn't save the template. Check your connection and try again."],
+        [() => Promise.reject(undefined), "Couldn't save the template. Check your connection and try again."],
+        [
+          () => {
+            throw new Error('down');
+          },
+          "Couldn't save the template. Check your connection and try again.",
+        ],
+      ] as const) {
+        provider.save.mockImplementationOnce(fail);
+        await openSave();
+        button('Save')?.click();
+        await until(() => notice() === said);
+      }
+    });
+
+    it('close their sheet for good once the note takes no edits', async () => {
+      await mount([p('Hello')], { templates: keeping() });
+      await openSave();
+      mounted?.update({ readOnly: true });
+      await until(() => saveSheet() === null);
+
+      mounted?.update({ readOnly: false });
+      await until(() => dockButton('More options') !== null);
+      await pause(50);
+      expect(saveSheet()).toBeNull();
+      await openSave();
+    });
+
+    it('are offered to keep only where the host keeps them, and on a note', async () => {
+      await mount([p('Hello')], { templates: { list: () => Promise.resolve([ready]) } });
+      await openMore();
+      expect(moreItem('template-save')).toBeNull();
+      mounted?.destroy();
+
+      await mount([p('Hello')], { templates: keeping() }, { profile: 'description' });
+      expect(dockButton('More options')).toBeNull();
+    });
+
+    it('come first, under a heading of their own, each group in the host’s order', async () => {
+      const provider = keeping(own('b', 'Beta'), own('a', 'Alpha'));
+      provider.list.mockResolvedValueOnce([ready, own('b', 'Beta'), own('a', 'Alpha')]);
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await until(() => rows().length === 3);
+      expect(listed()).toEqual([['Beta'], ['Alpha'], ['Meeting']]);
+      expect(headings()).toEqual(['Yours', 'Ready-made']);
+    });
+
+    it('can be named anew, which the list shows once the host has done it; one that is not says so, and stays', async () => {
+      const provider = keeping(own('a', 'Alpha'));
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await pick('a');
+      provider.rename.mockRejectedValueOnce(new Error('down'));
+      button('Rename')?.click();
+      await until(() => document.activeElement === field());
+      write('Gamma');
+      button('Save')?.click();
+      await until(() => status() === "Couldn't rename the template. Try again.");
+      expect(field()?.value).toBe('Gamma');
+
+      button('Save')?.click();
+      await until(() => headings()[0] === 'Gamma');
+      expect(provider.rename.mock.calls).toEqual([
+        ['a', 'Gamma'],
+        ['a', 'Gamma'],
+      ]);
+      button('Back')?.click();
+      templateSheet()?.querySelector<HTMLButtonElement>('button[aria-label="Back"]')?.click();
+      await until(() => rows().length === 2);
+      expect(listed()).toEqual([['Gamma'], ['Meeting']]);
+      expect(document.activeElement).toBe(row('a'));
+    });
+
+    it('are deleted once asked, and only then', async () => {
+      const provider = keeping(own('a', 'Alpha'));
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await pick('a');
+      button('Delete')?.click();
+      await until(() => document.querySelector('[role="group"][aria-label="Delete this template?"]') !== null);
+      expect(provider.remove).not.toHaveBeenCalled();
+      button('Cancel')?.click();
+      await until(() => button('Rename') !== undefined);
+
+      button('Delete')?.click();
+      await until(() => button('Cancel') !== undefined);
+      button('Delete')?.click();
+      await until(() => status() === 'Template deleted.');
+      expect(provider.remove).toHaveBeenCalledExactlyOnceWith('a');
+      expect(listed()).toEqual([['Meeting']]);
+    });
+
+    it('stay when the host could not delete one; the others offer neither, nor one whose host lends neither', async () => {
+      const provider = keeping(own('a', 'Alpha'));
+      provider.remove.mockRejectedValueOnce(new Error('down'));
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await pick('ready');
+      expect([button('Rename'), button('Delete')]).toEqual([undefined, undefined]);
+      templateSheet()?.querySelector<HTMLButtonElement>('button[aria-label="Back"]')?.click();
+      await pick('a');
+      button('Delete')?.click();
+      await until(() => button('Cancel') !== undefined);
+      button('Delete')?.click();
+      await until(() => status() === "Couldn't delete the template. Try again.");
+      expect(headings()).toEqual(['Alpha']);
+      await closeTemplates();
+      mounted?.destroy();
+
+      await mount([p('Hello')], { templates: { list: () => Promise.resolve([own('a', 'Alpha')]) } });
+      await openTemplates();
+      await pick('a');
+      expect([button('Rename'), button('Delete')]).toEqual([undefined, undefined]);
+    });
+
+    it('leave another template open as the answer to a change of one comes late', async () => {
+      const provider = keeping(own('a', 'Alpha'), own('b', 'Beta'), own('c', 'Gamma'));
+      let answer = () => undefined as void;
+      const late = () => new Promise<void>((resolve) => (answer = resolve));
+      const back = () => templateSheet()?.querySelector<HTMLButtonElement>('button[aria-label="Back"]')?.click();
+      provider.remove.mockImplementationOnce(late);
+      provider.rename.mockImplementationOnce(late);
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await pick('a');
+      button('Delete')?.click();
+      await until(() => button('Cancel') !== undefined);
+      button('Delete')?.click();
+      await until(() => provider.remove.mock.calls.length === 1);
+      back();
+      await pick('b');
+      answer();
+      await until(() => status() === 'Template deleted.');
+      expect(headings()).toEqual(['Beta']);
+
+      button('Rename')?.click();
+      await until(() => document.activeElement === field());
+      write('Delta');
+      button('Save')?.click();
+      await until(() => provider.rename.mock.calls.length === 1);
+      back();
+      await until(() => rows().length === 3);
+      await pick('c');
+      button('Rename')?.click();
+      await until(() => document.activeElement === field());
+      write('Epsilon');
+      answer();
+      await pause(50);
+      expect(field()?.value).toBe('Epsilon');
+      back();
+      await until(() => rows().length === 3);
+      expect(listed()).toEqual([['Delta'], ['Gamma'], ['Meeting']]);
+    });
+
+    it('are asked for as one is picked, where the list brings names alone; let go of with Back, and again on Retry', async () => {
+      const load = vi
+        .fn<NonNullable<EditorTemplates['load']>>()
+        .mockImplementationOnce(() => new Promise(() => undefined))
+        .mockRejectedValueOnce(new Error('down'))
+        .mockResolvedValue(doc(p('Kept words')));
+      const provider = { list: () => Promise.resolve([{ id: 'a', name: 'Alpha', own: true }, ready]), load };
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await pick('a');
+      expect(message()).toBe('Loading the template…');
+      expect(insertButton()).toBeNull();
+      templateSheet()?.querySelector<HTMLButtonElement>('button[aria-label="Back"]')?.click();
+      await until(() => rows().length === 2);
+      expect(load.mock.calls[0]?.[0]).toBe('a');
+      expect(load.mock.calls[0]?.[1].signal.aborted).toBe(true);
+
+      await pick('a');
+      await until(
+        () => templateSheet()?.querySelector('[role="alert"]')?.textContent === "Couldn't load this template.",
+      );
+      button('Retry')?.click();
+      await until(() => preview() !== null);
+      expect(preview()?.textContent).toBe('Kept words');
+      await insert();
+      expect(shown()).toBe('HelloKept words');
+    });
+
+    it('are left out, with no content, where the host cannot be asked for it', async () => {
+      await mount([p('Hello')], { templates: { list: () => Promise.resolve([{ id: 'a', name: 'Alpha' }, ready]) } });
+      await openTemplates();
+      await until(() => rows().length > 0);
+      expect(listed()).toEqual([['Meeting']]);
+    });
+
+    it('say in an empty list how one is kept', async () => {
+      const provider = keeping();
+      provider.list.mockResolvedValueOnce([]);
+      await mount([p('Hello')], { templates: provider });
+      await openTemplates();
+      await until(() => message() !== 'Loading templates…');
+      expect(message()).toBe('No templates yet.More options has "Save as template".');
+    });
+  });
+
   describe('Insert', () => {
     it('puts the template in after the line "+" was opened on, as one undo step, the caret at its end', async () => {
       const { provider } = templatesOf();

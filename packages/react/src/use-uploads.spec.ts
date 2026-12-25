@@ -954,7 +954,7 @@ describe('uploads in the editor', () => {
     locale = 'vi';
     listeners.forEach((onChange) => onChange());
     await until(() => action(card, 'retry').textContent === 'Thử lại');
-    expect(words()).toEqual(['Đang tải lên ảnh.png…', 'Không tải lên được.', 'Huỷ', 'Thử lại', 'Bỏ']);
+    expect(words()).toEqual(['Đang tải lên ảnh.png…', 'Không tải lên được.', 'Hủy', 'Thử lại', 'Bỏ']);
   });
 
   it("puts nothing in once the editor can't be edited, and says so", async () => {

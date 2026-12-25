@@ -31,6 +31,8 @@ it('lets go of the place it was opened at as the editor goes: a load failing aft
   function Entries() {
     ({ show } = useTemplates(editor, {
       provider: { list: () => Promise.resolve([]) },
+      title: undefined,
+      savable: true,
       markdown: null,
       editable: true,
       fullScreen: false,

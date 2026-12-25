@@ -4,6 +4,7 @@ import {
   AiRunError,
   type EditorAi,
   type EditorHost,
+  type EditorTemplate,
   type EditorTemplates,
   type HistoryEntry,
   type HistoryProvider,
@@ -453,6 +454,7 @@ let nextTemplates = param('templates', ['fail', 'none']);
  * page's address asks of the next list (`nextTemplates`) is taken by the first that answers, so that a
  * list aborted first (React runs a dev page's effects twice) leaves it to the next.
  */
+const ownTemplates: EditorTemplate[] = [];
 const templates: EditorTemplates = {
   list: async ({ signal }) => {
     await pause(400, signal);
@@ -461,7 +463,34 @@ const templates: EditorTemplates = {
     if (next === 'fail') {
       throw new Error('The made-up server is down');
     }
-    return next === 'none' ? [] : templatesIn(editorLanguage());
+    // The person's own by name alone, as a server would answer a long list: each is asked for as it is picked.
+    return next === 'none'
+      ? []
+      : [...ownTemplates.map(({ id, name, own }) => ({ id, name, own })), ...templatesIn(editorLanguage())];
+  },
+  load: async (id, { signal }) => {
+    await pause(300, signal);
+    return ownTemplates.find((each) => each.id === id)?.content ?? Promise.reject(new Error('Gone'));
+  },
+  // The person's own, in memory for the page's life; two at most, to see what the editor says of a full list.
+  save: async ({ name, content }) => {
+    await pause(300, new AbortController().signal);
+    if (ownTemplates.length >= 2) {
+      throw new DOMException('Two at most', 'QuotaExceededError');
+    }
+    ownTemplates.push({ id: `own-${Date.now()}`, name, own: true, content });
+  },
+  rename: async (id, name) => {
+    await pause(300, new AbortController().signal);
+    ownTemplates.splice(
+      0,
+      ownTemplates.length,
+      ...ownTemplates.map((each) => (each.id === id ? { ...each, name } : each)),
+    );
+  },
+  remove: async (id) => {
+    await pause(300, new AbortController().signal);
+    ownTemplates.splice(0, ownTemplates.length, ...ownTemplates.filter((each) => each.id !== id));
   },
 };
 

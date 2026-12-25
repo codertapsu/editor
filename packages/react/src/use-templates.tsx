@@ -5,6 +5,7 @@ import { giveUpPlace } from './editor/insert-place.js';
 import type { EditorMarkdown } from './models/editor-markdown.model.js';
 import type { EditorTemplates } from './models/editor-templates.model.js';
 import type { InsertPlace } from './models/insert-place.model.js';
+import type { MoreItem } from './models/more-item.model.js';
 import { addEditorWords, type EditorTranslate } from './rich-editor-i18n.js';
 
 type SheetCode = typeof import('./mobile/template-sheet.js');
@@ -39,6 +40,10 @@ export function loadTemplateSheet(): Promise<SheetCode> {
 interface TemplatesOptions {
   /** The host's templates, where this surface offers them (PROFILE_TOOLS); else null, and nothing shows. */
   provider: EditorTemplates | null;
+  /** The document's name (EditorHost.title): what a template of it may be called. */
+  title: (() => string | null | undefined) | undefined;
+  /** Where More options are (a note): "Save as template" is there, where the host keeps templates. */
+  savable: boolean;
   /** The host's Markdown (EditorHost.markdown): without it, templates written in Markdown are left out. */
   markdown: (() => Promise<EditorMarkdown>) | null;
   /** Whether the editor takes edits: templates are offered only then. */
@@ -60,6 +65,8 @@ interface Templates {
   open: boolean;
   /** "+"'s Templates, or "/"'s Template: the sheet opens, and the template picked lands at `place`. */
   show: (place: InsertPlace) => void;
+  /** More options' "Save as template"; null where nothing is kept. */
+  item: MoreItem | null;
   /** The sheet, once its code is in, where the root draws it. */
   view: ReactNode;
 }
@@ -80,14 +87,21 @@ interface Opening {
  * "/query" typed for it goes, as every "/" command's does, and the next
  * press asks again.
  *
- * What is here is what the entries need; the sheet, reading a template and
- * putting it in are the chunk's (mobile/template-sheet.tsx).
+ * "Save as template", in a note's More options where the host keeps
+ * templates (EditorTemplates.save), asks for a name in a sheet of its own,
+ * and hands the host the document as it is then, made to start from
+ * (asTemplate). The notice under the editor says what came of it.
+ *
+ * What is here is what the entries need; the sheets, reading a template,
+ * putting it in and making one are the chunk's (mobile/template-sheet.tsx).
  */
 export function useTemplates(editor: Editor | null, options: TemplatesOptions): Templates {
   const latest = useRef(options);
   latest.current = options;
   const [opening, setOpening] = useState<Opening | null>(null);
-  const [Sheet, setSheet] = useState<SheetCode['TemplateSheet'] | null>(null);
+  const [code, setCode] = useState<SheetCode | null>(null);
+  // "Save as template": its sheet open, or its code on the way.
+  const [saving, setSaving] = useState(false);
   // The place followed now: a newer press, the sheet closing or the editor going lets go of it.
   const held = useRef<InsertPlace | null>(null);
 
@@ -109,10 +123,26 @@ export function useTemplates(editor: Editor | null, options: TemplatesOptions): 
     held.current = null;
     setOpening(null);
   };
+  const unavailable = () =>
+    latest.current.notify(
+      latest.current.translate(
+        'rich-editor.template-unavailable',
+        "Couldn't open the templates. Check your connection and try again.",
+      ),
+    );
+
+  // A method of the host's object: called on it, as `list` is.
+  const keep = offered && options.savable && typeof provider?.save === 'function' ? provider : null;
+  // The note stopped taking edits: the sheet goes for good, not to come back by itself with them.
+  useEffect(() => {
+    if (!keep) {
+      setSaving(false);
+    }
+  }, [keep]);
 
   return {
     offered,
-    open: opening !== null,
+    open: opening !== null || saving,
     show: (place) => {
       close();
       if (!editor || editor.isDestroyed || !provider || !offered) {
@@ -122,27 +152,46 @@ export function useTemplates(editor: Editor | null, options: TemplatesOptions): 
       }
       held.current = place;
       setOpening({ place, provider });
-      loadTemplateSheet().then(
-        (code) => setSheet(() => code.TemplateSheet),
-        () => {
-          if (held.current !== place) {
-            return;
-          }
-          held.current = null;
-          setOpening(null);
-          giveUpPlace(editor, place);
-          latest.current.notify(
-            latest.current.translate(
-              'rich-editor.template-unavailable',
-              "Couldn't open the templates. Check your connection and try again.",
-            ),
-          );
-        },
-      );
+      loadTemplateSheet().then(setCode, () => {
+        if (held.current !== place) {
+          return;
+        }
+        held.current = null;
+        setOpening(null);
+        giveUpPlace(editor, place);
+        unavailable();
+      });
     },
+    item: keep
+      ? {
+          id: 'template-save',
+          label: options.translate('rich-editor.template-save', 'Save as template'),
+          icon: 'library_add',
+          run: () => {
+            setSaving(true);
+            loadTemplateSheet().then(setCode, () => {
+              setSaving(false);
+              if (!options.fullScreen) {
+                editor?.commands.focus();
+              }
+              unavailable();
+            });
+          },
+        }
+      : null,
     view:
-      editor && opening && Sheet ? (
-        <Sheet
+      editor && saving && code && keep ? (
+        <code.TemplateSaveSheet
+          editor={editor}
+          provider={keep}
+          title={options.title?.()}
+          container={options.container}
+          notify={options.notify}
+          onClose={() => setSaving(false)}
+          translate={options.translate}
+        />
+      ) : editor && opening && code ? (
+        <code.TemplateSheet
           editor={editor}
           place={opening.place}
           provider={opening.provider}

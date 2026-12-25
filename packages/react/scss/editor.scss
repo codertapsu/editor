@@ -2946,6 +2946,23 @@ $host: ".zre-host" !default;
   }
 }
 
+.zre-templates__delete {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--ze-radius-control, 10px);
+  background: var(--ze-danger, #b42318);
+  color: var(--ze-on-danger, #ffffff);
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+
+  &:focus-visible {
+    outline: 2px solid var(--ze-focus-ring, var(--ze-accent, #0a7cff));
+    outline-offset: 2px;
+  }
+}
+
 .zre-sheet__list {
   margin: 0;
   padding: 0;
@@ -3638,11 +3655,31 @@ $host: ".zre-host" !default;
 .zre-templates__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--ze-border, #e5e7eb);
+}
+
+// What came of a change to a template of the person's own; empty, it takes no room.
+.zre-templates__status {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--ze-text-muted, #4b5565);
+  font-size: 14px;
+
+  &:not(:empty) {
+    padding-top: 8px;
+  }
+}
+
+// The question before a template is deleted, on the line of its answers where it fits.
+.zre-templates__ask {
+  flex: 1 1 160px;
+  padding: 0 12px;
+  font-weight: 600;
 }
 
 // --- AI help ---------------------------------------------------------------------

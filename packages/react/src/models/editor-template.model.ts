@@ -13,6 +13,11 @@ export interface EditorTemplate {
   /** A line under its name, saying what it is for. */
   description?: string;
   /**
+   * One the person keeps themselves (EditorTemplates.save): listed first, and
+   * theirs to rename and delete, where the host lends that.
+   */
+  own?: boolean;
+  /**
    * What goes in. An object is a stored value: a document's JSON or an
    * envelope, read as readEditorValue reads one, so a node the editor does
    * not know, or one nested too deep, is dealt with as in any stored
@@ -30,6 +35,10 @@ export interface EditorTemplate {
    * does an embed, and a bare host or email address gets its scheme. It goes
    * in as the editor may write it now (its schema ceiling), as a paste does,
    * and its words as they are written: nothing in them is filled in.
+   *
+   * Left out where the list does not bring it (a server that answers names
+   * alone, say): EditorTemplates.load is asked for it as the template is
+   * picked. Without `load`, a template that has none is left out of the list.
    */
-  content: JSONContent | string;
+  content?: JSONContent | string;
 }

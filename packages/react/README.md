@@ -1000,10 +1000,25 @@ tries again.
 
 ```ts
 const templates: EditorTemplates = {
-  // In the order to show them: { id, name, description?, content }
+  // In the order to show them: { id, name, description?, own?, content }
   list: ({ signal }) => api.listTemplates({ signal }),
+  // The content of one the list brought no `content` of, as it is picked; without it, such a one is left out.
+  load: (id, { signal }) => api.loadTemplate(id, { signal }),
+  // The person's own, where the host keeps them; each may be left out.
+  save: ({ name, content }) => api.saveTemplate({ name, content }),
+  rename: (id, name) => api.renameTemplate(id, name),
+  remove: (id) => api.deleteTemplate(id),
 };
 ```
+
+With `save`, a note's More options offer "Save as template": it asks for a name, starting from the
+document's own (the host's `title`, else its first heading or line), and hands the host the document
+made to start from: its to-dos not done, and the people named in it as plain words, so that using it
+tells nobody. `list` then answers it with `own: true`. The person's own come first in the sheet, under
+"Yours", and are theirs to rename and delete, from the preview, where the host lends `rename` and
+`remove`; a deletion is asked first. An error of `save` whose name is `QuotaExceededError` says that
+they have as many as they may keep, `TooLongError` that the document is longer than you keep, and any
+other that it could not be saved.
 
 The editor keeps no templates itself, and asks for the list each time the sheet opens. A request the
 sheet no longer needs, as it closes, is aborted through `signal`, and one that fails offers Retry,

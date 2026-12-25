@@ -146,8 +146,9 @@ export default [
   // 203.5 kB. What takes the place out of a film and a GIF takes it to 204.79 kB: raised to 205.8 kB.
   // Voice notes, with the player a sound file has, take it to 208.27 kB: raised to 209.3 kB. The grip
   // that drags blocks takes it to 211.95 kB: raised to 212.8 kB. Printing, and the chips for events, projects
-  // and drawings, take it to 213.14 kB: raised to 214.2 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '214.2 kB'),
+  // and drawings, take it to 213.14 kB: raised to 214.2 kB. Templates of the person's own take it to 215.37 kB:
+  // raised to 216.4 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '216.4 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -286,7 +287,7 @@ export default [
   chunk(
     '@codertapsu/editor-react, templates when they first open',
     'packages/react/dist/mobile/template-sheet.js',
-    '2.7 kB',
+    '4.85 kB',
     'packages/react/dist/index.js',
   ),
   entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),

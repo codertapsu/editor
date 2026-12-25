@@ -983,6 +983,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // The host's templates, from "+" and "/" where the surface offers them.
   const templates = useTemplates(editor, {
     provider: PROFILE_TOOLS[props.profile].templates ? (host.templates ?? null) : null,
+    title: host.title,
+    savable: props.profile === 'note',
     markdown: host.markdown ?? null,
     editable,
     fullScreen: placement === 'keyboard',
@@ -1344,7 +1346,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   };
   // The "⋯" sheet's entries: the tools for the whole text this surface
   // offers, in one order for every tool, top to bottom: find, the outline,
-  // Info, Markdown's, print, version history, and help, always last.
+  // Info, Markdown's, print, saving a template, version history, and help, always last.
   const moreItems: MoreItem[] = [];
   // The find bar, in the dock's place; with a mouse, the entry shows Mod-F, which does the same.
   if (PROFILE_TOOLS[props.profile].find) {
@@ -1371,6 +1373,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   moreItems.push(...markdown.items);
   if (print.item) {
     moreItems.push(print.item);
+  }
+  if (templates.item) {
+    moreItems.push(templates.item);
   }
   if (history.item) {
     moreItems.push(history.item);

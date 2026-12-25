@@ -47,12 +47,13 @@ export function loadMarkdown(loader: MarkdownLoader): Promise<EditorMarkdown> {
  * The templates the sheet lists, in the host's order, or null when the
  * host's answer is no list: each with an id, a name with words in it (a
  * blank one would be a row that says nothing) and content, an object or
- * Markdown, and Markdown only where the host lends it (`markdown`). A
+ * Markdown, and Markdown only where the host lends it (`markdown`); or none,
+ * where the host can be asked for it later (`loads`, EditorTemplates.load). A
  * description that is not a string, an object of translations say, is
  * taken as none: the sheet shows a description as text, and React cannot
  * draw an object there, so it would fail, and the editor with it.
  */
-export function listedTemplates(answer: unknown, markdown: boolean): EditorTemplate[] | null {
+export function listedTemplates(answer: unknown, markdown: boolean, loads = false): EditorTemplate[] | null {
   if (!Array.isArray(answer)) {
     return null;
   }
@@ -65,11 +66,17 @@ export function listedTemplates(answer: unknown, markdown: boolean): EditorTempl
         template.name.trim() !== '' &&
         (typeof template.content === 'string'
           ? markdown
-          : typeof template.content === 'object' && template.content !== null),
+          : template.content === undefined
+            ? loads
+            : typeof template.content === 'object' && template.content !== null),
     )
-    .map(({ id, name, description, content }) =>
-      typeof description === 'string' ? { id, name, description, content } : { id, name, content },
-    );
+    .map(({ id, name, description, own, content }) => ({
+      id,
+      name,
+      ...(typeof description === 'string' ? { description } : {}),
+      ...(own === true ? { own } : {}),
+      ...(content === undefined ? {} : { content }),
+    }));
 }
 
 /**

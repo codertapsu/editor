@@ -10,7 +10,7 @@ export interface UploadCardWords {
   preparing: string;
   /** Once the upload failed, beside Retry and Remove: "Không tải lên được.". */
   failed: string;
-  /** Calls the upload off and takes the card away, while the file is on its way: "Huỷ". */
+  /** Calls the upload off and takes the card away, while the file is on its way: "Hủy". */
   cancel: string;
   /** Sends the same file again, once it failed: "Thử lại". */
   retry: string;

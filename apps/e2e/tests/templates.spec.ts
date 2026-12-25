@@ -105,3 +105,41 @@ test('a list that fails says so, and Retry lists the templates', async ({ page, 
   await expect(documentEditor(page)).toBeFocused();
   await expect(documentEditor(page).getByRole('heading', { name: 'Meeting notes' })).toHaveCount(0);
 });
+
+test('a note is saved as a template, found first in the list, named anew, put in and deleted', async ({
+  page,
+  phone,
+  press,
+}) => {
+  await page.goto('./');
+  const editor = documentEditor(page);
+  await press(editor.locator('p').first());
+  await press(page.getByRole('button', { name: 'More options', exact: true }));
+  await press(page.getByRole('dialog', { name: 'More options' }).getByRole('button', { name: 'Save as template' }));
+  const save = page.getByRole('dialog', { name: 'Save as template' });
+  const name = save.getByRole('textbox', { name: "The template's name" });
+  await expect(name).toHaveValue('A tour of the editor');
+  await name.fill('My tour');
+  await press(save.getByRole('button', { name: 'Save', exact: true }));
+  await expect(save).toBeHidden();
+  await expect(page.locator('.zre', { has: editor }).locator('.zre__notice')).toHaveText('Saved as a template.');
+
+  const sheet = await openTemplates(page, phone, press);
+  await expect(sheet.getByRole('heading', { name: 'Yours' })).toBeVisible();
+  const rows = sheet.locator('[data-template]');
+  await expect(rows.first()).toHaveText('My tour');
+  await press(rows.first());
+  // The people in it are words, its to-dos not done.
+  await expect(sheet.locator('.zdoc-mention:not([class*="--"])')).toHaveCount(0);
+  await expect(sheet.locator('[role="checkbox"][aria-checked="true"]')).toHaveCount(0);
+
+  await press(sheet.getByRole('button', { name: 'Rename' }));
+  await sheet.getByRole('textbox', { name: "The template's name" }).fill('The tour');
+  await press(sheet.getByRole('button', { name: 'Save', exact: true }));
+  await expect(sheet.getByRole('heading', { name: 'The tour', exact: true })).toBeVisible();
+
+  await press(sheet.getByRole('button', { name: 'Delete' }));
+  await press(sheet.getByRole('group', { name: 'Delete this template?' }).getByRole('button', { name: 'Delete' }));
+  await expect(sheet.getByRole('status')).toHaveText('Template deleted.');
+  await expect(sheet.getByText('The tour', { exact: true })).toHaveCount(0);
+});
