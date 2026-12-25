@@ -2,7 +2,22 @@ import type { Locator, Page } from '@playwright/test';
 
 import { type Press, documentEditor, expect, newLineAfter, test } from './support';
 
+/** The page's clock goes on from here: a few presses of Next month away from the days of 2030 below. */
+const NOW = '2029-11-20T09:00:00';
+
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript((from) => {
+    const ahead = new Date(from).getTime() - Date.now();
+    const RealDate = Date;
+    window.Date = class extends RealDate {
+      constructor(...parts: []) {
+        super(...((parts.length > 0 ? parts : [RealDate.now() + ahead]) as []));
+      }
+      static override now(): number {
+        return RealDate.now() + ahead;
+      }
+    } as DateConstructor;
+  }, NOW);
   await page.goto('./');
 });
 

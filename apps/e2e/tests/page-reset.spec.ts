@@ -218,6 +218,8 @@ test('the editor and its read view look the same on a page with a reset as on on
   phone,
   press,
 }) => {
+  // Ten visits.
+  test.slow();
   // Each visit starts from the sample.
   await context.addInitScript(() => localStorage.removeItem('playground.document'));
 
