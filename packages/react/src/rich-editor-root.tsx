@@ -1190,18 +1190,22 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   // mid-composition: updating the view while a mark is pending can make
   // ProseMirror drop the IME's composition.
   useEffect(() => {
-    if (!editor || placement !== 'keyboard') {
+    if (!editor || !touch) {
       return undefined;
     }
+    // In a dialog the keyboard is the dialog's to make room for, as the sheets
+    // here do: counted once more, it takes a caret in view on to the top. Asked
+    // of the page, since `dialog` is not known yet as an editor opens.
+    const inDialog = editor.view.dom.closest('[aria-modal="true"]') !== null;
     // A page that scrolls itself is measured by ProseMirror as what is visible
     // of it, the keyboard left out: counted here too, it takes a caret in view
     // on to the top of the screen, and a short page to its end. Only on an
     // iPhone, where it was seen.
-    const covered = isiOS() && pageScrolls(editor.view.dom) ? 0 : metrics.inset;
+    const covered = inDialog || (isiOS() && pageScrolls(editor.view.dom)) ? 0 : metrics.inset;
     const margin = { top: 24, bottom: covered + Math.max(DOCK_HEIGHT, find.cover) + 24, left: 0, right: 0 };
     const apply = () => {
       editor.view.setProps({ scrollMargin: margin, scrollThreshold: margin });
-      if (focused && metrics.keyboardOpen) {
+      if (focused && metrics.keyboardOpen && !inDialog) {
         editor.commands.scrollIntoView();
       }
     };
@@ -1221,7 +1225,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       dom.removeEventListener('compositionend', later);
       window.clearTimeout(timer);
     };
-  }, [editor, placement, metrics.inset, metrics.keyboardOpen, focused, find.cover]);
+  }, [editor, touch, metrics.inset, metrics.keyboardOpen, focused, find.cover]);
 
   // A file dialog closed without a file: the insert it was for is off.
   useEffect(() => {

@@ -92,6 +92,23 @@ describe('the text and its toolbar as the keyboard comes up, by touch', () => {
       await until(() => bottom(editor) === 328 + DOCK);
     });
 
+    it.each(['iPhone', 'Linux armv8l'] as const)(
+      'is never the keyboard’s in a dialog, which makes room for it: %s',
+      async (device) => {
+        onAn(device);
+        const box = document.body.appendChild(document.createElement('div'));
+        box.setAttribute('aria-modal', 'true');
+        // Up as the editor opens: a comment begun from the text.
+        viewport.height = 516;
+        const editor = await mount(box);
+        editor.commands.focus('end');
+        viewport.dispatchEvent(new Event('resize'));
+        await new Promise((resolve) => setTimeout(resolve, 250));
+
+        expect(bottom(editor)).toBe(DOCK);
+      },
+    );
+
     it('is as it was anywhere else', async () => {
       onAn('Linux armv8l');
       const editor = await mount();
