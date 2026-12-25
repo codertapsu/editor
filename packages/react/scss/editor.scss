@@ -4141,15 +4141,28 @@ $host: ".zre-host" !default;
 
 // --- the comments on the text's passages -----------------------------------------
 
-// Words somebody commented on, in the text (CommentPlaces); the read view marks its own (.zdoc-comment).
+// Words somebody commented on, in the text (CommentPlaces); the read view marks its own (.zdoc-comment). The line under
+// them says so on any page, light or dark, and what is behind them leaves them easy to read (chip-contrast.spec.ts).
+// Where the system picks the colors, neither of the two is drawn.
 .zre-comment {
-  background: var(--ze-comment, rgb(255 196 0 / 22%));
-  box-shadow: inset 0 -2px 0 var(--ze-comment-line, #e0a100);
+  background: var(--ze-comment, rgb(255 196 0 / 14%));
+  box-shadow: inset 0 -2px 0 var(--ze-comment-line, #b58100);
+
+  @media (forced-colors: active) {
+    border-bottom: 2px solid;
+  }
 }
 
-// The ones being read about, or written about.
+// The ones being read about, or written about: a ring round them.
 .zre-comment--current {
-  background: var(--ze-comment-current, rgb(255 196 0 / 48%));
+  background: var(--ze-comment-current, rgb(255 196 0 / 14%));
+  box-shadow:
+    0 0 0 1px var(--ze-comment-line, #b58100),
+    inset 0 -2px 0 var(--ze-comment-line, #b58100);
+
+  @media (forced-colors: active) {
+    outline: 1px solid;
+  }
 }
 
 // Beside a wide editor, with a mouse, in the outline's place and laid out as it is; as high as a few comments take
@@ -4212,7 +4225,7 @@ $host: ".zre-host" !default;
   padding: 2px 0 2px 10px;
   overflow: hidden;
   border: 0;
-  border-inline-start: 3px solid var(--ze-comment-line, #e0a100);
+  border-inline-start: 3px solid var(--ze-comment-line, #b58100);
   background: transparent;
   color: var(--ze-text-muted, #4b5565);
   font: inherit;

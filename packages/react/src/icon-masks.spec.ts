@@ -58,9 +58,15 @@ function cut(text: string, prelude: string): { inside: string; outside: string }
   return { inside: '', outside: text };
 }
 
-// The read view's forced colors first, then the viewer's.
-const { inside, outside: rest } = cut(css, FORCED_COLORS);
-const { inside: viewerInside, outside } = cut(rest, FORCED_COLORS);
+/** What the stylesheet says in forced colors, a block each, and the rest of it. */
+const forced: string[] = [];
+let outside = css;
+for (let next = cut(css, FORCED_COLORS); next.inside; next = cut(outside, FORCED_COLORS)) {
+  forced.push(next.inside);
+  outside = next.outside;
+}
+// Of the icons: the read view's first, then the viewer's.
+const [inside = '', viewerInside = '', ...more] = forced.filter((block) => block.includes('.zdoc-icon'));
 
 /** The declarations of a block's body, by property. */
 const declarations = (body: string): Record<string, string> =>
@@ -123,7 +129,7 @@ describe("the read view's icons", () => {
   // Forced colors would paint a mask's background in the page's color, where
   // they forced the font's glyphs to their text's: each icon takes that color.
   it("take, in forced colors, the color the font's glyph was forced to: the text's, a button's or a link's", () => {
-    expect(css.split(FORCED_COLORS).length - 1).toBe(2);
+    expect(more).toEqual([]);
     expect(rules(inside)).toEqual([
       {
         selector: '.zdoc-view .zdoc-icon',

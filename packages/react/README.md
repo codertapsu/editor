@@ -773,7 +773,8 @@ anew, call `mounted.refresh()`; `mounted.destroy()` leaves it as it was drawn. I
 does. Load the entry as it is needed, since it brings the editor a comment is written in. editor-render's
 `./comments` has the marks alone, with no list and no React.
 
-`--ze-comment`, `--ze-comment-line` and `--ze-comment-current` colour the marked words, in both.
+`--ze-comment` is behind the marked words, `--ze-comment-line` under them and round the ones being read about, whose
+own background is `--ze-comment-current`, in both. Their defaults do for a light page and for a dark one.
 
 ## Printing
 
