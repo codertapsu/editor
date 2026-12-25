@@ -643,15 +643,11 @@ function chipViewsPlugin(editor: Editor, options: ChipViewOptions): Plugin {
       let todos: ReturnType<typeof ownTodos> | null = null;
       let gone = false;
       const own = () => [...(chipViews.get(view) ?? [])].filter((chip) => chip.own);
-      // Ticked before the task in it had said that it is this to-do's own: told of it once it has.
+      // Ticked before the task in it had said that it is this to-do's own: told of it once it has, whichever
+      // tasks have said so by then.
       const early = new Set<string>();
       const draw = () => {
         const tick = key.getState(view.state) ?? null;
-        if (todos) {
-          todos.draw(tick);
-
-          return;
-        }
         const line = typeof tick?.at === 'number' ? view.state.doc.nodeAt(tick.at)?.firstChild : null;
         for (const { id, pos } of line ? (chipViews.get(view) ?? []) : []) {
           if (
@@ -663,6 +659,11 @@ function chipViewsPlugin(editor: Editor, options: ChipViewOptions): Plugin {
           ) {
             early.add(id);
           }
+        }
+        if (todos) {
+          todos.draw(tick);
+
+          return;
         }
         if (!gone && own().length > 0) {
           loadOwnTodos().then(

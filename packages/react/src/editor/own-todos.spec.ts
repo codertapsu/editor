@@ -299,6 +299,26 @@ describe('a to-do and the task made of it', () => {
     expect(setDone).toHaveBeenCalledExactlyOnceWith('t1', true);
   });
 
+  it('does so for each task, though another has said so long before', async () => {
+    let answer: () => void = () => undefined;
+    resolve.mockImplementation((ids) =>
+      ids.includes('t2')
+        ? new Promise((told) => (answer = () => told({ t2: own('open') })))
+        : Promise.resolve({ t1: own('open') }),
+    );
+    const editor = await open(list(todo(false, line(task('t1')))), line(text('Next')));
+    const end = editor.state.doc.content.size;
+    editor.commands.insertContentAt(end, list(todo(false, line(task('t2')))));
+    await settle();
+    press(editor, 1);
+    editor.commands.setTextSelection(end - 1);
+    answer();
+    await settle(TICK_WAIT);
+
+    expect(setDone).toHaveBeenCalledExactlyOnceWith('t2', true);
+    expect(drawn(editor)).toEqual([false, true]);
+  });
+
   it('passes on what was pressed while the last was on its way, in order', async () => {
     let done: () => void = () => undefined;
     setDone.mockImplementationOnce(() => new Promise<void>((finish) => (done = finish)));
