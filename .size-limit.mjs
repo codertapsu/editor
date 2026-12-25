@@ -111,14 +111,18 @@ export default [
       entry: ['index'],
     },
   ),
+  // Chips that say what they point at now, with what asks for them and reads a day, take it to 8.16 kB:
+  // raised to that plus about 0.25 kB.
   entry(
     '@codertapsu/editor-render/interactive, with what it loads later',
     'packages/render/dist/esm/interactive-blocks.js',
-    '6.4 kB',
+    '8.4 kB',
   ),
   entry('@codertapsu/editor-render/image-viewer', 'packages/render/dist/esm/image-viewer.js', '3.25 kB'),
   // With the read view's own code, which an app that draws one has already.
   entry('@codertapsu/editor-render/print', 'packages/render/dist/esm/print.js', '6.6 kB'),
+  // What the providers of the chips on a page answered, for its editors and its read views alike.
+  entry('@codertapsu/editor-render/reference-states', 'packages/render/dist/esm/reference-states.js', '1.2 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
   // Printing, and the icons of the chips for events, projects and drawings, take it to 7.63 kB: what it measures
   // plus about 0.25 kB.
@@ -190,9 +194,9 @@ export default [
     'packages/react/dist/index.js',
   ),
   chunk(
-    '@codertapsu/editor-react, chip states when the first chip needs them',
+    '@codertapsu/editor-react, chip states when the first chip needs them, beside the above',
     'packages/react/dist/editor/reference-states.js',
-    '1.15 kB',
+    '0.45 kB',
     'packages/react/dist/index.js',
   ),
   // With the Vietnamese only its notices say: what it measures with it plus about 0.25 kB.

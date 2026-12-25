@@ -64,10 +64,15 @@ test('"#" lists tasks once a letter follows it; "# " still makes a heading', asy
   // Resolve says it is done: struck through, and said so.
   await expect(task).toHaveClass(/zre-chip--done/);
   await expect(task).toContainText('Write the release notes');
-  // Stored as editor-core writes every chip, and drawn by its kind in the read view.
+  // Stored as editor-core writes every chip, and drawn by its kind in the read view, as done too.
   await expect(page.getByTestId('stored-value')).toContainText('data-mention-type="task"');
   await expect(page.getByTestId('stored-value')).toContainText('@Write the release notes');
-  await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveText('Write the release notes');
+  const read = page.getByTestId('read-view').locator('.zdoc-mention--task');
+  await expect(read).toHaveText('Write the release notes, done');
+  await expect(read.getByText('Write the release notes', { exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'line-through',
+  );
 });
 
 test('"#" says that it could not search with no connection, and lists again once there is one', async ({
@@ -125,6 +130,7 @@ test('a task the reader cannot see reads "No access", and keeps the label it was
   await expect(task).toHaveClass(/zre-chip--denied/);
   await expect(page.getByTestId('stored-value')).toContainText('@Review the budget');
   await expect(page.getByTestId('stored-value')).not.toContainText('No access');
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveText('No access');
 });
 
 test('"[[" lists notes, events, projects and drawings together, each under its icon', async ({ page, press }) => {
@@ -167,10 +173,10 @@ test('"@" with a number lists the day; it shows as it reads today and stores its
   const day = chips(page, 'date');
   await expect(day).toContainText('Tomorrow');
   await expect(day).toHaveAttribute('data-mention-id', /^\d{4}-\d{2}-\d{2}$/);
-  // Stored, and in the read view, with its year: right on any later day.
+  // Stored with its year: right on any later day, wherever it is read.
   const stored = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2} \d{4}$/;
   await expect(day).toHaveAttribute('data-mention-name', stored);
-  await expect(page.getByTestId('read-view').locator('.zdoc-mention--date')).toHaveText(stored);
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--date')).toHaveText('Tomorrow');
 });
 
 test('"@" with letters lists people alone, those whose name starts with them first', async ({ page, press }) => {
@@ -223,7 +229,7 @@ test("a chip's row opens it, changes it in the search sheet, and removes it", as
   await expect(task).toHaveAttribute('data-mention-name', 'Order the banners');
   // Closed: muted, and said so.
   await expect(task).toHaveClass(/zre-chip--closed/);
-  await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveText('Order the banners');
+  await expect(page.getByTestId('read-view').locator('.zdoc-mention--task')).toHaveText('Order the banners, closed');
 
   await press(task);
   await press(rowButton(page, 'Remove'));

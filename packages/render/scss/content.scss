@@ -299,6 +299,25 @@ $scope: ".zdoc-view" !default;
     flex: none;
   }
 
+  // What it points at is now, once the page was asked (liveChips): a task
+  // done is crossed out; a closed one, and one the reader may not see, are
+  // muted. A day that has passed, on a to-do still open, is overdue. Each is
+  // said too, not only coloured. As in the editor.
+  .zdoc-mention--done .zdoc-mention__label {
+    text-decoration: line-through;
+  }
+
+  .zdoc-mention--closed,
+  .zdoc-mention--denied {
+    background: var(--ze-surface-subtle, rgba(127, 127, 127, 0.12));
+    color: var(--ze-text-muted, #4b5565);
+  }
+
+  .zdoc-mention--overdue {
+    background: var(--ze-danger-soft, rgba(207, 34, 46, 0.12));
+    color: var(--ze-danger, #b42318);
+  }
+
   // One that leads somewhere is a link, and looks as a chip does: its shape
   // says it can be pressed, and a line under it would run through the icon.
   a.zdoc-mention {

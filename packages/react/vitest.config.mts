@@ -17,6 +17,7 @@ export default defineConfig({
       { find: /^@codertapsu\/editor-render\/image-viewer$/, replacement: at('../render/src/image-viewer.ts') },
       { find: /^@codertapsu\/editor-render\/interactive$/, replacement: at('../render/src/interactive-blocks.ts') },
       { find: /^@codertapsu\/editor-render\/print$/, replacement: at('../render/src/print.ts') },
+      { find: /^@codertapsu\/editor-render\/reference-states$/, replacement: at('../render/src/reference-states.ts') },
       { find: /^@testing\/(.*)$/, replacement: at('../../testing/$1') },
     ],
   },

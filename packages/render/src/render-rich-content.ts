@@ -220,13 +220,29 @@ function referenceHref(node: JSONContent, { options }: Draw): string | null {
 }
 
 /**
+ * A chip's id as a class, for liveChips to read: the one thing a sanitizer
+ * keeps that can hold it. None for one no host is asked about (see
+ * referenceHref), nor for half a surrogate pair, which nothing can write.
+ */
+function referenceClass(id: unknown): string | null {
+  if (typeof id !== 'string' || id === '' || id.length > 128) {
+    return null;
+  }
+  try {
+    return `zdoc-ref-${encodeURIComponent(id)}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A mention, drawn by its kind as the editor draws it, in classes a sanitizer
  * keeps: one of REFERENCE_KINDS (a task, a note, an event…) or a day as its
- * icon and its stored label (`zdoc-mention zdoc-mention--task`); a person, and a kind the read view does
- * not know, as "@Name". A link where the page says where it leads. The label
- * is the one stored with the chip: what a host's resolve says of a task or a
- * note now, and whether a day has passed, the editor draws, and the read view
- * does not yet.
+ * icon and its stored label (`zdoc-mention zdoc-mention--task zdoc-ref-<id>`);
+ * a person, and a kind the read view does not know, as "@Name". A link where
+ * the page says where it leads. The label is the one stored with the chip:
+ * what a host's resolve says of a task or a note now, and whether a day has
+ * passed, is drawn once it is on the page (liveChips).
  */
 function mention(node: JSONContent, draw: Draw): string {
   const kind = attr(node, 'kind');
@@ -240,7 +256,7 @@ function mention(node: JSONContent, draw: Draw): string {
   // A chip without a label shows its id, as the editor's does.
   const label = escapeText(String(attr(node, 'label') || attr(node, 'id') || ''));
   return (
-    `<${tag}${attrs({ class: `zdoc-mention zdoc-mention--${String(kind)}`, href })}>` +
+    `<${tag}${attrs({ class: classes('zdoc-mention', `zdoc-mention--${String(kind)}`, referenceClass(attr(node, 'id'))), href })}>` +
     `<span class="zdoc-icon zdoc-icon--${icon} zdoc-mention__icon" aria-hidden="true"></span>${label}</${tag}>`
   );
 }

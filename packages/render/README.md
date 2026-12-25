@@ -55,7 +55,7 @@ no label by its id.
 import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
 import { highlightCodeBlocks } from '@codertapsu/editor-render/code-highlighter';
 
-const unwire = enhanceRichContent(element, texts); // tabs, carousels, tables of contents, videos, pictures
+const unwire = enhanceRichContent(element, texts); // tabs, carousels, tables of contents, videos, pictures, chips
 void highlightCodeBlocks(element); // code in a known language, a block per task
 // later, before the content is replaced: unwire();
 ```
@@ -79,6 +79,21 @@ under one key (`zre.places`) with a number made of each address, never the addre
 a signature. The editor does the same through its host's `storage`, so what was stopped in one goes on in
 the other. `keepPlace(player, storage)`, from the package's main entry, does it for a player of the
 page's own.
+
+A chip says what it points at now, as the editor draws it, once the page lends what knows it, and a day
+reads as today has it, in the language it is told:
+
+```ts
+enhanceRichContent(element, texts, { references: host.references, locale: 'vi' });
+```
+
+`references` are the editor's own providers (its host's), of which `resolve` alone is asked, for all the
+chips on the page at once; an editor beside it shares the answers. A task that is done is crossed out, one
+that is closed is muted, and one the reader has no access to reads "No access"; each is said to a screen
+reader too. A to-do whose task was made of it in this very document (`own`: "A to-do and its task" in
+[the editor's References](../react/README.md#references)) shows whether that task is done. Until the
+answer comes, and without `references`, a chip shows the title it was stored with. What the page shows is
+asked for again as it comes back into view, a minute later at the earliest.
 
 A picture, a carousel's slides among them, becomes a button that opens the picture viewer: full
 screen, every picture of the content in order, with zoom (a pinch, a double tap, Ctrl or ⌘ and the

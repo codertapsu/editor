@@ -1,11 +1,14 @@
+import type { ReferenceStates } from '@codertapsu/editor-render';
+
 import type { ReferenceItem } from './reference-item.model.js';
 import type { ReferenceState } from './reference-state.model.js';
 
 /**
  * Where one kind of chip comes from (EditorHost.references): the host's
- * search for the list, and its resolve for what each chip shows now.
+ * search for the list, and its `resolve` for what each chip shows now, which
+ * the read view asks too (editor-render's ReferenceStates).
  */
-export interface ReferenceProvider {
+export interface ReferenceProvider extends ReferenceStates {
   /**
    * The items for what was typed after the trigger, or in the search sheet:
    * asked about 200 ms after typing pauses, and possibly for an empty query
@@ -18,18 +21,6 @@ export interface ReferenceProvider {
    * answer would hide, and typing on asks again.
    */
   search(query: string, options: { signal: AbortSignal }): Promise<ReferenceItem[]>;
-  /**
-   * The state of each id asked, by id: an id left out keeps its stored
-   * label. The editor asks once for every chip of this kind it draws at the
-   * same moment, up to 100 ids a call, only for ids it has no answer for
-   * from the last minute. An older answer, an id left out included, is
-   * asked for again at its chip's next need (drawn again, focus coming back,
-   * the page shown again), and the chip shows it until the new one comes,
-   * or on where that call fails. A call that fails is asked again at the
-   * next need, never in a loop. `signal` aborts once no chip waits for the
-   * answer. Without it, chips show their stored labels.
-   */
-  resolve?(ids: readonly string[], options: { signal: AbortSignal }): Promise<Record<string, ReferenceState>>;
   /**
    * The id of the item a web address points at, or null where it points at
    * none of this kind: a link to the host's own page for a task, pasted

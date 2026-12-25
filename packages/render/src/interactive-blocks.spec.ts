@@ -1049,3 +1049,65 @@ describe('enhanceRichContent: pictures', () => {
     expect(dialog()).toBeNull();
   });
 });
+
+describe('enhanceRichContent: chips', () => {
+  const chips: JSONContent = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'mention', attrs: { kind: 'task', id: 't1', label: 'Stored' } },
+          { type: 'mention', attrs: { kind: 'date', id: '2026-12-25', label: 'Fri 25 Dec 2026' } },
+        ],
+      },
+    ],
+  };
+  const resolve = vi.fn(() => Promise.resolve({ t1: { access: true, label: 'Now' } }));
+  let root: HTMLElement;
+
+  const labels = () => [...root.querySelectorAll('.zdoc-mention')].map((chip) => chip.textContent);
+  const wire = async (options?: EnhanceRichContentOptions) => {
+    const unwire = enhanceRichContent(root, TEXTS, options);
+    await new Promise((resolved) => setTimeout(resolved, 50));
+
+    return unwire;
+  };
+
+  beforeEach(() => {
+    resolve.mockClear();
+    root = document.body.appendChild(document.createElement('div'));
+    root.innerHTML = docToDisplayHtml(chips);
+  });
+  afterEach(() => root.remove());
+
+  it('are among what the chunk is loaded for', () => {
+    expect(root.querySelector(INTERACTIVE_BLOCKS)).not.toBeNull();
+    root.innerHTML = docToDisplayHtml({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'mention', attrs: { id: 'mai', label: 'Mai' } }] }],
+    });
+    expect(root.querySelector(INTERACTIVE_BLOCKS)).toBeNull();
+  });
+
+  it('say what they point at now where the page lends what knows it, and a day in the language it tells', async () => {
+    await wire({ references: { task: { resolve } } });
+    expect(labels()).toEqual(['Now', 'Fri 25 Dec 2026']);
+
+    root.innerHTML = docToDisplayHtml(chips);
+    await wire({ locale: 'vi' });
+    expect(labels()[0]).toBe('Stored');
+    expect(labels()[1]).not.toBe('Fri 25 Dec 2026');
+  });
+
+  it('stay as they were stored on a page that lends nothing, and once it is unwired while their code loads', async () => {
+    await wire();
+    expect(labels()).toEqual(['Stored', 'Fri 25 Dec 2026']);
+    expect(root.querySelector('.zdoc-mention__label')).toBeNull();
+
+    enhanceRichContent(root, TEXTS, { references: { task: { resolve } } })();
+    await new Promise((resolved) => setTimeout(resolved, 50));
+    expect(labels()).toEqual(['Stored', 'Fri 25 Dec 2026']);
+    expect(resolve).not.toHaveBeenCalled();
+  });
+});

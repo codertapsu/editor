@@ -20,6 +20,7 @@
       "@codertapsu/editor-render/image-viewer": ["../../packages/render/src/image-viewer.ts"],
       "@codertapsu/editor-render/interactive": ["../../packages/render/src/interactive-blocks.ts"],
       "@codertapsu/editor-render/print": ["../../packages/render/src/print.ts"],
+      "@codertapsu/editor-render/reference-states": ["../../packages/render/src/reference-states.ts"],
       "@codertapsu/editor-react": ["../../packages/react/src/index.ts"],
       "@codertapsu/editor-react/collab": ["../../packages/react/src/collab.ts"],
       "@codertapsu/editor-react/prettier": ["../../packages/react/src/prettier.ts"]

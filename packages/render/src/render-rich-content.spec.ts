@@ -353,15 +353,27 @@ describe('renderRichContent', () => {
 
     expect(docToDisplayHtml(CHIPS)).toBe(
       '<p>' +
-        `<span class="zdoc-mention zdoc-mention--task">${icon('task-alt')}Plan the launch</span> ` +
-        `<span class="zdoc-mention zdoc-mention--note">${icon('description')}Meeting notes</span> ` +
-        `<span class="zdoc-mention zdoc-mention--date">${icon('event')}Fri 25 Dec 2026</span> ` +
-        `<span class="zdoc-mention zdoc-mention--task">${icon('task-alt')}t-2</span> ` +
+        `<span class="zdoc-mention zdoc-mention--task zdoc-ref-t-1">${icon('task-alt')}Plan the launch</span> ` +
+        `<span class="zdoc-mention zdoc-mention--note zdoc-ref-n-1">${icon('description')}Meeting notes</span> ` +
+        `<span class="zdoc-mention zdoc-mention--date zdoc-ref-2026-12-25">${icon('event')}Fri 25 Dec 2026</span> ` +
+        `<span class="zdoc-mention zdoc-mention--task zdoc-ref-t-2">${icon('task-alt')}t-2</span> ` +
         '<span class="zdoc-mention">@Mai Võ</span> ' +
         '<span class="zdoc-mention">@An Trần</span> ' +
         '<span class="zdoc-mention">@Odd one</span>' +
         '</p>',
     );
+  });
+
+  it('keeps a chip’s id in a class, whatever is in it, and none that no host is asked about', () => {
+    const drawn = (id: unknown) =>
+      /class="([^"]*)"/.exec(
+        docToDisplayHtml({ type: 'doc', content: [p({ type: 'mention', attrs: { kind: 'note', id, label: 'A' } })] }),
+      )?.[1];
+
+    expect(drawn('a b"<&/ế')).toBe('zdoc-mention zdoc-mention--note zdoc-ref-a%20b%22%3C%26%2F%E1%BA%BF');
+    for (const id of ['', 'x'.repeat(129), '\ud800', 7]) {
+      expect(drawn(id)).toBe('zdoc-mention zdoc-mention--note');
+    }
   });
 
   it('draws an event, a project and a drawing as a task: its icon and its title, a link where the page says', () => {
@@ -375,7 +387,7 @@ describe('renderRichContent', () => {
       ]
         .map(
           ([kind, icon]) =>
-            `<${tag} class="zdoc-mention zdoc-mention--${kind}"${href(kind!)}><span class="zdoc-icon zdoc-icon--${icon} zdoc-mention__icon" aria-hidden="true"></span>Launch</${tag}>`,
+            `<${tag} class="zdoc-mention zdoc-mention--${kind} zdoc-ref-${kind}-1"${href(kind!)}><span class="zdoc-icon zdoc-icon--${icon} zdoc-mention__icon" aria-hidden="true"></span>Launch</${tag}>`,
         )
         .join('');
 
@@ -392,10 +404,10 @@ describe('renderRichContent', () => {
 
     const linked =
       '<p>' +
-      `<a class="zdoc-mention zdoc-mention--task" href="https://example.com/task/t-1?a&amp;b">${icon('task-alt')}Plan the launch</a> ` +
-      `<a class="zdoc-mention zdoc-mention--note" href="https://example.com/note/n-1?a&amp;b">${icon('description')}Meeting notes</a> ` +
-      `<span class="zdoc-mention zdoc-mention--date">${icon('event')}Fri 25 Dec 2026</span> ` +
-      `<a class="zdoc-mention zdoc-mention--task" href="https://example.com/task/t-2?a&amp;b">${icon('task-alt')}t-2</a> ` +
+      `<a class="zdoc-mention zdoc-mention--task zdoc-ref-t-1" href="https://example.com/task/t-1?a&amp;b">${icon('task-alt')}Plan the launch</a> ` +
+      `<a class="zdoc-mention zdoc-mention--note zdoc-ref-n-1" href="https://example.com/note/n-1?a&amp;b">${icon('description')}Meeting notes</a> ` +
+      `<span class="zdoc-mention zdoc-mention--date zdoc-ref-2026-12-25">${icon('event')}Fri 25 Dec 2026</span> ` +
+      `<a class="zdoc-mention zdoc-mention--task zdoc-ref-t-2" href="https://example.com/task/t-2?a&amp;b">${icon('task-alt')}t-2</a> ` +
       '<a class="zdoc-mention" href="https://example.com/user/mai?a&amp;b">@Mai Võ</a> ' +
       // Stored without a kind, as before there were others: a person's.
       '<a class="zdoc-mention" href="https://example.com/user/an?a&amp;b">@An Trần</a> ' +
@@ -487,7 +499,7 @@ describe('renderRichContent', () => {
       { referenceUrl: () => 'https://example.com/tasks/1' },
     );
 
-    expect(html.match(/<a class="zdoc-mention zdoc-mention--task"/g)).toHaveLength(7);
+    expect(html.match(/<a class="zdoc-mention zdoc-mention--task /g)).toHaveLength(7);
     expect(html).not.toContain('<span class="zdoc-mention');
   });
 

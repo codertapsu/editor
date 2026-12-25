@@ -58,6 +58,16 @@
         "default": "./dist/cjs/print.js"
       }
     },
+    "./reference-states": {
+      "import": {
+        "types": "./dist/esm/reference-states.d.ts",
+        "default": "./dist/esm/reference-states.js"
+      },
+      "require": {
+        "types": "./dist/cjs/reference-states.d.ts",
+        "default": "./dist/cjs/reference-states.js"
+      }
+    },
     "./code-highlighter": {
       "import": {
         "types": "./dist/esm/code-highlighter.d.ts",

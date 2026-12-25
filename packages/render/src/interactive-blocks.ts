@@ -409,6 +409,34 @@ function carousel(box: HTMLElement, texts: RichContentTexts, view: View): Unwire
   };
 }
 
+/**
+ * Chips that say what they point at now, a day that reads as today has it,
+ * and a to-do beside its task (liveChips): a chunk of its own, for content
+ * with a chip on a page that lends something to draw it by. One that fails
+ * to load leaves them as they are stored.
+ */
+function chips(root: HTMLElement, texts: RichContentTexts, options: EnhanceRichContentOptions): Unwire {
+  const { references = {}, locale } = options;
+  if ((!options.references && !locale) || !root.querySelector('[class*="zdoc-ref-"]')) {
+    return NOTHING;
+  }
+  let gone = false;
+  let undo = NOTHING;
+  import(/* webpackChunkName: "rich-content-chips" */ './live-chips.js').then(
+    ({ liveChips }) => {
+      if (!gone) {
+        undo = liveChips(root, { references, locale, texts });
+      }
+    },
+    () => undefined,
+  );
+
+  return () => {
+    gone = true;
+    undo();
+  };
+}
+
 /** How far a pointer may move between its press and its click and still tap a picture, not swipe a carousel. */
 const PICTURE_TAP_SLOP = 10;
 
@@ -549,9 +577,10 @@ function pictures(root: HTMLElement, texts: RichContentTexts, history: boolean):
 /**
  * The read view's interactive blocks in `root`, wired in code, where the
  * sanitizer lets no markup do it: videos that play by themselves, videos
- * without controls, tables of contents, tabs, carousels, and pictures,
- * which open in the picture viewer (image-viewer, loaded on the first
- * opened). Returns what undoes it, for the content's replacement or the
+ * without controls, tables of contents, tabs, carousels, pictures, which
+ * open in the picture viewer (image-viewer, loaded on the first opened), and
+ * chips, which say what they point at now (live-chips, loaded with the first
+ * the page lends something for). Returns what undoes it, for the content's replacement or the
  * component's end; an open viewer closes with it.
  */
 export function enhanceRichContent(
@@ -575,6 +604,7 @@ export function enhanceRichContent(
     ...Array.from(root.querySelectorAll<HTMLElement>('.zdoc-tabs'), (group) => tabGroup(group)),
     ...Array.from(root.querySelectorAll<HTMLElement>('.zdoc-carousel'), (box) => carousel(box, texts, view)),
     pictures(root, texts, options.viewerHistory !== false),
+    chips(root, texts, options),
   ];
 
   return () => unwire.forEach((step) => step());

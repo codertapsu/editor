@@ -26,6 +26,14 @@ export interface RichContentTexts {
   slideNext: string;
   /** A to-do's checkbox, its own line empty. */
   todoEmpty: string;
+  /** A chip whose target the reader has no access to, in place of its title. */
+  chipNoAccess: string;
+  /** What a chip's target is, said after its title: a task that is done. */
+  chipDone: string;
+  /** One that is closed. */
+  chipClosed: string;
+  /** A day that has passed, on a to-do still open. */
+  chipOverdue: string;
   /** The picture viewer's button that closes it. */
   viewerClose: string;
   /** Its button to the picture before. */

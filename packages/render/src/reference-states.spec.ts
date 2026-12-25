@@ -1,6 +1,5 @@
-import type { ReferenceProvider } from '../models/reference-provider.model.js';
-import type { ReferenceState } from '../models/reference-state.model.js';
-
+import type { ReferenceState } from './models/reference-state.model.js';
+import type { ReferenceStates } from './models/reference-states.model.js';
 import { awaitReference, freshReference, knownReference, RESOLVE_CHUNK, STALE_AFTER } from './reference-states.js';
 
 interface Asked {
@@ -24,7 +23,7 @@ function fakeProvider() {
         });
       }),
   );
-  const provider: ReferenceProvider = { search: () => Promise.resolve([]), resolve };
+  const provider: ReferenceStates = { resolve };
 
   return { provider, asked, resolve };
 }
@@ -224,7 +223,7 @@ describe('resolving chips', () => {
 
   it('asks nothing of a provider without resolve', async () => {
     const told = vi.fn();
-    const provider: ReferenceProvider = { search: () => Promise.resolve([]) };
+    const provider: ReferenceStates = {};
     const stop = awaitReference(provider, 'task', 't1', told);
     await settle();
     stop();

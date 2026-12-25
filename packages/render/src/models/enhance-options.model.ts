@@ -1,4 +1,7 @@
+import type { ReferenceKind } from '@codertapsu/editor-core';
+
 import type { PlaceStorage } from './place-storage.model.js';
+import type { ReferenceStates } from './reference-states.model.js';
 
 /** How enhanceRichContent wires a read view. */
 export interface EnhanceRichContentOptions {
@@ -14,4 +17,19 @@ export interface EnhanceRichContentOptions {
    * history itself.
    */
   viewerHistory?: boolean;
+  /**
+   * What says what each kind of chip points at now, as an editor's
+   * `references` do (EditorHost): the same objects, so that both ask once.
+   * A chip then shows its title and its state as they are, "No access" where
+   * the reader has none; and a to-do whose task was made of it in this very
+   * document (ReferenceState.own) shows whether that is done. Without it,
+   * each shows what was stored with it.
+   */
+  references?: Readonly<Partial<Record<ReferenceKind, ReferenceStates>>>;
+  /**
+   * The reader's language ("vi", "en-US"), for a day to read as in the
+   * editor ("Tomorrow") rather than as it was stored. A day that has passed,
+   * on a to-do still open, is overdue either way.
+   */
+  locale?: string;
 }
