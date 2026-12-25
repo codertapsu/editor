@@ -59,8 +59,9 @@ export async function printRichContent(
 
   const view = document.createElement('article');
   view.className = 'zdoc-print';
-  // Not on the screen, nor for a screen reader, whatever the page's styles: only the print styles show it.
-  view.hidden = true;
+  // Not on the screen, nor for a screen reader, whatever the page's styles: only the print styles show it. Not by its
+  // `hidden`, which a page's reset may keep from ever being shown ([hidden] { display: none !important }).
+  view.style.display = 'none';
   if (title) {
     const heading = document.createElement('h1');
     heading.className = 'zdoc-print__title';

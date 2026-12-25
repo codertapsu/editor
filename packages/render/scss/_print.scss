@@ -1,5 +1,5 @@
 // A document printed by itself (print.ts), outside the read view's scope:
-// it is put on <body>. Seen on paper alone, as its `hidden` keeps it off the
+// it is put on <body>. Seen on paper alone, as its own style keeps it off the
 // screen, and the only thing there. A page made for a screen may hold its
 // height, scroll in a box or show nothing past the window: on paper each of
 // them would cut the document off after a page.
@@ -31,6 +31,7 @@
       margin: 0 0 12px;
       color: #000000;
       font-size: 24px;
+      font-weight: 700;
       line-height: 1.3;
       overflow-wrap: anywhere;
       break-after: avoid;

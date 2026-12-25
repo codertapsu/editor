@@ -7,7 +7,7 @@ const image = (src: string) => ({ type: 'image', attrs: { src } });
 describe('printRichContent', () => {
   let print: ReturnType<typeof vi.fn<() => void>>;
   /** What stood on the page, for paper, as each was printed. */
-  let printed: { html: string; title: string; printing: boolean; hidden: boolean }[];
+  let printed: { html: string; title: string; printing: boolean; onScreen: boolean }[];
   const view = () => document.querySelector<HTMLElement>('body > .zdoc-print');
   const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -18,7 +18,7 @@ describe('printRichContent', () => {
         html: view()?.innerHTML ?? '',
         title: document.title,
         printing: document.documentElement.classList.contains('zdoc-printing'),
-        hidden: Boolean(view()?.hidden),
+        onScreen: view()?.style.display !== 'none',
       });
     });
     vi.stubGlobal('print', print);
@@ -41,7 +41,7 @@ describe('printRichContent', () => {
       html: '<h1 class="zdoc-print__title">Biên bản &amp; việc</h1><div class="zdoc-view"><p>Họp &lt;b&gt;lúc&lt;/b&gt; 9 giờ</p></div>',
       title: 'Biên bản & việc',
       printing: true,
-      hidden: true,
+      onScreen: false,
     });
     // A phone's preview goes on reading the page after print() has come back.
     expect(view()).not.toBeNull();

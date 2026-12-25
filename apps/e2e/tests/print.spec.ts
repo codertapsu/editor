@@ -12,6 +12,8 @@ test('a note prints by itself: its name and its text on paper, folded sections o
     };
   });
   await page.goto('./');
+  // What a common reset does, in a layer under every other: its !important wins over theirs.
+  await page.addStyleTag({ content: '@layer reset { [hidden] { display: none !important; } }' });
   const editor = documentEditor(page);
   await press(editor.locator('p').first());
   await press(page.getByRole('button', { name: 'More options', exact: true }));
