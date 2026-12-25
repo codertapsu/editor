@@ -84,6 +84,19 @@ export function SheetShell({
     }
   }, [size, panel]);
 
+  // An iPhone scrolls the page for a field low on the screen, though this sheet is over all of it. Nobody saw it go: it
+  // is back where it was as the sheet closes.
+  const place = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    place.current ??= window.scrollY;
+  }, []);
+  const close = () => {
+    if (size === 'full' && place.current !== null && window.scrollY !== place.current) {
+      window.scrollTo({ top: place.current, behavior: 'instant' });
+    }
+    onClose();
+  };
+
   const onKeyDown = (event: ReactKeyboardEvent) => {
     // The sheet may hold an editor: its Tab may indent, and its Escape close a list.
     if (event.key === 'Escape' ? listOpen.current : event.defaultPrevented) {
@@ -93,7 +106,7 @@ export function SheetShell({
       event.preventDefault();
       event.stopPropagation();
       swallowEscapeKeyup();
-      onClose();
+      close();
 
       return;
     }
@@ -119,7 +132,7 @@ export function SheetShell({
         aria-hidden="true"
         // The focus stays too: gone to the page, Escape and Tab would no longer be the sheet's.
         onMouseDown={stays ? (event) => event.preventDefault() : undefined}
-        onClick={stays ? undefined : onClose}
+        onClick={stays ? undefined : close}
       />
       <div ref={panel} className="zre-sheet__panel">
         <div className="zre-sheet__header">
@@ -134,7 +147,7 @@ export function SheetShell({
           )}
           <strong className="zre-sheet__title">{title}</strong>
           {actions}
-          <button type="button" className="zre-sheet__close" onClick={onClose}>
+          <button type="button" className="zre-sheet__close" onClick={close}>
             {t('rich-editor.close', 'Close')}
           </button>
         </div>

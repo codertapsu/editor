@@ -174,6 +174,33 @@ describe('SheetShell', () => {
     text.remove();
   });
 
+  it('puts the page back where it was as a whole screen closes, whatever scrolled it meanwhile', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const at = (top: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value: top });
+    const onClose = vi.fn(() => expect(scrollTo).toHaveBeenCalledTimes(1));
+    at(700);
+    render({ size: 'full', onClose });
+    // The keyboard is up, and the sheet drawn again.
+    at(1658);
+    render({ size: 'full', onClose });
+    act(() => dialog()?.querySelector<HTMLElement>('.zre-sheet__close')?.click());
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 700, behavior: 'instant' });
+
+    // Beside any other sheet the page shows, and stays as it is; so does one that did not move.
+    scrollTo.mockClear();
+    at(1658);
+    render({ size: 'large' });
+    press(dialog()!.querySelector('.first')!, 'Escape');
+    at(700);
+    render({ size: 'full' });
+    press(dialog()!.querySelector('.first')!, 'Escape');
+    expect(scrollTo).not.toHaveBeenCalled();
+    at(0);
+    scrollTo.mockRestore();
+  });
+
   it("puts the sheet's own controls in its header, between the title and Close, inside the Tab loop", () => {
     render({ actions: createElement('button', { type: 'button', className: 'save' }, 'Save this version') });
     const header = [...(dialog()?.querySelector('.zre-sheet__header')?.children ?? [])];
