@@ -10,7 +10,8 @@ import {
   useState,
 } from 'react';
 
-import { dateLocale, historyDays, type HistoryRow, MAX_HISTORY_NAME } from '../editor/history-list.js';
+import { historyDays, type HistoryRow, MAX_HISTORY_NAME } from '../editor/history-list.js';
+import { dateLocale } from '../editor/host-times.js';
 import { useEditorHost } from '../editor-host.js';
 import type { HistoryEntry } from '../models/history-entry.model.js';
 import type { HistoryProvider } from '../models/history-provider.model.js';

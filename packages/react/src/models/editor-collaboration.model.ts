@@ -11,4 +11,10 @@ export interface EditorCollaboration {
   field: string;
   provider: { awareness: Awareness };
   user: { id: string; name: string; color: string };
+  /**
+   * Which making of the document this is, where the host may make it anew
+   * from what it stored (a restored version, say): told with each comment's
+   * place, which is another in a document made anew. Asked as it is needed.
+   */
+  version?: () => string | null | undefined;
 }

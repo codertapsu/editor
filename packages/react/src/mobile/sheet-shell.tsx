@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { Icon } from './dock-button.js';
-import { swallowEscapeKeyup, wrapTab } from './insert-sheet.js';
+import { listOpenAt, swallowEscapeKeyup, wrapTab } from './insert-sheet.js';
 import { followVisibleViewport } from './keyboard.js';
 
 interface SheetShellProps {
@@ -65,7 +65,13 @@ export function SheetShell({
   const ownPanel = useRef<HTMLDivElement>(null);
   const panel = panelRef ?? ownPanel;
 
+  const listOpen = useRef(false);
+
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    // The sheet may hold an editor: its Tab may indent, and its Escape close a list.
+    if (event.key === 'Escape' ? listOpen.current : event.defaultPrevented) {
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -86,6 +92,9 @@ export function SheetShell({
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      onKeyDownCapture={(event) => {
+        listOpen.current = listOpenAt(event.target);
+      }}
       onKeyDown={onKeyDown}>
       {/* The close button in the header is the keyboard's way out; a tap outside is the finger's. */}
       <div

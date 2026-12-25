@@ -1,17 +1,34 @@
 import { INTERACTIVE_BLOCKS, TAGGED_CODE, renderRichContent, richContentTextsIn } from '@codertapsu/editor-render';
+import type { MountedComments } from '@codertapsu/editor-react/comments';
 import { type MouseEvent, useEffect, useRef } from 'react';
 
-import { host, openReference, referenceUrl } from './host';
+import { pageComments } from './comments';
+import { host, openReference, people, referenceUrl } from './host';
 
 /**
  * A stored value as a reader sees it: editor-render's markup, with tabs, slides and contents made to
  * work, pictures opening in the picture viewer, videos and sound files going on where they were stopped,
  * and code highlighted. Each part loads only when the document has one. A chip says what it points at
  * now, as in the editor, and is a link: a plain click on it goes through openReference, as an app's
- * router would take it.
+ * router would take it. The comments are the editor's own, for readers who have none beside it.
  */
 export function ReadView({ value, language }: { value: string; language: string }) {
   const element = useRef<HTMLDivElement>(null);
+  const comments = useRef<MountedComments | null>(null);
+
+  useEffect(() => {
+    let gone = false;
+    void import('@codertapsu/editor-react/comments').then(({ mountComments }) => {
+      if (!gone && element.current) {
+        comments.current = mountComments(element.current, { provider: pageComments(people), host });
+      }
+    });
+    return () => {
+      gone = true;
+      comments.current?.destroy();
+      comments.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const root = element.current;
@@ -20,6 +37,7 @@ export function ReadView({ value, language }: { value: string; language: string 
     }
     const texts = richContentTextsIn(language);
     root.innerHTML = renderRichContent(value, texts, { referenceUrl });
+    comments.current?.refresh();
 
     let gone = false;
     let unwire: (() => void) | undefined;
@@ -32,6 +50,7 @@ export function ReadView({ value, language }: { value: string; language: string 
             linkPreview: host.linkPreview,
             locale: language,
           });
+          comments.current?.refresh();
         }
       });
     }

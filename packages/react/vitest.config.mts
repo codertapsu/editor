@@ -14,6 +14,7 @@ export default defineConfig({
       { find: /^@codertapsu\/editor-core\/markdown$/, replacement: at('../core/src/markdown/index.ts') },
       { find: /^@codertapsu\/editor-render$/, replacement: at('../render/src/index.ts') },
       { find: /^@codertapsu\/editor-render\/code-highlighter$/, replacement: at('../render/src/code-highlighter.ts') },
+      { find: /^@codertapsu\/editor-render\/comments$/, replacement: at('../render/src/comment-marks.ts') },
       { find: /^@codertapsu\/editor-render\/image-viewer$/, replacement: at('../render/src/image-viewer.ts') },
       { find: /^@codertapsu\/editor-render\/interactive$/, replacement: at('../render/src/interactive-blocks.ts') },
       { find: /^@codertapsu\/editor-render\/link-previews$/, replacement: at('../render/src/link-previews.ts') },

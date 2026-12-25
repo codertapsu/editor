@@ -1,12 +1,13 @@
 import { chipAsText, findAll } from '@codertapsu/editor-core';
 import type { Editor } from '@tiptap/core';
-import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 import { offSlide, showSlide } from './carousel.js';
 import { wordsShown } from './chip-view.js';
 import { drawFindHighlights, findHighlights } from './find.js';
+import { closed, openSectionsAround, sectionToggle } from './open-sections.js';
 import { shownTab } from './tabs.js';
 import { isSyncChange } from './y-keys.js';
 
@@ -203,21 +204,6 @@ export function selectedText(state: EditorState): string | null {
   return text.includes(ATOM) ? null : text;
 }
 
-/** The toggle of the section around `$pos` at `depth`, if `$pos` is in its content (hidden while it is closed). */
-function sectionToggle(view: EditorView, $pos: ResolvedPos, depth: number): HTMLButtonElement | null {
-  if ($pos.node(depth).type.name !== 'details' || $pos.node(depth + 1).type.name !== 'detailsContent') {
-    return null;
-  }
-  const section = view.nodeDOM($pos.before(depth));
-
-  return section instanceof HTMLElement
-    ? section.querySelector<HTMLButtonElement>(':scope > button.zre-details__toggle')
-    : null;
-}
-
-const closed = (toggle: HTMLButtonElement | null): toggle is HTMLButtonElement =>
-  toggle?.getAttribute('aria-expanded') === 'false';
-
 /**
  * Whether `pos` is hidden: in a closed section's content, in a tab not shown
  * (its title shows), or on a slide its carousel was swiped away from.
@@ -239,34 +225,6 @@ function hiddenAt(view: EditorView, pos: number): boolean {
   }
 
   return offSlide(view, pos);
-}
-
-/**
- * Opens the closed sections around `pos`. In an editor that takes edits, as
- * one change of their `open`, stored and shared as a press on a toggle is, so
- * a collaborator sees them open too; but as no step of anyone's Undo, which
- * after a Replace takes back the replacement first. In one that takes none,
- * as a press on each toggle there does, outermost first: on this screen only.
- */
-function openSectionsAround(view: EditorView, pos: number): void {
-  const $pos = view.state.doc.resolve(pos);
-  const { tr } = view.state;
-  for (let depth = 1; depth < $pos.depth; depth += 1) {
-    // Looked up again each time: a section opened above may draw anew.
-    const toggle = sectionToggle(view, $pos, depth);
-    if (!closed(toggle)) {
-      continue;
-    }
-    if (view.editable) {
-      tr.setNodeMarkup($pos.before(depth), undefined, { ...$pos.node(depth).attrs, open: true });
-    } else {
-      toggle.click();
-    }
-  }
-  if (tr.docChanged) {
-    // Yjs's undo manager (y-tiptap) leaves it out too.
-    view.dispatch(tr.setMeta('addToHistory', false));
-  }
 }
 
 /** How much room is kept around a match scrolled into view, where there is as much, in CSS pixels. */

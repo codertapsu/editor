@@ -1,6 +1,7 @@
 import type { LinkPreviews } from '@codertapsu/editor-render';
 
 import type { CodeFormatter } from './code-formatter.model.js';
+import type { CommentsProvider } from './comments-provider.model.js';
 import type { EditorAi } from './editor-ai.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
 import type { EditorMarkdown } from './editor-markdown.model.js';
@@ -100,6 +101,17 @@ export interface EditorHost {
    * and save one by hand. Without it, nothing shows.
    */
   history?: HistoryProvider;
+  /**
+   * The comments on the note's passages, kept by the host: with it, what
+   * somebody commented on is marked in a note's text, the toolbar comments on
+   * the words selected, and the threads are listed beside a wide editor, or in
+   * a sheet. Nothing of a comment is in the document, so that somebody who may
+   * only read it can comment too: for a page that shows them the read view,
+   * `mountComments` (`@codertapsu/editor-react/comments`) does the same there.
+   * Lend the same object for as long as the note is open. Without it, nothing
+   * shows.
+   */
+  comments?: CommentsProvider;
   /**
    * The document's name now, where the page keeps one of its own beside the
    * text (a note's title): a heading over the text on paper, and the name a

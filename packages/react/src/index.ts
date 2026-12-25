@@ -6,6 +6,8 @@ export type { AiErrorKind } from './models/ai-error-kind.model.js';
 export type { AiRequest } from './models/ai-request.model.js';
 export type { CodeFormatResult } from './models/code-format-result.model.js';
 export type { CodeFormatter } from './models/code-formatter.model.js';
+export type { CommentPerson, CommentThread, PassageComment } from './models/comment-thread.model.js';
+export type { CommentsProvider } from './models/comments-provider.model.js';
 export type { EditorAi } from './models/editor-ai.model.js';
 export type { EditorDraft } from './models/editor-draft.model.js';
 export type { EditorHost } from './models/editor-host.model.js';

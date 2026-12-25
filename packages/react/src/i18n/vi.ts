@@ -1,4 +1,5 @@
 import type { AI_VI } from './ai-vi.js';
+import type { COMMENTS_VI } from './comments-vi.js';
 import type { DAYS_VI } from './days-vi.js';
 import type { EN } from './en.js';
 import type { HISTORY_VI } from './history-vi.js';
@@ -17,8 +18,8 @@ import type { VOICE_VI } from './voice-vi.js';
  * what keeps a to-do in step with its task (own-todos-vi.ts), of AI help
  * (ai-vi.ts), of the template sheet (templates-vi.ts), of the voice sheet
  * (voice-vi.ts), of what turns a recording into text (transcribe-vi.ts), of
- * the sheet that crops and draws on a picture (picture-edit-vi.ts), and
- * of the day sheet (days-vi.ts). Each key of en.ts is in exactly one table,
+ * the sheet that crops and draws on a picture (picture-edit-vi.ts), of the
+ * comments (comments-vi.ts), and of the day sheet (days-vi.ts). Each key of en.ts is in exactly one table,
  * this one or a chunk's, so VI below holds every key but these.
  */
 type ChunkKey =
@@ -28,6 +29,7 @@ type ChunkKey =
   | keyof typeof OWN_TODOS_VI
   | keyof typeof TRANSCRIBE_VI
   | keyof typeof PICTURE_EDIT_VI
+  | keyof typeof COMMENTS_VI
   | keyof typeof AI_VI
   | keyof typeof TEMPLATES_VI
   | keyof typeof DAYS_VI
@@ -446,6 +448,12 @@ export const VI: Readonly<Record<Exclude<keyof typeof EN, ChunkKey>, string>> = 
   'rich-editor.insert-voice': 'Ghi âm',
   'rich-editor.insert-voice-hint': 'Thu lại lời bạn nói',
   'rich-editor.voice-unavailable': 'Không mở được phần ghi âm. Hãy kiểm tra kết nối rồi thử lại.',
+  'rich-editor.comments': 'Bình luận',
+  'rich-editor.comments-count': 'Bình luận ({{ count }})',
+  'rich-editor.comments-here': 'Bình luận về đoạn này',
+  'rich-editor.comments-unavailable': 'Không mở được bình luận. Hãy kiểm tra kết nối rồi thử lại.',
+  'rich-editor.comment': 'Bình luận đoạn này',
+  'rich-editor.comment-no-words': 'Hãy chọn một đoạn chữ để bình luận.',
   'rich-editor.picture-edit': 'Cắt và vẽ lên ảnh',
   'rich-editor.picture-unavailable': 'Không mở được trình chỉnh ảnh. Hãy kiểm tra kết nối rồi thử lại.',
   'rich-editor.picture-gone': 'Ảnh này không còn ở đây nữa, nên không có gì thay đổi.',

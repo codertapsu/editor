@@ -26,6 +26,8 @@ interface BubbleToolbarProps {
   todoActions: TodoActions | null;
   /** Opens AI help on the selection; null where it is not offered. */
   onAi: (() => void) | null;
+  /** Comments on the selection; null where there are no comments. */
+  onComment: (() => void) | null;
   translate: EditorTranslate;
 }
 
@@ -57,8 +59,8 @@ const shouldShow: NonNullable<BubbleMenuProps['shouldShow']> = ({ editor, elemen
 
 /**
  * The selection toolbar on desktop notes: Turn into, Bold, Italic, Underline,
- * Strikethrough, inline code, link and colors, and AI help where the host
- * lends it, over the selected text, and the host's to-do actions where it
+ * Strikethrough, inline code, link and colors, and AI help and a comment
+ * where the host lends them, over the selected text, and the host's to-do actions where it
  * lies within one to-do. It is
  * for a mouse; the dock above the editor has all of it for a keyboard, and
  * Tab from the text reaches it too (it comes right after the text).
@@ -77,6 +79,7 @@ export function BubbleToolbar({
   onColors,
   todoActions,
   onAi,
+  onComment,
   translate: t,
 }: BubbleToolbarProps) {
   const [row, setRow] = useState<'marks' | 'blocks'>('marks');
@@ -219,13 +222,16 @@ export function BubbleToolbar({
           <Icon name="format_color_text" />
         </DockButton>
       )}
+      {(onAi ?? onComment) && <span className="zre-dock__divider" aria-hidden="true" />}
       {onAi && (
-        <>
-          <span className="zre-dock__divider" aria-hidden="true" />
-          <DockButton label={t('rich-editor.ai', 'Write with AI')} onPress={onAi}>
-            <Icon name="auto_awesome" />
-          </DockButton>
-        </>
+        <DockButton label={t('rich-editor.ai', 'Write with AI')} onPress={onAi}>
+          <Icon name="auto_awesome" />
+        </DockButton>
+      )}
+      {onComment && (
+        <DockButton label={t('rich-editor.comment', 'Comment')} onPress={onComment}>
+          <Icon name="add_comment" />
+        </DockButton>
       )}
       {todoActions && <TodoActionButtons editor={editor} todo={todoActions} divided translate={t} />}
     </>

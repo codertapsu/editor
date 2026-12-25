@@ -13,6 +13,7 @@
       "@codertapsu/editor-core/markdown": ["../core/src/markdown/index.ts"],
       "@codertapsu/editor-render": ["../render/src/index.ts"],
       "@codertapsu/editor-render/code-highlighter": ["../render/src/code-highlighter.ts"],
+      "@codertapsu/editor-render/comments": ["../render/src/comment-marks.ts"],
       "@codertapsu/editor-render/image-viewer": ["../render/src/image-viewer.ts"],
       "@codertapsu/editor-render/interactive": ["../render/src/interactive-blocks.ts"],
       "@codertapsu/editor-render/link-previews": ["../render/src/link-previews.ts"],

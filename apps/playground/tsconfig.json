@@ -17,6 +17,7 @@
       "@codertapsu/editor-core/markdown": ["../../packages/core/src/markdown/index.ts"],
       "@codertapsu/editor-render": ["../../packages/render/src/index.ts"],
       "@codertapsu/editor-render/code-highlighter": ["../../packages/render/src/code-highlighter.ts"],
+      "@codertapsu/editor-render/comments": ["../../packages/render/src/comment-marks.ts"],
       "@codertapsu/editor-render/image-viewer": ["../../packages/render/src/image-viewer.ts"],
       "@codertapsu/editor-render/interactive": ["../../packages/render/src/interactive-blocks.ts"],
       "@codertapsu/editor-render/link-previews": ["../../packages/render/src/link-previews.ts"],
@@ -24,6 +25,7 @@
       "@codertapsu/editor-render/reference-states": ["../../packages/render/src/reference-states.ts"],
       "@codertapsu/editor-react": ["../../packages/react/src/index.ts"],
       "@codertapsu/editor-react/collab": ["../../packages/react/src/collab.ts"],
+      "@codertapsu/editor-react/comments": ["../../packages/react/src/comments.ts"],
       "@codertapsu/editor-react/prettier": ["../../packages/react/src/prettier.ts"]
     }
   },

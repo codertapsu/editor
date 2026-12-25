@@ -722,6 +722,59 @@ the editor takes no edits, when the sheet shows each version with Copy text, and
 It returns false, and opens nothing, without `history`, or on a comment or a description. Once the
 sheet closes, focus goes back to what had it as it opened: the More button, or the host's own button.
 
+## Comments
+
+Words of a note can be commented on, by whoever may write in it, and by whoever may only read it. The host keeps
+the comments (`EditorHost.comments`); nothing of one is in the document:
+
+```ts
+const comments: CommentsProvider = {
+  list: ({ signal }) => api.threads(noteId, { signal }), // every thread, the resolved ones too
+  begin: (passage, content) => api.begin(noteId, { ...passage, content }), // these answer with the thread as it is then
+  answer: (thread, content) => api.answer(noteId, thread, content),
+  change: (thread, comment, content) => api.change(noteId, thread, comment, content),
+  settle: (thread, resolved) => api.settle(noteId, thread, resolved),
+  removeComment: (thread, comment) => api.removeComment(noteId, thread, comment),
+  removeThread: (thread) => api.removeThread(noteId, thread),
+  subscribe: (changed) => socket.onComment(noteId, changed), // optional: what others say shows at once
+  mentions: members, // optional: whom "@" lists in a comment
+};
+```
+
+- **Where they are.** The words somebody commented on are marked in the text. With words selected, Comment in the
+  toolbar, and in the one over the selection, begins a thread about them; with the caret in marked words the
+  toolbar's button opens theirs, else all of them, as More options does, which says how many are open. They stand
+  beside an editor 1024px wide or more, with a mouse, in the outline's place, and in a sheet anywhere else. The
+  handle's `openComments(threadId?)` opens them from the page's own button, or a notice's link.
+- **What is done with them.** A thread is answered, resolved, and opened again (`canResolve`). A comment is changed or
+  deleted by whoever may (`canEdit`, `canDelete`), the first one with its thread (the thread's `canDelete`); it is
+  asked about first. A comment is written in an editor of its own, as one is anywhere; Ctrl or ⌘ and Enter send
+  it. What could not be sent stays, though the list is closed in between, for as long as the page lasts.
+- **What they are about.** A passage is kept with its thread as its `anchor` (printable ASCII, at most 2,048
+  characters, which only these packages read) and its `quote` (its words, at most 500 characters). It is found again
+  by its place in the shared document, where there is one, else by its words and what was around them, and it goes
+  along as the text is written in. Once its words are gone the thread stays, and says so; it is about them again when
+  they come back. Where a server may make a shared document anew, tell `collaborationExtensions` its `version`:
+  places in another one are not looked for.
+- **What goes wrong** is said in the editor's words, by the error's name: `NotAllowedError`, `QuotaExceededError` (as
+  many comments as there may be), `TooLongError`. Any other says that it could not be done.
+
+A page that shows the document without an editor has the same threads through an entry of its own:
+
+```ts
+const { mountComments } = await import('@codertapsu/editor-react/comments');
+const mounted = mountComments(element, { provider: comments, host, onCount: (open) => showCount(open) });
+button.onclick = () => mounted.open(); // or mounted.open(threadId)
+```
+
+`element` is what editor-render's markup was put in, once its interactive parts are wired. A press on marked words
+opens their thread, and a button under the words a reader selects comments on them. After the markup was drawn
+anew, call `mounted.refresh()`; `mounted.destroy()` leaves it as it was drawn. It needs `editor.css`, as an editor
+does. Load the entry as it is needed, since it brings the editor a comment is written in. editor-render's
+`./comments` has the marks alone, with no list and no React.
+
+`--ze-comment`, `--ze-comment-line` and `--ze-comment-current` colour the marked words, in both.
+
 ## Printing
 
 With the host's `print`, a note's More options offer "Print or save as PDF": the document as it is now, drawn

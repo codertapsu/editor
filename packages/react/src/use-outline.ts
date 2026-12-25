@@ -43,6 +43,8 @@ interface OutlineOptions {
   enabled: boolean;
   /** A coarse pointer, a finger: the outline is a sheet, whatever the width. */
   coarse: boolean;
+  /** Something else may stand beside the text (the comments): the width is told though no outline is offered. */
+  measured: boolean;
 }
 
 /** Where the person was as More opened (beforeMore), which decides where focus goes after. */
@@ -61,6 +63,8 @@ interface Before {
 interface Outline {
   /** For the editor's root: its width decides between the panel and the sheet. */
   rootRef: (element: HTMLElement | null) => void;
+  /** Wide enough, with a mouse, for a panel beside the text. */
+  wide: boolean;
   /** The document has a heading, so More offers the outline. */
   hasHeadings: boolean;
   /** The panel shows beside the text (the root's zre--outline). */
@@ -120,7 +124,7 @@ interface Outline {
  * press asks again.
  */
 export function useOutline(editor: Editor | null, options: OutlineOptions): Outline {
-  const { enabled, coarse } = options;
+  const { enabled, coarse, measured } = options;
   const [headings] = useState(() => createStore<readonly OutlineHeading[]>(NO_HEADINGS));
   const [current] = useState(() => createStore<number | null>(null));
   // Where each heading starts, read with the list: where an entry leads.
@@ -176,7 +180,7 @@ export function useOutline(editor: Editor | null, options: OutlineOptions): Outl
   // The editor's own width: a page may set it narrower than the window (two
   // columns), and the panel takes its room from it.
   useEffect(() => {
-    if (!root || !enabled || typeof ResizeObserver === 'undefined') {
+    if (!root || !(enabled || measured) || typeof ResizeObserver === 'undefined') {
       return undefined;
     }
     const observer = new ResizeObserver(([entry]) => {
@@ -187,7 +191,7 @@ export function useOutline(editor: Editor | null, options: OutlineOptions): Outl
     observer.observe(root);
 
     return () => observer.disconnect();
-  }, [root, enabled]);
+  }, [root, enabled, measured]);
 
   const wide = wideRoot && !coarse;
   const panel = Boolean(editor) && enabled && wide && panelOpen && views !== null;
@@ -212,6 +216,7 @@ export function useOutline(editor: Editor | null, options: OutlineOptions): Outl
 
   return {
     rootRef: setRoot,
+    wide,
     hasHeadings,
     panel,
     sheet: enabled && sheetOpen,

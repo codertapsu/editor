@@ -19,6 +19,7 @@ import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 import type { LinkPreview } from '@codertapsu/editor-render';
 import type { JSONContent } from '@tiptap/core';
 
+import { pageComments } from './comments';
 import { sampleDocument } from './sample';
 import { editorLanguage, onSettingsChange, param, rememberParam } from './settings';
 import { templatesIn } from './templates';
@@ -707,8 +708,8 @@ function createVersions(): HistoryProvider & { follow(doc: JSONContent): void } 
 /** The note's versions on the editor page, which follows its document (`follow`). */
 export const versions = createVersions();
 
-/** The editor page's host: the playground's, with the note's versions, so a note offers Version history. */
-export const editorPageHost: EditorHost = { ...host, history: versions };
+/** The editor page's host: the playground's, with the note's versions and its comments, so a note offers both. */
+export const editorPageHost: EditorHost = { ...host, history: versions, comments: pageComments(people) };
 
 /** The editor's placeholder, in its language. */
 export const placeholderIn = (language: string): string => (language === 'vi' ? 'Viết gì đó…' : 'Write something…');

@@ -124,6 +124,24 @@ const viewer = openImageViewer([{ src, alt }], 0, { texts, opener: pressed });
 // viewer.close();
 ```
 
+## Commented passages
+
+editor-react's `mountComments` shows the comments on a document in its read view, with their list. The marks alone
+come from `./comments`, for a list of your own:
+
+```ts
+import { commentMarks } from '@codertapsu/editor-render/comments';
+
+const marks = commentMarks(element, { onPress: (id) => open(id) });
+marks.show(threads); // [{ id, anchor, quote }]: those still in the text, in its order
+marks.point(id); // the one being read; null for none
+marks.reveal(id); // on the screen, out of a closed section or another tab
+const passage = marks.selected(); // what the reader selected, as { anchor, quote } to keep; null for nothing
+marks.destroy(); // the markup as it was
+```
+
+Each is a `<mark class="zdoc-comment">` around its words, found again by them and by what was around them.
+
 ## Printing
 
 ```ts

@@ -4,6 +4,8 @@
 export type { AiAction } from './models/ai-action.model.js';
 export type { AiErrorKind } from './models/ai-error-kind.model.js';
 export type { AiRequest } from './models/ai-request.model.js';
+export type { CommentsProvider } from './models/comments-provider.model.js';
+export type { CommentThread } from './models/comment-thread.model.js';
 export type { EditorAi } from './models/editor-ai.model.js';
 export type { EditorHost } from './models/editor-host.model.js';
 export type { EditorI18n } from './models/editor-i18n.model.js';

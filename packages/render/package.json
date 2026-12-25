@@ -58,6 +58,16 @@
         "default": "./dist/cjs/print.js"
       }
     },
+    "./comments": {
+      "import": {
+        "types": "./dist/esm/comment-marks.d.ts",
+        "default": "./dist/esm/comment-marks.js"
+      },
+      "require": {
+        "types": "./dist/cjs/comment-marks.d.ts",
+        "default": "./dist/cjs/comment-marks.js"
+      }
+    },
     "./link-previews": {
       "import": {
         "types": "./dist/esm/link-previews.d.ts",

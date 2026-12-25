@@ -401,6 +401,21 @@ $scope: ".zdoc-view" !default;
     color: var(--ze-danger, #b42318);
   }
 
+  // Words somebody commented on (commentMarks), as an editor marks them (.zre-comment).
+  .zdoc-comment {
+    background: var(--ze-comment, rgb(255 196 0 / 22%));
+    box-shadow: inset 0 -2px 0 var(--ze-comment-line, #e0a100);
+    cursor: pointer;
+  }
+
+  mark.zdoc-comment {
+    color: inherit;
+  }
+
+  .zdoc-comment--current {
+    background: var(--ze-comment-current, rgb(255 196 0 / 48%));
+  }
+
   // One that leads somewhere is a link, and looks as a chip does: its shape
   // says it can be pressed, and a line under it would run through the icon.
   a.zdoc-mention {

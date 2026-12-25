@@ -101,6 +101,7 @@ import { runOnTable, TableRepairFirst, withTableRepair } from './editor/table-re
 import { withTableView } from './editor/table-view.js';
 import { withTaskItemName } from './editor/task-item-name.js';
 import { TaskToggleWithoutFocus } from './editor/task-toggle.js';
+import { CommentLayer } from './editor/comment-layer.js';
 import { LinkCards } from './editor/link-cards.js';
 import { UploadCards } from './editor/upload-cards.js';
 import { findAgain, trackChanges, type TrackedChanges } from './editor/track-changes.js';
@@ -142,6 +143,7 @@ import type { MentionCandidate, MentionSource, RichEditorHandle, RichEditorProfi
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { SearchFailed } from './search-failed.js';
 import { focusFree, inField } from './focus-free.js';
+import { useComments } from './use-comments.js';
 import { useFind } from './use-find.js';
 import { useDraft } from './use-draft.js';
 import { useMarkdown } from './use-markdown.js';
@@ -336,6 +338,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const moreOpener = useRef<Opener | null>(null);
   // The handle is built once with the editor: its openHistory calls whatever opens the sheet now.
   const openVersionHistory = useRef<() => boolean>(() => false);
+  // As its openComments, and a click on a commented passage.
+  const openComments = useRef<(threadId?: string) => boolean>(() => false);
+  const commentPressed = useRef<(threadId: string) => void>(() => undefined);
   // As its print prints with what is lent now.
   const printNow = useRef<() => boolean>(() => false);
   // Pasted text that looks like Markdown, for use-markdown.ts: null while the host lends no Markdown.
@@ -585,6 +590,10 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       UploadCards,
       // A link alone on its line shows as a card, where the host knows what its page is.
       LinkCards.configure({ preview: () => hostNow.current.linkPreview }),
+      // The passages somebody commented on, on a surface that offers comments.
+      ...(PROFILE_TOOLS[props.profile].comments
+        ? [CommentLayer.configure({ pressed: (thread) => commentPressed.current(thread) })]
+        : []),
       // Files pasted or dropped go in as blocks, where the profile has media
       // and the host an upload service to send them to.
       MediaDrop.configure({
@@ -776,6 +785,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       },
       clearDraft: () => drafts.clear(),
       openHistory: () => openVersionHistory.current(),
+      openComments: (threadId) => openComments.current(threadId),
       print: () => printNow.current(),
       characterCount: counts.characterCount,
       pendingUploads: uploads.pending,
@@ -826,10 +836,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   }, [focused, noKeyboard, metrics.keyboardOpen]);
 
   const editable = !props.readOnly && props.ready !== false;
+  const commentsProvider = PROFILE_TOOLS[props.profile].comments ? (host.comments ?? null) : null;
   // The outline of the headings, from More: a panel beside a wide editor, else a sheet.
   const outline = useOutline(editor, {
     enabled: PROFILE_TOOLS[props.profile].outline && editable,
     coarse: metrics.coarsePointer,
+    measured: commentsProvider !== null,
   });
   // The shortcuts (More, Mod-/): the keys with a mouse, the typing tips by touch.
   const shortcuts = useShortcuts(editor, {
@@ -977,6 +989,19 @@ export function RichEditorRoot(props: RichEditorRootProps) {
 
   const touch = metrics.coarsePointer;
   const placement: DockPlacement = touch && !dialog ? 'keyboard' : 'inline';
+  // The comments on a note's passages, where the host keeps them: beside a wide editor, in the outline's place, else in
+  // a sheet.
+  const comments = useComments(editor, {
+    provider: commentsProvider,
+    wide: outline.wide,
+    fullScreen: placement === 'keyboard',
+    container: dialog ?? document.body,
+    onPanel: () => outline.panelClose(false),
+    notify: setNotice,
+    translate: t,
+  });
+  openComments.current = comments.openThread;
+  commentPressed.current = comments.pressed;
   // Find and replace, in a note: the find bar takes the dock's place while it
   // is open. Its code comes as Find is near: More options open, or the text
   // focused with a mouse, a chord from Mod-F.
@@ -1120,6 +1145,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     templates.open ||
     voice.open ||
     pictureEdit.isOpen ||
+    comments.isSheet ||
     outline.sheet ||
     shortcuts.sheet ||
     infoSheet ||
@@ -1375,7 +1401,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   };
   // The "⋯" sheet's entries: the tools for the whole text this surface
   // offers, in one order for every tool, top to bottom: find, the outline,
-  // Info, Markdown's, print, saving a template, version history, and help, always last.
+  // the comments, Info, Markdown's, print, saving a template, version history, and help, always last.
   const moreItems: MoreItem[] = [];
   // The find bar, in the dock's place; with a mouse, the entry shows Mod-F, which does the same.
   if (PROFILE_TOOLS[props.profile].find) {
@@ -1388,7 +1414,18 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     });
   }
   if (outline.hasHeadings) {
-    moreItems.push({ id: 'outline', label: t('rich-editor.outline', 'Outline'), icon: 'toc', run: outline.choose });
+    moreItems.push({
+      id: 'outline',
+      label: t('rich-editor.outline', 'Outline'),
+      icon: 'toc',
+      run: () => {
+        comments.closePanel();
+        outline.choose();
+      },
+    });
+  }
+  if (comments.item) {
+    moreItems.push(comments.item);
   }
   // With a mouse, the status line under the text says it all; on touch, a sheet does.
   if (tools.counts && touch) {
@@ -2143,6 +2180,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         onEmoji={openEmoji}
         onMore={moreItems.length > 0 ? openMore : null}
         onAi={ai.open && (() => ai.open?.(false))}
+        onComment={comments.open}
         onLink={openLink}
         onOpenLink={openHref}
         chips={references.chips}
@@ -2182,14 +2220,17 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       refuseFiles(event.nativeEvent);
     }
   };
-  // The links of a preview (a version, a template, an answer of AI help),
-  // which its sheet draws as the read view does: they open the way the page
+  // The links of a preview (a version, a template, an answer of AI help, a
+  // comment), which its sheet or panel draws as the read view does: they open the way the page
   // opens links, as the editor's own do, and reach the root as stray files
   // do. A press with a key held, and every one without a host's way, is the
   // browser's.
   const openPreviewLink = (event: ReactMouseEvent) => {
     const { target } = event;
-    const link = target instanceof Element ? target.closest<HTMLAnchorElement>('.zre-sheet .zdoc a[href]') : null;
+    const link =
+      target instanceof Element
+        ? target.closest<HTMLAnchorElement>(':is(.zre-sheet, .zre-comments) .zdoc:not(.zre__doc) a[href]')
+        : null;
     if (!link || !openUrl || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
@@ -2204,7 +2245,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   return (
     <div
       ref={outline.rootRef}
-      className={`zre zre--${placement}${touch ? ' zre--touch' : ''}${outline.panel ? ' zre--outline' : ''}${dropping ? ' zre--drop' : ''}`}
+      className={`zre zre--${placement}${touch ? ' zre--touch' : ''}${outline.panel ? ' zre--outline' : comments.isPanel ? ' zre--comments' : ''}${dropping ? ' zre--drop' : ''}`}
       data-readonly={props.readOnly || undefined}
       onClick={openPreviewLink}
       onDragOver={refuseStrayFiles}
@@ -2232,6 +2273,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           onColors={openColors}
           todoActions={todoActions}
           onAi={ai.open && (() => ai.open?.(false))}
+          onComment={comments.open}
           translate={t}
         />
       )}
@@ -2268,6 +2310,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           translate={t}
         />
       )}
+      {comments.panel}
       {notice && noticeAction && noticeBar && !undoRowFocused && (
         <UndoBar text={notice.text} dockCover={keyboardCover} label={noticeAction.label} onUndo={runNoticeAction} />
       )}
@@ -2446,6 +2489,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       {/* Loaded as the first voice note is asked for (useVoiceNotes). */}
       {voice.view}
       {pictureEdit.view}
+      {comments.sheet}
       <LinkSheet
         request={linkSheet}
         container={dialog ?? document.body}

@@ -14,6 +14,7 @@ export const PROFILE_TOOLS: Readonly<Record<EditorProfile, Readonly<ProfileTools
   comment: {
     ai: true,
     history: false,
+    comments: false,
     markdown: false,
     print: false,
     outline: false,
@@ -26,6 +27,7 @@ export const PROFILE_TOOLS: Readonly<Record<EditorProfile, Readonly<ProfileTools
   description: {
     ai: true,
     history: false,
+    comments: false,
     markdown: false,
     print: false,
     outline: false,
@@ -38,6 +40,7 @@ export const PROFILE_TOOLS: Readonly<Record<EditorProfile, Readonly<ProfileTools
   note: {
     ai: true,
     history: true,
+    comments: true,
     markdown: true,
     print: true,
     outline: true,

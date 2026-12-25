@@ -242,6 +242,9 @@ test('the editor and its read view look the same on a page with a reset as on on
       const read = page.getByTestId('read-view');
       await expect(read.locator('.zdoc-tabs--wired')).toBeAttached();
       await expect(read.locator('.zdoc-carousel--wired')).toBeAttached();
+      // The comments on the document come a moment after it.
+      await expect(documentEditor(page).locator('.zre-comment')).toBeVisible();
+      await expect(read.locator('.zdoc-comment')).toBeVisible();
       await expect
         .poll(() =>
           page.locator('img').evaluateAll((images) => images.every((image) => (image as HTMLImageElement).complete)),

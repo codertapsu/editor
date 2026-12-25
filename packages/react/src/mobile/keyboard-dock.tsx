@@ -10,6 +10,7 @@ import { codeLanguage } from '@codertapsu/editor-render';
 import { blockAt, deleteBlock, duplicateBlock, moveBlock } from '../editor/blocks.js';
 import { deleting } from '../editor/deleted.js';
 import { removeCallout } from '../editor/callout.js';
+import { commentAt } from '../editor/comment-layer.js';
 import { carouselState } from '../editor/carousel.js';
 import { contentsState } from '../editor/contents.js';
 import { detailsAt } from '../editor/details.js';
@@ -124,6 +125,8 @@ interface DockProps {
   onMore: (() => void) | null;
   /** Opens AI help on the selection, or the whole text; null where it is not offered. Not in code. */
   onAi: (() => void) | null;
+  /** Comments on the selected words, or opens the comments: on the words the caret is in, else all. Null for none. */
+  onComment: (() => void) | null;
   /** Opens the link sheet: for the selection, the link the caret is in, or a new one. */
   onLink: () => void;
   /** Opens a link's address, the way the app opens links. */
@@ -208,6 +211,7 @@ export function KeyboardDock({
   onEmoji,
   onMore,
   onAi,
+  onComment,
   onLink,
   onOpenLink,
   chips,
@@ -254,6 +258,8 @@ export function KeyboardDock({
       highlight: e.isActive('highlight') ? (paletteToken(e.getAttributes('highlight')['color']) ?? 'yellow') : null,
       canColor: capabilities.colors && e.can().setColor(PALETTE_COLORS.red.text),
       selectionEmpty: e.state.selection.empty,
+      // The caret is in words somebody commented on.
+      commented: onComment !== null && commentAt(e.state, e.state.selection.from) !== null,
       bullet: e.isActive('bulletList'),
       ordered: e.isActive('orderedList'),
       task: e.isActive('taskList'),
@@ -621,7 +627,23 @@ export function KeyboardDock({
   // In a to-do, the host's actions for it come right after I, with their
   // labels: one before B would push B and I off a 360px screen, and after I
   // the first one's edge shows at the screen's, which tells that the row
-  // scrolls.
+  // scrolls. So does what comments on the words selected, or shows what was
+  // said of those the caret is in; else it opens all of the comments, further on.
+  const commentsNow = !state.selectionEmpty || state.commented;
+  const comments = onComment && (
+    <DockButton
+      label={
+        !state.selectionEmpty
+          ? t('rich-editor.comment', 'Comment')
+          : state.commented
+            ? t('rich-editor.comments-here', 'Comments on these words')
+            : t('rich-editor.comments', 'Comments')
+      }
+      active={state.commented}
+      onPress={onComment}>
+      <Icon name="add_comment" />
+    </DockButton>
+  );
   const textRow = (
     <>
       {blockButtons}
@@ -651,6 +673,7 @@ export function KeyboardDock({
         onPress={() => run((c) => c.toggleItalic())}>
         <Icon name="format_italic" />
       </DockButton>
+      {commentsNow && comments}
       {todoActions && <TodoActionButtons editor={editor} todo={todoActions} translate={t} />}
       <DockButton
         label={t('rich-editor.underline', 'Underline')}
@@ -721,6 +744,7 @@ export function KeyboardDock({
           <Icon name="auto_awesome" />
         </DockButton>
       )}
+      {!commentsNow && comments}
       {canMention && (
         <DockButton
           label={t('rich-editor.mention', 'Mention someone')}

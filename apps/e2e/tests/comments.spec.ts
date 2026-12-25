@@ -1,0 +1,207 @@
+import type { Locator, Page } from '@playwright/test';
+
+import { caretAtEnd, documentEditor, expect, type Press, test } from './support';
+
+// The playground keeps the comments on its document for as long as the page is open (apps/playground/src/comments.ts):
+// two are there from the start, one of them resolved, and its editor and its read view show the same.
+// `?comments=fail` makes whatever is written fail.
+
+const last = (page: Page): Locator => documentEditor(page).locator('p').last();
+const marks = (page: Page): Locator => documentEditor(page).locator('.zre-comment');
+const list = (page: Page): Locator => page.locator('.zre-comments');
+const composer = (page: Page): Locator => list(page).getByRole('textbox');
+const send = (page: Page): Locator => list(page).getByRole('button', { name: 'Send', exact: true });
+
+/** Selects the first `length` characters of a line. */
+async function select(line: Locator, length: number): Promise<void> {
+  await line.evaluate(async (element, count) => {
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode() as Text;
+    // What reads the selection does so on the selectionchange, and some of it a moment after.
+    const read = new Promise((resolve) => {
+      document.addEventListener('selectionchange', resolve, { once: true });
+      setTimeout(resolve, 500);
+    });
+    getSelection()!.setBaseAndExtent(text, 0, text, count);
+    await read;
+  }, length);
+}
+
+/** Comments on the first words of the last paragraph: from the toolbar over them with a mouse, from the dock by touch. */
+async function begin(page: Page, press: Press, phone: boolean): Promise<void> {
+  await caretAtEnd(last(page), press);
+  await select(last(page), 'Trình soạn thảo'.length);
+  await press(page.locator(phone ? '.zre-dock' : '.zre-bubble').getByRole('button', { name: 'Comment', exact: true }));
+  await expect(composer(page)).toBeFocused();
+}
+
+/** Whether all of it is on the screen. */
+const seen = (target: Locator): Promise<boolean> =>
+  target.evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight;
+  });
+
+test('selected words are commented on: marked, listed, and in nothing that is stored', async ({
+  page,
+  phone,
+  press,
+}) => {
+  await page.goto('./');
+  await expect(marks(page)).toHaveText(['Everything here can be edited.']);
+  await begin(page, press, phone);
+  await expect(marks(page).last()).toHaveClass(/zre-comment--current/);
+  await expect(send(page)).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.type('With VNI too?');
+  await press(send(page));
+
+  const thread = list(page).locator('[data-thread]', { hasText: 'With VNI too?' });
+  await expect(thread).toHaveAttribute('aria-current', 'true');
+  await expect(composer(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveText(['Everything here can be edited.', 'Trình soạn thảo']);
+  await expect(page.getByTestId('stored-value')).not.toContainText('With VNI too?');
+  // The read view shows the same ones.
+  await expect(page.getByTestId('read-view').locator('mark.zdoc-comment')).toHaveText([
+    'Everything here can be edited.',
+    'Trình soạn thảo',
+  ]);
+
+  // Another's: what it is about leads there, out of the sheet.
+  await press(list(page).getByRole('button', { name: 'Everything here can be edited.' }));
+  await expect(list(page)).toHaveCount(0);
+  await expect(marks(page).first()).toHaveClass(/zre-comment--current/);
+  await expect.poll(() => seen(marks(page).first())).toBe(true);
+});
+
+test('an answer opens a resolved thread again, and a comment is deleted once that was asked about', async ({
+  page,
+  press,
+}) => {
+  await page.goto('./');
+  // By touch, the toolbar comes with the text's focus.
+  await caretAtEnd(last(page), press);
+  await press(page.getByRole('button', { name: 'More options' }).first());
+  await press(page.getByRole('button', { name: 'Comments (1)' }));
+  await press(list(page).getByRole('button', { name: 'Resolved (1)' }));
+  const resolved = list(page).locator('[data-thread="t2"]');
+  await expect(resolved).toContainText('Đã thử, chạy tốt.');
+  await press(resolved.getByRole('button', { name: 'Reply' }));
+  await page.keyboard.type('Thử lại nhé');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(resolved).toContainText('Thử lại nhé');
+  await expect(list(page).getByRole('button', { name: /Resolved/ })).toHaveCount(0);
+
+  await press(resolved.locator('.zre-comments__comment').last().getByRole('button', { name: 'Delete' }));
+  const asks = resolved.getByRole('alertdialog');
+  await expect(asks).toContainText('Delete this comment?');
+  await press(asks.getByRole('button', { name: 'Delete' }));
+  await expect(resolved).not.toContainText('Thử lại nhé');
+  await expect(resolved).toContainText('Đã thử, chạy tốt.');
+});
+
+test('a passage goes with its words and comes back with them, its comments there all the while', async ({
+  page,
+  phone,
+  press,
+}) => {
+  await page.goto('./');
+  await begin(page, press, phone);
+  await page.keyboard.type('About these words');
+  await press(send(page));
+  await expect(marks(page)).toHaveCount(2);
+  await press(page.getByRole('dialog', { name: 'Comments' }).getByRole('button', { name: 'Close', exact: true }));
+  await expect(documentEditor(page)).toBeFocused();
+  await caretAtEnd(last(page), press);
+  await select(last(page), 'Trình soạn thảo'.length);
+  await page.keyboard.press('Backspace');
+  await expect(marks(page)).toHaveCount(1);
+  await press(page.getByRole('button', { name: 'More options' }).first());
+  await press(page.getByRole('button', { name: 'Comments (2)' }));
+  const thread = list(page).locator('[data-thread]', { hasText: 'About these words' });
+  await expect(thread).toContainText('These words are not in the text any more.');
+  await press(page.getByRole('dialog', { name: 'Comments' }).getByRole('button', { name: 'Close', exact: true }));
+
+  // The focus is the text's again.
+  await expect(documentEditor(page)).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(marks(page)).toHaveText(['Everything here can be edited.', 'Trình soạn thảo']);
+});
+
+test('what could not be sent stays, though the list is closed in between', async ({ page, phone, press }) => {
+  await page.goto('./?comments=fail');
+  await begin(page, press, phone);
+  await page.keyboard.type('Keep this');
+  await press(send(page));
+  await expect(list(page)).toContainText("Couldn't do that. Check your connection and try again.");
+  await expect(composer(page)).toHaveText('Keep this');
+  // The first Escape is the list's of people, the next one the sheet's.
+  await expect(composer(page)).toBeFocused();
+  await page.keyboard.type(' @m');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(composer(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list(page)).toHaveCount(0);
+  await press(page.getByRole('button', { name: 'More options' }).first());
+  await press(page.getByRole('button', { name: 'Comments (1)' }));
+  await expect(composer(page)).toHaveText('Keep this @m');
+});
+
+test('on the page that only shows the document, words are commented on by a button under them', async ({
+  page,
+  press,
+}) => {
+  await page.goto('./');
+  const read = page.getByTestId('read-view');
+  await expect(read.locator('mark.zdoc-comment')).toHaveCount(1);
+  const line = read.locator('p').last();
+  await line.scrollIntoViewIfNeeded();
+  await select(line, 'Trình soạn thảo'.length);
+  const offer = page.locator('.zre-comments-offer');
+  await expect(offer).toHaveText('Comment');
+  const box = (await offer.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await press(offer);
+  await expect(composer(page)).toBeFocused();
+  await page.keyboard.type('From a reader');
+  await press(send(page));
+  await expect(read.locator('mark.zdoc-comment')).toHaveText(['Everything here can be edited.', 'Trình soạn thảo']);
+  // Told to the editor beside it.
+  await expect(marks(page)).toHaveCount(2);
+  await press(page.getByRole('dialog', { name: 'Comments' }).getByRole('button', { name: 'Close', exact: true }));
+
+  // A press on a marked passage opens what was said of it.
+  await press(read.locator('mark.zdoc-comment').first());
+  await expect(list(page).locator('[data-thread="t1"]')).toHaveAttribute('aria-current', 'true');
+});
+
+test('beside a wide text the comments stay while it is written in', async ({ page, phone, press }) => {
+  test.skip(phone, 'a phone has a sheet');
+  await page.setViewportSize({ width: 1500, height: 800 });
+  await page.goto('./');
+  await page.addStyleTag({
+    content: 'main { max-width: none !important; } .pg-columns { grid-template-columns: 1fr !important; }',
+  });
+  await begin(page, press, phone);
+  const panel = page.getByRole('complementary', { name: 'Comments' });
+  // Both on the screen, though the passage is a long way down.
+  await expect.poll(() => seen(composer(page))).toBe(true);
+  await expect.poll(() => seen(marks(page).last())).toBe(true);
+  await page.keyboard.type('Beside it');
+  await press(send(page));
+  await expect(panel.locator('[data-thread]', { hasText: 'Beside it' })).toHaveAttribute('aria-current', 'true');
+
+  await caretAtEnd(last(page), press);
+  await page.keyboard.type(' More.');
+  await expect(last(page)).toContainText('máy tính. More.');
+  await expect(panel).toBeVisible();
+  await marks(page).first().scrollIntoViewIfNeeded();
+  await marks(page).first().click();
+  await expect(panel.locator('[data-thread="t1"]')).toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('Tab');
+  await panel.getByRole('button', { name: 'Reply' }).first().focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(documentEditor(page)).toBeFocused();
+});

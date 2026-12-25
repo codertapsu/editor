@@ -310,6 +310,15 @@ export function swallowEscapeKeyup(): void {
 }
 
 /**
+ * Whether what has the focus is an editor with a list open (people, emoji),
+ * whose Escape closes that list alone. Asked as the key goes down to it: by
+ * the time it comes back up, the list is closed, and the editor has kept
+ * every Escape from the browser, one for a list or not.
+ */
+export const listOpenAt = (target: EventTarget): boolean =>
+  target instanceof Element && target.closest('[aria-activedescendant]') !== null;
+
+/**
  * The "+" sheet. On a phone it opens with the keyboard dismissed, like Google
  * Docs. A command runs with focus() SYNCHRONOUSLY inside the tap: on iOS that
  * is the only way the keyboard comes back; one await first and it stays down.

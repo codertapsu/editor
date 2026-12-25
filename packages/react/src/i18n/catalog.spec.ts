@@ -12,6 +12,7 @@ import { ENGLISH_TEXTS, RICH_CONTENT_TEXT_KEYS, VIETNAMESE_TEXTS } from '@codert
 import { AI_VI } from './ai-vi.js';
 import { DAYS_VI } from './days-vi.js';
 import { EN } from './en.js';
+import { COMMENTS_VI } from './comments-vi.js';
 import { HISTORY_VI } from './history-vi.js';
 import { OWN_TODOS_VI } from './own-todos-vi.js';
 import { SHORTCUTS_VI } from './shortcuts-vi.js';
@@ -86,6 +87,8 @@ const CHUNK_CATALOGS: readonly ChunkCatalog[] = [
     table: 'PICTURE_EDIT_VI',
     words: PICTURE_EDIT_VI,
   },
+  // The comments on a note's passages, which use-comments.tsx loads, and comments.ts for a read view.
+  { entry: 'comments-chunk.ts', catalog: 'i18n/comments-vi.ts', table: 'COMMENTS_VI', words: COMMENTS_VI },
   // The voice sheet, which use-voice-notes.tsx loads.
   { entry: 'mobile/voice-sheet.tsx', catalog: 'i18n/voice-vi.ts', table: 'VOICE_VI', words: VOICE_VI },
 ];
@@ -201,6 +204,9 @@ const ENTRIES: readonly string[] = Object.values(EXPORTS).flatMap((target) =>
   typeof target === 'string' ? [] : [target.default.replace(/^\.\/dist\//, '').replace(/\.js$/, '.ts')],
 );
 
+/** An entry of its own that an app loads when it needs it: a chunk, though no import() here loads it. */
+const LATER_ENTRIES: readonly string[] = ['comments.ts'];
+
 /** Each import or export from a specifier, `type` when it is erased; and a bare import. */
 const STATICS =
   /(?:^|[\s;])(?:import|export)(\s+type)?\s[^'";]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|[\s;])import\s*['"]([^'"]+)['"]/g;
@@ -240,10 +246,12 @@ function loading(): { first: ReadonlySet<string>; chunks: ReadonlyMap<string, Re
 
     return found;
   };
-  const first = reach(ENTRIES, new Set());
+  const first = reach(
+    ENTRIES.filter((entry) => !LATER_ENTRIES.includes(entry)),
+    new Set(),
+  );
   const chunks = new Map(
-    [...MODULES.keys()]
-      .flatMap((module) => importsOf(module, DYNAMICS))
+    [...[...MODULES.keys()].flatMap((module) => importsOf(module, DYNAMICS)), ...LATER_ENTRIES]
       .filter((entry) => !first.has(entry))
       .map((entry) => [entry, reach([entry], first)] as const),
   );

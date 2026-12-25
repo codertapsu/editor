@@ -40,6 +40,7 @@ import {
   type RichEditorProps,
 } from '@codertapsu/editor-react';
 import { collaborationExtensions, type EditorCollaboration } from '@codertapsu/editor-react/collab';
+import { mountComments, type CommentsProvider, type MountedComments } from '@codertapsu/editor-react/comments';
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 import type { Doc } from 'yjs';
 
@@ -86,8 +87,25 @@ const pictures: ViewerImage[] = [{ src: 'https://example.com/a.png', alt: null }
 const viewer: ImageViewer = openImageViewer(pictures, 0, { texts, history: false, opener: document.body });
 const highlighted: Promise<void> = highlightCodeBlocks(document.body);
 
+const commented = (provider: CommentsProvider): MountedComments =>
+  mountComments(document.body, { provider, host, onCount: (open) => open.toFixed() });
+
 export type { TokenRange, ZdocEnvelope };
-export { RichEditor, conversion, highlighted, host, kit, markdown, mount, read, shared, shouting, unwire, viewer };
+export {
+  RichEditor,
+  commented,
+  conversion,
+  highlighted,
+  host,
+  kit,
+  markdown,
+  mount,
+  read,
+  shared,
+  shouting,
+  unwire,
+  viewer,
+};
 
 const paper: PrintOptions = { title: 'Weekly plan', viewClass: 'my-content' };
 void ((stored: unknown): Promise<void> => printRichContent(stored, paper));

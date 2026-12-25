@@ -27,6 +27,10 @@
       "types": "./dist/collab.d.ts",
       "default": "./dist/collab.js"
     },
+    "./comments": {
+      "types": "./dist/comments.d.ts",
+      "default": "./dist/comments.js"
+    },
     "./prettier": {
       "types": "./dist/prettier.d.ts",
       "default": "./dist/prettier.js"

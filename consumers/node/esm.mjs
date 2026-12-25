@@ -27,11 +27,13 @@ import { parseDateQuery } from '@codertapsu/editor-core/date-query';
 import { docToMarkdown, markdownToDoc } from '@codertapsu/editor-core/markdown';
 import { ENGLISH_TEXTS, renderRichContent, richContentTextsIn } from '@codertapsu/editor-render';
 import { highlightRanges } from '@codertapsu/editor-render/code-highlighter';
+import { commentMarks, findPassage, keepPassage } from '@codertapsu/editor-render/comments';
 import { openImageViewer } from '@codertapsu/editor-render/image-viewer';
 import { enhanceRichContent } from '@codertapsu/editor-render/interactive';
 import { printRichContent } from '@codertapsu/editor-render/print';
 import { RichEditor, mountEditor, writeEditorValue } from '@codertapsu/editor-react';
 import { collaborationExtensions } from '@codertapsu/editor-react/collab';
+import { mountComments } from '@codertapsu/editor-react/comments';
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
 import * as Y from 'yjs';
 
@@ -113,13 +115,13 @@ assert.equal('parseDateQuery' in (await import('@codertapsu/editor-core')), fals
 // whole file in what an app loads first.
 const mainLoads = loadsUpFront(fileURLToPath(import.meta.resolve('@codertapsu/editor-core')));
 assert.equal(
-  [...mainLoads].some((file) => file.endsWith('/date-query.js')),
+  [...mainLoads].some((file) => /[\\/]date-query\.js$/.test(file)),
   false,
 );
 // The walk reads imports: the date-query entry's reach the day math it shares with the main one.
 const queryLoads = loadsUpFront(fileURLToPath(import.meta.resolve('@codertapsu/editor-core/date-query')));
 assert.equal(
-  [...queryLoads].some((file) => file.endsWith('/dates.js')),
+  [...queryLoads].some((file) => /[\\/]dates\.js$/.test(file)),
   true,
 );
 assert.deepEqual(parseDateQuery('mai', { locale: 'vi', now, timeZone: 'Asia/Ho_Chi_Minh' }), [
@@ -146,9 +148,18 @@ assert.deepEqual(docMentions(markdownToDoc(docToMarkdown(task))), []);
 assert.deepEqual(docMentions(markdownToDoc(docToMarkdown(task), { chips: () => true })), docMentions(task));
 
 assert.equal(writeEditorValue(doc, SCHEMA_VERSION), docToHtml(doc));
-for (const entry of [enhanceRichContent, RichEditor, mountEditor, collaborationExtensions]) {
+for (const entry of [
+  enhanceRichContent,
+  RichEditor,
+  mountEditor,
+  collaborationExtensions,
+  mountComments,
+  commentMarks,
+]) {
   assert.equal(typeof entry, 'function');
 }
+// A commented passage, found again with no DOM.
+assert.deepEqual(findPassage(`Hôm nay: ${TEXT}`, keepPassage(TEXT, 8, 11)), { start: 17, end: 20 });
 // The picture viewer, with no DOM: nothing opens, and closing it does no harm.
 openImageViewer([{ src: 'https://example.com/a.png', alt: 'A' }], 0, { texts: ENGLISH_TEXTS }).close();
 assert.equal(typeof printRichContent, 'function');

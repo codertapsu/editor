@@ -32,6 +32,14 @@ export interface RichEditorHandle {
    */
   openHistory(): boolean;
   /**
+   * Opens the comments on the note's passages, at one thread where the host
+   * names it: from a notice's link, or the page's own button, also while the
+   * editor takes no edits. They open once they have loaded. False, with
+   * nothing opened, without the host's `comments`, or on a surface that offers
+   * none (a comment, a description).
+   */
+  openComments(threadId?: string): boolean;
+  /**
    * Prints the document, or saves it as a PDF, for a host that offers it from
    * its own menu as More options does: also while the editor takes no edits.
    * False, with nothing printed, without the host's `print`, or on a surface

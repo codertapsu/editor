@@ -8,6 +8,8 @@ export interface ProfileTools {
   ai: boolean;
   /** Version history, where the host keeps versions (EditorHost.history). */
   history: boolean;
+  /** Comments on the text's passages, where the host keeps them (EditorHost.comments). */
+  comments: boolean;
   /** Copy, and Download or Share, as Markdown, where the host lends Markdown (EditorHost.markdown). */
   markdown: boolean;
   /** Printing, and saving as a PDF (More's "Print or save as PDF"), where the host lends it (EditorHost.print). */

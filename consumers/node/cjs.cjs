@@ -25,6 +25,7 @@ const { docToMarkdown, markdownToDoc } = require('@codertapsu/editor-core/markdo
 const { parseDateQuery } = require('@codertapsu/editor-core/date-query');
 const { ENGLISH_TEXTS, renderRichContent } = require('@codertapsu/editor-render');
 const { highlightRanges } = require('@codertapsu/editor-render/code-highlighter');
+const { findPassage, keepPassage } = require('@codertapsu/editor-render/comments');
 const { enhanceRichContent } = require('@codertapsu/editor-render/interactive');
 const { openImageViewer } = require('@codertapsu/editor-render/image-viewer');
 const { printRichContent } = require('@codertapsu/editor-render/print');
@@ -50,7 +51,10 @@ function requiresUpFront(entry) {
   return files;
 }
 
-assert.equal(require.resolve('@codertapsu/editor-core').includes('/dist/cjs/'), true);
+/** The CommonJS build, on Windows too. */
+const IN_CJS = /[\\/]dist[\\/]cjs[\\/]/;
+
+assert.match(require.resolve('@codertapsu/editor-core'), IN_CJS);
 assert.equal(typeof SCHEMA_VERSION, 'number');
 const { doc } = contentToDoc(sample);
 assert.equal(docToText(doc), 'Ghi chú\nXin chào thế giới\nMột\nconst x: number = 1;');
@@ -60,9 +64,10 @@ assert.equal(highlightRanges('typescript', 'const x = 1;')[0].className, 'hljs-k
 assert.equal(typeof enhanceRichContent, 'function');
 openImageViewer([{ src: 'https://example.com/a.png' }], 0, { texts: ENGLISH_TEXTS }).close();
 assert.equal(typeof printRichContent, 'function');
+assert.deepEqual(findPassage('Xin chào thế giới', keepPassage('Xin chào', 4, 8)), { start: 4, end: 8 });
 
 const markdown = docToMarkdown(doc);
-assert.equal(require.resolve('@codertapsu/editor-core/markdown').includes('/dist/cjs/'), true);
+assert.match(require.resolve('@codertapsu/editor-core/markdown'), IN_CJS);
 assert.equal(docToMarkdown(markdownToDoc(markdown)), markdown);
 
 const ydoc = new Y.Doc();
@@ -94,19 +99,19 @@ assert.deepEqual(findAll('Đi đi', 'di'), [
   { from: 0, to: 2 },
   { from: 3, to: 5 },
 ]);
-assert.equal(require.resolve('@codertapsu/editor-core/date-query').includes('/dist/cjs/'), true);
+assert.match(require.resolve('@codertapsu/editor-core/date-query'), IN_CJS);
 // Only in its own entry, so the main one never carries it.
 assert.equal(require('@codertapsu/editor-core').parseDateQuery, undefined);
 // Nor required by any module the main entry loads, even for a helper.
 const mainLoads = requiresUpFront(require.resolve('@codertapsu/editor-core'));
 assert.equal(
-  [...mainLoads].some((file) => file.endsWith('/date-query.js')),
+  [...mainLoads].some((file) => /[\\/]date-query\.js$/.test(file)),
   false,
 );
 // The walk reads requires: the date-query entry's reach the day math it shares with the main one.
 const queryLoads = requiresUpFront(require.resolve('@codertapsu/editor-core/date-query'));
 assert.equal(
-  [...queryLoads].some((file) => file.endsWith('/dates.js')),
+  [...queryLoads].some((file) => /[\\/]dates\.js$/.test(file)),
   true,
 );
 assert.equal(parseDateQuery('today', { locale: 'en', now, timeZone: 'UTC' })[0].iso, '2026-12-21');

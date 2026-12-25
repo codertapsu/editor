@@ -124,6 +124,8 @@ export default [
   entry('@codertapsu/editor-render/print', 'packages/render/dist/esm/print.js', '6.6 kB'),
   // Which links are cards, and what their pages said of themselves, for its editors and its read views alike.
   entry('@codertapsu/editor-render/link-previews', 'packages/render/dist/esm/link-previews.js', '1.7 kB'),
+  // Commented passages: keeping one, finding it again, and marking it in a read view.
+  entry('@codertapsu/editor-render/comments', 'packages/render/dist/esm/comment-marks.js', '2.8 kB'),
   // What the providers of the chips on a page answered, for its editors and its read views alike.
   entry('@codertapsu/editor-render/reference-states', 'packages/render/dist/esm/reference-states.js', '1.2 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
@@ -142,8 +144,9 @@ export default [
   // note take it to 73.15 kB: raised likewise. The words and icons of the chips for events, projects and
   // drawings, which "+" and "/" offer, take it to 75 kB: raised likewise. What asks a to-do's task, and a
   // sound file's button that has it written out, take it to 76.08 kB: raised likewise. What notices a link
-  // card, and what opens a picture to crop and draw on it, take it to 77.31 kB: raised likewise.
-  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '78.2 kB', { entry: ['index'] }),
+  // card, and what opens a picture to crop and draw on it, take it to 77.31 kB: raised likewise. The buttons of
+  // the comments, and what loads and opens them, take it to 78.47 kB: raised likewise.
+  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '79.4 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
   // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
@@ -159,8 +162,8 @@ export default [
   // raised to 216.4 kB. A to-do and its task in step take it to 217.9 kB: raised to 218.9 kB.
   // A recording written out takes it to 219.69 kB: raised to 220.7 kB. The grip for a finger takes it to
   // 220.55 kB: raised to 221.6 kB. The sheet that crops, turns and draws on a picture takes it to 226.27 kB:
-  // raised to 226.9 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '226.9 kB'),
+  // raised to 226.9 kB. The comments on a note's passages, with their list, take it to 233.7 kB: raised to 234.7 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '234.7 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -173,6 +176,13 @@ export default [
     '@codertapsu/editor-react, the outline when it first opens',
     'packages/react/dist/outline-chunk.js',
     '2 kB',
+    'packages/react/dist/index.js',
+  ),
+  // Beside editor-render's ./comments; with the Vietnamese only it says: what it measures plus about 0.25 kB.
+  chunk(
+    '@codertapsu/editor-react, the comments when a note first has them',
+    'packages/react/dist/comments-chunk.js',
+    '6.8 kB',
     'packages/react/dist/index.js',
   ),
   // The mouse's and the finger's, which share the most of it: what it measures plus about 0.25 kB.
@@ -331,7 +341,16 @@ export default [
     '5.1 kB',
     'packages/react/dist/index.js',
   ),
-  entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1 kB'),
+  // With the places of commented passages in the shared document, which take it to 1.02 kB.
+  entry('@codertapsu/editor-react/collab', 'packages/react/dist/collab.js', '1.3 kB'),
+  // For a page without an editor: what it adds once the main entry is in, which it needs for the editor a comment
+  // is written in.
+  chunk(
+    '@codertapsu/editor-react/comments, beside the main entry',
+    'packages/react/dist/comments.js',
+    '6 kB',
+    'packages/react/dist/index.js',
+  ),
   entry('@codertapsu/editor-react/prettier, first load', 'packages/react/dist/prettier.js', '1 kB', {
     entry: ['index'],
   }),
@@ -339,6 +358,7 @@ export default [
   // A document's stored chips are drawn in its first paint, and an upload's card the moment its file
   // is picked, pasted or dropped, so their styles are in the stylesheet, not in a chunk: raised with
   // each, to what it measures with them plus about 0.5 kB. A sound file's button and its line of status
-  // take it to 11.53 kB. Link cards and the sheet that crops and draws take it to 12.16 kB.
-  stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '12.5 kB'),
+  // take it to 11.53 kB. Link cards and the sheet that crops and draws take it to 12.16 kB, and the comments
+  // to 12.62 kB.
+  stylesheet('@codertapsu/editor-react/editor.css', 'packages/react/dist/editor.css', '13.1 kB'),
 ];
