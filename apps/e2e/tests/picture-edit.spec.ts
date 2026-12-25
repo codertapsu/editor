@@ -127,8 +127,13 @@ test('turned to the left, and drawn on with a pen and an arrow, a step at a time
     const { width, height } = (await canvas.boundingBox())!;
     expect(height / width).toBeCloseTo(2, 1);
   }).toPass();
-  await press(tool(page, 'Pen'));
   const box = (await canvas.boundingBox())!;
+  await expect(tool(page, 'Red')).toBeHidden();
+  await press(tool(page, 'Pen'));
+  await expect(tool(page, 'Red')).toBeVisible();
+  // The colors came where a place was kept for them: the picture is where the hand goes for it.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await canvas.boundingBox()).toEqual(box);
   const at = (x: number, y: number) => ({ x: box.x + box.width * x, y: box.y + box.height * y });
   // Across what is white now, below on the right; then a line too many, taken back.
   await drag(page, at(0.6, 0.25), at(0.9, 0.25));

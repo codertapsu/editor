@@ -407,24 +407,22 @@ export function PictureSheet({ src, policy, fullScreen, container, onSave, onClo
             onPress={() => setSteps((before) => (before.length > 1 ? before.slice(0, -1) : before))}>
             <Icon name="undo" />
           </DockButton>
-          {tool !== 'crop' && (
-            <span
-              className="zre-picture__colors"
-              role="group"
-              aria-label={t('rich-editor.picture-color', 'Drawing color')}>
-              {COLORS.map((each) => (
-                <button
-                  key={each.value}
-                  type="button"
-                  className="zre-picture__color"
-                  aria-label={each.label(t)}
-                  aria-pressed={each === color}
-                  onClick={() => setColor(each)}>
-                  <span style={{ background: each.value }} />
-                </button>
-              ))}
-            </span>
-          )}
+          <span
+            className={`zre-picture__colors${tool === 'crop' ? ' zre-picture__colors--away' : ''}`}
+            role="group"
+            aria-label={t('rich-editor.picture-color', 'Drawing color')}>
+            {COLORS.map((each) => (
+              <button
+                key={each.value}
+                type="button"
+                className="zre-picture__color"
+                aria-label={each.label(t)}
+                aria-pressed={each === color}
+                onClick={() => setColor(each)}>
+                <span style={{ background: each.value }} />
+              </button>
+            ))}
+          </span>
         </div>
       )}
     </SheetShell>

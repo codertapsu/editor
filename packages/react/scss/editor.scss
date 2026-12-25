@@ -2975,6 +2975,16 @@ $host: ".zre-host" !default;
   }
 }
 
+// Nothing is drawn while it is cropped. The line of a phone keeps its place all the same: the picture would shrink as the
+// pen is chosen, just as the hand goes for it.
+.zre-picture__colors--away {
+  visibility: hidden;
+
+  @media (min-width: 480px) {
+    display: none;
+  }
+}
+
 .zre-picture__color {
   display: flex;
   align-items: center;
