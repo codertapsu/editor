@@ -5,7 +5,7 @@ import { NodeSelection } from '@tiptap/pm/state';
 
 import type { Block } from '../models/block.model.js';
 
-import { blockAround, gapAt, gapsFor, moveTo, selectBlock } from './drag-blocks.js';
+import { blockAround, canGoElsewhere, type Gap, gapAt, gapsFor, moveTo, selectBlock } from './drag-blocks.js';
 
 const p = (text = ''): JSONContent => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) });
 const todo = (text: string, ...more: JSONContent[]): JSONContent => ({
@@ -132,7 +132,11 @@ describe('dragging blocks', () => {
 
       return rects;
     };
-    const heights = (block: Block) => gapsFor(editor.view, block).map(({ pos, y, left }) => [pos, y, left]);
+    /** Where it can go, beside where it is. */
+    const heights = (block: Block) =>
+      gapsFor(editor.view, block)
+        .filter(({ own }) => !own)
+        .map(({ pos, y, left }) => [pos, y, left]);
 
     it('is between any two top-level blocks, and at both ends, but not where it is', () => {
       create(p('Một'), p('Hai'), callout(p('Ba')), p('Bốn'));
@@ -174,6 +178,26 @@ describe('dragging blocks', () => {
       expect(heights(find('listItem', 'Chấm'))).toEqual([]);
     });
 
+    it('tells apart where it is already: right before it and right after it', () => {
+      create(todos(todo('Một'), todo('Hai', todos(todo('Ba')))), p('Giữa'));
+      draw();
+      const own = (block: Block) =>
+        gapsFor(editor.view, block)
+          .filter((gap) => gap.own)
+          .map(({ pos, y, left }) => [pos, y, left]);
+      const [hai, ba, giua] = [find('taskItem', 'Hai'), find('taskItem', 'Ba'), find('paragraph', 'Giữa')];
+
+      expect(own(hai)).toEqual([
+        [hai.pos, 20, 20],
+        [after(hai), 60, 20],
+      ]);
+      expect(own(ba)).toEqual([
+        [ba.pos, 40, 40],
+        [after(ba), 60, 40],
+      ]);
+      expect(own(giua).map(([pos]) => pos)).toEqual([giua.pos, after(giua)]);
+    });
+
     it('is nowhere that does not show, in a closed section say', () => {
       create(p('Một'), p('Hai'), p('Ba'), p('Bốn'));
       const rects = draw();
@@ -184,8 +208,31 @@ describe('dragging blocks', () => {
     });
   });
 
+  describe('whether it can go anywhere', () => {
+    it('is so beside another block, and for an item where a list of its kind has another place', () => {
+      const can = (block: Block) => canGoElsewhere(editor.state.doc, block);
+      create(p('Một'));
+      expect(can(find('paragraph'))).toBe(false);
+      editor.destroy();
+
+      // One of its own list, and of the list in it.
+      create(todos(todo('Một', todos(todo('Hai')))), bullets('Chấm'), p('Ba'));
+      expect(['Một', 'Hai'].map((text) => can(find('taskItem', text)))).toEqual([false, true]);
+      expect(can(find('listItem', 'Chấm'))).toBe(false);
+      expect(can(find('paragraph', 'Ba'))).toBe(true);
+      editor.destroy();
+
+      // A second in its list, or a list further on, in a callout.
+      create(todos(todo('Một'), todo('Hai')));
+      expect(can(find('taskItem', 'Một'))).toBe(true);
+      editor.destroy();
+      create(todos(todo('Một')), callout(todos(todo('Hai'))));
+      expect(can(find('taskItem', 'Một'))).toBe(true);
+    });
+  });
+
   describe('the place a pointer is at', () => {
-    const gap = (pos: number, y: number, left = 0) => ({ pos, y, left, right: 400 });
+    const gap = (pos: number, y: number, left = 0, own = false): Gap => ({ pos, y, left, right: 400, own });
 
     it('is the nearest by its height', () => {
       const gaps = [gap(0, 0), gap(1, 40), gap(2, 100)];
@@ -198,6 +245,30 @@ describe('dragging blocks', () => {
       const gaps = [gap(9, 60, 20), gap(8, 60, 40), gap(7, 62, 60)];
 
       expect([0, 20, 39, 45, 300].map((x) => gapAt(gaps, x, 61)?.pos)).toEqual([9, 9, 9, 8, 7]);
+    });
+
+    it('is none over the block itself, nor nearer to it than to the next place', () => {
+      // A block from 40 to 60, one of 40 px on either side of it.
+      const gaps = [gap(0, 0), gap(1, 40, 0, true), gap(2, 60, 0, true), gap(3, 100)];
+
+      expect([19, 21, 39, 41, 59, 61, 79, 81].map((y) => gapAt(gaps, 10, y)?.pos)).toEqual([
+        0,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        3,
+      ]);
+    });
+
+    it('is, under the last item of a nested list, the end of the list around it for a pointer left of its own', () => {
+      const gaps = [gap(1, 40, 40, true), gap(2, 60, 40, true), gap(3, 60, 20)];
+
+      // Over the item it stays, wherever the pointer is.
+      expect([10, 45].map((x) => gapAt(gaps, x, 59))).toEqual([null, null]);
+      expect([10, 30, 45].map((x) => gapAt(gaps, x, 62)?.pos)).toEqual([3, 3, undefined]);
     });
   });
 

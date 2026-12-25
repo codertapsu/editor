@@ -188,7 +188,7 @@ $host: ".zre-host" !default;
   }
 }
 
-// --- dragging a block, with a mouse ---------------------------------------------
+// --- dragging a block -----------------------------------------------------------
 
 // Over the text's own margin and the frame's edge: nothing moves for it.
 .zre-block-handle {
@@ -206,10 +206,34 @@ $host: ".zre-host" !default;
   transform: translateY(-50%);
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
 
   &:hover {
     background: var(--ze-surface-hover, #eef2ff);
     color: var(--ze-text, #1f2328);
+  }
+}
+
+// By touch, beside the caret's block: from its first line to its end, so that
+// the grip stays on the screen as long as some of the block does. As large as
+// a finger needs, from where the text begins out over the page's own margin.
+.zre-block-rail {
+  position: absolute;
+  left: -29px;
+  z-index: 1;
+  width: 44px;
+  pointer-events: none;
+
+  .zre-block-handle {
+    position: sticky;
+    top: calc(var(--ze-page-inset-top, 0px) + 8px);
+    left: auto;
+    justify-content: flex-end;
+    width: 44px;
+    height: 44px;
+    background: none;
+    transform: none;
+    pointer-events: auto;
   }
 }
 

@@ -5,7 +5,7 @@ import type { EditorTranslate } from './rich-editor-i18n.js';
 
 type HandleCode = typeof import('./block-handle.js');
 
-/** The handle's code, loaded as a mouse first comes to an editor that has one. A load that failed is asked for again. */
+/** The grip's code, loaded as one is first needed. A load that failed is asked for again. */
 let handleCode: Promise<HandleCode> | null = null;
 function loadHandle(): Promise<HandleCode> {
   handleCode ??= import(/* webpackChunkName: "editor-block-handle" */ './block-handle.js').catch((error: unknown) => {
@@ -17,48 +17,62 @@ function loadHandle(): Promise<HandleCode> {
 }
 
 /**
- * The handle that drags blocks with a mouse (BlockHandle), where the editor
- * offers it: a chunk of its own, loaded as a mouse first moves over the
- * editor, since a finger never needs it. Draws nothing until then, nor where
- * it cannot be loaded: Move up and Move down are in the dock.
+ * The grip that drags blocks, where the editor offers it: with a mouse beside
+ * the block it is over (BlockHandle), by touch beside the one the caret is in
+ * (TouchBlockHandle; `enabled` while the text is being written in). A chunk
+ * of its own, loaded as a mouse first moves over the editor, or as a finger's
+ * is first enabled. Draws nothing until then, nor where it cannot be loaded:
+ * Move up and Move down are in the dock.
  */
 export function useBlockHandle(
   editor: Editor | null,
-  { enabled, translate }: { enabled: boolean; translate: EditorTranslate },
+  { enabled, touch, translate }: { enabled: boolean; touch: boolean; translate: EditorTranslate },
 ): ReactNode {
-  const [Handle, setHandle] = useState<HandleCode['BlockHandle'] | null>(null);
+  const [code, setCode] = useState<HandleCode | null>(null);
 
   useEffect(() => {
-    const root = enabled && !Handle ? editor?.view.dom.closest<HTMLElement>('.zre') : null;
+    const root = enabled && !code ? editor?.view.dom.closest<HTMLElement>('.zre') : null;
     if (!root) {
       return undefined;
     }
     let gone = false;
-    const come = ({ pointerType }: PointerEvent) => {
-      if (pointerType !== 'mouse') {
-        return;
-      }
-      root.removeEventListener('pointermove', come);
+    const load = (failed: () => void) => {
       loadHandle().then(
-        (code) => {
+        (loaded) => {
           if (!gone) {
-            setHandle(() => code.BlockHandle);
+            setCode(loaded);
           }
         },
         () => {
           if (!gone) {
-            root.addEventListener('pointermove', come);
+            failed();
           }
         },
       );
     };
-    root.addEventListener('pointermove', come);
+    const come = ({ pointerType }: PointerEvent) => {
+      if (pointerType === 'mouse') {
+        root.removeEventListener('pointermove', come);
+        load(() => root.addEventListener('pointermove', come));
+      }
+    };
+    if (touch) {
+      // One that fails is asked for again as the text next takes the focus.
+      load(() => undefined);
+    } else {
+      root.addEventListener('pointermove', come);
+    }
 
     return () => {
       gone = true;
       root.removeEventListener('pointermove', come);
     };
-  }, [editor, enabled, Handle]);
+  }, [editor, enabled, touch, code]);
 
-  return enabled && editor && Handle ? <Handle editor={editor} translate={translate} /> : null;
+  if (!enabled || !editor || !code) {
+    return null;
+  }
+  const Handle = touch ? code.TouchBlockHandle : code.BlockHandle;
+
+  return <Handle editor={editor} translate={translate} />;
 }

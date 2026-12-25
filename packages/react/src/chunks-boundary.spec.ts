@@ -7,8 +7,7 @@
 // (the line it is given, the to-do followed, the chip it gives back, its
 // notices), of which only the buttons are in the first load, the template
 // sheet, with what reads a template and puts it in, what turns a recording
-// into text, and the grip a mouse
-// drags a block by, which a finger never needs. A bundler
+// into text, and the grip a block is dragged by. A bundler
 // splits a module out only while no module of the first load imports it
 // statically: one static import anywhere in it puts the chunk back in the
 // entry's, and the size budget with it. Type imports are erased, and may
@@ -111,6 +110,7 @@ const LATER = [
   'mobile/suggestion-list.tsx',
   'mobile/template-sheet.tsx',
   'mobile/voice-sheet.tsx',
+  'use-block-drag.tsx',
 ];
 
 describe('what loads as it is first needed', () => {

@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { caretAtEnd, documentEditor, expect, test } from './support';
 
-test.skip(({ hasTouch }) => hasTouch, 'dragged with a mouse; a finger has Move up and Move down');
+test.skip(({ hasTouch }) => hasTouch, 'dragged with a mouse; for a finger, see block-handle-touch.spec.ts');
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
@@ -81,6 +81,22 @@ test('a block is dragged to between two others, and one Undo takes it back', asy
   await expect.poll(() => blocks(page)).toEqual(before);
   await twoFrames(page);
   expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+});
+
+test('let go of close to where it was, a block stays', async ({ page }) => {
+  const heading = documentEditor(page).locator('h2', { hasText: 'Text' }).first();
+  const before = await blocks(page);
+  await toMiddle(heading);
+  const from = await grip(page, heading);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 2, from.y + 9, { steps: 3 });
+  await expect(page.locator('.zre-block-shade')).toBeVisible();
+  // Nothing says it would go anywhere, and it does not.
+  await expect(line(page)).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.locator('.zre-block-shade')).toHaveCount(0);
+  expect(await blocks(page)).toEqual(before);
 });
 
 test('a caret in sight stays where it is, one out of sight goes with the block', async ({ page, press }) => {

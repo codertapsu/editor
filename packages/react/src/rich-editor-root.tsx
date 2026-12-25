@@ -821,11 +821,6 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   }, [focused, noKeyboard, metrics.keyboardOpen]);
 
   const editable = !props.readOnly && props.ready !== false;
-  // Blocks dragged by a grip at the text's edge: in notes, with a mouse, as "/" and the selection toolbar are.
-  const blockHandle = useBlockHandle(editor, {
-    enabled: props.profile === 'note' && editable && !metrics.coarsePointer,
-    translate: t,
-  });
   // The outline of the headings, from More: a panel beside a wide editor, else a sheet.
   const outline = useOutline(editor, {
     enabled: PROFILE_TOOLS[props.profile].outline && editable,
@@ -1121,6 +1116,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     !sheetUp &&
     !findShown &&
     (placement === 'inline' || (focused && !keyboardDismissed));
+  // Blocks dragged by a grip at the text's edge, in notes: with a mouse, or by touch while the text is written in.
+  const blockHandle = useBlockHandle(editor, {
+    enabled: props.profile === 'note' && editable && (!touch || (focused && dockShown)),
+    touch,
+    translate: t,
+  });
   // Above the text, the dock stays while a sheet is open over the page, taking no press: gone, it would let the text
   // move up under it, and back down as the sheet closes. Over the keyboard, a sheet comes in its place.
   const dockWaits = Boolean(editor) && editable && placement === 'inline' && sheetUp && !findShown;

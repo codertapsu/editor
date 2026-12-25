@@ -10,13 +10,15 @@ import { isListItem } from './blocks.js';
 /**
  * A place a dragged block can go to, between two others or at either end of
  * them: where in the document, and where on the page, measured from the
- * text's own corner, so that scrolling leaves it as it is.
+ * text's own corner, so that scrolling leaves it as it is. `own`: right
+ * before or after the block itself, where it stays as it is.
  */
 export interface Gap {
   pos: number;
   y: number;
   left: number;
   right: number;
+  own: boolean;
 }
 
 /** Places this close to each other, in pixels, are at one height: the end of a list, and of the list in it. */
@@ -47,12 +49,40 @@ export function blockAround(doc: ProseMirrorNode, { pos, inside }: { pos: number
   return itself ? { node: itself, pos: at } : null;
 }
 
+/** Whether a block has anywhere else to go, by the document alone: another place in a list for an item, or beside another block. */
+export function canGoElsewhere(doc: ProseMirrorNode, { node, pos }: Block): boolean {
+  if (!isListItem(node)) {
+    return doc.childCount > 1;
+  }
+  let found = false;
+  doc.descendants((each, at) => {
+    // The item's own list counts for the others in it.
+    found ||= Boolean(each.type.contentMatch.matchType(node.type)) && (each.childCount > 1 || at + 1 !== pos);
+
+    return !found && at !== pos && !each.isTextblock;
+  });
+
+  return found;
+}
+
+/** The middle of a block's first line of words, as high as it is on the screen; near its top for one with none, a picture say. */
+export function firstLineOf(view: EditorView, { node, pos }: Block): number | null {
+  const dom = view.nodeDOM(pos);
+  if (!(dom instanceof HTMLElement)) {
+    return null;
+  }
+  const inside = node.isTextblock ? 1 : node.firstChild?.isTextblock ? 2 : 0;
+  const line = inside ? view.coordsAtPos(pos + inside) : null;
+
+  return line ? (line.top + line.bottom) / 2 : dom.getBoundingClientRect().top + 14;
+}
+
 /** Where a node is drawn, from the text's own corner; null for one not showing, in a closed section say. */
 function boxOf(
   view: EditorView,
   pos: number,
   origin: DOMRect,
-): (Omit<Gap, 'pos' | 'y'> & { top: number; bottom: number }) | null {
+): { top: number; bottom: number; left: number; right: number } | null {
   const dom = view.nodeDOM(pos);
   const box = dom instanceof Element ? dom.getBoundingClientRect() : null;
 
@@ -69,13 +99,18 @@ function boxOf(
 /**
  * Where a block can go: a list item to any place in a list that takes its
  * kind, its own or another; any other block to between two top-level ones.
- * Not where it is now, nor into itself.
+ * Where it is now, too (Gap.own), but not into itself.
  */
 export function gapsFor(view: EditorView, block: Block): Gap[] {
   const { doc } = view.state;
   const origin = view.dom.getBoundingClientRect();
   const end = block.pos + block.node.nodeSize;
   const gaps: Gap[] = [];
+  const add = (pos: number, y: number, left: number, right: number) => {
+    if (pos <= block.pos || pos >= end) {
+      gaps.push({ pos, y, left, right, own: pos === block.pos || pos === end });
+    }
+  };
   const among = (parent: ProseMirrorNode, start: number) => {
     let above: number | null = null;
     parent.forEach((child, offset, index) => {
@@ -85,10 +120,10 @@ export function gapsFor(view: EditorView, block: Block): Gap[] {
         return;
       }
       const { top, bottom, left, right } = box;
-      gaps.push({ pos, y: above === null ? top : (above + top) / 2, left, right });
+      add(pos, above === null ? top : (above + top) / 2, left, right);
       above = bottom;
       if (index === parent.childCount - 1) {
-        gaps.push({ pos: pos + child.nodeSize, y: bottom, left, right });
+        add(pos + child.nodeSize, bottom, left, right);
       }
     });
   };
@@ -104,25 +139,31 @@ export function gapsFor(view: EditorView, block: Block): Gap[] {
     among(doc, 0);
   }
 
-  // Neither beside itself nor in what it holds.
-  return gaps.filter(({ pos }) => pos < block.pos || pos > end);
+  return gaps;
 }
 
 /**
  * The gap a pointer is at, from the text's own corner: the nearest by its
  * height. Of several at that height, the end of a list and of the list it
  * is in, the innermost whose start the pointer is not left of: moved to the
- * right, a block goes deeper.
+ * right, a block goes deeper. Null where the block would stay as it is: over
+ * itself, and nearer to it than to the next place, so that one picked up and
+ * let go of moves nowhere.
  */
 export function gapAt(gaps: readonly Gap[], x: number, y: number): Gap | null {
+  const [above, below] = gaps.filter(({ own }) => own);
+  if (above && below && y > above.y && y < below.y) {
+    return null;
+  }
   const far = (gap: Gap) => Math.abs(gap.y - y);
   const nearest = gaps.reduce<Gap | null>((best, gap) => (best && far(best) <= far(gap) ? best : gap), null);
   if (!nearest) {
     return null;
   }
   const level = gaps.filter((gap) => Math.abs(gap.y - nearest.y) <= SAME_HEIGHT).sort((a, b) => a.left - b.left);
+  const at = level.filter(({ left }) => left <= x).at(-1) ?? level[0];
 
-  return level.filter(({ left }) => left <= x).at(-1) ?? level[0] ?? null;
+  return at && !at.own ? at : null;
 }
 
 /**

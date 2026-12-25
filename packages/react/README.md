@@ -9,6 +9,9 @@ The editor of [codertapsu/editor](https://github.com/codertapsu/editor): Tiptap 
   never raises the keyboard.
 - With a mouse, the same toolbar sits above the editor. Notes also get a "/" menu and a bubble
   toolbar. Keys cover marks, block types, alignment, links (Mod-K) and moving blocks (Alt+Shift+↑/↓).
+- A note's blocks are dragged to another place by a grip at the text's edge: with a mouse beside the
+  block it is over, by touch beside the one the caret is in, with the keyboard up as it was. The
+  toolbar's Move up and Move down do the same a step at a time.
 - Notes have an outline of their headings, in More options: a panel beside an editor wide enough,
   with a mouse, and a sheet on a phone. More options also list the keyboard's shortcuts (Mod-/), and on
   a phone the typing tips.

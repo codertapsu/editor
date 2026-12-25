@@ -149,8 +149,9 @@ export default [
   // that drags blocks takes it to 211.95 kB: raised to 212.8 kB. Printing, and the chips for events, projects
   // and drawings, take it to 213.14 kB: raised to 214.2 kB. Templates of the person's own take it to 215.37 kB:
   // raised to 216.4 kB. A to-do and its task in step take it to 217.9 kB: raised to 218.9 kB.
-  // A recording written out takes it to 219.69 kB: raised to 220.7 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '220.7 kB'),
+  // A recording written out takes it to 219.69 kB: raised to 220.7 kB. The grip for a finger takes it to
+  // 220.55 kB: raised to 221.6 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '221.6 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -165,11 +166,11 @@ export default [
     '2 kB',
     'packages/react/dist/index.js',
   ),
-  // What it measures plus about 0.25 kB.
+  // The mouse's and the finger's, which share the most of it: what it measures plus about 0.25 kB.
   chunk(
-    '@codertapsu/editor-react, the grip that drags blocks when a mouse first comes over a note',
+    '@codertapsu/editor-react, the grip that drags blocks when one is first needed',
     'packages/react/dist/block-handle.js',
-    '3 kB',
+    '3.9 kB',
     'packages/react/dist/index.js',
   ),
   // With the Vietnamese only the shortcuts and the typing tips say, which comes with them rather
