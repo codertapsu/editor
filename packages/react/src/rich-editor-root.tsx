@@ -135,7 +135,7 @@ import { useEditorI18n } from './rich-editor-i18n.js';
 import { useAi } from './use-ai.js';
 import { useBlockHandle } from './use-block-handle.js';
 import { type Opener, openerOf, useVersionHistory } from './use-version-history.js';
-import { useVoiceNotes } from './use-voice-notes.js';
+import { prepareVoiceSheet, useVoiceNotes } from './use-voice-notes.js';
 import type { MentionCandidate, MentionSource, RichEditorHandle, RichEditorProfile } from './rich-editor.models.js';
 import { atSchema, readEditorValue } from './rich-editor-value.js';
 import { SearchFailed } from './search-failed.js';
@@ -1012,6 +1012,9 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     if (references.offer.dates || references.offer.kinds.length > 0) {
       prepareChipFlows();
     }
+    if (voice.offered) {
+      prepareVoiceSheet();
+    }
 
     return slashItems(
       current,
@@ -1573,9 +1576,12 @@ export function RichEditorRoot(props: RichEditorRootProps) {
     const at = editor.state.selection.to;
     insertTarget.current = { from: at, to: at, text: '' };
     insertChanges.current = trackChanges(editor);
-    // The sheet may offer chips: what finds one starts loading.
+    // The sheet may offer chips and a voice note: what finds one, and what records, starts loading.
     if (references.offer.dates || references.offer.kinds.length > 0) {
       prepareChipFlows();
+    }
+    if (voice.offered) {
+      prepareVoiceSheet();
     }
     // On a phone the sheet takes the keyboard's place; a choice brings it back.
     if (touch) {

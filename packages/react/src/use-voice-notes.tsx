@@ -9,9 +9,12 @@ import { addEditorWords, type EditorTranslate } from './rich-editor-i18n.js';
 type SheetCode = typeof import('./mobile/voice-sheet.js');
 
 /**
- * The sheet's code, with what records, loaded the first time it opens: a
- * chunk of its own, with its own Vietnamese (addEditorWords). One request,
- * shared; one that fails is forgotten, so the next press asks again.
+ * The sheet's code, with what records: a chunk of its own, with its own
+ * Vietnamese (addEditorWords), loaded when a recording may soon be asked for
+ * (prepareVoiceSheet) or on the first press. One request, shared; one that
+ * fails is forgotten, so the next press asks again. Once it is in, a press
+ * goes through at once, and the microphone is asked for inside it, as some
+ * web views want.
  */
 let sheetCode: Promise<SheetCode> | null = null;
 
@@ -29,6 +32,11 @@ export function loadVoiceSheet(): Promise<SheetCode> {
   );
 
   return sheetCode;
+}
+
+/** A recording may be asked for soon (the "+" sheet open, "/" typed): its code starts loading. */
+export function prepareVoiceSheet(): void {
+  loadVoiceSheet().then(undefined, () => undefined);
 }
 
 /** Whether this browser can record at all: some web views have no microphone to ask for, nor does a page without https. */
