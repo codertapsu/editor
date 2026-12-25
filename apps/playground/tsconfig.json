@@ -19,6 +19,7 @@
       "@codertapsu/editor-render/code-highlighter": ["../../packages/render/src/code-highlighter.ts"],
       "@codertapsu/editor-render/image-viewer": ["../../packages/render/src/image-viewer.ts"],
       "@codertapsu/editor-render/interactive": ["../../packages/render/src/interactive-blocks.ts"],
+      "@codertapsu/editor-render/link-previews": ["../../packages/render/src/link-previews.ts"],
       "@codertapsu/editor-render/print": ["../../packages/render/src/print.ts"],
       "@codertapsu/editor-render/reference-states": ["../../packages/render/src/reference-states.ts"],
       "@codertapsu/editor-react": ["../../packages/react/src/index.ts"],

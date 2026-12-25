@@ -1,3 +1,5 @@
+import type { LinkPreviews } from '@codertapsu/editor-render';
+
 import type { CodeFormatter } from './code-formatter.model.js';
 import type { EditorAi } from './editor-ai.model.js';
 import type { EditorI18n } from './editor-i18n.model.js';
@@ -74,6 +76,17 @@ export interface EditorHost {
    * does. Without it a link opens in a new tab.
    */
   openUrl?: (url: string, kind: 'link' | 'file', fileName?: string) => void;
+  /**
+   * What the page at an address says of itself (its title, a few words, a
+   * picture): with it, a link that stands alone on its line as its own
+   * address shows a card under it, on every surface; given words of its own,
+   * or in a sentence, in a list or a table, it is a link. Nothing of the card
+   * is stored. Never asked for an address that seems to carry a secret or to
+   * do something as it is opened (LinkPreviews says more). The read view
+   * draws the same cards from the same function (editor-render's
+   * enhanceRichContent). Without it, a link is a link.
+   */
+  linkPreview?: LinkPreviews;
   /**
    * Formats a code block's code for its Beautify button. Without it, code
    * blocks have no Beautify. `prettierFormatter`, from

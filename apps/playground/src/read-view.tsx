@@ -29,6 +29,7 @@ export function ReadView({ value, language }: { value: string; language: string 
           unwire = enhanceRichContent(root, texts, {
             storage: window.localStorage,
             references: host.references,
+            linkPreview: host.linkPreview,
             locale: language,
           });
         }

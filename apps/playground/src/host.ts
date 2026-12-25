@@ -16,6 +16,7 @@ import {
   type TodoAction,
 } from '@codertapsu/editor-react';
 import { prettierFormatter } from '@codertapsu/editor-react/prettier';
+import type { LinkPreview } from '@codertapsu/editor-render';
 import type { JSONContent } from '@tiptap/core';
 
 import { sampleDocument } from './sample';
@@ -525,6 +526,26 @@ const templates: EditorTemplates = {
 };
 
 /**
+ * What a few made-up pages say of themselves: a server would open the page at an address, and answer
+ * within a second or two. Any other address says nothing, and stays a link.
+ */
+const PAGES: Readonly<Record<string, LinkPreview>> = {
+  'https://example.com/news/spring': {
+    title: 'The spring launch, in pictures',
+    description: 'What opened, who came, and what comes next for the gardens by the river.',
+    siteName: 'Example News',
+    picture: new URL(`${import.meta.env.BASE_URL}samples/dawn.svg`, location.href).href,
+  },
+  'https://example.com/prices': { title: 'Bảng giá năm 2027' },
+};
+
+async function linkPreview(url: string, { signal }: { signal: AbortSignal }): Promise<LinkPreview | null> {
+  await pause(500, signal);
+
+  return PAGES[url] ?? null;
+}
+
+/**
  * What the playground lends its editors, as an app would: the reader's language, uploads (kept in this
  * browser, see uploads.ts), their size limit, where the recent emoji are kept, Beautify's formatter,
  * made-up tasks and notes to link, with what a chip's Open would do, editor-core's Markdown, which
@@ -547,6 +568,7 @@ export const host: EditorHost = {
     drawing: madeUpProvider(DRAWINGS, 'drawings'),
   },
   openReference,
+  linkPreview,
   markdown: () => import('@codertapsu/editor-core/markdown'),
   todoActions: [createTask],
   ai: scriptedAi,

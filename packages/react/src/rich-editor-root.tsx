@@ -101,6 +101,7 @@ import { runOnTable, TableRepairFirst, withTableRepair } from './editor/table-re
 import { withTableView } from './editor/table-view.js';
 import { withTaskItemName } from './editor/task-item-name.js';
 import { TaskToggleWithoutFocus } from './editor/task-toggle.js';
+import { LinkCards } from './editor/link-cards.js';
 import { UploadCards } from './editor/upload-cards.js';
 import { findAgain, trackChanges, type TrackedChanges } from './editor/track-changes.js';
 import { AltTextSheet } from './mobile/alt-text-sheet.js';
@@ -580,6 +581,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
       BlockMoves,
       // A file on its way shows as a card where its block will go.
       UploadCards,
+      // A link alone on its line shows as a card, where the host knows what its page is.
+      LinkCards.configure({ preview: () => hostNow.current.linkPreview }),
       // Files pasted or dropped go in as blocks, where the profile has media
       // and the host an upload service to send them to.
       MediaDrop.configure({

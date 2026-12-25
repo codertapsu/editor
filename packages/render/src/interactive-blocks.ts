@@ -437,6 +437,32 @@ function chips(root: HTMLElement, texts: RichContentTexts, options: EnhanceRichC
   };
 }
 
+/**
+ * Links that stand alone on their line, drawn as cards (linkCards): a chunk
+ * of its own, for content with one on a page that lends what knows the pages
+ * they lead to. One that fails to load leaves them links.
+ */
+function cards(root: HTMLElement, { linkPreview }: EnhanceRichContentOptions): Unwire {
+  if (!linkPreview || !root.querySelector('.zdoc-link-alone')) {
+    return NOTHING;
+  }
+  let gone = false;
+  let undo = NOTHING;
+  import(/* webpackChunkName: "rich-content-link-cards" */ './link-cards.js').then(
+    ({ linkCards }) => {
+      if (!gone) {
+        undo = linkCards(root, linkPreview);
+      }
+    },
+    () => undefined,
+  );
+
+  return () => {
+    gone = true;
+    undo();
+  };
+}
+
 /** How far a pointer may move between its press and its click and still tap a picture, not swipe a carousel. */
 const PICTURE_TAP_SLOP = 10;
 
@@ -579,7 +605,8 @@ function pictures(root: HTMLElement, texts: RichContentTexts, history: boolean):
  * sanitizer lets no markup do it: videos that play by themselves, videos
  * without controls, tables of contents, tabs, carousels, pictures, which
  * open in the picture viewer (image-viewer, loaded on the first opened), and
- * chips, which say what they point at now (live-chips, loaded with the first
+ * chips, which say what they point at now, and links alone on their line,
+ * which become cards (live-chips and link-cards, each loaded with the first
  * the page lends something for). Returns what undoes it, for the content's replacement or the
  * component's end; an open viewer closes with it.
  */
@@ -605,6 +632,7 @@ export function enhanceRichContent(
     ...Array.from(root.querySelectorAll<HTMLElement>('.zdoc-carousel'), (box) => carousel(box, texts, view)),
     pictures(root, texts, options.viewerHistory !== false),
     chips(root, texts, options),
+    cards(root, options),
   ];
 
   return () => unwire.forEach((step) => step());

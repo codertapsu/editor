@@ -22,6 +22,7 @@ import type { RichContentTexts } from './models/rich-content-texts.model.js';
 import type { TocEntry } from './models/toc-entry.model.js';
 import { chipIcon } from './chip-icon.js';
 import { codeLanguageClass } from './code-language-class.js';
+import { linkAloneIn, mayPreview } from './link-alone.js';
 import { ENGLISH_TEXTS, fill } from './rich-content-texts.js';
 import { plainText, todoName } from './todo-name.js';
 import { tocEntries } from './toc-entries.js';
@@ -145,12 +146,28 @@ interface Heading {
 
 /**
  * What drawing a document takes beyond its nodes: its headings, for a table
- * of contents, the view's words, and what the page lends.
+ * of contents, the view's words, and what the page lends. And whether there
+ * is room for a card: not in a list or a table cell.
  */
 interface Draw {
   headings: readonly Heading[];
   texts: RichContentTexts;
   options: RichContentOptions;
+  cards: boolean;
+}
+
+/** Draws what is in a list's item or a table's cell: a list of addresses stays one. */
+const withoutCards = (draw: Draw): Draw => ({ ...draw, cards: false });
+
+/**
+ * Whether a paragraph is a link alone on its line which a page may be asked
+ * about: marked so, for linkCards to make a card of once the page has said
+ * what it is.
+ */
+function isCard(paragraph: JSONContent, draw: Draw): boolean {
+  const href = draw.cards ? safeHref(linkAloneIn(paragraph)) : null;
+
+  return href !== null && mayPreview(href);
 }
 
 const headingLevel = (node: JSONContent): number => Math.min(3, Math.max(1, Number(attr(node, 'level')) || 1));
@@ -375,7 +392,7 @@ function cell(node: JSONContent, tag: 'th' | 'td', scope: 'col' | 'row' | null, 
     colspan: colspan && colspan > 1 ? colspan : null,
     rowspan: rowspan && rowspan > 1 ? rowspan : null,
     scope: tag === 'th' ? scope : null,
-  })}>${blocks(node.content, draw)}</${tag}>`;
+  })}>${blocks(node.content, withoutCards(draw))}</${tag}>`;
 }
 
 /** The narrowest an automatic column gets once others have widths: the editor's narrowest cell. */
@@ -431,7 +448,7 @@ function block(node: JSONContent, draw: Draw): string {
   switch (node.type) {
     case 'paragraph': {
       const body = inline(node.content, draw);
-      return `<p${attrs({ class: blockClass(node) })}>${body || '<br>'}</p>`;
+      return `<p${attrs({ class: blockClass(node, ...(isCard(node, draw) ? ['zdoc-link-alone'] : [])) })}>${body || '<br>'}</p>`;
     }
     case 'heading': {
       const level = headingLevel(node);
@@ -462,7 +479,7 @@ function block(node: JSONContent, draw: Draw): string {
       return `<ol${attrs({ class: 'zdoc-list', start: start && start > 1 ? start : null })}>${blocks(node.content, draw)}</ol>`;
     }
     case 'listItem':
-      return `<li>${blocks(node.content, draw)}</li>`;
+      return `<li>${blocks(node.content, withoutCards(draw))}</li>`;
     case 'taskList':
       return `<ul class="zdoc-tasks">${blocks(node.content, draw)}</ul>`;
     case 'taskItem': {
@@ -476,7 +493,7 @@ function block(node: JSONContent, draw: Draw): string {
         'aria-readonly': 'true',
         'aria-label': todoName(node.content?.[0]) || draw.texts.todoEmpty,
       })}></span>`;
-      return `<li class="zdoc-task${checked ? ' zdoc-task--checked' : ''}">${box}<div class="zdoc-task__body">${blocks(node.content, draw)}</div></li>`;
+      return `<li class="zdoc-task${checked ? ' zdoc-task--checked' : ''}">${box}<div class="zdoc-task__body">${blocks(node.content, withoutCards(draw))}</div></li>`;
     }
     case 'table': {
       const { colgroup, width, fill } = columns(node);
@@ -637,5 +654,5 @@ export function docToDisplayHtml(
 ): string {
   const shown = requiredSchema(doc) > drawn ? lowerDoc(doc, drawn) : doc;
 
-  return blocks(shown.content, { headings: headingsOf(shown), texts, options });
+  return blocks(shown.content, { headings: headingsOf(shown), texts, options, cards: true });
 }

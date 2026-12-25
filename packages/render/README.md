@@ -95,6 +95,17 @@ reader too. A to-do whose task was made of it in this very document (`own`: "A t
 answer comes, and without `references`, a chip shows the title it was stored with. What the page shows is
 asked for again as it comes back into view, a minute later at the earliest.
 
+A link that stands alone on its line, as its own address, becomes a card once the page it leads to has said
+what it is, asked as the reader comes near it:
+
+```ts
+enhanceRichContent(element, texts, { linkPreview: host.linkPreview });
+```
+
+It is the editor's own `linkPreview` ([Link cards](../react/README.md#link-cards) says what it gives, and what
+it is never asked), and the same link as before: a press, a long press and Tab find it as they did. Its
+picture is a plain `<img>`, loaded lazily and without a referrer.
+
 A picture, a carousel's slides among them, becomes a button that opens the picture viewer: full
 screen, every picture of the content in order, with zoom (a pinch, a double tap, Ctrl or ⌘ and the
 wheel, its buttons and the + − 0 keys), swipes and arrow keys between pictures, and Escape, its Close

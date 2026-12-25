@@ -102,7 +102,8 @@ export default [
   ),
   // What keeps the place of a video or a sound file, which both the read view's interactive part and the
   // editor use, takes these three to 5.7, 3.23 and 6.1 kB: each raised to what it measures plus about 0.3 kB.
-  entry('@codertapsu/editor-render', 'packages/render/dist/esm/index.js', '6 kB'),
+  // Which links are cards, and which addresses may be asked about, takes the first to 6.54 kB: raised likewise.
+  entry('@codertapsu/editor-render', 'packages/render/dist/esm/index.js', '6.85 kB'),
   entry(
     '@codertapsu/editor-render/interactive, first load',
     'packages/render/dist/esm/interactive-blocks.js',
@@ -111,22 +112,24 @@ export default [
       entry: ['index'],
     },
   ),
-  // Chips that say what they point at now, with what asks for them and reads a day, take it to 8.16 kB:
-  // raised to that plus about 0.25 kB.
+  // Chips that say what they point at now, with what asks for them and reads a day, take it to 8.16 kB,
+  // and link cards to 9.54 kB: raised to that plus about 0.25 kB.
   entry(
     '@codertapsu/editor-render/interactive, with what it loads later',
     'packages/render/dist/esm/interactive-blocks.js',
-    '8.4 kB',
+    '9.8 kB',
   ),
   entry('@codertapsu/editor-render/image-viewer', 'packages/render/dist/esm/image-viewer.js', '3.25 kB'),
   // With the read view's own code, which an app that draws one has already.
   entry('@codertapsu/editor-render/print', 'packages/render/dist/esm/print.js', '6.6 kB'),
+  // Which links are cards, and what their pages said of themselves, for its editors and its read views alike.
+  entry('@codertapsu/editor-render/link-previews', 'packages/render/dist/esm/link-previews.js', '1.7 kB'),
   // What the providers of the chips on a page answered, for its editors and its read views alike.
   entry('@codertapsu/editor-render/reference-states', 'packages/render/dist/esm/reference-states.js', '1.2 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
-  // Printing, and the icons of the chips for events, projects and drawings, take it to 7.63 kB: what it measures
-  // plus about 0.25 kB.
-  stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.9 kB'),
+  // Printing, the icons of the chips for events, projects and drawings, the chips' states and link cards take
+  // it to 7.9 kB: what it measures plus about 0.25 kB.
+  stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '8.15 kB'),
   // The counts and find and replace, together, take the first load past 68 kB, to 68.29 kB: raised by
   // the second of them to land, find and replace, to what it measures with both plus about 1 kB. What
   // must answer a paste or a drop of files at once, and hold their place while what sends them loads,
@@ -222,6 +225,13 @@ export default [
     '@codertapsu/editor-react, a pasted link to a chip when first pasted',
     'packages/react/dist/editor/link-chips.js',
     '2.35 kB',
+    'packages/react/dist/index.js',
+  ),
+  // Beside editor-render's link-previews.
+  chunk(
+    '@codertapsu/editor-react, link cards when the first link alone on its line is there',
+    'packages/react/dist/editor/draw-link-cards.js',
+    '1.25 kB',
     'packages/react/dist/index.js',
   ),
   chunk(

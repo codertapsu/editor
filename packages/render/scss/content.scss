@@ -123,6 +123,71 @@ $scope: ".zdoc-view" !default;
     text-underline-offset: 2px;
   }
 
+  // A link alone on its line, once the page it leads to has said what it is
+  // (linkCards): the same link, with its title, its site, a few words of it
+  // and its picture. The editor draws its own alike (.zre-link-card).
+  a.zdoc-link-card {
+    display: flex;
+    max-width: 480px;
+    min-height: 88px;
+    overflow: hidden;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: var(--ze-radius-control, 10px);
+    background: var(--ze-surface, #ffffff);
+    color: var(--ze-text, #1f2328);
+    text-decoration: none;
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--ze-surface-hover, #eef2ff);
+      }
+    }
+  }
+
+  .zdoc-link-card__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 8px 12px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .zdoc-link-card__title,
+  .zdoc-link-card__site,
+  .zdoc-link-card__text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .zdoc-link-card__title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .zdoc-link-card__site,
+  .zdoc-link-card__text {
+    color: var(--ze-text-muted, #4b5565);
+  }
+
+  .zdoc-link-card__text {
+    -webkit-line-clamp: 2;
+  }
+
+  img.zdoc-link-card__picture {
+    flex: 0 0 88px;
+    width: 88px;
+    height: auto;
+    min-height: 88px;
+    object-fit: cover;
+  }
+
   // The read view's icons (_icon-masks.scss: Material Symbols' outlines): the
   // text's color through the outline, one em square, 24px as the app's icon
   // font drew them. -webkit- beside each mask property: WebViews before

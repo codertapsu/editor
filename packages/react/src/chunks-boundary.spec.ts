@@ -3,7 +3,8 @@
 // it, and editor-core's reading of typed days, which "@" lists), a chip's
 // row, the chips' search sheet and date sheet, what reads resolve's
 // answers, what keeps a to-do in step with its task, what makes a pasted
-// link its chip, what runs a to-do action
+// link its chip, what draws a link alone on its line as a card, what runs a
+// to-do action
 // (the line it is given, the to-do followed, the chip it gives back, its
 // notices), of which only the buttons are in the first load, the template
 // sheet, with what reads a template and puts it in, what turns a recording
@@ -93,6 +94,7 @@ const LATER = [
   'editor/after-composition.ts',
   'editor/date-choices.ts',
   'editor/drag-blocks.ts',
+  'editor/draw-link-cards.ts',
   'editor/link-chips.ts',
   'editor/month-days.ts',
   'editor/own-todos.ts',
@@ -139,6 +141,7 @@ describe('what loads as it is first needed', () => {
     expect(loaders(LATER)).toEqual([
       'editor/chip-view.ts: editor-chip-states <- editor/reference-states.ts',
       'editor/chip-view.ts: editor-own-todos <- editor/own-todos.ts',
+      'editor/link-cards.ts: editor-link-cards <- editor/draw-link-cards.ts',
       'editor/pasted-links.ts: editor-link-chips <- editor/link-chips.ts',
       'editor/suggestion-menu.ts: editor-suggestions <- mobile/suggestion-list.tsx',
       'use-block-handle.tsx: editor-block-handle <- block-handle.tsx',

@@ -130,6 +130,7 @@ const host: EditorHost = {
   acceptedFileTypes: () => ['image/*', 'application/pdf'],
   storage: window.localStorage, // keeps the recent emoji, the drafts, and where a video was stopped
   openUrl: (url, kind, fileName) => window.open(url, '_blank', 'noopener'),
+  linkPreview: (url, { signal }) => api.previewOf(url, { signal }), // a link alone on its line shows a card: see Link cards
   i18n: { locale: () => 'vi', subscribe: (onChange) => () => undefined },
   codeFormatter: prettierFormatter, // without it, code blocks have no Beautify
   history: versions, // a note's versions: without it, no Version history
@@ -479,6 +480,36 @@ const tasks: ReferenceProvider = {
 What makes a pasted link its chip, and reads the address, loads with the first word pasted alone where
 a provider has `parseUrl`; one that cannot load, offline say, leaves the link a link, and the next such
 paste asks for it again.
+
+## Link cards
+
+An address alone on its line shows a card under it, with the page's title, its site, a few words of it and
+its picture, once the host's `linkPreview` has said what they are:
+
+```ts
+linkPreview: async (url, { signal }) => {
+  const page = await api.previewOf(url, { signal }); // your server opens the page
+  return page && { title: page.title, description: page.description, siteName: page.site, picture: page.picture };
+},
+```
+
+- **A card or a link.** The writer chooses by how they write it: the address itself, alone on its line, is a
+  card; given words of its own, or in a sentence, a list or a table, it is a link. There is no setting to
+  keep, and nothing of the card is stored: the document holds the link, and an app without this shows that.
+- **What is asked.** Each address once for the page, editors and read views together, four at a time, and
+  0.8 seconds after the last change. `null` leaves the link a link; a rejection does too, and it is asked
+  again a minute later at the earliest.
+- **What is not.** An address that seems to carry a token, a key, a code or a signature, or one of a page that
+  does something as it is opened (a password reset, an invitation, "unsubscribe"): opening it could use it up.
+  Nor one that no page of the open web has: an IP address, `localhost`, a port or a password of its own.
+- **On your server.** The address comes from the document, which anybody who may write it wrote. Open it from
+  where it can reach nothing of your own network, follow redirects with the same care, and read no more than
+  the head of the page. Serve the picture from your own address: its site would otherwise see who reads, and
+  when.
+
+The card is drawn by the stylesheet from the line's own attributes, with no element in the text, so that a
+phone's keyboard, Backspace on the next line and a copy work as ever. editor-render's `enhanceRichContent`
+draws the same cards in the read view, there as one link to press (`linkPreview`, the same function).
 
 ## Find and replace
 

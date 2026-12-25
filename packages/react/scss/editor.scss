@@ -580,6 +580,86 @@ $host: ".zre-host" !default;
     color: var(--ze-link, #2563eb);
   }
 
+  // A link alone on its line, once its page has said what it is (LinkCards):
+  // the address, small, and under it a card as the read view draws one
+  // (.zdoc-link-card). Drawn from the line's own attributes, with no element
+  // in the text: a frame with the site and a few words of the page, its
+  // title over the frame's top, and its picture at the end.
+  .zre-link-card {
+    // Its title, its site and two lines about it; without those, less.
+    --zre-card-height: 98px;
+
+    position: relative;
+    max-width: 480px;
+    padding-bottom: calc(var(--zre-card-height) + 6px);
+    font-size: 13px;
+
+    &::before,
+    &::after {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      box-sizing: border-box;
+      height: var(--zre-card-height);
+      overflow: hidden;
+      padding-inline: 12px;
+      line-height: 1.4;
+    }
+
+    // The title; and, over the lines about the page, the room below them and the edge under it: a line more, for which
+    // there is no room, does not show by half.
+    &::before {
+      z-index: 1;
+      padding-top: 10px;
+      background: linear-gradient(to top, var(--ze-border, #e5e7eb) 1px, var(--ze-surface, #ffffff) 1px) 12px 100% /
+        calc(100% - 24px) 11px no-repeat;
+      color: var(--ze-text, #1f2328);
+      content: attr(data-card-title);
+      font-size: 15px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &::after {
+      border: 1px solid var(--ze-border, #e5e7eb);
+      border-radius: var(--ze-radius-control, 10px);
+      padding-top: 31px;
+      background: var(--ze-surface, #ffffff);
+      color: var(--ze-text-muted, #4b5565);
+      content: attr(data-card-about);
+      overflow-wrap: anywhere;
+      white-space: pre-line;
+    }
+  }
+
+  .zre-link-card--short {
+    --zre-card-height: 62px;
+  }
+
+  // The picture fills 88px at the right, whatever its shape, as in the read view: how, is said with it
+  // (draw-link-cards). What of a wide one lies further left is under the card's own ground.
+  .zre-link-card--picture {
+    &::before,
+    &::after {
+      padding-inline-end: 100px;
+    }
+
+    &::before {
+      background-size: calc(100% - 112px) 11px;
+    }
+
+    // A pixel further on three sides: none of the picture is seen along the edges.
+    &::after {
+      background:
+        linear-gradient(var(--ze-surface, #ffffff), var(--ze-surface, #ffffff)) -1px -1px / calc(100% - 87px)
+          calc(100% + 2px) no-repeat,
+        var(--zre-card-picture) var(--zre-card-fit) no-repeat,
+        var(--ze-surface, #ffffff);
+    }
+  }
+
   // Reachable by Tab, in a read-only document above all.
   a:focus-visible,
   input[type="checkbox"]:focus-visible {

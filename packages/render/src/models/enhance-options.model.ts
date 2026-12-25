@@ -1,5 +1,6 @@
 import type { ReferenceKind } from '@codertapsu/editor-core';
 
+import type { LinkPreviews } from './link-preview.model.js';
 import type { PlaceStorage } from './place-storage.model.js';
 import type { ReferenceStates } from './reference-states.model.js';
 
@@ -32,4 +33,11 @@ export interface EnhanceRichContentOptions {
    * on a to-do still open, is overdue either way.
    */
   locale?: string;
+  /**
+   * What a page says of itself, for a link that stands alone on its line to
+   * be drawn as a card: the editor's own `linkPreview` (EditorHost), so that
+   * both ask once. Asked as the reader comes near the link. Without it, a
+   * link is a link.
+   */
+  linkPreview?: LinkPreviews;
 }
