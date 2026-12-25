@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react';
 
 import type { CommentsSession } from './editor/comments-session.js';
 import { type Store, useStore } from './editor/store.js';
+import { useEditorHost } from './editor-host.js';
 import { CommentsSheet } from './mobile/comments-sheet.js';
 import { Icon, keepFocus } from './mobile/dock-button.js';
 import { useViewportMetrics } from './mobile/use-viewport.js';
+import { openPreviewLink } from './open-preview-link.js';
 import { useEditorI18n } from './rich-editor-i18n.js';
 
 /** A selection is read once it rests, so that the button does not run after a finger. */
@@ -37,6 +39,7 @@ interface ReadCommentsProps {
  */
 export function ReadComments({ session, isOpen, container }: ReadCommentsProps) {
   const t = useEditorI18n();
+  const { openUrl } = useEditorHost();
   const open = useStore(isOpen);
   const { coarsePointer } = useViewportMetrics();
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -81,7 +84,8 @@ export function ReadComments({ session, isOpen, container }: ReadCommentsProps) 
   }, [session, container, open]);
 
   return (
-    <>
+    // A press in the sheet, which React brings here too: a comment's links open the way the page opens links.
+    <div style={{ display: 'contents' }} onClick={(event) => openPreviewLink(event, openUrl ?? null)}>
       {offer && !open && (
         <button
           // As wide as its words are in the reader's language: known once it is drawn.
@@ -120,6 +124,6 @@ export function ReadComments({ session, isOpen, container }: ReadCommentsProps) 
           translate={t}
         />
       )}
-    </>
+    </div>
   );
 }

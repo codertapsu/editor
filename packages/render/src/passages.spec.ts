@@ -76,6 +76,18 @@ describe('a passage a comment belongs to', () => {
     expect(findPassage(cut, kept)).toEqual({ start, end: start + kept.quote.length });
   });
 
+  it('is never quoted to the middle of an emoji', () => {
+    const words = `${'x'.repeat(QUOTE_MOST - 1)}🎉 và thêm nữa`;
+    const note = `${words}. Hết phần này.`;
+    const kept = keepPassage(note, 0, words.length);
+    expect(kept.quote).toBe('x'.repeat(QUOTE_MOST - 1));
+    // To its end all the same.
+    expect(findPassage(`Trước ${note}`, kept)).toEqual({ start: 6, end: 6 + words.length });
+
+    // One that ends the words themselves stays.
+    expect(keepPassage('Vui 🎉', 0, 6).quote).toBe('Vui 🎉');
+  });
+
   it('is kept as printable ASCII, as long as a server takes, with its place in a shared document', () => {
     const { anchor, quote } = keepPassage(NOTE, 23, 47, 'AbC=');
     expect(anchor).toMatch(/^[\x20-\x7e]+$/);

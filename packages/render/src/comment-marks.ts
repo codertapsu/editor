@@ -1,3 +1,4 @@
+import { storedWords } from './chip-words.js';
 import { findPassage, keepPassage, type KeptPassage, PassageText, type TextRun } from './passages.js';
 
 export {
@@ -57,19 +58,24 @@ function* textsOf(line: Element): Generator<Text> {
   }
 }
 
+/** A text of the page as it is in the document: a chip's words are those stored, whatever it shows by now. */
+function runOf(node: Text): TextRun<PagePlace> {
+  const stored = storedWords(node.parentElement);
+
+  return stored === undefined
+    ? {
+        text: node.data,
+        place: (offset) => ({ node, offset }),
+        whole: Boolean(node.parentElement?.closest(CHIP)),
+      }
+    : { text: stored, place: (offset) => ({ node, offset: offset === 0 ? 0 : node.length }), whole: true };
+}
+
 /** The words of a read view, as an editor reads the same document's. */
 export function pageText(root: Element): PassageText<PagePlace> {
   const lines = Array.from(root.querySelectorAll(LINES)).filter((line) => !line.closest(NOT_ITS_TEXT));
 
-  return new PassageText(
-    lines.map((line) =>
-      Array.from(textsOf(line), (node): TextRun<PagePlace> => ({
-        text: node.data,
-        place: (offset) => ({ node, offset }),
-        whole: Boolean(node.parentElement?.closest(CHIP)),
-      })),
-    ),
-  );
+  return new PassageText(lines.map((line) => Array.from(textsOf(line), runOf)));
 }
 
 /** What is marked of one run of text: from where to where, and for which passages. */
@@ -95,7 +101,7 @@ function cuts(pieces: readonly Piece[]): Piece[] {
 
 /**
  * Marks the passages of a read view that somebody has commented on, each a
- * `<mark class="zdoc-comment">` around its words, found again by them
+ * `<span class="zdoc-comment">` around its words, found again by them
  * (findPassage). A press on one tells `onPress`, unless it is a link's. The
  * document is as it was once this is destroyed.
  */
@@ -141,7 +147,10 @@ export function commentMarks(root: HTMLElement, { onPress }: { onPress: (id: str
         if (to - from < part.length) {
           part.splitText(to - from);
         }
-        const mark = doc.createElement('mark');
+        // Said as a `<mark>` is, and none: a copy of these words would bring one along, which an editor takes for a
+        // highlight of the text.
+        const mark = doc.createElement('span');
+        mark.setAttribute('role', 'mark');
         mark.className = 'zdoc-comment';
         part.replaceWith(mark);
         mark.append(part);

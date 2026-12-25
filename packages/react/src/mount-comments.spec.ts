@@ -179,6 +179,56 @@ describe('comments on a read view', () => {
     expect(counts).toEqual([1, 2]);
   });
 
+  it('open a link in them the way the page opens links, and leave a press with a key held to the browser', async () => {
+    const link = (href: string, value: string) => ({
+      type: 'text',
+      text: value,
+      marks: [{ type: 'link', attrs: { href } }],
+    });
+    threads[0] = {
+      ...threads[0]!,
+      comments: [
+        {
+          id: 'c1',
+          author: null,
+          content: doc({ type: 'paragraph', content: [link('https://example.com/hop-dong', 'bản này')] }),
+          createdAt: 0,
+        },
+      ],
+    };
+    const openUrl = vi.fn();
+    mount({ host: { openUrl } });
+    mounted.open('t1');
+    await until(() => list()?.querySelector('a') != null);
+    const press = (init: MouseEventInit = {}) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+      // Only so that jsdom goes nowhere: what is asked is whether it was kept from the browser by then.
+      const kept: boolean[] = [];
+      window.addEventListener(
+        'click',
+        (heard) => {
+          kept.push(heard.defaultPrevented);
+          heard.preventDefault();
+        },
+        { once: true },
+      );
+      list()!.querySelector('a')!.dispatchEvent(event);
+
+      return kept[0];
+    };
+
+    expect(press()).toBe(true);
+    expect(openUrl).toHaveBeenCalledExactlyOnceWith('https://example.com/hop-dong', 'link');
+    expect(press({ ctrlKey: true })).toBe(false);
+    expect(openUrl).toHaveBeenCalledTimes(1);
+
+    mounted.destroy();
+    mount();
+    mounted.open('t1');
+    await until(() => list()?.querySelector('a') != null);
+    expect(press()).toBe(false);
+  });
+
   it('take no room on the page: what they are drawn in has no box', () => {
     mount();
     const added = document.body.lastElementChild as HTMLElement;

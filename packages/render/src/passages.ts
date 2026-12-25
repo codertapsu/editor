@@ -115,7 +115,11 @@ export function keepPassage(text: string, start: number, end: number, live?: str
       /[^\x20-\x7e]/g,
       (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
     ),
-    quote: text.slice(start, Math.min(end, start + QUOTE_MOST)).trim(),
+    // Not half of an emoji, which no database keeps, and no text has.
+    quote: text
+      .slice(start, Math.min(end, start + QUOTE_MOST))
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trim(),
   };
 }
 

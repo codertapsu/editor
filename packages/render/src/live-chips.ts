@@ -1,5 +1,6 @@
 import { formatDateLabel, isIsoDate, isOverdue, isReferenceKind, type ReferenceKind } from '@codertapsu/editor-core';
 
+import { keepWords } from './chip-words.js';
 import type { ReferenceState } from './models/reference-state.model.js';
 import type { ReferenceStates } from './models/reference-states.model.js';
 import type { RichContentTexts } from './models/rich-content-texts.model.js';
@@ -52,8 +53,10 @@ function chipOf(dom: HTMLElement): Chip | null {
   label.className = 'zdoc-mention__label';
   text.replaceWith(label);
   label.append(text);
+  const stored = text.nodeValue ?? '';
+  keepWords(label, stored);
 
-  return { dom, kind, id, label, stored: text.nodeValue ?? '', spoken: null };
+  return { dom, kind, id, label, stored, spoken: null };
 }
 
 const MODIFIERS = ['done', 'closed', 'denied', 'overdue'].map((each) => `zdoc-mention--${each}`);

@@ -63,7 +63,7 @@ describe('the commented passages of a read view', () => {
       // In the text's order.
     ).toEqual(['a', 'b']);
     expect(marked()).toEqual(['9 giờ', 'hợp', ' đồng']);
-    expect(root.querySelector('strong')?.innerHTML).toBe('<mark class="zdoc-comment">hợp</mark>');
+    expect(root.querySelector('strong')?.innerHTML).toBe('<span role="mark" class="zdoc-comment">hợp</span>');
     press('9 giờ');
     press(' đồng');
     expect(pressed.mock.calls).toEqual([['a'], ['b']]);
@@ -107,10 +107,10 @@ describe('the commented passages of a read view', () => {
     select('cho khách');
     marks.show([{ id: 'a', ...contract }]);
     expect(getSelection()?.toString()).toBe('cho khách');
-    const [mark] = root.querySelectorAll('mark');
+    const [mark] = root.querySelectorAll('.zdoc-comment');
     marks.show([{ id: 'a', ...contract }]);
     // Nothing new: nothing is drawn.
-    expect(root.querySelector('mark')).toBe(mark);
+    expect(root.querySelector('.zdoc-comment')).toBe(mark);
     marks.show([
       { id: 'a', ...contract },
       { id: 'b', ...bring },
@@ -197,6 +197,24 @@ describe('the commented passages of a read view', () => {
     expect(pressed).not.toHaveBeenCalled();
     root.querySelector<HTMLElement>('.zdoc-mention')?.click();
     expect(pressed).toHaveBeenCalledWith('a');
+  });
+
+  it('are read by what a chip is called in the document, as an editor reads it, whatever it shows by now', async () => {
+    const task = { type: 'mention', attrs: { id: 't1', kind: 'task', label: 'Gọi khách' } };
+    draw(p(text('Xong '), task, text(' trước đã')), p(text('Dòng khác')));
+    const stored = keep('Xong', 'trước');
+    expect(stored.quote).toBe('Xong Gọi khách trước');
+
+    const label = 'Gọi khách hàng ở Huế trước chín giờ';
+    const unwire = enhanceRichContent(root, richContentTextsIn('en'), {
+      references: { task: { resolve: async () => ({ t1: { access: true, label, status: 'done' as const } }) } },
+    });
+    await vi.waitFor(() => expect(root.querySelector('.zdoc-mention')?.textContent).toContain(label));
+    expect(marks.show([{ id: 'a', ...stored }])).toEqual(['a']);
+    expect(marked()).toEqual(['Xong ', `${label}, done`, ' trước']);
+    // And so a reader's comment is found again in the editor.
+    expect(keep('Xong', ' đã').quote).toBe('Xong Gọi khách trước đã');
+    unwire();
   });
 
   it('are of the document’s own words: not a table of contents’, a file’s name or an address in a card', () => {

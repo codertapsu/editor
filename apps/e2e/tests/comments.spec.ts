@@ -60,7 +60,7 @@ test('selected words are commented on: marked, listed, and in nothing that is st
   await expect(marks(page)).toHaveText(['Everything here can be edited.', 'Trình soạn thảo']);
   await expect(page.getByTestId('stored-value')).not.toContainText('With VNI too?');
   // The read view shows the same ones.
-  await expect(page.getByTestId('read-view').locator('mark.zdoc-comment')).toHaveText([
+  await expect(page.getByTestId('read-view').locator('.zdoc-comment')).toHaveText([
     'Everything here can be edited.',
     'Trình soạn thảo',
   ]);
@@ -153,7 +153,7 @@ test('on the page that only shows the document, words are commented on by a butt
 }) => {
   await page.goto('./');
   const read = page.getByTestId('read-view');
-  await expect(read.locator('mark.zdoc-comment')).toHaveCount(1);
+  await expect(read.locator('.zdoc-comment')).toHaveCount(1);
   const line = read.locator('p').last();
   await line.scrollIntoViewIfNeeded();
   await select(line, 'Trình soạn thảo'.length);
@@ -166,14 +166,38 @@ test('on the page that only shows the document, words are commented on by a butt
   await expect(composer(page)).toBeFocused();
   await page.keyboard.type('From a reader');
   await press(send(page));
-  await expect(read.locator('mark.zdoc-comment')).toHaveText(['Everything here can be edited.', 'Trình soạn thảo']);
+  await expect(read.locator('.zdoc-comment')).toHaveText(['Everything here can be edited.', 'Trình soạn thảo']);
   // Told to the editor beside it.
   await expect(marks(page)).toHaveCount(2);
   await press(page.getByRole('dialog', { name: 'Comments' }).getByRole('button', { name: 'Close', exact: true }));
 
   // A press on a marked passage opens what was said of it.
-  await press(read.locator('mark.zdoc-comment').first());
+  await press(read.locator('.zdoc-comment').first());
   await expect(list(page).locator('[data-thread="t1"]')).toHaveAttribute('aria-current', 'true');
+});
+
+test('a copy of commented words takes nothing of the comment along', async ({ page, phone, press }) => {
+  test.skip(phone, 'a phone copies from a menu of its own');
+  await page.goto('./');
+  const passage = page.getByTestId('read-view').locator('.zdoc-comment');
+  await expect(passage).toHaveText('Everything here can be edited.');
+  await passage.evaluate((element) => getSelection()!.selectAllChildren(element.closest('p')!));
+  await page.keyboard.press('ControlOrMeta+c');
+
+  await caretAtEnd(last(page), press);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(last(page)).toContainText('Everything here can be edited.');
+  const pasted = await last(page).evaluate((element) => {
+    interface Pasted {
+      content?: { text?: string; marks?: { type: string }[] }[];
+    }
+    const { editor } = element.closest<HTMLElement & { editor: { getJSON(): { content: Pasted[] } } }>('.zre__doc')!;
+    return editor.getJSON().content.at(-1);
+  });
+  // Whatever styles the browser writes beside what is copied.
+  const words = pasted?.content?.filter(({ text }) => text?.includes('can be edited')) ?? [];
+  expect(words.map(({ marks: on = [] }) => on.map(({ type }) => type))).toEqual([[]]);
 });
 
 test('beside a wide text the comments stay while it is written in', async ({ page, phone, press }) => {

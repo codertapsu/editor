@@ -408,10 +408,6 @@ $scope: ".zdoc-view" !default;
     cursor: pointer;
   }
 
-  mark.zdoc-comment {
-    color: inherit;
-  }
-
   .zdoc-comment--current {
     background: var(--ze-comment-current, rgb(255 196 0 / 48%));
   }

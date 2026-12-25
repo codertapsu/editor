@@ -140,7 +140,7 @@ const passage = marks.selected(); // what the reader selected, as { anchor, quot
 marks.destroy(); // the markup as it was
 ```
 
-Each is a `<mark class="zdoc-comment">` around its words, found again by them and by what was around them.
+Each is a `<span role="mark" class="zdoc-comment">` around its words, found again by them and by what was around them.
 
 ## Printing
 
