@@ -364,6 +364,27 @@ describe('renderRichContent', () => {
     );
   });
 
+  it('draws an event, a project and a drawing as a task: its icon and its title, a link where the page says', () => {
+    const chip = (kind: string) => ({ type: 'mention', attrs: { kind, id: `${kind}-1`, label: 'Launch' } });
+    const doc = { type: 'doc', content: [p(chip('event'), chip('project'), chip('drawing'))] };
+    const drawn = (tag: string, href: (kind: string) => string) =>
+      [
+        ['event', 'event-note'],
+        ['project', 'folder'],
+        ['drawing', 'draw'],
+      ]
+        .map(
+          ([kind, icon]) =>
+            `<${tag} class="zdoc-mention zdoc-mention--${kind}"${href(kind!)}><span class="zdoc-icon zdoc-icon--${icon} zdoc-mention__icon" aria-hidden="true"></span>Launch</${tag}>`,
+        )
+        .join('');
+
+    expect(docToDisplayHtml(doc)).toBe(`<p>${drawn('span', () => '')}</p>`);
+    expect(
+      renderRichContent(doc, undefined, { referenceUrl: ({ kind, id }) => `https://example.com/${kind}/${id}` }),
+    ).toBe(`<p>${drawn('a', (kind) => ` href="https://example.com/${kind}/${kind}-1"`)}</p>`);
+  });
+
   it('draws a chip as a link where the page says where it leads, and asks for the chips the editor opens alone', () => {
     const icon = (name: string) =>
       `<span class="zdoc-icon zdoc-icon--${name} zdoc-mention__icon" aria-hidden="true"></span>`;

@@ -1,3 +1,4 @@
+import { REFERENCE_KINDS } from '@codertapsu/editor-core';
 import { textLanguage } from '@codertapsu/editor-render';
 import type { AnyExtension, Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -5,6 +6,8 @@ import type { EditorState } from '@tiptap/pm/state';
 
 import type { EditorHost } from '../models/editor-host.model.js';
 import type { EditorNotice } from '../models/editor-notice.model.js';
+import type { ReferenceKind } from '../models/reference-kind.model.js';
+import type { ReferenceProvider } from '../models/reference-provider.model.js';
 import type { SuggestionMenu } from '../models/suggestion-menu.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
@@ -12,6 +15,9 @@ import { type StoredChip, storedChip, withChipView } from './chip-view.js';
 import { pastedLinks } from './pasted-links.js';
 import { createReferenceSuggestion } from './reference-suggestion.js';
 import type { Store } from './store.js';
+
+/** What "[[" lists: everything a chip may link but tasks, which "#" has for its own. */
+const OTHERS = REFERENCE_KINDS.filter((kind) => kind !== 'task');
 
 interface ChipKitOptions {
   /** What the page lends the editor now: its providers, its language, how it opens a chip's target. */
@@ -30,7 +36,7 @@ interface ChipKitOptions {
 interface ChipKit {
   /** editor-core's mention node, drawn by its kind (createSchemaExtensions' `extend`). */
   mention: (mention: AnyExtension) => AnyExtension;
-  /** "#" for tasks and "[[" for notes, each live while the host lends its provider. */
+  /** "#" for tasks, "[[" for notes, events, projects and drawings, each live while the host lends a provider. */
   suggestions: AnyExtension[];
   /** A link pasted alone to a task or a note the host knows the address of: made its chip. */
   paste: AnyExtension;
@@ -39,19 +45,26 @@ interface ChipKit {
 }
 
 /**
- * The editor's chips: a person, a task, a note or a day, each a mention
- * node of its kind, and a link to a task or a note pasted alone, which
- * becomes its chip. Built once with the editor, so each piece reads what it
+ * The editor's chips: a person, a task, a note, what else a host lends
+ * (REFERENCE_KINDS) or a day, each a mention node of its kind, and a link to
+ * one of the host's own things pasted alone, which becomes its chip. Built once with the editor, so each piece reads what it
  * needs (the host's providers, the language, the words) when it is used: a
  * host that lends a provider later, or a new language, needs no new editor.
  */
 export function chipKit({ host, translate, pressed, menu, notify }: ChipKitOptions): ChipKit {
   const locale = () => textLanguage(host().i18n?.locale());
+  /** The kinds the host lends a provider for now, of `kinds`, in their order. */
+  const lent = (kinds: readonly ReferenceKind[]) =>
+    kinds.flatMap((kind): [ReferenceKind, ReferenceProvider][] => {
+      const provider = host().references?.[kind];
+
+      return provider ? [[kind, provider]] : [];
+    });
 
   return {
     suggestions: [
-      createReferenceSuggestion({ kind: 'task', provider: () => host().references?.task, menu }),
-      createReferenceSuggestion({ kind: 'note', provider: () => host().references?.note, menu }),
+      createReferenceSuggestion({ kind: 'task', providers: () => lent(['task']), menu }),
+      createReferenceSuggestion({ kind: 'note', providers: () => lent(OTHERS), menu }),
     ],
     paste: pastedLinks({ host, translate, notify }),
     locale,

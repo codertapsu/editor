@@ -1,4 +1,4 @@
-import { chipAsText, formatDateLabel, isIsoDate } from '@codertapsu/editor-core';
+import { chipAsText, formatDateLabel, isIsoDate, isReferenceKind } from '@codertapsu/editor-core';
 import type { AnyExtension, Node as TiptapNode } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
@@ -15,31 +15,31 @@ import { icon } from './islands.js';
 import { onLanguageChange } from './language.js';
 import type { ReferenceListener } from './reference-states.js';
 
-/** The kinds of chip a provider stands behind: the rest show what they stored. */
-export const REFERENCE_KINDS: readonly ReferenceKind[] = ['task', 'note'];
-
-/** Whether a chip's stored kind is one a provider stands behind. */
-export const isReferenceKind = (kind: unknown): kind is ReferenceKind => kind === 'task' || kind === 'note';
-
 /**
  * Whether the host may be asked to open a chip (EditorHost.openReference):
- * a person, a task or a note, with an id editor-core keeps whole (at most
- * 128 characters). A document is anyone's who may write it: what it holds
+ * a person, or a thing a provider can stand behind (REFERENCE_KINDS), with an
+ * id editor-core keeps whole (at most 128 characters). A document is anyone's who may write it: what it holds
  * beyond that never reaches the host.
  */
 export const opensChip = ({ kind, id }: { kind: string; id: string }): boolean =>
   (kind === 'user' || isReferenceKind(kind)) && id !== '' && id.length <= 128;
 
 /** The icon each kind of chip is drawn with; a person's has none, and shows "@". */
-export const CHIP_ICONS: Readonly<Record<string, IconName>> = { task: 'task_alt', note: 'description', date: 'event' };
+export const CHIP_ICONS: Readonly<Record<ReferenceKind | 'date', IconName>> = {
+  task: 'task_alt',
+  note: 'description',
+  event: 'event_note',
+  project: 'folder',
+  drawing: 'draw',
+  date: 'event',
+};
 
 /**
- * CHIP_ICONS for a kind read from the document: its own entries only, since
- * there "constructor" is a string like any other. Null for a person, and for
- * a kind the editor does not know.
+ * CHIP_ICONS for a kind read from the document. Null for a person, and for a
+ * kind the editor does not know.
  */
 export const chipIcon = (kind: string): IconName | null =>
-  Object.prototype.hasOwnProperty.call(CHIP_ICONS, kind) ? (CHIP_ICONS[kind] ?? null) : null;
+  kind === 'date' || isReferenceKind(kind) ? CHIP_ICONS[kind] : null;
 
 type StatesCode = typeof import('./reference-states.js');
 
@@ -213,7 +213,7 @@ const editors = new Set<EditorView>();
  * A chip in the editor, drawn by its kind with a node view, no React per chip:
  *
  * - a person: "@Name", as editor-core's HTML writes it;
- * - a task or a note: its icon and its label. With the host's resolve, the
+ * - a task, a note or another of REFERENCE_KINDS: its icon and its label. With the host's resolve, the
  *   label and status it gave last (reference-states.ts), asked for again at
  *   the chip's next need once a minute old, and the stored label until it
  *   first gives them: a task done is struck through, a closed one muted,

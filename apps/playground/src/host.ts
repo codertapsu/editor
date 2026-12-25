@@ -57,6 +57,18 @@ const NOTES: readonly Made[] = [
   { id: '205', label: 'How we review code', detail: 'Handbook' },
 ];
 
+const EVENTS: readonly Made[] = [
+  { id: '301', label: 'Launch party', detail: 'Fri 19 Mar, 18:00' },
+  { id: '302', label: 'Họp quý', detail: 'Thứ 2, 09:00', status: 'closed' },
+];
+
+const PROJECTS: readonly Made[] = [
+  { id: '401', label: 'Website launch', detail: '12 tasks' },
+  { id: '402', label: 'Office move', detail: '4 tasks' },
+];
+
+const DRAWINGS: readonly Made[] = [{ id: '501', label: 'Launch day plan' }];
+
 /** A network's pause, so the editor's lists and chips are seen waiting. */
 const pause = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -85,7 +97,7 @@ const folded = (text: string): string => foldText(text).folded;
  * from its address on a made-up site (`https://example.com/tasks/101`, `/notes/201`), so a link to it
  * pasted alone becomes its chip.
  */
-function madeUpProvider(items: readonly Made[], path: 'tasks' | 'notes'): ReferenceProvider {
+function madeUpProvider(items: readonly Made[], path: string): ReferenceProvider {
   const address = new RegExp(`^https://example\\.com/${path}/([^/?#]+)$`, 'u');
   return {
     parseUrl: (url) => address.exec(url)?.[1] ?? null,
@@ -351,12 +363,9 @@ let noticeTimer: ReturnType<typeof setTimeout> | undefined;
  * notice at the top of the page instead. The notice is put in the page the first time.
  */
 export function openReference({ kind, id }: { kind: string; id: string }): void {
+  const things = [...TASKS, ...NOTES, ...EVENTS, ...PROJECTS, ...DRAWINGS];
   const named =
-    kind === 'task'
-      ? TASKS.find((task) => task.id === id)?.label
-      : kind === 'note'
-        ? NOTES.find((note) => note.id === id)?.label
-        : PEOPLE.find((person) => person.id === id)?.name;
+    kind === 'user' ? PEOPLE.find((person) => person.id === id)?.name : things.find((thing) => thing.id === id)?.label;
   let notice = document.getElementById('pg-notice');
   if (!notice) {
     notice = document.body.appendChild(document.createElement('p'));
@@ -471,7 +480,13 @@ export const host: EditorHost = {
   maxFileSize: () => MAX_UPLOAD,
   storage: window.localStorage,
   codeFormatter: prettierFormatter,
-  references: { task: madeUpProvider(TASKS, 'tasks'), note: madeUpProvider(NOTES, 'notes') },
+  references: {
+    task: madeUpProvider(TASKS, 'tasks'),
+    note: madeUpProvider(NOTES, 'notes'),
+    event: madeUpProvider(EVENTS, 'events'),
+    project: madeUpProvider(PROJECTS, 'projects'),
+    drawing: madeUpProvider(DRAWINGS, 'drawings'),
+  },
   openReference,
   markdown: () => import('@codertapsu/editor-core/markdown'),
   todoActions: [createTask],

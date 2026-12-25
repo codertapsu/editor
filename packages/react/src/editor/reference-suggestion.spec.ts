@@ -3,9 +3,10 @@ import { Editor, type JSONContent } from '@tiptap/core';
 import type { Mock } from 'vitest';
 
 import type { ReferenceItem } from '../models/reference-item.model.js';
+import type { ReferenceKind } from '../models/reference-kind.model.js';
 import type { ReferenceProvider } from '../models/reference-provider.model.js';
 
-import { createReferenceSuggestion, readReferenceItems, referenceQuery } from './reference-suggestion.js';
+import { createReferenceSuggestion, readReferenceItems, referenceQuery, shareOut } from './reference-suggestion.js';
 import { createSuggestionMenu, markSuggestionListDrawn } from './suggestion-menu.js';
 
 const text = (value: string, marks?: JSONContent['marks']): JSONContent => ({
@@ -40,7 +41,10 @@ describe('the "#" and "[[" lists', () => {
   let menu: ReturnType<typeof createSuggestionMenu>;
   let tasks: Search;
   let notes: Search;
-  let lent: { task?: ReferenceProvider; note?: ReferenceProvider };
+  let lent: Partial<Record<ReferenceKind, ReferenceProvider>>;
+  /** As the editor hands them over (chipKit): the kinds the host lends now, in order. */
+  const providersOf = (kinds: readonly ReferenceKind[]) =>
+    kinds.flatMap((kind): [ReferenceKind, ReferenceProvider][] => (lent[kind] ? [[kind, lent[kind]]] : []));
 
   beforeAll(() => {
     const rects = Object.assign([], { item: () => null }) as unknown as DOMRectList;
@@ -70,8 +74,13 @@ describe('the "#" and "[[" lists', () => {
       element: document.body.appendChild(document.createElement('div')),
       extensions: [
         ...createSchemaExtensions(),
-        createReferenceSuggestion({ kind: 'task', provider: () => lent.task, menu, delay }),
-        createReferenceSuggestion({ kind: 'note', provider: () => lent.note, menu, delay }),
+        createReferenceSuggestion({ kind: 'task', providers: () => providersOf(['task']), menu, delay }),
+        createReferenceSuggestion({
+          kind: 'note',
+          providers: () => providersOf(['note', 'event', 'project', 'drawing']),
+          menu,
+          delay,
+        }),
       ],
       content: { type: 'doc', content },
       editable: options.editable ?? true,
@@ -117,6 +126,96 @@ describe('the "#" and "[[" lists', () => {
         `${block.type}${block.attrs?.['level'] ?? ''}:${(block.content ?? []).map((n) => n.text ?? '').join('')}`,
     );
   const firstLine = () => editor.getJSON().content?.[0]?.content ?? [];
+
+  describe('"[[" for all the host lends but tasks', () => {
+    const finds = (...labels: string[]) =>
+      vi.fn<ReferenceProvider['search']>(() => Promise.resolve(labels.map((label) => ({ id: label, label }))));
+
+    it('asks each kind at once, lists what each found under its icon, and puts in a chip of the kind picked', async () => {
+      const events = finds('Họp quý');
+      const projects = finds('Quý bốn');
+      lent = { ...lent, event: { search: events }, project: { search: projects } };
+      create([p(text('Xem'))]);
+      toEnd();
+      type(' [[quy');
+      await settle();
+
+      expect([notes, events, projects].map((search) => search.mock.lastCall?.[0])).toEqual(['quy', 'quy', 'quy']);
+      expect(tasks).not.toHaveBeenCalled();
+      expect(menu.get()).toMatchObject({ open: true, kind: 'note', mixed: true });
+      expect(menu.get().items.map(({ name, icon }) => [name, icon])).toEqual([
+        ['Kế hoạch quý', 'description'],
+        ['Họp quý', 'event_note'],
+        ['Quý bốn', 'folder'],
+      ]);
+
+      press('ArrowDown');
+      press('Enter');
+      await settle();
+      expect(firstLine()).toEqual([
+        text('Xem '),
+        { type: 'mention', attrs: { id: 'Họp quý', label: 'Họp quý', kind: 'event' } },
+        text(' '),
+      ]);
+    });
+
+    it('is the list of notes alone where the host lends nothing else, and opens for an event alone', async () => {
+      create([p(text('Xem'))]);
+      toEnd();
+      type(' [[quy');
+      await settle();
+      expect(menu.get()).toMatchObject({ open: true, mixed: false });
+      editor.destroy();
+
+      lent = { event: { search: finds('Họp quý') } };
+      create([p(text('Xem'))]);
+      toEnd();
+      type(' [[quy');
+      await settle();
+      expect(shown()).toEqual(['Họp quý']);
+    });
+
+    it('lists what the others found when one kind cannot be searched, and says so only when they found nothing', async () => {
+      const down = vi.fn<ReferenceProvider['search']>(() => Promise.reject(new Error('offline')));
+      lent = { ...lent, event: { search: down } };
+      create([p(text('Xem'))]);
+      toEnd();
+      type(' [[quy');
+      await settle();
+      expect(shown()).toEqual(['Kế hoạch quý']);
+      expect(menu.get().failed).toBeFalsy();
+
+      type('xyz');
+      await settle();
+      expect(menu.get()).toMatchObject({ open: true, failed: true, items: [] });
+      // It has not found nothing: the next word is asked about too.
+      type(' nua');
+      await settle();
+      expect(down.mock.lastCall?.[0]).toBe('quyxyz nua');
+    });
+
+    it('keeps two things apart that have one id, each of its kind', async () => {
+      const same = () => Promise.resolve([{ id: '7', label: 'Bảy' }]);
+      lent = { note: { search: same }, drawing: { search: same } };
+      create([p(text('Xem'))]);
+      toEnd();
+      type(' [[b');
+      await settle();
+      expect(new Set(menu.get().items.map(({ id }) => id)).size).toBe(2);
+      press('ArrowDown');
+      press('Enter');
+      await settle();
+      expect(firstLine()[1]).toEqual({ type: 'mention', attrs: { id: '7', label: 'Bảy', kind: 'drawing' } });
+    });
+
+    it('shares the list out, so that many of one kind never hide the one of another', () => {
+      const many = Array.from({ length: 12 }, (_, index) => `n${index}`);
+      expect(shareOut([many, ['e0'], [], ['d0', 'd1']])).toEqual(['n0', 'n1', 'n2', 'n3', 'n4', 'e0', 'd0', 'd1']);
+      expect(shareOut([many])).toEqual(many.slice(0, 8));
+      expect(shareOut([['n0'], many], 3)).toEqual(['n0', 'n0', 'n1']);
+      expect(shareOut([])).toEqual([]);
+    });
+  });
 
   describe('"#" for tasks', () => {
     it('lists tasks after "#" and one character, with each one\'s detail', async () => {

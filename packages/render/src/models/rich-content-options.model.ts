@@ -7,8 +7,8 @@ export interface RichContentOptions {
    * a link's: `https://…`), or an error thrown, and the chip is drawn as
    * without it.
    *
-   * Asked for a person ('user'), a task or a note with an id of at most 128
-   * characters, as EditorHost.openReference is. Both come from the document,
+   * Asked for a person ('user'), a task, a note, an event, a project or a
+   * drawing with an id of at most 128 characters, as EditorHost.openReference is. Both come from the document,
    * which whoever may write it wrote: check them, and encode the id, before
    * they go into an address.
    */

@@ -2,7 +2,8 @@ import type { SuggestionItem } from './suggestion-item.model.js';
 
 /**
  * What the suggestion list shows: for "@" members and days, for ":" emoji,
- * for "/" blocks, for "#" tasks and for "[[" notes.
+ * for "/" blocks, for "#" tasks and for "[[" notes, with the other things a
+ * host lends (kind 'note' for them all).
  */
 export interface SuggestionMenu {
   open: boolean;
@@ -20,6 +21,8 @@ export interface SuggestionMenu {
    */
   failed?: boolean;
   items: SuggestionItem[];
+  /** "[[" searches more than notes: the list is named for them all. */
+  mixed?: boolean;
   index: number;
   select: ((item: SuggestionItem) => void) | null;
   /** Where the query is on screen, read on each use: on desktop the list sits at it. */

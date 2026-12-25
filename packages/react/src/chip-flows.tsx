@@ -1,4 +1,4 @@
-import { isIsoDate } from '@codertapsu/editor-core';
+import { isIsoDate, isReferenceKind } from '@codertapsu/editor-core';
 import type { JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
@@ -6,10 +6,11 @@ import type { Editor } from '@tiptap/react';
 import type { ReactNode } from 'react';
 
 import { chipFits } from './editor/chip-fits.js';
-import { isReferenceKind } from './editor/chip-view.js';
+import { CHIP_ICONS } from './editor/chip-view.js';
 import { dateChip } from './editor/date-chips.js';
 import { findMentionOptions } from './editor/mention-options.js';
 import { readReferenceItems, referenceChip } from './editor/reference-suggestion.js';
+import { referenceWords } from './editor/reference-words.js';
 import { type ChipAtCaret, chipStillThere } from './editor/references.js';
 import { SAFE_INSERT } from './editor/safe-insert.js';
 import { findAgain, type TrackedChanges, trackChanges } from './editor/track-changes.js';
@@ -108,16 +109,12 @@ function sheetRequest(
     return null;
   }
 
+  const { link, search } = referenceWords(source, translate);
+
   return {
-    title:
-      source === 'task'
-        ? translate('rich-editor.reference-task', 'Link a task')
-        : translate('rich-editor.reference-note', 'Link a note'),
-    field:
-      source === 'task'
-        ? translate('rich-editor.reference-search-task', 'Search tasks')
-        : translate('rich-editor.reference-search-note', 'Search notes'),
-    icon: source === 'task' ? 'task_alt' : 'description',
+    title: link,
+    field: search,
+    icon: CHIP_ICONS[source],
     search: async (query, signal) => readReferenceItems(await provider.search(query, { signal }), SHEET_LIMIT),
   };
 }

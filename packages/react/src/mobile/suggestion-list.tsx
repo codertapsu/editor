@@ -141,7 +141,9 @@ export function SuggestionList({ id, menu, placement, dockCover, translate: t }:
             : state.kind === 'task'
               ? t('rich-editor.reference-task', 'Link a task')
               : state.kind === 'note'
-                ? t('rich-editor.reference-note', 'Link a note')
+                ? state.mixed
+                  ? t('rich-editor.reference-any', 'Link something')
+                  : t('rich-editor.reference-note', 'Link a note')
                 : t('rich-editor.mention', 'Mention someone')
       }
       aria-busy={state.loading || undefined}

@@ -8,6 +8,6 @@
 export interface ReferenceState {
   access: boolean;
   label?: string;
-  /** A task's: done is drawn struck through, closed muted. */
+  /** A task's, or of whatever else ends (an event that is over): done is drawn struck through, closed muted. */
   status?: 'open' | 'done' | 'closed';
 }

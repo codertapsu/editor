@@ -47,6 +47,9 @@ const INSERTS: Readonly<Record<string, { icon: IconName; keywords: readonly stri
   contents: { icon: 'toc', keywords: ['contents', 'toc', 'table of contents', 'outline', 'muc luc'] },
   task: { icon: 'task_alt', keywords: ['task', 'issue', 'ticket', 'reference', 'cong viec', 'nhiem vu', 'lien ket'] },
   note: { icon: 'description', keywords: ['note', 'page', 'doc', 'wiki', 'reference', 'ghi chu', 'trang', 'lien ket'] },
+  event: { icon: 'event_note', keywords: ['event', 'meeting', 'reference', 'su kien', 'cuoc hop', 'lien ket'] },
+  project: { icon: 'folder', keywords: ['project', 'reference', 'du an', 'lien ket'] },
+  drawing: { icon: 'draw', keywords: ['drawing', 'sketch', 'whiteboard', 'reference', 'ban ve', 'lien ket'] },
   date: { icon: 'event', keywords: ['date', 'day', 'due', 'deadline', 'calendar', 'ngay', 'han', 'lich'] },
 };
 
@@ -56,7 +59,7 @@ interface Offer {
   canMention: boolean;
   /** The newest schema the editor may write now (the ceiling). */
   allowed: number;
-  /** The chips offered here: tasks and notes where the host lends their provider, and days. */
+  /** The chips offered here: each kind whose provider the host lends, and days. */
   references?: ReferenceOffer;
   /** AI help is offered here (use-ai.tsx): last, on the whole text. */
   ai?: boolean;

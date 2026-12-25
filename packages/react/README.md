@@ -348,9 +348,9 @@ draft.
 
 ## References
 
-Chips link a task, a note or a day into the text. Tasks and notes come from the host, a provider for
-each kind, and each kind is offered only where its provider is; days are built in, offered wherever
-`@` is.
+Chips link a task, a note, an event, a project, a drawing or a day into the text. All but days come from
+the host, a provider for each kind (`references: { task, note, event, project, drawing }`), and each kind is
+offered only where its provider is; days are built in, offered wherever `@` is.
 
 ```ts
 const tasks: ReferenceProvider = {
@@ -363,7 +363,8 @@ const tasks: ReferenceProvider = {
 ```
 
 - **Typing.** `#` followed by anything but a space or another `#` lists tasks: `# `, `## ` and `### `
-  still make headings, and `C#` in a word opens nothing. `[[` lists notes. `@` lists people, those with
+  still make headings, and `C#` in a word opens nothing. `[[` lists notes, events, projects and drawings
+  together, each kind with a fair share of the eight places. `@` lists people, those with
   a word that starts with what is typed first; and days once a number follows, read in the editor's
   language by editor-core's `parseDateQuery` ("@25/12"): words never list days, as "@mai" may be Mai or
   tomorrow. The reading of days (editor-core's `./date-query`) loads with the list's own code, never in
@@ -371,13 +372,13 @@ const tasks: ReferenceProvider = {
   `search` once typing pauses (about 200 ms), and a newer query aborts the request before. An empty
   answer closes the list. Reject when the search could not be made, with no connection say: a quiet
   line says so in the list's place, and typing on asks again.
-- **Without a trigger.** "Link a task" and "Link a note" in the "+" sheet, and on a desktop among the
+- **Without a trigger.** "Link a task", "Link a note" and so on in the "+" sheet, and on a desktop among the
   "/" items, open the same search in a sheet; "Date" offers today, tomorrow and next week's Monday, and
   any other day in a calendar of the editor's own, since the web view of some Android apps opens none.
   The chip goes in where the caret was, followed through whatever changed meanwhile, and only while the
   editor takes edits.
-- **What is stored.** A chip is editor-core's `mention` node, `{ kind, id, label }`, of kind `'task'`,
-  `'note'` or `'date'` (a person's is `'user'`): its HTML and text keep "@label" for every kind. A day's
+- **What is stored.** A chip is editor-core's `mention` node, `{ kind, id, label }`, of the provider's
+  kind or `'date'` (a person's is `'user'`): its HTML and text keep "@label" for every kind. A day's
   id is its date, `YYYY-MM-DD`, and its label the day with its year in the author's language ("Thứ 6,
   25/12/2026", "Fri 25 Dec 2026", editor-core's `dateChipLabel`), right on any later day. The editor
   draws a day as it reads today ("Ngày mai"), and in the error colour once it has passed on an unticked
@@ -400,12 +401,12 @@ const tasks: ReferenceProvider = {
 - **A chip's row.** A tap or a click on a chip brings up its row in the toolbar, as does the button
   the toolbar shows for the chip right before the caret: Open, through `openReference` (a day has
   none), Change, which opens the same search or the same days, and Remove. A tap with a phone's
-  keyboard down leaves it down. In a read-only editor a task's, a note's or a person's chip is a link
+  keyboard down leaves it down. In a read-only editor any chip but a day's is a link
   where the host has `openReference`: a click opens it, and so do Enter and Space once Tab reaches it.
 - **What Open is given.** `openReference` gets the chip's kind and id as the document holds them, and
   any client that writes documents may have set them: check both (a kind you know, an id of the form
   yours take) and encode them before building an address from them. The editor asks it only for a
-  `'task'`, `'note'` or `'user'` chip whose id is at most 128 characters long.
+  person's chip (`'user'`) or one of the kinds above, whose id is at most 128 characters long.
 
 What only a chip being asked for needs loads then, so an editor that links nothing never downloads it:
 the search sheet and the date sheet as the "+" sheet opens, "/" lists its items or a chip's row comes
@@ -417,8 +418,8 @@ than the row.
 
 ## Pasted links as chips
 
-A link to a task or a note, pasted alone (an address and nothing else, as plain text or HTML), becomes
-its chip where the provider can tell which item the address points at: give it a `parseUrl` too.
+A link to a task, a note or any other of these, pasted alone (an address and nothing else, as plain text or
+HTML), becomes its chip where the provider can tell which item the address points at: give it a `parseUrl` too.
 
 ```ts
 const tasks: ReferenceProvider = {
@@ -674,7 +675,7 @@ one), and:
   count nothing;
 - each break between two lines counts one ("a", Enter, "b" is 3), as does a hard break (Shift+Enter)
   inside a line;
-- a chip counts as editor-core's `chipAsText` says it: a person as "@" and the name, a task or a note as
+- a chip counts as editor-core's `chipAsText` says it: a person as "@" and the name, a task, a note and the like as
   its title, a day as its label;
 - code blocks, table cells, hidden tabs, closed sections and every slide of a carousel count; images,
   videos, files and embeds count nothing.

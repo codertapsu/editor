@@ -21,8 +21,36 @@ export const REFERENCE_LIST_LIMIT = 8;
 /** How long typing pauses before the host is asked: one search for a word, not one a letter. */
 export const REFERENCE_SEARCH_DELAY_MS = 200;
 
-/** What starts each kind's list: "#" a task, "[[" a note. */
-export const REFERENCE_TRIGGERS: Readonly<Record<ReferenceKind, string>> = { task: '#', note: '[[' };
+/** A list of the editor's: "#"'s, of tasks, or "[["'s, of notes and what else the host lends. */
+type ReferenceList = 'task' | 'note';
+
+/** What starts each list. */
+export const REFERENCE_TRIGGERS: Readonly<Record<ReferenceList, string>> = { task: '#', note: '[[' };
+
+/** A result in the list, of the kind whose provider found it. */
+interface FoundReference extends ReferenceItem {
+  kind: ReferenceKind;
+}
+
+/**
+ * The list's places shared out among the kinds that found something: each
+ * takes its next best in turn until the list is full, so many notes never
+ * hide the one event. Each kind's stay together, in the kinds' order.
+ */
+export function shareOut<T>(found: readonly (readonly T[])[], limit = REFERENCE_LIST_LIMIT): T[] {
+  const taken = found.map(() => 0);
+  let left = limit;
+  for (let rank = 0; left > 0 && found.some((each) => each.length > rank); rank += 1) {
+    found.forEach((each, index) => {
+      if (left > 0 && each.length > rank) {
+        taken[index] = rank + 1;
+        left -= 1;
+      }
+    });
+  }
+
+  return found.flatMap((each, index) => each.slice(0, taken[index]));
+}
 
 /**
  * The items a host's search gave, as the editor may use them: each with an id
@@ -69,8 +97,8 @@ export const referenceChip = (kind: ReferenceKind, item: ReferenceItem): JSONCon
  * have. A note's name typed whole ("[[Kế hoạch]]") is searched without its
  * closing brackets.
  */
-export function referenceQuery(kind: ReferenceKind, query: string): string | null {
-  if (kind === 'task') {
+export function referenceQuery(list: ReferenceList, query: string): string | null {
+  if (list === 'task') {
     return /^[^#\s]/u.test(query) ? query.trim() : null;
   }
 
@@ -85,9 +113,9 @@ const wordsOn = (query: string, before: string) =>
   query === before || (query.startsWith(before) && /^\s/u.test(query.slice(before.length)));
 
 interface ReferenceSuggestionOptions {
-  kind: ReferenceKind;
-  /** The host's provider for the kind, read on every trigger: none, and the trigger is plain text. */
-  provider: () => ReferenceProvider | undefined;
+  kind: ReferenceList;
+  /** The kinds it lists now, each with the host's provider, read on every trigger: none, and the trigger is plain text. */
+  providers: () => readonly (readonly [ReferenceKind, ReferenceProvider])[];
   /** What this editor's docked list renders: the one "@", ":" and "/" use too. */
   menu: Store<SuggestionMenu>;
   /** How long typing pauses before a search; a spec may wait less. */
@@ -95,8 +123,11 @@ interface ReferenceSuggestionOptions {
 }
 
 /**
- * "#" lists tasks and "[[" notes, from the host's provider for the kind
- * (EditorHost.references): no provider, no list. As "@" does, each reads the
+ * "#" lists tasks, and "[[" notes, events, projects and drawings, from the
+ * host's provider for each kind (EditorHost.references): no provider, no
+ * list. The kinds "[[" searches are asked at once and share the list out
+ * (shareOut), each result under its kind's icon; one that fails leaves the
+ * others', and is said only where they found nothing. As "@" does, each reads the
  * trigger and what follows it from the DOCUMENT after every transaction,
  * never from keys, so Telex, VNI, a phone's keyboard and dictation work the
  * same; and each starts only after a space or at a line start, never in
@@ -123,13 +154,13 @@ interface ReferenceSuggestionOptions {
  */
 export function createReferenceSuggestion({
   kind,
-  provider,
+  providers,
   menu,
   delay = REFERENCE_SEARCH_DELAY_MS,
 }: ReferenceSuggestionOptions) {
   const char = REFERENCE_TRIGGERS[kind];
   // The list as drawn, each item to the result it came from, and the query it answers.
-  let shown = new Map<SuggestionItem, ReferenceItem>();
+  let shown = new Map<SuggestionItem, FoundReference>();
   let answers = '';
   // The last query that found nothing, while the trigger stays: words typed
   // on after it find nothing either, and are not asked about.
@@ -138,7 +169,7 @@ export function createReferenceSuggestion({
   let failed = false;
 
   const pick =
-    (props: SuggestionProps<ReferenceItem, ReferenceItem>) =>
+    (props: SuggestionProps<FoundReference, FoundReference>) =>
     (item: SuggestionItem): void => {
       const result = shown.get(item);
       if (result) {
@@ -146,7 +177,7 @@ export function createReferenceSuggestion({
       }
     };
 
-  const show = (props: SuggestionProps<ReferenceItem, ReferenceItem>): void => {
+  const show = (props: SuggestionProps<FoundReference, FoundReference>): void => {
     const current = menu.get();
     if (props.loading) {
       // What shows stays, a pick taking the query as it is now: none once a
@@ -169,8 +200,14 @@ export function createReferenceSuggestion({
       return;
     }
     shown = new Map(
-      props.items.map((item): [SuggestionItem, ReferenceItem] => [
-        { id: item.id, name: item.label, icon: CHIP_ICONS[kind], ...(item.detail ? { detail: item.detail } : {}) },
+      props.items.map((item): [SuggestionItem, FoundReference] => [
+        // Two kinds may use one id: the list tells its choices apart by it.
+        {
+          id: item.kind === kind ? item.id : `${item.kind}:${item.id}`,
+          name: item.label,
+          icon: CHIP_ICONS[item.kind],
+          ...(item.detail ? { detail: item.detail } : {}),
+        },
         item,
       ]),
     );
@@ -180,6 +217,7 @@ export function createReferenceSuggestion({
       kind,
       loading: false,
       items: [...shown.keys()],
+      mixed: kind === 'note' && providers().some(([each]) => each !== 'note'),
       index: 0,
       rect: props.clientRect ?? null,
       select: pick(props),
@@ -200,7 +238,7 @@ export function createReferenceSuggestion({
 
     addProseMirrorPlugins() {
       return [
-        Suggestion<ReferenceItem, ReferenceItem>({
+        Suggestion<FoundReference, FoundReference>({
           editor: this.editor,
           pluginKey: new PluginKey(kind === 'task' ? 'zreTaskSuggestion' : 'zreNoteSuggestion'),
           char,
@@ -210,28 +248,30 @@ export function createReferenceSuggestion({
           debounce: delay,
           allow: ({ editor, state, range }) =>
             editor.isEditable &&
-            Boolean(provider()) &&
+            providers().length > 0 &&
             startsSuggestion(state, range) &&
             chipFits(state, range.from, range.to),
           shouldShow: ({ query }) => referenceQuery(kind, query) !== null,
           items: async ({ query, signal }) => {
             const wanted = referenceQuery(kind, query);
-            const source = provider();
-            if (wanted === null || !source || (fruitless !== null && wordsOn(wanted, fruitless))) {
+            const sources = providers();
+            if (wanted === null || sources.length === 0 || (fruitless !== null && wordsOn(wanted, fruitless))) {
               return [];
             }
-            let found: ReferenceItem[];
-            try {
-              found = readReferenceItems(await source.search(wanted, { signal }));
-            } catch {
-              // A failed search is not an empty one: it is said, and the next letter
-              // asks again. One a newer search aborted has not failed.
-              failed ||= !signal.aborted;
-
+            const answers = await Promise.allSettled(
+              sources.map(async ([of, provider]) =>
+                readReferenceItems(await provider.search(wanted, { signal })).map((item) => ({ ...item, kind: of })),
+              ),
+            );
+            if (signal.aborted) {
+              // A newer search took its place: it has not failed.
               return [];
             }
-            failed &&= signal.aborted;
-            if (found.length === 0 && wanted && !signal.aborted) {
+            const found = shareOut(answers.map((answer) => (answer.status === 'fulfilled' ? answer.value : [])));
+            // A failed search is not an empty one: where nothing shows it is
+            // said, and the next letter asks again.
+            failed = answers.some((answer) => answer.status === 'rejected');
+            if (found.length === 0 && !failed && wanted) {
               fruitless = wanted;
             }
 
@@ -249,7 +289,7 @@ export function createReferenceSuggestion({
               .focus()
               .insertContentAt(
                 { from: range.from, to },
-                [referenceChip(kind, item), { type: 'text', text: ' ' }],
+                [referenceChip(item.kind, item), { type: 'text', text: ' ' }],
                 SAFE_INSERT,
               )
               .run();

@@ -499,6 +499,9 @@ $host: ".zre-host" !default;
   // chip stays "@Name", as above.
   .zre-chip--task,
   .zre-chip--note,
+  .zre-chip--event,
+  .zre-chip--project,
+  .zre-chip--drawing,
   .zre-chip--date {
     display: inline-flex;
     align-items: center;

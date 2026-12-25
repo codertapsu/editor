@@ -1,3 +1,4 @@
+import { REFERENCE_KINDS } from '@codertapsu/editor-core';
 import { type AnyExtension, Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
@@ -6,7 +7,6 @@ import type { EditorNotice } from '../models/editor-notice.model.js';
 import type { EditorTranslate } from '../rich-editor-i18n.js';
 
 import { chipFits } from './chip-fits.js';
-import { REFERENCE_KINDS } from './chip-view.js';
 import type { chipPastedLink } from './link-chips.js';
 import { trackChanges } from './track-changes.js';
 

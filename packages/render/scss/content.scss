@@ -169,6 +169,21 @@ $scope: ".zdoc-view" !default;
     mask-image: icon-masks.$event;
   }
 
+  .zdoc-icon--event-note {
+    -webkit-mask-image: icon-masks.$event-note;
+    mask-image: icon-masks.$event-note;
+  }
+
+  .zdoc-icon--folder {
+    -webkit-mask-image: icon-masks.$folder;
+    mask-image: icon-masks.$folder;
+  }
+
+  .zdoc-icon--draw {
+    -webkit-mask-image: icon-masks.$draw;
+    mask-image: icon-masks.$draw;
+  }
+
   // Forced colors (Windows High Contrast) would paint an icon's background
   // in the page's color: each takes the color the font's glyph was forced
   // to instead, the text's, a button's or a link's.
@@ -268,6 +283,9 @@ $scope: ".zdoc-view" !default;
   // stays "@Name", as above.
   .zdoc-mention--task,
   .zdoc-mention--note,
+  .zdoc-mention--event,
+  .zdoc-mention--project,
+  .zdoc-mention--drawing,
   .zdoc-mention--date {
     display: inline-flex;
     align-items: center;

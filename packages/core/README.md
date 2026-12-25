@@ -157,7 +157,7 @@ document wherever Markdown can say it.
 - **Chips on the way out.** `docToMarkdown` writes each chip as a link to `kind:id`, which reads
   back as the chip. For Markdown that leaves the app (a copy, a file), where such a link leads
   nowhere, `docToMarkdown(value, { chips: 'text' })` writes what a reader sees instead, as
-  `chipAsText` says it: a person as `@` and the name, a task or a note as its title, a day as its
+  `chipAsText` says it: a person as `@` and the name, a task, a note, an event, a project or a drawing as its title, a day as its
   label, or its day when it has none, and a chip with no label as its id. That text is escaped as
   any text is.
 - **Line ends.** A line end inside a paragraph reads as a space, as CommonMark has it.
@@ -211,7 +211,7 @@ sees.
 - `chipAsText(attrs)` says a chip as text, the one way every reader says it: `docToText`, Markdown
   written with `chips: 'text'` (and a chip that `'link'` cannot write as a link), the read view's
   plain text, an editor's `getText()` and plain-text copy, and the words a repair keeps of a chip it
-  cannot keep. A person (`kind: 'user'`, or no kind) is `@` and the name, a task or a note its title
+  cannot keep. A person (`kind: 'user'`, or no kind) is `@` and the name, a task, a note, an event, a project or a drawing its title
   alone, a day its label, else the day itself, and a kind an app has of its own `@` and its label,
   as the editor draws it. With no label, a chip says its id instead (`@` and the id for a person or
   a kind of the app's own), a date chip whose id is no day says nothing, and a label's runs of

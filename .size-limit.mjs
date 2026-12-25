@@ -120,7 +120,9 @@ export default [
   // With the read view's own code, which an app that draws one has already.
   entry('@codertapsu/editor-render/print', 'packages/render/dist/esm/print.js', '6.6 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
-  stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.4 kB'),
+  // Printing, and the icons of the chips for events, projects and drawings, take it to 7.63 kB: what it measures
+  // plus about 0.25 kB.
+  stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '7.9 kB'),
   // The counts and find and replace, together, take the first load past 68 kB, to 68.29 kB: raised by
   // the second of them to land, find and replace, to what it measures with both plus about 1 kB. What
   // must answer a paste or a drop of files at once, and hold their place while what sends them loads,
@@ -130,8 +132,9 @@ export default [
   // words of it the first load says. With the to-do actions' buttons already in, that takes it to
   // 71.10 kB: raised by AI help to what it measures plus about 1 kB. The order of the names "@" lists,
   // and who each is, take it to 72.24 kB: raised likewise. A sound file's player and what offers a voice
-  // note take it to 73.15 kB: raised likewise.
-  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '74.2 kB', { entry: ['index'] }),
+  // note take it to 73.15 kB: raised likewise. The words and icons of the chips for events, projects and
+  // drawings, which "+" and "/" offer, take it to 75 kB: raised likewise.
+  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '76 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
   // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
@@ -142,8 +145,9 @@ export default [
   // 201.9 kB. The calendar of the day sheet, with an iPhone's keyboard, takes it to 202.5 kB: raised to
   // 203.5 kB. What takes the place out of a film and a GIF takes it to 204.79 kB: raised to 205.8 kB.
   // Voice notes, with the player a sound file has, take it to 208.27 kB: raised to 209.3 kB. The grip
-  // that drags blocks takes it to 211.95 kB: raised to 212.8 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '212.8 kB'),
+  // that drags blocks takes it to 211.95 kB: raised to 212.8 kB. Printing, and the chips for events, projects
+  // and drawings, take it to 213.14 kB: raised to 214.2 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '214.2 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(

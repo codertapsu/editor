@@ -11,6 +11,7 @@ import { insertContents } from '../editor/contents.js';
 import { insertDetails } from '../editor/details.js';
 import { insertDivider } from '../editor/divider.js';
 import { insertMentionTrigger } from '../editor/mention-suggestion.js';
+import { referenceWords } from '../editor/reference-words.js';
 import { insertSteps } from '../editor/steps.js';
 import { insertTabs } from '../editor/tabs.js';
 import type { ReferenceKind } from '../models/reference-kind.model.js';
@@ -21,7 +22,7 @@ import { type TableSize, TableSizePicker } from './table-size-picker.js';
 
 /**
  * What a "+" item does: run an editor command, open a file picker, ask a
- * table's size, ask for a link to embed, search for a task or a note to link,
+ * table's size, ask for a link to embed, search for something to link (a task, a note),
  * choose a day, record a voice note, or list the host's templates.
  */
 export type InsertAction =
@@ -33,10 +34,10 @@ export type InsertAction =
   | { kind: 'voice' }
   | { kind: 'templates' };
 
-/** A chip to put in: a task or a note found by a search, or a day from the date sheet. */
+/** A chip to put in: a task, a note or what else the host lends, found by a search, or a day from the date sheet. */
 export type ReferenceEntry = { kind: 'reference'; reference: ReferenceKind } | { kind: 'date' };
 
-/** The chips "+" and "/" offer: tasks and notes where the host lends their provider, and days where "@" is. */
+/** The chips "+" and "/" offer: each kind whose provider the host lends, and days where "@" is. */
 export interface ReferenceOffer {
   kinds: readonly ReferenceKind[];
   dates: boolean;
@@ -233,24 +234,10 @@ export function insertItems(
   const mention = items.findIndex((item) => item.id === 'mention');
   const listed: InsertItem[] = items.map((item) => ({ ...item, schema: 1 }));
   listed.splice(mention < 0 ? listed.length : mention, 0, ...newer);
-  // Chips last, after mentioning someone: what links a task or a note, or a day.
-  if (references.kinds.includes('task')) {
-    listed.push({
-      id: 'task',
-      label: t('rich-editor.reference-task', 'Link a task'),
-      hint: t('rich-editor.reference-task-hint', 'Searches the tasks, to link one'),
-      schema: 1,
-      action: { kind: 'reference', reference: 'task' },
-    });
-  }
-  if (references.kinds.includes('note')) {
-    listed.push({
-      id: 'note',
-      label: t('rich-editor.reference-note', 'Link a note'),
-      hint: t('rich-editor.reference-note-hint', 'Searches the notes, to link one'),
-      schema: 1,
-      action: { kind: 'reference', reference: 'note' },
-    });
+  // Chips last, after mentioning someone: what links a task, a note or what else the host lends, or a day.
+  for (const kind of references.kinds) {
+    const { link, hint } = referenceWords(kind, t);
+    listed.push({ id: kind, label: link, hint, schema: 1, action: { kind: 'reference', reference: kind } });
   }
   if (references.dates) {
     listed.push({

@@ -6,6 +6,7 @@ import {
   embedFrame,
   IMAGE_FITS,
   imageRadius,
+  isReferenceKind,
   lowerDoc,
   MAX_INDENT,
   mediaAlign,
@@ -196,8 +197,8 @@ function text(node: JSONContent): string {
 /**
  * Where a chip leads, as the page says (RichContentOptions.referenceUrl), if a
  * link may lead there; null for one that leads nowhere. The page is asked for
- * the chips the editor asks a host to open, and for no other: a person's, a
- * task's or a note's, with an id editor-core keeps whole. An id may still be
+ * the chips the editor asks a host to open, and for no other: a person's, or
+ * one of REFERENCE_KINDS, with an id editor-core keeps whole. An id may still be
  * one the page throws for (encodeURIComponent does, on half a surrogate
  * pair): that chip leads nowhere, and the document around it is drawn.
  */
@@ -207,7 +208,7 @@ function referenceHref(node: JSONContent, { options }: Draw): string | null {
   if (typeof id !== 'string' || id === '' || id.length > 128) {
     return null;
   }
-  if (kind !== 'user' && kind !== 'task' && kind !== 'note') {
+  if (kind !== 'user' && !isReferenceKind(kind)) {
     return null;
   }
 
@@ -220,8 +221,8 @@ function referenceHref(node: JSONContent, { options }: Draw): string | null {
 
 /**
  * A mention, drawn by its kind as the editor draws it, in classes a sanitizer
- * keeps: a task's, a note's or a day's chip as its icon and its stored label
- * (`zdoc-mention zdoc-mention--task`); a person, and a kind the read view does
+ * keeps: one of REFERENCE_KINDS (a task, a note, an event…) or a day as its
+ * icon and its stored label (`zdoc-mention zdoc-mention--task`); a person, and a kind the read view does
  * not know, as "@Name". A link where the page says where it leads. The label
  * is the one stored with the chip: what a host's resolve says of a task or a
  * note now, and whether a day has passed, the editor draws, and the read view

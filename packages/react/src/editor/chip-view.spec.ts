@@ -2,6 +2,7 @@ import { createSchemaExtensions } from '@codertapsu/editor-core';
 import { Editor, type JSONContent } from '@tiptap/core';
 import type { Mock } from 'vitest';
 
+import type { ReferenceKind } from '../models/reference-kind.model.js';
 import type { ReferenceProvider } from '../models/reference-provider.model.js';
 import type { ReferenceState } from '../models/reference-state.model.js';
 
@@ -105,7 +106,7 @@ describe('chips in the editor', () => {
   let clock: Date;
   let locale: string;
   let words: typeof WORDS;
-  let providers: Partial<Record<'task' | 'note', ReferenceProvider>>;
+  let providers: Partial<Record<ReferenceKind, ReferenceProvider>>;
   let pressed: Mock<() => void>;
   let opened: Mock<(reference: { kind: string; id: string }) => void>;
   let canOpen: boolean;

@@ -1,4 +1,4 @@
-import { linkHref } from '@codertapsu/editor-core';
+import { linkHref, REFERENCE_KINDS } from '@codertapsu/editor-core';
 import { type Editor, type EditorEvents, getMarkRange, type Range } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -10,9 +10,9 @@ import type { ReferenceState } from '../models/reference-state.model.js';
 
 import { afterComposition } from './after-composition.js';
 import { chipFits } from './chip-fits.js';
-import { REFERENCE_KINDS } from './chip-view.js';
 import type { PastedLinksOptions } from './pasted-links.js';
 import { awaitReference, freshReference } from './reference-states.js';
+import { referenceWords } from './reference-words.js';
 import type { TrackedChanges } from './track-changes.js';
 import { closeUndoStep } from './undo-step.js';
 import { undoState } from './y-keys.js';
@@ -50,8 +50,8 @@ export interface PastedLink extends PastedReference {
 
 /**
  * What `pasted` points at, if it is one web address alone (spaces around it
- * aside) that the first provider with a resolve and a parseUrl knows: a
- * task's before a note's. Null for anything else: more words, a chip or a
+ * aside) that the first provider with a resolve and a parseUrl knows, in the
+ * order of REFERENCE_KINDS. Null for anything else: more words, a chip or a
  * picture with it (each reads as U+FFFC, which no address holds), an email
  * address, a parseUrl that throws or answers nothing.
  */
@@ -165,10 +165,7 @@ function offerUndo(
   followed.set(editor, stop);
   const t = translate();
   notify({
-    text:
-      kind === 'task'
-        ? t('rich-editor.pasted-task', 'Pasted as a task')
-        : t('rich-editor.pasted-note', 'Pasted as a note'),
+    text: referenceWords(kind, t).pasted,
     undo: false,
     action: {
       label: t('rich-editor.undo', 'Undo'),

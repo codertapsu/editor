@@ -1,9 +1,9 @@
-import { EDITOR_PROFILES, type EditorProfile } from '@codertapsu/editor-core';
+import { EDITOR_PROFILES, type EditorProfile, isReferenceKind, REFERENCE_KINDS } from '@codertapsu/editor-core';
 import type { Editor } from '@tiptap/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ChipFlows, ChipFlowsOptions } from './chip-flows.js';
-import { chipIcon, chipText, isReferenceKind, knownState, opensChip, REFERENCE_KINDS } from './editor/chip-view.js';
+import { chipIcon, chipText, knownState, opensChip } from './editor/chip-view.js';
 import { giveUpPlace } from './editor/insert-place.js';
 import type { ChipActions } from './mobile/chip-row.js';
 import type { ReferenceEntry, ReferenceOffer } from './mobile/insert-sheet.js';

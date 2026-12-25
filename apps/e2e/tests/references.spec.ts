@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { documentEditor, expect, newLineAfter, test } from './support';
 
-// The playground lends the editor made-up tasks and notes (apps/playground/src/host.ts): its search
+// The playground lends the editor made-up tasks, notes, events, projects and drawings (apps/playground/src/host.ts): its search
 // answers after 150 ms and its resolve after 400 ms, and a chip's Open says in a notice what an app
 // would open.
 
@@ -127,14 +127,29 @@ test('a task the reader cannot see reads "No access", and keeps the label it was
   await expect(page.getByTestId('stored-value')).not.toContainText('No access');
 });
 
-test('"[[" lists notes', async ({ page, press }) => {
+test('"[[" lists notes, events, projects and drawings together, each under its icon', async ({ page, press }) => {
   await newLineAfter(lastHeading(page), press);
-  await page.keyboard.type('Read [[check');
-  const notes = page.getByRole('listbox', { name: 'Link a note' });
-  await press(notes.getByRole('option', { name: /Launch checklist/ }));
-  await expect(notes).toBeHidden();
-  await expect(chips(page, 'note')).toHaveText('Launch checklist');
-  await expect(page.getByTestId('read-view').locator('.zdoc-mention--note')).toHaveText('Launch checklist');
+  await page.keyboard.type('Read [[launch');
+  const found = page.getByRole('listbox', { name: 'Link something' });
+  await expect(found.getByRole('option')).toHaveText([
+    /Launch checklist/,
+    /Launch party.*Fri 19 Mar, 18:00/,
+    /Website launch/,
+    /Launch day plan/,
+  ]);
+  const icons = found.locator('[data-icon]').evaluateAll((all) => all.map((each) => each.getAttribute('data-icon')));
+  expect(await icons).toEqual(['description', 'event_note', 'folder', 'draw']);
+  await press(found.getByRole('option', { name: /Launch party/ }));
+  await expect(found).toBeHidden();
+  await expect(chips(page, 'event')).toHaveText('Launch party');
+  const read = page.getByTestId('read-view').locator('.zdoc-mention--event');
+  await expect(read).toHaveText('Launch party');
+  // Its icon is drawn, not only named.
+  expect(
+    await read
+      .locator('.zdoc-icon')
+      .evaluate((each) => getComputedStyle(each).maskImage || getComputedStyle(each).webkitMaskImage),
+  ).toContain('data:image/svg+xml');
 });
 
 test('"@" with a number lists the day; it shows as it reads today and stores its date', async ({ page, press }) => {
@@ -232,6 +247,26 @@ test('"Link a note" in "+" puts a chip where the caret was', async ({ page, pres
   await press(sheet.getByRole('button', { name: /Ghi chú họp tuần/ }));
   await expect(sheet).toBeHidden();
   await expect(lineWith(page, 'note')).toHaveText('Notes: Ghi chú họp tuần');
+});
+
+test('"Link a project" in "+" finds one, and its address pasted alone becomes its chip', async ({ page, press }) => {
+  await newLineAfter(lastHeading(page), press);
+  await press(page.getByRole('button', { name: 'Insert', exact: true }));
+  await press(
+    page
+      .getByRole('dialog', { name: 'Insert' })
+      .getByRole('button', { name: 'Link a project Searches the projects, to link one' }),
+  );
+  const sheet = page.getByRole('dialog', { name: 'Link a project' });
+  await sheet.getByRole('searchbox', { name: 'Search projects' }).fill('office');
+  await press(sheet.getByRole('button', { name: /Office move/ }));
+  await expect(sheet).toBeHidden();
+  await expect(chips(page, 'project')).toHaveText('Office move');
+
+  await documentEditor(page).focus();
+  await paste(page, 'https://example.com/drawings/501');
+  await expect(notice(page)).toHaveText('Pasted as a drawing');
+  await expect(chips(page, 'drawing')).toHaveText('Launch day plan');
 });
 
 test('"/" offers the same entries, and the chip takes the place of what was typed', async ({ page, press, phone }) => {

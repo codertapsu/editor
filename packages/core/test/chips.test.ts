@@ -10,6 +10,8 @@ import {
   docTodos,
   docToText,
   getEditorSchema,
+  isReferenceKind,
+  REFERENCE_KINDS,
   toValidDoc,
 } from '../src/index.js';
 
@@ -43,9 +45,14 @@ describe('chipAsText', () => {
     expect(chipAsText({ kind: null, id: 'u-1', label: 'Ann' })).toBe('@Ann');
   });
 
-  it('says a task or a note as its title alone', () => {
-    expect(chipAsText({ kind: 'task', id: 't-1', label: 'Fix the build' })).toBe('Fix the build');
-    expect(chipAsText({ kind: 'note', id: 'n-1', label: 'Minutes' })).toBe('Minutes');
+  it('says a task, a note and what else an app has for a chip to link as its title alone', () => {
+    expect(REFERENCE_KINDS).toEqual(['task', 'note', 'event', 'project', 'drawing']);
+    for (const kind of REFERENCE_KINDS) {
+      expect(chipAsText({ kind, id: 'x-1', label: 'Fix the build' })).toBe('Fix the build');
+      expect(chipAsText({ kind, id: 'x-1' })).toBe('x-1');
+    }
+    // A kind comes from the document: a word an object has of its own is none of them.
+    expect(['user', 'date', 'team', 'constructor', '', null, 7].filter(isReferenceKind)).toEqual([]);
   });
 
   it('says a day as its label, else the day itself', () => {

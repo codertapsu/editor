@@ -548,6 +548,26 @@ describe('chips in the editor: their row, and the entries in "+" and "/"', () =>
     expect(insertIds().filter((id) => id === 'task' || id === 'note' || id === 'date')).toEqual(['date']);
   });
 
+  it('asks for tasks after "#", and for everything else a host lends after "[["', async () => {
+    const lent = { task: fakeProvider(TASKS), note: fakeProvider(NOTES), event: fakeProvider(NOTES) };
+    const editor = await mount([p()], {
+      references: { task: lent.task.provider, note: lent.note.provider, event: lent.event.provider },
+    });
+    editor.commands.focus();
+    editor.commands.insertContent('[[k');
+    await until(() => lent.note.searched.length > 0);
+    expect([lent.task, lent.note, lent.event].map(({ searched }) => searched.at(-1)?.query)).toEqual([
+      undefined,
+      'k',
+      'k',
+    ]);
+
+    editor.commands.setContent({ type: 'doc', content: [p()] });
+    editor.commands.insertContent('#k');
+    await until(() => lent.task.searched.length > 0);
+    expect(lent.note.searched).toHaveLength(1);
+  });
+
   it('offers no chip where none can go: code, a section’s title', async () => {
     const tasks = fakeProvider(TASKS);
     const editor = await mount(
