@@ -14,7 +14,7 @@ import { compile } from 'sass';
 const LOAD_PATHS = [join(__dirname, '../node_modules')];
 const css = (file: string) => compile(join(__dirname, file), { loadPaths: LOAD_PATHS, style: 'expanded' }).css;
 
-const OWN = /^--(zre|zdoc)-|^--(kb-inset|sheet-room|sheet-shift-end|sheet-shift-center)$/;
+const OWN = /^--(zre|zdoc)-|^--(kb-inset|sheet-room|sheet-visible|sheet-shift-end|sheet-shift-center)$/;
 
 /** Each custom property a stylesheet reads, and whether it gives a default there. */
 function reads(stylesheet: string): { name: string; fallback: boolean }[] {

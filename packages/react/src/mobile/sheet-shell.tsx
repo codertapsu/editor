@@ -13,8 +13,10 @@ interface SheetShellProps {
   /** Where the sheet goes: the dialog the editor sits in, so it stays inside it, else <body>. */
   container: HTMLElement;
   /**
-   * The sheet holds a field, so it rides the keyboard as the link sheet does.
-   * Any other sheet opens with the keyboard down, in its place.
+   * The sheet holds a field, in any of its views, so it rides the keyboard as
+   * the link sheet does: whatever its size, all of it stays in what the
+   * keyboard leaves visible. Any other sheet opens with the keyboard down, in
+   * its place.
    */
   keyboard?: boolean;
   /**

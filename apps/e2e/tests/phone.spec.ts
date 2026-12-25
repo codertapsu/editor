@@ -1,4 +1,4 @@
-import { documentEditor, expect, test } from './support';
+import { documentEditor, edges, expect, putKeyboard, test } from './support';
 
 test.beforeEach(async ({ page, phone }) => {
   test.skip(!phone, 'how the editor works on a phone');
@@ -51,12 +51,6 @@ test('the Insert sheet opens over the page and closes back to the editor', async
 });
 
 test('a sheet over the keyboard stands on it, and stays below the status bar', async ({ page, press }) => {
-  // No browser here draws a keyboard. An iPhone's covers the page, which keeps its height: only the visual viewport
-  // says so.
-  await page.evaluate(() => {
-    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
-    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
-  });
   const keyboard = 300;
   const screen = page.viewportSize()?.height ?? 0;
 
@@ -65,18 +59,27 @@ test('a sheet over the keyboard stands on it, and stays below the status bar', a
   await press(page.getByRole('button', { name: /^Language:/ }));
   const panel = page.getByRole('dialog', { name: 'Code language' }).locator('.zre-sheet__panel');
   await expect(panel).toBeVisible();
-  await page.evaluate((height) => {
-    Object.assign(window.visualViewport ?? {}, { height });
-    window.visualViewport?.dispatchEvent(new Event('resize'));
-  }, screen - keyboard);
+  await putKeyboard(page, keyboard);
 
   // Its list is longer than the screen, so the panel takes all there is, less a margin of 16px.
-  const edges = async (): Promise<number[]> => {
-    const box = await panel.boundingBox();
-    return box ? [Math.round(box.y), Math.round(box.y + box.height)] : [];
-  };
-  await expect.poll(edges).toEqual([16, screen - keyboard]);
+  await expect.poll(() => edges(panel)).toEqual([16, screen - keyboard]);
   // The app's page is drawn under a status bar.
   await page.addStyleTag({ content: ':root { --ze-safe-area-top: 59px; }' });
-  await expect.poll(edges).toEqual([59 + 16, screen - keyboard]);
+  await expect.poll(() => edges(panel)).toEqual([59 + 16, screen - keyboard]);
+});
+
+test('a sheet over the whole screen ends at the keyboard, and its header stays', async ({ page, press }) => {
+  const screen = page.viewportSize()?.height ?? 0;
+  await press(documentEditor(page).locator('p').first());
+  await press(page.getByRole('button', { name: 'More options', exact: true }));
+  await press(page.getByRole('dialog', { name: 'More options' }).getByRole('button', { name: 'Version history' }));
+  const history = page.getByRole('dialog', { name: 'Version history' });
+  await press(history.getByRole('button', { name: 'Save this version' }));
+  await expect(history.getByRole('textbox', { name: 'Name (optional)' })).toBeFocused();
+  await expect.poll(() => edges(history.locator('.zre-sheet__panel'))).toEqual([0, screen]);
+
+  await putKeyboard(page, 300);
+  await expect.poll(() => edges(history.locator('.zre-sheet__panel'))).toEqual([0, screen - 300]);
+  await putKeyboard(page, 0);
+  await expect.poll(() => edges(history.locator('.zre-sheet__panel'))).toEqual([0, screen]);
 });

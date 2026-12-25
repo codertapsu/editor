@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -108,6 +111,23 @@ describe('SheetShell', () => {
 
     render({ keyboard: true });
     expect(dialog()?.className).toBe('zre-sheet zre-sheet--keyboard');
+  });
+
+  it('is asked to by each sheet that holds a field', () => {
+    const files = [__dirname, join(__dirname, '../desktop')].flatMap((folder) =>
+      readdirSync(folder)
+        .filter((name) => name.endsWith('.tsx'))
+        .map((name) => ({ name, source: readFileSync(join(folder, name), 'utf8') })),
+    );
+    const sheets = files.flatMap(({ name, source }) => {
+      const frame = /<SheetShell\s(.*?)translate=\{t\}>/s.exec(source)?.[1];
+      const field = /<(input|textarea|RichEditor|CommentsList|TemplateNameForm)\s/.test(source);
+
+      return frame && field ? [{ name, keyboard: /\bkeyboard\s/.test(frame) }] : [];
+    });
+
+    expect(sheets.filter(({ keyboard }) => !keyboard)).toEqual([]);
+    expect(sheets.map(({ name }) => name)).toEqual(expect.arrayContaining(['comments-sheet.tsx', 'history-sheet.tsx']));
   });
 
   it('takes more room only when asked to: a large dialog, or the whole screen', () => {

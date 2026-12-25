@@ -44,10 +44,24 @@ describe("the editor's room for an iPhone's home indicator", () => {
     );
   });
 
-  it('keeps a sheet over the keyboard below the status bar by the same inset, however long its list', () => {
-    expect(body('.zre-sheet--keyboard .zre-sheet__panel')).toContain(
-      'max-height: min(70vh, var(--sheet-room, 100%) - var(--ze-safe-area-top, env(safe-area-inset-top, 0px)));',
-    );
+  it.each([
+    ['', 'max-height: min(70vh, '],
+    ['.zre-sheet--tall', 'max-height: min(90vh, '],
+    ['.zre-sheet--large', 'height: min(80vh, 100% - 32px, '],
+  ])(
+    'keeps a sheet over the keyboard below the status bar by the same inset, however long its list: %s',
+    (size, limit) => {
+      expect(body(`${size}.zre-sheet--keyboard .zre-sheet__panel`)).toContain(
+        `${limit}var(--sheet-room, 100%) - var(--ze-safe-area-top, env(safe-area-inset-top, 0px)));`,
+      );
+    },
+  );
+
+  it('has a full-screen sheet end at the keyboard, its header still on the screen', () => {
+    const panel = body('.zre-sheet--full.zre-sheet--keyboard .zre-sheet__panel');
+
+    expect(panel).toContain('height: min(100%, var(--sheet-visible, 100%));');
+    expect(panel).toContain('transform: translate3d(0, var(--sheet-shift-end, 0px), 0);');
   });
 
   it('reads the inset nowhere else from env() alone', () => {

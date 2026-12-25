@@ -475,6 +475,7 @@ export function HistorySheet({
       title={t('rich-editor.history-title', 'Version history')}
       container={container}
       size={fullScreen ? 'full' : 'large'}
+      keyboard
       onBack={view.kind === 'list' ? undefined : back}
       actions={
         view.kind === 'list' && canSave ? (

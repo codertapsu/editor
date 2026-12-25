@@ -174,6 +174,38 @@ const SHEET_MARGIN = 8;
 /** What a centred panel needs at least: below this, it centres in the whole visible area instead. */
 const MIN_CENTRED_ROOM = 240;
 
+/** What the keyboard writes in, */
+const FIELD = 'input, textarea, [contenteditable="true"]';
+/** and the part of a sheet that holds it with its buttons. */
+const WITH_BUTTONS = 'form, .zre-comments__composer';
+
+/**
+ * Brings what is written in back in sight, in a sheet that got shorter: a
+ * browser scrolls to a field as it takes the focus, before the keyboard is
+ * there. Its buttons too, as far as there is room. Only the list it is in
+ * scrolls, never the page.
+ */
+function keepFieldInSight(sheet: HTMLElement): void {
+  const field = sheet.ownerDocument.activeElement;
+  if (!field?.matches(FIELD) || !sheet.contains(field)) {
+    return;
+  }
+  let list = field.parentElement;
+  while (list && list !== sheet && !/auto|scroll/.test(getComputedStyle(list).overflowY)) {
+    list = list.parentElement;
+  }
+  if (!list || list === sheet) {
+    return;
+  }
+  const room = list.getBoundingClientRect();
+  const { top, height } = field.getBoundingClientRect();
+  const past = (field.closest(WITH_BUTTONS) ?? field).getBoundingClientRect().bottom - room.bottom;
+  if (past > 0) {
+    // One higher than the list shows its end, where the caret is as it opens.
+    list.scrollTop += height > room.height ? past : Math.min(past, top - room.top);
+  }
+}
+
 /**
  * A ref callback for a sheet that keeps the keyboard up (the link sheet):
  * from mount to unmount, in the same frame as each viewport change, the
@@ -183,18 +215,23 @@ const MIN_CENTRED_ROOM = 240;
  * a dialog (a bottom sheet, a centred dialog) is bounded by it, since the
  * dialog's transform makes it the containing block. That box may be shorter
  * than the panel, or sit wholly behind the keyboard, so its 100% is no guide.
- * - `--sheet-room`: the height visible above the keyboard, less a margin;
+ * - `--sheet-visible`: the height visible above the keyboard, all of which a
+ *   full-screen sheet takes;
+ * - `--sheet-room`: the same, less a margin;
  * - `--sheet-shift-end`: the move (≤ 0) that puts a panel standing on the
  *   box's bottom onto the keyboard instead;
  * - `--sheet-shift-center`: the move that centres a panel centred in the
  *   box in what is visible of it (or, when that is too little, of the
  *   screen);
  * - `data-keyboard="open|closed"`.
+ *
+ * What is written in stays in sight as the panel gets shorter.
  */
 export function followVisibleViewport(element: HTMLElement | null): (() => void) | undefined {
   if (!element) {
     return undefined;
   }
+  let before = 0;
 
   return onKeyboardChange(({ open, height, top: visibleTop }) => {
     const box = element.getBoundingClientRect();
@@ -204,10 +241,15 @@ export function followVisibleViewport(element: HTMLElement | null): (() => void)
     const bottom = Math.min(box.bottom, visibleBottom);
     const [centreTop, centreBottom] = bottom - top >= MIN_CENTRED_ROOM ? [top, bottom] : [visibleTop, visibleBottom];
     const shiftCenter = (centreTop + centreBottom) / 2 - (box.top + box.bottom) / 2;
+    element.style.setProperty('--sheet-visible', `${height}px`);
     element.style.setProperty('--sheet-room', `${Math.max(0, height - 2 * SHEET_MARGIN)}px`);
     element.style.setProperty('--sheet-shift-end', `${shiftEnd}px`);
     element.style.setProperty('--sheet-shift-center', `${shiftCenter}px`);
     element.dataset['keyboard'] = open ? 'open' : 'closed';
+    if (height < before) {
+      keepFieldInSight(element);
+    }
+    before = height;
   });
 }
 

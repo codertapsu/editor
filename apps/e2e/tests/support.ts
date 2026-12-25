@@ -79,6 +79,23 @@ export async function selectAllOf(block: Locator): Promise<void> {
   });
 }
 
+/**
+ * Puts a keyboard over the lowest `height` px of the screen, or takes it away with 0: no browser here draws one. An
+ * iPhone's covers the page, which keeps its height, and only the visual viewport says so.
+ */
+export const putKeyboard = (page: Page, height: number): Promise<void> =>
+  page.evaluate((covered) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, 'height', { configurable: true, value: window.innerHeight - covered });
+    viewport.dispatchEvent(new Event('resize'));
+  }, height);
+
+/** Where a part of the page begins and ends on the screen, from its top. */
+export async function edges(target: Locator): Promise<number[]> {
+  const box = await target.boundingBox();
+  return box ? [Math.round(box.y), Math.round(box.y + box.height)] : [];
+}
+
 /** The text of `element` as its writer sees it, without other people's carets and their names. */
 export const ownText = (element: Locator): Promise<string | null> =>
   element.evaluate((node) => {

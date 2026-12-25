@@ -2798,15 +2798,18 @@ $host: ".zre-host" !default;
 // moves and is sized by the visible area, reaching above the dialog if it
 // must, and the backdrop covers the whole screen. A WebView that shrinks the
 // page for the keyboard leaves nothing to move.
+//
+// It reaches at most to below the status bar: the height the keyboard leaves
+// counts it in, where the page is drawn under it.
+$sheet-room: calc(var(--sheet-room, 100%) - var(--ze-safe-area-top, env(safe-area-inset-top, 0px)));
+
 .zre-sheet--keyboard {
   .zre-sheet__backdrop {
     inset: -100vh -100vw;
   }
 
-  // At most to below the status bar: the height the keyboard leaves counts it
-  // in, where the page is drawn under it.
   .zre-sheet__panel {
-    max-height: min(70vh, calc(var(--sheet-room, 100%) - var(--ze-safe-area-top, env(safe-area-inset-top, 0px))));
+    max-height: min(70vh, $sheet-room);
     transform: translate3d(0, var(--sheet-shift-end, 0px), 0);
   }
 
@@ -2839,6 +2842,10 @@ $host: ".zre-host" !default;
   max-height: min(90vh, 100%);
 }
 
+.zre-sheet--tall.zre-sheet--keyboard .zre-sheet__panel {
+  max-height: min(90vh, $sheet-room);
+}
+
 // A sheet with more room (SheetShell's `size`), for a whole document: its
 // header stays in place, and the sheet scrolls what is under it itself.
 .zre-sheet--large,
@@ -2862,6 +2869,13 @@ $host: ".zre-host" !default;
   border-radius: 8px;
 }
 
+// On a small screen too it is a dialog, in the middle of what the keyboard
+// leaves.
+.zre-sheet--large.zre-sheet--keyboard .zre-sheet__panel {
+  height: min(80vh, calc(100% - 32px), $sheet-room);
+  transform: translate3d(0, var(--sheet-shift-center, 0px), 0);
+}
+
 // The whole screen, as on a phone: clear of the status bar and the notch at
 // the top, as every sheet is of the home indicator at the bottom.
 .zre-sheet--full .zre-sheet__panel {
@@ -2869,6 +2883,23 @@ $host: ".zre-host" !default;
   height: 100%;
   padding-top: calc(8px + var(--ze-safe-area-top, env(safe-area-inset-top, 0px)));
   border-radius: 0;
+}
+
+// Nothing of the page shows, where the keyboard slides away either.
+.zre-sheet--full .zre-sheet__backdrop {
+  background: var(--ze-surface, #ffffff);
+}
+
+// With a field in it, all that the keyboard leaves of the screen, and on the
+// keyboard: as high as the screen and moved up by the keyboard, it would have
+// its header, and the field, past the top.
+.zre-sheet--full.zre-sheet--keyboard {
+  justify-content: flex-end;
+
+  .zre-sheet__panel {
+    height: min(100%, var(--sheet-visible, 100%));
+    transform: translate3d(0, var(--sheet-shift-end, 0px), 0);
+  }
 }
 
 // The picture being cropped, turned or drawn on (PictureSheet): as large as

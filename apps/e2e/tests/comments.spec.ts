@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { caretAtEnd, documentEditor, expect, type Press, test } from './support';
+import { caretAtEnd, documentEditor, edges, expect, type Press, putKeyboard, test } from './support';
 
 // The playground keeps the comments on its document for as long as the page is open (apps/playground/src/comments.ts):
 // two are there from the start, one of them resolved, and its editor and its read view show the same.
@@ -79,6 +79,37 @@ test('selected words are commented on: marked, listed, and in nothing that is st
   await expect(list(page)).toHaveCount(0);
   await expect(marks(page).first()).toHaveClass(/zre-comment--current/);
   await expect.poll(() => seen(marks(page).first())).toBe(true);
+});
+
+test('on a phone, what is being written stays between the header and the keyboard', async ({ page, phone, press }) => {
+  test.skip(!phone, 'a keyboard on the screen');
+  await page.goto('./');
+  const screen = page.viewportSize()?.height ?? 0;
+  await begin(page, press, phone);
+  // The keyboard comes once the field has the focus.
+  await putKeyboard(page, 300);
+  const sheet = page.getByRole('dialog', { name: 'Comments' });
+  const header = sheet.locator('.zre-sheet__header');
+  /** Under the header, and above the keyboard. */
+  const between = async (target: Locator, keyboard: number): Promise<boolean> => {
+    const [[, above = 0], [top = 0, bottom = 0]] = [await edges(header), await edges(target)];
+    return top >= above && bottom <= screen - keyboard;
+  };
+  await expect.poll(() => edges(sheet.locator('.zre-sheet__panel'))).toEqual([0, screen - 300]);
+  await expect.poll(() => between(composer(page), 300)).toBe(true);
+  await expect.poll(() => between(send(page), 300)).toBe(true);
+  await press(list(page).getByRole('button', { name: 'Cancel' }));
+  await putKeyboard(page, 0);
+
+  // An answer at the end of the list, where the keyboard is about to be.
+  await press(list(page).getByRole('button', { name: 'Resolved (1)' }));
+  await press(list(page).getByRole('button', { name: 'Reply' }).last());
+  await expect(composer(page)).toBeFocused();
+  const low = screen - 380;
+  expect(await between(send(page), low)).toBe(false);
+  await putKeyboard(page, low);
+  await expect.poll(() => between(composer(page), low)).toBe(true);
+  await expect.poll(() => between(send(page), low)).toBe(true);
 });
 
 test('an answer opens a resolved thread again, and a comment is deleted once that was asked about', async ({

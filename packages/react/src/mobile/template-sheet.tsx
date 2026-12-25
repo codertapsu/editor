@@ -476,6 +476,7 @@ export function TemplateSheet({
       title={t('rich-editor.template-title', 'Templates')}
       container={container}
       size={fullScreen ? 'full' : 'large'}
+      keyboard
       onBack={
         picked
           ? () => {

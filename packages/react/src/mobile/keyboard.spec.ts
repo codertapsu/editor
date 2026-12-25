@@ -135,6 +135,7 @@ describe('keyboard follower', () => {
       return sheet;
     };
     const placed = (sheet: HTMLElement) => ({
+      visible: sheet.style.getPropertyValue('--sheet-visible'),
       room: sheet.style.getPropertyValue('--sheet-room'),
       end: sheet.style.getPropertyValue('--sheet-shift-end'),
       center: sheet.style.getPropertyValue('--sheet-shift-center'),
@@ -146,7 +147,7 @@ describe('keyboard follower', () => {
       const sheet = sheetIn(0, 800);
       keyboard.followVisibleViewport(sheet);
 
-      expect(placed(sheet)).toEqual({ room: '784px', end: '0px', center: '0px', keyboard: 'closed' });
+      expect(placed(sheet)).toEqual({ visible: '800px', room: '784px', end: '0px', center: '0px', keyboard: 'closed' });
     });
 
     it('stands the panel on the keyboard, sized by what is visible: on the page', async () => {
@@ -157,7 +158,13 @@ describe('keyboard follower', () => {
       viewport.height = 500;
       viewport.dispatchEvent(new Event('resize'));
 
-      expect(placed(sheet)).toEqual({ room: '484px', end: '-300px', center: '-150px', keyboard: 'open' });
+      expect(placed(sheet)).toEqual({
+        visible: '500px',
+        room: '484px',
+        end: '-300px',
+        center: '-150px',
+        keyboard: 'open',
+      });
     });
 
     it('in a bottom sheet shorter than the panel, partly behind the keyboard, goes by the visible area, not the box', async () => {
@@ -171,7 +178,7 @@ describe('keyboard follower', () => {
 
       // Room for the whole panel above the keyboard, reaching above the sheet;
       // what is left visible of the box is too little to centre in.
-      expect(placed(sheet)).toEqual({ room: '484px', end: '-300px', center: '-390px', keyboard: 'open' });
+      expect(placed(sheet)).toMatchObject({ room: '484px', end: '-300px', center: '-390px', keyboard: 'open' });
     });
 
     it('centres a panel in what is visible of a centred dialog, and counts a panned viewport', async () => {
@@ -184,7 +191,81 @@ describe('keyboard follower', () => {
       viewport.dispatchEvent(new Event('scroll'));
 
       // Visible: 50–500; of the dialog, 150–500 (centre 325, its own 400).
-      expect(placed(sheet)).toEqual({ room: '434px', end: '-150px', center: '-75px', keyboard: 'open' });
+      expect(placed(sheet)).toMatchObject({ room: '434px', end: '-150px', center: '-75px', keyboard: 'open' });
+    });
+
+    describe('as it gets shorter', () => {
+      /** A sheet of 800px whose list ends where the keyboard begins, with a field at `top` that ends at `end`, its buttons 60px on. */
+      const written = async (top: number, end: number, tag = 'input') => {
+        const { viewport, keyboard } = await setup(800);
+        const sheet = document.body.appendChild(document.createElement('div'));
+        sheet.innerHTML = `<div class="list" style="overflow-y: auto"><form><${tag} tabindex="0"></${tag}><button></button></form></div>`;
+        const [list, form, field] = ['.list', 'form', tag].map((each) => sheet.querySelector<HTMLElement>(each)!);
+        const box = (from: number, to: number) => new DOMRect(0, from, 390, to - from);
+        sheet.getBoundingClientRect = () => box(0, 800);
+        list!.getBoundingClientRect = () => box(60, viewport.height);
+        form!.getBoundingClientRect = () => box(top - 30 - list!.scrollTop, end + 60 - list!.scrollTop);
+        field!.getBoundingClientRect = () => box(top - list!.scrollTop, end - list!.scrollTop);
+        keyboard.followVisibleViewport(sheet);
+        const cover = (height: number) => {
+          viewport.height = 800 - height;
+          viewport.dispatchEvent(new Event('resize'));
+          return list!.scrollTop;
+        };
+
+        return { list: list!, field: field!, cover };
+      };
+      afterEach(() => document.body.replaceChildren());
+
+      it('keeps what is written in, and its buttons, in sight', async () => {
+        const { field, cover } = await written(600, 644);
+        // Nobody writes yet: the list stays where it is.
+        expect(cover(300)).toBe(0);
+        cover(0);
+
+        field.focus();
+        // The buttons end at 704, the list now at 500.
+        expect(cover(300)).toBe(204);
+        // Down again, and nothing has to move.
+        expect(cover(0)).toBe(204);
+      });
+
+      it('brings nobody back who scrolled away, as the keyboard goes', async () => {
+        const { list, field, cover } = await written(600, 644);
+        field.focus();
+        cover(300);
+        list.scrollTop = 0;
+
+        // The field, let alone its buttons, is still behind the keyboard.
+        expect(cover(200)).toBe(0);
+      });
+
+      it('shows the field rather than its buttons where there is no room for both', async () => {
+        const { field, cover } = await written(600, 644);
+        field.focus();
+
+        // The list is 90px high: the field comes to its top.
+        expect(cover(650)).toBe(540);
+      });
+
+      it('shows the end of one higher than the list, where its caret is', async () => {
+        const { field, cover } = await written(100, 700, 'textarea');
+        field.focus();
+
+        expect(cover(300)).toBe(260);
+      });
+
+      it('leaves a field in sight, and what is no field, where they are', async () => {
+        const near = await written(100, 144);
+        near.field.focus();
+        expect(near.cover(300)).toBe(0);
+        document.body.replaceChildren();
+
+        const picker = await written(100, 700, 'section');
+        picker.field.focus();
+        expect(document.activeElement).toBe(picker.field);
+        expect(picker.cover(300)).toBe(0);
+      });
     });
   });
 
