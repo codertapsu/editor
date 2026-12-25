@@ -483,8 +483,8 @@ paste asks for it again.
 
 ## Link cards
 
-An address alone on its line shows a card under it, with the page's title, its site, a few words of it and
-its picture, once the host's `linkPreview` has said what they are:
+An address alone on its line shows a card under it, with the page's title, the address's own host and the name
+its site goes by, a few words of it and its picture, once the host's `linkPreview` has said what they are:
 
 ```ts
 linkPreview: async (url, { signal }) => {
@@ -496,6 +496,9 @@ linkPreview: async (url, { signal }) => {
 - **A card or a link.** The writer chooses by how they write it: the address itself, alone on its line, is a
   card; given words of its own, or in a sentence, a list or a table, it is a link. There is no setting to
   keep, and nothing of the card is stored: the document holds the link, and an app without this shows that.
+- **Where it leads.** All of a card but one thing is what the page says of itself, and a page may call itself
+  anything. So the host in the address is always on it, whole and before the site's name; of a very long one its
+  end, which says whose it is.
 - **What is asked.** Each address once for the page, editors and read views together, four at a time, and
   0.8 seconds after the last change. `null` leaves the link a link; a rejection does too, and it is asked
   again a minute later at the earliest.

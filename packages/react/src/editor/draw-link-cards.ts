@@ -1,5 +1,5 @@
 import type { LinkPreviews } from '@codertapsu/editor-render';
-import { awaitPreview, knownPreview, linkAlone, mayPreview, siteOf } from '@codertapsu/editor-render/link-previews';
+import { awaitPreview, knownPreview, linkAlone, mayPreview, siteOnCard } from '@codertapsu/editor-render/link-previews';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
@@ -22,6 +22,11 @@ function fitOf({ naturalWidth, naturalHeight }: HTMLImageElement, height: number
     ? `right ${Math.round((PICTURE.width - width) / 2)}px center / auto 100%`
     : `right center / ${PICTURE.width}px auto`;
 }
+
+/** How many characters the line with the host takes at most: a longer name of the site's is cut, the host never. */
+const SITE_MOST = 48;
+const shortened = (name: string, most: number): string =>
+  name.length > Math.max(8, most) ? `${name.slice(0, Math.max(8, most) - 1).trimEnd()}…` : name;
 
 /** A line that may be a card, from the start of the top-level block it is in or is. */
 interface Spot {
@@ -99,7 +104,10 @@ export function drawLinkCards(view: EditorView, preview: LinkPreviews): LinkCard
     if (!page) {
       return null;
     }
-    const about = [page.siteName ?? siteOf(href), page.description].filter(Boolean).join('\n');
+    const { host, name } = siteOnCard(href, page.siteName);
+    const about = [name ? `${host} · ${shortened(name, SITE_MOST - host.length)}` : host, page.description]
+      .filter(Boolean)
+      .join('\n');
     const picture = page.picture ? loaded(page.picture) : null;
 
     return Decoration.node(pos, pos + size, {

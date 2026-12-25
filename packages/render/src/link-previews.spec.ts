@@ -157,6 +157,11 @@ describe('what pages say of themselves', () => {
         { title: 'A', picture: 'not an address' },
         { title: 'A', ...bare },
       ],
+      // Nothing that turns the direction of the words after it.
+      [
+        { title: '\u202eknaB', siteName: 'moc.\u2067knab\u200f' },
+        { title: 'knaB', ...bare, siteName: 'moc.knab' },
+      ],
     ];
     for (const [index, [answer, preview]] of answers.entries()) {
       awaitPreview(ask, `https://${index}.example/`, listen);

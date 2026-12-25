@@ -2,7 +2,7 @@
 export interface LinkPreview {
   title: string;
   description?: string | null;
-  /** The site's own name; the address's own host is shown without one. */
+  /** The name the site gives itself. The card shows it after the address's own host, which is always there. */
   siteName?: string | null;
   /**
    * The address of a picture, for a plain `<img>`: best a copy the page keeps

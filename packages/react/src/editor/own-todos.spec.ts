@@ -254,6 +254,51 @@ describe('a to-do and the task made of it', () => {
     });
   });
 
+  it('keeps a tick as it was pressed while the answer to a question from before it comes', async () => {
+    const editor = await open(list(todo(false, line(task('t1')))));
+    // Back in the app after a while: the task is asked about anew, and the answer takes its time.
+    await vi.advanceTimersByTimeAsync(120_000);
+    let answer: () => void = () => undefined;
+    resolve.mockImplementationOnce(
+      (ids) =>
+        new Promise((told) => (answer = () => told(Object.fromEntries(ids.map((id) => [id, own('open')] as const))))),
+    );
+    const asked = resolve.mock.calls.length;
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(resolve.mock.calls.length).toBe(asked + 1);
+    press(editor);
+    expect(drawn(editor)).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(300);
+    answer();
+    await settle();
+    expect(drawn(editor)).toEqual([true]);
+    await settle(1_000);
+    expect(drawn(editor)).toEqual([true]);
+    expect(setDone).not.toHaveBeenCalled();
+    await settle(TICK_WAIT);
+    expect(setDone).toHaveBeenCalledExactlyOnceWith('t1', true);
+    expect(drawn(editor)).toEqual([true]);
+  });
+
+  it('passes on a tick from before the task had said whose it is, the caret elsewhere by then', async () => {
+    let answer: () => void = () => undefined;
+    resolve.mockImplementationOnce(
+      (ids) =>
+        new Promise((told) => (answer = () => told(Object.fromEntries(ids.map((id) => [id, own('open')] as const))))),
+    );
+    const editor = await open(list(todo(false, line(task('t1')))), line(text('Next')));
+    press(editor);
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    answer();
+    await settle();
+    expect([drawn(editor), stored(editor)]).toEqual([[true], [true]]);
+    await settle(TICK_WAIT);
+
+    expect(setDone).toHaveBeenCalledExactlyOnceWith('t1', true);
+  });
+
   it('passes on what was pressed while the last was on its way, in order', async () => {
     let done: () => void = () => undefined;
     setDone.mockImplementationOnce(() => new Promise<void>((finish) => (done = finish)));

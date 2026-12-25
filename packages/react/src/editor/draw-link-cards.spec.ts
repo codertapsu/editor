@@ -86,7 +86,8 @@ describe('a link alone on its line, in the editor', () => {
     ]);
     const shop = [...editor.view.dom.querySelectorAll('p')][1];
     expect(news().className).toBe('zre-link-card');
-    expect(news().getAttribute('data-card-about')).toBe('Báo Mới\nTừ tháng 1');
+    // The address's own host first, always, and then what the page calls its site.
+    expect(news().getAttribute('data-card-about')).toBe('news.example · Báo Mới\nTừ tháng 1');
     // Without a name of its own, the site is its address's; with nothing about it, the card is a short one.
     expect([shop.className, shop.getAttribute('data-card-about')]).toEqual([
       'zre-link-card zre-link-card--short',
@@ -132,6 +133,14 @@ describe('a link alone on its line, in the editor', () => {
 
     expect(news().className).toBe('zre-link-card zre-link-card--short zre-link-card--picture');
     expect(fit()).toBe('right -16px center / auto 100%');
+  });
+
+  it('cuts a long name of the site, never the host before it', async () => {
+    ask.mockResolvedValue({ title: 'Bảng giá', siteName: 'Báo Mới, tin nhanh Việt Nam và thế giới mỗi ngày' });
+    const host = 'ban-tin.rat-dai-dong.news.example';
+    await open([alone(`https://${host}/a`)]);
+
+    expect(news().getAttribute('data-card-about')).toBe(`${host} · Báo Mới, tin n…`);
   });
 
   it('stays without a picture that does not load', async () => {

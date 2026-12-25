@@ -33,12 +33,36 @@ export function linkAlone(runs: readonly LineRun[]): string | null {
 }
 
 /** The name of an address's site, as a reader knows it: "example.com". */
-export function siteOf(href: string): string {
+function siteOf(href: string): string {
   try {
     return new URL(href).hostname.replace(/^www\./, '');
   } catch {
     return '';
   }
+}
+
+/** As much of an address's host as a card shows: of a longer one its end, which says whose it is. */
+const HOST_MOST = 60;
+
+/** Where a card leads, as it says it: `host`, always, and the name the page gives its site, where that says more. */
+export interface CardSite {
+  host: string;
+  name: string | null;
+}
+
+/**
+ * What a card says of where it leads, under the title. The host is the
+ * address's own, and is always there: the name, as the rest of a card, is
+ * whatever the page likes to call itself, another's name too.
+ */
+export function siteOnCard(href: string, siteName?: string | null): CardSite {
+  const host = siteOf(href);
+  const name = siteName?.trim() ?? '';
+
+  return {
+    host: host.length > HOST_MOST ? `…${host.slice(-HOST_MOST)}` : host,
+    name: name !== '' && name.toLowerCase().replace(/^www\./, '') !== host ? name : null,
+  };
 }
 
 /** linkAlone for a stored paragraph. A chip, a picture or a line break in it, and it is not alone. */

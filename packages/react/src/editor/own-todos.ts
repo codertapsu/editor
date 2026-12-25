@@ -45,6 +45,8 @@ export interface OwnTodosOptions {
   notify: (notice: EditorNotice | null) => void;
   /** Opens a task's own page, where the host does (EditorHost.openReference). */
   open: ((id: string) => void) | undefined;
+  /** The tasks whose to-do was ticked here before they had said that they are its own: each to be told of it still. */
+  early: ReadonlySet<string>;
 }
 
 /** A to-do and the one task of its own it holds. */
@@ -71,7 +73,8 @@ interface Tick {
  * The to-dos of an editor whose line holds a task made of them, kept in step
  * with it. The box shows the newer of two things: the task's status, as the
  * provider said it last, and the tick in the document, as it last changed
- * here. The status is drawn only, never written into the document, as all
+ * here; and the tick for as long as it waits to be passed on, since an answer
+ * may be of a question from before it. The status is drawn only, never written into the document, as all
  * that resolve says: every reader would write it.
  *
  * A tick by this person's hand (a press, or an undo of one) waits TICK_WAIT,
@@ -108,12 +111,14 @@ class OwnTodos {
       const stored = tie.node.attrs['checked'] === true;
       const { id } = tie.chip;
       let tick = this.ticks.get(id);
+      let early = false;
       if (!tick) {
         tick = { stored, changedAt: -Infinity, wants: null, wait: undefined, sending: false, asks: undefined };
         this.ticks.set(id, tick);
+        early = this.options.early.has(id);
       }
       const changed = tick.stored !== stored;
-      const pressed = hand !== null && (hand.at === null ? changed : hand.at === tie.pos);
+      const pressed = early || (hand !== null && (hand.at === null ? changed : hand.at === tie.pos));
       if (changed || pressed) {
         tick.stored = stored;
         tick.changedAt = Date.now();
@@ -157,14 +162,14 @@ class OwnTodos {
       .filter(({ chip: { id } }) => !seen.has(id) && seen.add(id));
   }
 
-  private paint({ chip: { provider, id, state }, pos }: Tie, { stored, changedAt }: Tick): void {
+  private paint({ chip: { provider, id, state }, pos }: Tie, { stored, changedAt, wants }: Tick): void {
     const item = this.view.nodeDOM(pos);
     const box = item instanceof HTMLElement ? item.querySelector<HTMLInputElement>(':scope > label > input') : null;
     if (!(item instanceof HTMLElement) || !box) {
       return;
     }
     const told = state.status === 'done' ? true : state.status === 'open' ? false : stored;
-    const ticked = changedAt >= answeredAt(provider, 'task', id) ? stored : told;
+    const ticked = wants !== null || changedAt >= answeredAt(provider, 'task', id) ? stored : told;
     if (box.checked !== ticked) {
       box.checked = ticked;
     }

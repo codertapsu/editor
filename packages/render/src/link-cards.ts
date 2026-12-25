@@ -1,5 +1,5 @@
 import type { LinkPreview, LinkPreviews } from './models/link-preview.model.js';
-import { awaitPreview, siteOf } from './link-previews.js';
+import { awaitPreview, siteOnCard } from './link-previews.js';
 
 /** A page's window: IntersectionObserver may be missing in an old webview. */
 type View = Window & { IntersectionObserver?: typeof IntersectionObserver };
@@ -18,7 +18,14 @@ function fillCard(link: HTMLAnchorElement, { title, description, siteName, pictu
     return element;
   };
   const body = part('body', '');
-  body.append(part('title', title), part('site', siteName ?? siteOf(link.href)));
+  const { host, name } = siteOnCard(link.href, siteName);
+  const site = part('site', '');
+  site.append(part('host', host));
+  if (name) {
+    // Cut where there is no room for all of it; the host never is.
+    site.append(part('name', ` · ${name}`));
+  }
+  body.append(part('title', title), site);
   if (description) {
     body.append(part('text', description));
   }

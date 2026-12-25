@@ -88,14 +88,17 @@ describe('a link alone on its line, in the read view', () => {
     expect(
       [...news.querySelectorAll('[class^="zdoc-link-card__"]')].map((each) => [each.className, each.textContent]),
     ).toEqual([
-      ['zdoc-link-card__body', 'Bảng giá <mới>Báo MớiTừ tháng 1'],
+      ['zdoc-link-card__body', 'Bảng giá <mới>news.example · Báo MớiTừ tháng 1'],
       ['zdoc-link-card__title', 'Bảng giá <mới>'],
-      ['zdoc-link-card__site', 'Báo Mới'],
+      // Where it leads, always, whatever the page calls itself.
+      ['zdoc-link-card__site', 'news.example · Báo Mới'],
+      ['zdoc-link-card__host', 'news.example'],
+      ['zdoc-link-card__name', ' · Báo Mới'],
       ['zdoc-link-card__text', 'Từ tháng 1'],
       ['zdoc-link-card__picture', ''],
     ]);
     expect(news.querySelector('img')).toMatchObject({ alt: '', src: 'https://cdn.example/a.webp', loading: 'lazy' });
-    // Without a name of its own, the site is its address's.
+    // Without a name of its own, the address's host alone.
     expect(links()[1].textContent).toBe('Plainplain.example');
     expect(links()[2].textContent).toBe(address('silent'));
   });

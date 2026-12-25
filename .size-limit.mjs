@@ -233,7 +233,7 @@ export default [
   chunk(
     '@codertapsu/editor-react, link cards when the first link alone on its line is there',
     'packages/react/dist/editor/draw-link-cards.js',
-    '1.25 kB',
+    '1.45 kB',
     'packages/react/dist/index.js',
   ),
   chunk(

@@ -157,7 +157,6 @@ $scope: ".zdoc-view" !default;
   }
 
   .zdoc-link-card__title,
-  .zdoc-link-card__site,
   .zdoc-link-card__text {
     display: -webkit-box;
     overflow: hidden;
@@ -174,6 +173,25 @@ $scope: ".zdoc-view" !default;
   .zdoc-link-card__site,
   .zdoc-link-card__text {
     color: var(--ze-text-muted, #4b5565);
+  }
+
+  // The address's host whole, on as many lines as it takes, and what of the site's own name there is room for beside it.
+  .zdoc-link-card__site {
+    display: flex;
+  }
+
+  .zdoc-link-card__host {
+    flex: none;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .zdoc-link-card__name {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
   }
 
   .zdoc-link-card__text {

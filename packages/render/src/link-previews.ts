@@ -1,7 +1,7 @@
 import type { LinkPreview, LinkPreviews } from './models/link-preview.model.js';
 
 /** Which links are cards, for the editor as for the read view. */
-export { linkAlone, mayPreview, siteOf } from './link-alone.js';
+export { type CardSite, linkAlone, mayPreview, siteOnCard } from './link-alone.js';
 
 /** At most this many are asked at once: a page may hold many. */
 export const ASKED_AT_ONCE = 4;
@@ -39,8 +39,11 @@ function askerOf(ask: LinkPreviews): Asker {
   return asker;
 }
 
+// Marks that turn the direction of the words after them: a page's words could read as others with one.
+const TURNS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
 const line = (value: unknown, most: number): string | null => {
-  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  const text = typeof value === 'string' ? value.replace(TURNS, '').replace(/\s+/g, ' ').trim() : '';
 
   return text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text || null;
 };

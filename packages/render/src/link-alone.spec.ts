@@ -1,4 +1,4 @@
-import { linkAlone, linkAloneIn, mayPreview } from './link-alone.js';
+import { linkAlone, linkAloneIn, mayPreview, siteOnCard } from './link-alone.js';
 
 const run = (text: string, href: string | null = null) => ({ text, href });
 
@@ -88,5 +88,33 @@ describe('an address that may be asked about', () => {
     ['nothing that can be read', 'not an address'],
   ])('is none with %s', (_, href) => {
     expect(mayPreview(href)).toBe(false);
+  });
+});
+
+describe('what a card says of where it leads', () => {
+  it('is the host of its address, always, and the name its site gives itself after it', () => {
+    expect(siteOnCard('https://bank-login.example/a', 'Your Bank')).toEqual({
+      host: 'bank-login.example',
+      name: 'Your Bank',
+    });
+    expect(siteOnCard('https://www.example.com/a')).toEqual({ host: 'example.com', name: null });
+    expect(siteOnCard('https://example.com/a', '  ')).toEqual({ host: 'example.com', name: null });
+  });
+
+  it('is the host alone where the name says no more', () => {
+    for (const name of ['example.com', 'Example.com', 'www.example.com']) {
+      expect(siteOnCard('https://www.example.com/', name).name).toBeNull();
+    }
+  });
+
+  it('is the end of a long host, which says whose it is', () => {
+    const { host } = siteOnCard(`https://yourbank.com.${'secure.'.repeat(12)}evil.example/`, 'Your Bank');
+    expect(host).toMatch(/^….*secure\.evil\.example$/);
+    expect(host.length).toBeLessThanOrEqual(61);
+  });
+
+  it('is a name of another alphabet as the browser has it, which no look-alike hides behind', () => {
+    // A Cyrillic "а".
+    expect(siteOnCard('https://b\u0430nk.example/').host).toBe('xn--bnk-6cd.example');
   });
 });
