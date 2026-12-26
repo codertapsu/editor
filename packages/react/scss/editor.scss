@@ -4396,6 +4396,8 @@ button.zre-comments__quote {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  // On one line, wherever the words are: placed by its middle, it would have only the room to the right of that.
+  width: max-content;
   min-height: 44px;
   padding: 0 16px 0 12px;
   border: 1px solid var(--ze-border, #e5e7eb);

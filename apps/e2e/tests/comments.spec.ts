@@ -216,6 +216,30 @@ test('on the page that only shows the document, words are commented on by a butt
   await expect(list(page).locator('[data-thread="t1"]')).toHaveAttribute('aria-current', 'true');
 });
 
+test('the button under a word stands on one line, at the edge of the screen too', async ({ page }) => {
+  // More words than in English, and only the right half of the room for them.
+  await page.goto('./?lang=vi');
+  const line = page.getByTestId('read-view').locator('p').last();
+  await line.scrollIntoViewIfNeeded();
+  await line.evaluate((element) => {
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode() as Text;
+    const words = [...text.data.matchAll(/\S+/g)].map(({ 0: word, index }) => {
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + word.length);
+      return range;
+    });
+    const right = (range: Range) => range.getBoundingClientRect().right;
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(words.reduce((one, other) => (right(other) > right(one) ? other : one)));
+  });
+  const offer = page.locator('.zre-comments-offer');
+  await expect(offer).toHaveText('Bình luận đoạn này');
+  const box = (await offer.boundingBox())!;
+  expect(Math.round(box.height)).toBe(44);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
 test('a copy of commented words takes nothing of the comment along', async ({ page, phone, press }) => {
   test.skip(phone, 'a phone copies from a menu of its own');
   await page.goto('./');
