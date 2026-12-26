@@ -1,5 +1,48 @@
 # @codertapsu/editor-render
 
+## 0.9.0
+
+### Minor Changes
+
+- 8d8d196: Words of a note can be commented on, where the host keeps the comments (`EditorHost.comments`): they are marked in the
+  text, and their threads are answered, resolved and deleted in a list beside a wide editor, or in a sheet. A passage is
+  followed as the text changes, and nothing of a comment is in the document, so that a page which only shows it has the
+  same comments: `mountComments`, from `@codertapsu/editor-react/comments`. editor-render's `./comments` marks passages in
+  a read view without React.
+- 4f57ee0: An address alone on its line shows a card, with the page's title, its site, a few words and its picture, where the host
+  knows them (`linkPreview`): under the address in the editor, and as one link in the read view (`enhanceRichContent`).
+  Given words of its own, or in a sentence, a list or a table, it stays a link, and the document stores the link alone.
+  An address that seems to carry a secret, or to do something as it is opened, is never asked about.
+- 3e3acfc: Chips link events, projects and drawings too, each through a provider of its own (`references: { event, project,
+  drawing }`), with its icon and its words in the editor and the read view. `[[` lists notes and all of them together,
+  each kind with a fair share of the places; "+" and "/" offer each; and a link to one pasted alone becomes its chip.
+  
+  editor-core exports the kinds (`REFERENCE_KINDS`, `isReferenceKind`, `ReferenceKind`), and `chipAsText` says an event,
+  a project or a drawing as its title alone, as it says a task: before, as "@" and the title.
+- 45d7a7b: The read view's chips say what they point at now, as the editor's do: `enhanceRichContent` takes the host's
+  `references`, and draws a task's title and state, "No access" where the reader has none, and in the box of a to-do
+  whether the task made of it is done. With `locale`, a day reads as today has it ("Tomorrow"), and one that has passed
+  is overdue on a to-do still open. The markup of a chip has its id as a class now (`zdoc-ref-…`), for this to find.
+  
+  What the providers answered is kept in editor-render's `./reference-states`, which the editor and the read view share.
+- 8045512: A document prints by itself, or is saved as a PDF: `printRichContent(value, { title, texts })` in editor-render's new
+  `./print` puts its read view on paper under its name, folded sections open and pictures in, with nothing of the page
+  around it, and needs `content.css`.
+  
+  With the host's `print`, a note's More options offer "Print or save as PDF", and `handle.print()` does the same from
+  the host's own menu. `title` is the document's name now, where the page keeps one beside the text.
+
+### Patch Changes
+
+- 8e435a6: A link card always shows the address's own host, before the name the page gives its site, so that no page can pass for
+  another. A to-do ticked with its task stays ticked while the tick waits to be passed on, though the answer to an earlier
+  question comes meanwhile, and a tick from before the task had said whose it is reaches the task too.
+- f32d1c6: On a phone, a sheet over the whole screen ends at the keyboard: its header, and what is being written in it, stay in
+  sight. What was selected in the text no longer shows over such a sheet, nor over the picture viewer.
+- Updated dependencies [3e3acfc]
+- Updated dependencies [1109f99]
+  - @codertapsu/editor-core@0.9.0
+
 ## 0.8.0
 
 ### Minor Changes

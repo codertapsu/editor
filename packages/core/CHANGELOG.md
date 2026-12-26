@@ -1,5 +1,23 @@
 # @codertapsu/editor-core
 
+## 0.9.0
+
+### Minor Changes
+
+- 3e3acfc: Chips link events, projects and drawings too, each through a provider of its own (`references: { event, project,
+  drawing }`), with its icon and its words in the editor and the read view. `[[` lists notes and all of them together,
+  each kind with a fair share of the places; "+" and "/" offer each; and a link to one pasted alone becomes its chip.
+  
+  editor-core exports the kinds (`REFERENCE_KINDS`, `isReferenceKind`, `ReferenceKind`), and `chipAsText` says an event,
+  a project or a drawing as its title alone, as it says a task: before, as "@" and the title.
+
+### Patch Changes
+
+- 1109f99: Words copied off a page go in without the colour that page draws all its text in, which a browser writes beside them: off
+  a dark page they went in blue, off a light one gray. A colour somebody gave them stays, and one shown by the read view is
+  taken by its name, so gray stays gray. editor-core exports `isChosenTextColor`, and reads no mark from a `<span>` that
+  names no colour.
+
 ## 0.8.0
 
 No changes in this release.
