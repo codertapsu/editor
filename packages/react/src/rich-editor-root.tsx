@@ -36,6 +36,7 @@ import { BubbleToolbar } from './desktop/bubble-toolbar.js';
 import { withEmbedFacade } from './editor/embed-facade.js';
 import { formatFileSize } from './editor/file-size.js';
 import { Find, FIND_KEY } from './editor/find.js';
+import { FocusAlone } from './editor/focus-alone.js';
 import { languageChanged } from './editor/language.js';
 import { MediaDrop, refuseFiles } from './editor/media-drop.js';
 import { withSliderView } from './editor/slider-view.js';
@@ -504,6 +505,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
           mention: chips.mention,
         },
       }),
+      FocusAlone,
       // Right after the schema: the suggestion lists below keep their Enter,
       // and the lists' and Tiptap's own Enter come after these.
       StepKeys,

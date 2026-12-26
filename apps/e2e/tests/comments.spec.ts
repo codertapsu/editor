@@ -138,6 +138,22 @@ test('an answer opens a resolved thread again, and a comment is deleted once tha
   await expect(resolved).toContainText('Đã thử, chạy tốt.');
 });
 
+test('a comment made elsewhere is changed, whatever it ends with', async ({ page, press }) => {
+  await page.goto('./?comments=elsewhere');
+  await press(page.getByTestId('read-view').locator('.zdoc-comment').first());
+  const own = list(page).locator('.zre-comments__comment');
+  // A phone gives the focus while the editor is at work on it, which these texts did not outlive.
+  for (const end of ['quote', 'picture', 'list']) {
+    const comment = own.filter({ hasText: `This ends with a ${end}.` });
+    await press(comment.getByRole('button', { name: 'Edit', exact: true }));
+    await expect(composer(page)).toBeFocused();
+    await expect(composer(page)).toContainText(`This ends with a ${end}.`);
+    await expect(list(page).getByRole('alert')).toHaveCount(0);
+    await press(list(page).getByRole('button', { name: 'Cancel', exact: true }));
+    await expect(composer(page)).toHaveCount(0);
+  }
+});
+
 test('a passage goes with its words and comes back with them, its comments there all the while', async ({
   page,
   phone,

@@ -18,10 +18,12 @@ type Kept = Omit<CommentThread, 'comments'> & { comments: PassageComment[] };
 /**
  * Made-up comments on the page's document, for as long as the page is open: two there from the
  * start, one of them resolved, over a made-up server that takes a third of a second. `?comments=fail`
- * in the address makes it say no to whatever is written, `full` that there are as many as may be.
+ * in the address makes it say no to whatever is written, `full` that there are as many as may be;
+ * `elsewhere` adds three of yours that no editor of ours has written.
  */
 function madeUpComments(mentions: CommentsProvider['mentions']): CommentsProvider {
-  const refusal = param('comments', ['fail', 'full']);
+  const asked = param('comments', ['fail', 'full', 'elsewhere']);
+  const refusal = asked === 'elsewhere' ? null : asked;
   const threads: Kept[] = [
     {
       id: 't1',
@@ -75,6 +77,20 @@ function madeUpComments(mentions: CommentsProvider['mentions']): CommentsProvide
     canEdit: true,
     canDelete: true,
   });
+  if (asked === 'elsewhere') {
+    // Our editor leaves an empty line after a last block that is no paragraph. These have none.
+    const paragraph = (text: string): JSONContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const ends: Record<string, JSONContent> = {
+      quote: { type: 'blockquote', content: [paragraph('As somebody said')] },
+      picture: { type: 'image', attrs: { src: `${import.meta.env.BASE_URL}samples/dawn.svg`, alt: 'Dawn' } },
+      list: { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('One thing')] }] },
+    };
+    threads[0]?.comments.push(
+      ...Object.entries(ends).map(([name, end]) =>
+        mine({ type: 'doc', content: [paragraph(`This ends with a ${name}.`), end] }),
+      ),
+    );
+  }
   const find = (id: string): Kept => {
     const thread = threads.find((each) => each.id === id);
     if (!thread) {
