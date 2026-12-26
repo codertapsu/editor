@@ -278,6 +278,129 @@ describe('the commented passages of an editor', () => {
       expect(comments.places.get().get('a')).toEqual({ from: 17, to: 20 });
     });
 
+    /** A passage of one line, and what somebody else does to it. */
+    const after = (line: JSONContent[], words: string, change: (theirs: Editor) => void) => {
+      const { mine, theirs } = share([p(...line)]);
+      comments.show([keep(mine, words)]);
+      expect(placed(mine)).toBe(words);
+      change(theirs);
+
+      return { mine, theirs, words: placed(mine) };
+    };
+    const type = (words: string, before: string) => (editor: Editor) =>
+      editor.commands.insertContentAt(at(editor, before).from, words);
+
+    it.each([
+      ['at the start of a line', 'Họp lúc chín giờ sáng, ở phòng lớn', 'Họp lúc chín giờ sáng', 'Nhớ nhé: '],
+      ['within a line', 'Mang hợp đồng cho khách', 'hợp đồng', 'bản '],
+    ])('leave out what is written right before them, %s', (_, line, words, before) => {
+      expect(after([text(line)], words, type(before, words)).words).toBe(words);
+    });
+
+    it('leave out what is written right after them, at the end of a line too', () => {
+      const { words } = after([text('Mang hợp đồng')], 'hợp đồng', (theirs) => {
+        theirs.commands.insertContentAt(at(theirs, 'hợp đồng').to, ' mới');
+        theirs.commands.insertContentAt(at(theirs, 'hợp đồng').from, 'cả ');
+        theirs.commands.insertContentAt(at(theirs, 'hợp đồng').to, '2');
+      });
+
+      expect(words).toBe('hợp đồng');
+    });
+
+    it('keep their last letter, whatever becomes of the one before it', () => {
+      expect(after([text('Mang hợp đồg cho khách')], 'hợp đồg', type('n', 'g cho')).words).toBe('hợp đồng');
+      const { words } = after([text('Mang hợp đồnng cho khách')], 'hợp đồnng', (theirs) =>
+        theirs.commands.deleteRange({ from: at(theirs, 'ng cho').from, to: at(theirs, 'g cho').from }),
+      );
+      expect(words).toBe('hợp đồng');
+    });
+
+    it('keep a letter written anew, the first one and the last one', () => {
+      const anew = (letter: string, by: string) => (editor: Editor) => {
+        const { from, to } = at(editor, letter);
+        // As a keyboard does it: one letter for another.
+        editor.view.dispatch(editor.state.tr.insertText(by, from, to));
+      };
+
+      expect(after([text('Mai họp sớm nhé')], 'họp sớm', anew('h', 'H')).words).toBe('Họp sớm');
+      expect(after([text('Mai ăn gì')], 'ăn gì', anew('ì', 'í')).words).toBe('ăn gí');
+      // A word for a word, and no more than that of what stands there.
+      const other = after([text('Mang hợp đồng cho khách')], 'hợp đồng', (theirs) => {
+        theirs.commands.insertContentAt(at(theirs, 'hợp đồng').to, ', bản mới');
+        anew('đồng', 'tác')(theirs);
+      });
+      expect(editorText(other.mine.state.doc).text).toBe('Mang hợp tác, bản mới cho khách');
+      expect(other.words).toBe('hợp tác');
+      // What was written before them stays outside, though their first word goes then.
+      const { words } = after([text('hợp đồng mới')], 'hợp đồng mới', (theirs) => {
+        type('Nhớ mang ', 'hợp')(theirs);
+        theirs.commands.deleteRange({ from: at(theirs, 'hợp').from, to: at(theirs, 'đồng').from });
+      });
+      expect(words).toBe('đồng mới');
+    });
+
+    it('are whole again once what was deleted of them is back', () => {
+      const { mine, theirs, words } = after([text('Mang hợp đồng cho khách')], 'hợp đồng', (editor) =>
+        editor.commands.deleteRange(at(editor, 'đồng')),
+      );
+      expect(words?.trim()).toBe('hợp');
+      theirs.commands.undo();
+
+      expect(placed(mine)).toBe('hợp đồng');
+    });
+
+    it('are gone where all of them was written over, and back as that is undone', () => {
+      const { mine, theirs, words } = after([text('Mang hợp đồng cho khách')], 'hợp đồng', (editor) => {
+        const { from, to } = at(editor, 'hợp đồng');
+        editor.view.dispatch(editor.state.tr.insertText('biên bản', from, to));
+      });
+      expect(editorText(mine.state.doc).text).toBe('Mang biên bản cho khách');
+      expect(words).toBeUndefined();
+
+      // Its letters come back as others, but for whoever undid it: found by what they say, a moment after.
+      theirs.commands.undo();
+      vi.advanceTimersByTime(1_000);
+      expect(placed(mine)).toBe('hợp đồng');
+    });
+
+    it('begin and end with a chip as with a letter', () => {
+      const chip = { type: 'mention', attrs: { id: 'mai', label: 'Mai' } };
+      const { mine, theirs } = share([p(text('Hỏi '), chip, text(' rồi báo '), chip)]);
+      const chips = (editor: Editor): number[] => {
+        const found: number[] = [];
+        editor.state.doc.descendants((node, pos) => void (node.type.name === 'mention' && found.push(pos)));
+
+        return found;
+      };
+      const [first = 0, last = 0] = chips(mine);
+      comments.show([{ id: 'a', ...passageOf(mine, { from: first, to: last + 1 })! }]);
+      const whole = () => {
+        const [from = 0, end = 0] = chips(mine);
+
+        return { place: comments.places.get().get('a'), is: { from, to: end + 1 } };
+      };
+      expect(whole().place).toEqual(whole().is);
+
+      theirs.commands.insertContentAt(chips(theirs)[0]!, 'thêm ');
+      expect(whole().place).toEqual(whole().is);
+      theirs.commands.insertContentAt(chips(theirs)[1]! + 1, ' nhé');
+      expect(whole().place).toEqual(whole().is);
+      // Another chip on either side of them: the first and the last of the four are not of the passage.
+      const nam = { type: 'mention', attrs: { id: 'nam', label: 'Nam' } };
+      theirs.commands.insertContentAt(chips(theirs)[1]! + 1, nam);
+      theirs.commands.insertContentAt(chips(theirs)[0]!, nam);
+      const [, second = 0, third = 0] = chips(mine);
+      expect(chips(mine)).toHaveLength(4);
+      expect(comments.places.get().get('a')).toEqual({ from: second, to: third + 1 });
+
+      // One alone, and gone.
+      const [, only = 0] = chips(mine);
+      comments.show([{ id: 'b', ...passageOf(mine, { from: only, to: only + 1 })! }]);
+      expect(comments.places.get().get('b')).toEqual({ from: only, to: only + 1 });
+      theirs.commands.deleteRange({ from: chips(theirs)[1]!, to: chips(theirs)[1]! + 1 });
+      expect(comments.places.get().has('b')).toBe(false);
+    });
+
     it('are looked for by their words in one made anew, whose places are others', () => {
       // Seeded by the same server: each letter goes by the number another had.
       const { mine } = share([p(text('Mang hợp đồng cho khách'))], () => 'e1', 7);
