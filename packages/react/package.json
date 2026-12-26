@@ -1,6 +1,6 @@
 {
   "name": "@codertapsu/editor-react",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "A rich-text editor for React on Tiptap 3, for phones and desktops: a toolbar docked over the keyboard, sheets, suggestions, tables, media and live collaboration. Safe with Vietnamese and other IME keyboards.",
   "keywords": [
     "tiptap",
