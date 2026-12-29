@@ -371,7 +371,7 @@ offered only where its provider is; days are built in, offered wherever `@` is.
 const tasks: ReferenceProvider = {
   // The items for what was typed: { id, label, detail? }, detail a second line (a project's name).
   search: async (query, { signal }) => (await fetch(`/api/tasks?q=${encodeURIComponent(query)}`, { signal })).json(),
-  // What each chip shows now, by id: { access, label?, status?: 'open' | 'done' | 'closed', own? }.
+  // What each chip shows now, by id: { access, label?, status?: 'open' | 'done' | 'closed', own?, picture? }.
   resolve: async (ids, { signal }) =>
     (await fetch('/api/tasks/states', { method: 'POST', body: JSON.stringify(ids), signal })).json(),
   // A tick on the to-do a task was made of: see "A to-do and its task".
@@ -411,6 +411,17 @@ const tasks: ReferenceProvider = {
   call that fails is asked again at the next need, never in a loop. What it says is drawn, never
   written into the document: every reader would rewrite it, and in a shared note one without access
   would erase the title. Without it, chips show their stored labels.
+- **A picture under a chip.** What `resolve` says may hold a `picture`, `{ src, width, height }`: a drawing's,
+  say, as it is now. A chip that stands alone on its line, blanks aside, has it under the line, 480 px wide at most
+  and on white, in every theme; in a sentence, a heading, a list or a table a chip is only its name, so that the
+  writer chooses by how they write it. A chip just put in waits a moment, as it may be the first word of a
+  sentence, and the picture goes as soon as a word stands beside it. A press on it is one on the chip. The
+  document holds the chip alone, so an app without this shows its name. `src` is an address a plain `<img>`
+  loads (`http`, `https`, or a path on the page's own origin), and without both sizes, in pixels, there is no
+  picture: its room is kept while it loads. Give a changed picture a new address. Where one does not load, the
+  chip is only its name again, and what it points at is asked for once more, as the picture may have changed
+  since; the same address is tried again a minute later at the earliest. It is asked for as the reader comes
+  near it, and on paper it is there too.
 - **"No access" hides nothing.** The label a chip was made with is part of the document: a reader
   without access still finds it in the read view, in text copied out and in the page's HTML. "No
   access" is how the editor draws the chip, not a redaction; keep out of a document what some of its
@@ -442,7 +453,7 @@ const tasks: ReferenceProvider = {
 What only a chip being asked for needs loads then, so an editor that links nothing never downloads it:
 the search sheet and the date sheet as the "+" sheet opens, "/" lists its items or a chip's row comes
 up; the row itself as the toolbar first shows a chip's button; what reads resolve's answers with the first
-chip whose provider has one; and what keeps a to-do in step with its task with the first such task.
+chip whose provider has one; what draws the pictures under chips with the first that has one; and what keeps a to-do in step with its task with the first such task.
 Where that code cannot load, offline say, Change and the
 entries in "+" and "/" say so in the notice under the editor, and the next press asks for it again;
 an entry from "/" takes out what was typed for it, as every "/" item does. Remove needs nothing more

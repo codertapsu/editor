@@ -35,6 +35,8 @@ interface Made extends ReferenceItem {
   private?: boolean;
   /** Made of a to-do in the page's document: ticked with it. */
   own?: boolean;
+  /** What it looks like now: a drawing's. */
+  picture?: ReferenceState['picture'];
 }
 
 /**
@@ -72,7 +74,19 @@ const PROJECTS: readonly Made[] = [
   { id: '402', label: 'Office move', detail: '4 tasks' },
 ];
 
-const DRAWINGS: readonly Made[] = [{ id: '501', label: 'Launch day plan' }];
+/** One that nobody has saved a picture of yet, and one with its picture, which a server would keep. */
+const DRAWINGS: readonly Made[] = [
+  { id: '501', label: 'Launch day plan' },
+  {
+    id: '502',
+    label: 'Sơ đồ bàn tối nay',
+    picture: {
+      src: new URL(`${import.meta.env.BASE_URL}samples/table-plan.svg`, location.href).href,
+      width: 1600,
+      height: 900,
+    },
+  },
+];
 
 /** A network's pause, so the editor's lists and chips are seen waiting. */
 const pause = (ms: number, signal: AbortSignal): Promise<void> =>
@@ -98,7 +112,7 @@ const folded = (text: string): string => foldText(text).folded;
  * A provider over made-up items, as a host's would be over its API: search finds the items with every
  * word typed in their title, their second line or their number, without accents ("bao cao" finds "báo
  * cáo"), and lists the first ones for an empty query, as recent items; resolve says, a moment later,
- * each item's title and status now, or that the reader has no access; parseUrl reads an item's number
+ * each item's title, status and picture now, or that the reader has no access; parseUrl reads an item's number
  * from its address on a made-up site (`https://example.com/tasks/101`, `/notes/201`), so a link to it
  * pasted alone becomes its chip.
  */
@@ -131,6 +145,7 @@ function madeUpProvider(items: readonly Made[], path: string): ReferenceProvider
                 label: item.label,
                 ...(item.status ? { status: item.status } : {}),
                 ...(item.own ? { own: true } : {}),
+                ...(item.picture ? { picture: item.picture } : {}),
               };
         }
       }

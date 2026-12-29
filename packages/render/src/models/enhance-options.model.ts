@@ -23,8 +23,9 @@ export interface EnhanceRichContentOptions {
    * `references` do (EditorHost): the same objects, so that both ask once.
    * A chip then shows its title and its state as they are, "No access" where
    * the reader has none; and a to-do whose task was made of it in this very
-   * document (ReferenceState.own) shows whether that is done. Without it,
-   * each shows what was stored with it.
+   * document (ReferenceState.own) shows whether that is done. One that stands
+   * alone on its line has the picture they say its target has under it
+   * (ReferenceState.picture). Without it, each shows what was stored with it.
    */
   references?: Readonly<Partial<Record<ReferenceKind, ReferenceStates>>>;
   /**

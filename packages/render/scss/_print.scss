@@ -27,6 +27,11 @@
       display: block !important;
     }
 
+    // Its picture lies over the room it has on the line: they stay on one page.
+    .zdoc-print .zdoc-picture-line {
+      break-inside: avoid;
+    }
+
     .zdoc-print__title {
       margin: 0 0 12px;
       color: #000000;

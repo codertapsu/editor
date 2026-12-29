@@ -3,7 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import { liveChips } from './live-chips.js';
 import type { ReferenceState } from './models/reference-state.model.js';
 import type { ReferenceStates } from './models/reference-states.model.js';
-import { docToDisplayHtml } from './render-rich-content.js';
+import { docToDisplayHtml, renderRichContent } from './render-rich-content.js';
 import { ENGLISH_TEXTS, VIETNAMESE_TEXTS } from './rich-content-texts.js';
 
 const chip = (kind: string, id: string, label = `Stored ${id}`): JSONContent => ({
@@ -212,6 +212,200 @@ describe('the chips of a read view', () => {
       showPage('visible');
       await settle();
       expect(ticked()).toEqual([false]);
+    });
+  });
+
+  describe('alone on their line, with a picture of what they point at', () => {
+    /** Its address is another in each test: one that did not load is known to for the whole page. */
+    let PLAN = { src: '', width: 1600, height: 900 };
+    let run = 0;
+    const TALL = { src: '/files/tall/inline', width: 300, height: 600 };
+    /** Moved by hand: jsdom has none. */
+    let screens: { near: (target: Element | undefined) => void; targets: Set<Element> }[];
+
+    const wireDrawings = () => {
+      undo = liveChips(root, { references: { drawing: { resolve } }, locale: undefined, texts: ENGLISH_TEXTS });
+    };
+    /** Each paragraph's words, and the picture under it with the room it has. */
+    const lines = () =>
+      [...root.querySelectorAll('p')].map((line) => [
+        line.textContent,
+        line.querySelector('img')?.getAttribute('src') ?? null,
+        line.classList.contains('zdoc-picture-line') ? line.getAttribute('style') : null,
+      ]);
+    const drawing = (id: string) => chip('drawing', id);
+
+    beforeEach(() => {
+      PLAN = { ...PLAN, src: `https://cdn.example/plan-${(run += 1)}.png` };
+      states = {
+        plan: { access: true, label: 'Sơ đồ bàn', picture: PLAN },
+        tall: { access: true, picture: TALL },
+        none: { access: true },
+        secret: { access: false },
+      };
+      screens = [];
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('show it under the line, as large as it is, in the chip’s own link, and the markup as it was once undone', async () => {
+      const at = ({ kind, id }: { kind: string; id: string }) => `https://app.example/${kind}/${id}`;
+      root.innerHTML = renderRichContent(
+        {
+          type: 'doc',
+          content: [
+            p(drawing('plan'), text(' ')),
+            { ...p(drawing('tall')), attrs: { textAlign: 'center' } },
+            p(drawing('none')),
+            p(drawing('secret')),
+            p(drawing('gone')),
+          ],
+        },
+        ENGLISH_TEXTS,
+        { referenceUrl: at },
+      );
+      const before = root.innerHTML;
+      wireDrawings();
+      expect(root.querySelector('img')).toBeNull();
+      await settle();
+
+      expect(lines()).toEqual([
+        ['Sơ đồ bàn ', PLAN.src, `--zdoc-picture-width: 1600px; --zdoc-picture-ratio: ${1600 / 900};`],
+        ['Stored tall', TALL.src, '--zdoc-picture-width: 300px; --zdoc-picture-ratio: 0.5;'],
+        ['Stored none', null, null],
+        ['No access', null, null],
+        ['Stored gone', null, null],
+      ]);
+      const [image] = root.querySelectorAll('img');
+      expect(image).toMatchObject({
+        alt: '',
+        width: 1600,
+        height: 900,
+        loading: 'lazy',
+        referrerPolicy: 'no-referrer',
+      });
+      expect(image.draggable).toBe(false);
+      expect(image.closest('a')?.getAttribute('href')).toBe('https://app.example/drawing/plan');
+      // Its name is still what is read out, and its icon there.
+      expect(image.closest('a')?.querySelector('.zdoc-mention__icon')).not.toBeNull();
+      expect([...root.querySelectorAll('p')][1].className).toBe('zdoc-align-center zdoc-picture-line');
+
+      undo?.();
+      expect(root.innerHTML).toBe(before);
+    });
+
+    it('stay a name in a sentence, beside another, in a heading, a list, a to-do and a table', async () => {
+      const cell = (...content: JSONContent[]) => ({ type: 'tableCell', content });
+      draw(
+        p(text('See '), drawing('plan')),
+        p(drawing('plan'), text(' for tonight')),
+        p(drawing('plan'), drawing('plan')),
+        p(drawing('plan'), { type: 'hardBreak' }),
+        { type: 'heading', attrs: { level: 2 }, content: [drawing('plan')] },
+        { type: 'bulletList', content: [{ type: 'listItem', content: [p(drawing('plan'))] }] },
+        todos(todo(false, p(drawing('plan')))),
+        { type: 'table', content: [{ type: 'tableRow', content: [cell(p(drawing('plan')))] }] },
+      );
+      wireDrawings();
+      await settle();
+
+      expect(chips()).toHaveLength(9);
+      expect(root.querySelector('img, .zdoc-picture-line')).toBeNull();
+    });
+
+    it('have it in a quote, a callout and a section, and on a page that lists its texts', async () => {
+      const page = document.body.appendChild(document.createElement('ul'));
+      page.append(document.createElement('li'));
+      page.firstElementChild?.append(root);
+      draw(
+        p(drawing('plan')),
+        { type: 'blockquote', content: [p(drawing('plan'))] },
+        { type: 'callout', content: [p({ ...drawing('plan'), marks: [{ type: 'bold' }] })] },
+        {
+          type: 'details',
+          content: [
+            { type: 'detailsSummary', content: [text('Plans')] },
+            { type: 'detailsContent', content: [p(drawing('plan'))] },
+          ],
+        },
+      );
+      wireDrawings();
+      await settle();
+
+      expect(root.querySelectorAll('.zdoc-picture-line img')).toHaveLength(4);
+      page.replaceWith(root);
+    });
+
+    it('have it as their line comes near the screen, and not before', async () => {
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          public readonly targets = new Set<Element>();
+          public readonly observe = (target: Element) => this.targets.add(target);
+          public readonly unobserve = (target: Element) => this.targets.delete(target);
+          public readonly disconnect = () => this.targets.clear();
+
+          public constructor(tell: IntersectionObserverCallback) {
+            const near = (target: Element | undefined) =>
+              target && this.targets.has(target)
+                ? tell([{ target, isIntersecting: true } as IntersectionObserverEntry], this as never)
+                : undefined;
+            screens.push({ near, targets: this.targets });
+          }
+        },
+      );
+      draw(p(drawing('plan')), p(drawing('tall')), p(text('In '), drawing('plan')));
+      wireDrawings();
+      await settle();
+      const [first, second] = root.querySelectorAll('p');
+      expect(lines().map(([, picture]) => picture)).toEqual([null, null, null]);
+      // The name is there all the same.
+      expect(first.textContent).toBe('Sơ đồ bàn');
+      expect([...screens[0].targets]).toEqual([first, second]);
+
+      screens[0].near(second);
+      expect(lines().map(([, picture]) => picture)).toEqual([null, TALL.src, null]);
+      screens[0].near(first);
+      expect(lines().map(([, picture]) => picture)).toEqual([PLAN.src, TALL.src, null]);
+      undo?.();
+      expect(screens[0].targets.size).toBe(0);
+    });
+
+    it('are a name again where it does not load, and have the one there is by now', async () => {
+      draw(p(drawing('plan')), p(drawing('tall')));
+      wireDrawings();
+      await settle();
+      expect(resolve).toHaveBeenCalledTimes(1);
+
+      // Some time on, the drawing is another, and its old picture gone.
+      await vi.advanceTimersByTimeAsync(5_000);
+      const next = { ...PLAN, src: 'https://cdn.example/plan-newer.png' };
+      states['plan'] = { access: true, label: 'Sơ đồ bàn', picture: next };
+      root.querySelector('img')?.dispatchEvent(new Event('error'));
+      expect(lines()[0]).toEqual(['Sơ đồ bàn', null, null]);
+      expect(lines()[1][1]).toBe(TALL.src);
+      await settle();
+
+      expect(resolve.mock.calls.map(([ids]) => ids)).toEqual([['plan', 'tall'], ['plan']]);
+      expect(lines()[0][1]).toBe(next.src);
+    });
+
+    it('ask no more than once for one that is gone for good, and try it again a minute later', async () => {
+      draw(p(drawing('plan')));
+      wireDrawings();
+      await settle();
+      root.querySelector('img')?.dispatchEvent(new Event('error'));
+      await settle();
+      // Said a moment ago: asked again, it would be the same.
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(root.querySelector('img')).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(61_000);
+      showPage('visible');
+      await settle();
+      expect(lines()[0][1]).toBe(PLAN.src);
+      root.querySelector('img')?.dispatchEvent(new Event('error'));
+      await settle();
+      expect(root.querySelector('img')).toBeNull();
     });
   });
 

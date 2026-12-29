@@ -18,6 +18,7 @@
       "@codertapsu/editor-render/interactive": ["../render/src/interactive-blocks.ts"],
       "@codertapsu/editor-render/link-previews": ["../render/src/link-previews.ts"],
       "@codertapsu/editor-render/print": ["../render/src/print.ts"],
+      "@codertapsu/editor-render/reference-pictures": ["../render/src/reference-pictures.ts"],
       "@codertapsu/editor-render/reference-states": ["../render/src/reference-states.ts"],
       "@testing/*": ["../../testing/*"]
     }

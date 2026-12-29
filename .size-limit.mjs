@@ -113,25 +113,29 @@ export default [
     },
   ),
   // Chips that say what they point at now, with what asks for them and reads a day, take it to 8.16 kB,
-  // and link cards to 9.54 kB: raised to that plus about 0.25 kB.
+  // link cards to 9.54 kB, and the pictures under chips to 10.62 kB: raised to that plus about 0.25 kB.
   entry(
     '@codertapsu/editor-render/interactive, with what it loads later',
     'packages/render/dist/esm/interactive-blocks.js',
-    '9.8 kB',
+    '10.9 kB',
   ),
   entry('@codertapsu/editor-render/image-viewer', 'packages/render/dist/esm/image-viewer.js', '3.25 kB'),
-  // With the read view's own code, which an app that draws one has already.
-  entry('@codertapsu/editor-render/print', 'packages/render/dist/esm/print.js', '6.6 kB'),
+  // With the read view's own code, which an app that draws one has already. The pictures under chips, which
+  // are on paper too, take it to 6.72 kB.
+  entry('@codertapsu/editor-render/print', 'packages/render/dist/esm/print.js', '7 kB'),
   // Which links are cards, and what their pages said of themselves, for its editors and its read views alike.
   entry('@codertapsu/editor-render/link-previews', 'packages/render/dist/esm/link-previews.js', '1.7 kB'),
   // Commented passages: keeping one, finding it again, and marking it in a read view.
   entry('@codertapsu/editor-render/comments', 'packages/render/dist/esm/comment-marks.js', '2.8 kB'),
   // What the providers of the chips on a page answered, for its editors and its read views alike.
-  entry('@codertapsu/editor-render/reference-states', 'packages/render/dist/esm/reference-states.js', '1.2 kB'),
+  // Reading a picture out of an answer takes it to 1.23 kB.
+  entry('@codertapsu/editor-render/reference-states', 'packages/render/dist/esm/reference-states.js', '1.5 kB'),
+  // The pictures under chips, for its editors and its read views alike.
+  entry('@codertapsu/editor-render/reference-pictures', 'packages/render/dist/esm/reference-pictures.js', '0.8 kB'),
   entry('@codertapsu/editor-render/code-highlighter', 'packages/render/dist/esm/code-highlighter.js', '35 kB'),
-  // Printing, the icons of the chips for events, projects and drawings, the chips' states and link cards take
-  // it to 7.9 kB: what it measures plus about 0.25 kB.
-  stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '8.15 kB'),
+  // Printing, the icons of the chips for events, projects and drawings, the chips' states, link cards and the
+  // pictures under chips take it to 8.13 kB: what it measures plus about 0.25 kB.
+  stylesheet('@codertapsu/editor-render/content.css', 'packages/render/dist/content.css', '8.35 kB'),
   // The counts and find and replace, together, take the first load past 68 kB, to 68.29 kB: raised by
   // the second of them to land, find and replace, to what it measures with both plus about 1 kB. What
   // must answer a paste or a drop of files at once, and hold their place while what sends them loads,
@@ -145,8 +149,10 @@ export default [
   // drawings, which "+" and "/" offer, take it to 75 kB: raised likewise. What asks a to-do's task, and a
   // sound file's button that has it written out, take it to 76.08 kB: raised likewise. What notices a link
   // card, and what opens a picture to crop and draw on it, take it to 77.31 kB: raised likewise. The buttons of
-  // the comments, and what loads and opens them, take it to 78.47 kB: raised likewise.
-  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '79.4 kB', { entry: ['index'] }),
+  // the comments, and what loads and opens them, take it to 78.47 kB: raised likewise. What holds the picture
+  // under a chip, and loads what draws it, and what an iPhone's keyboard needs as one is deleted, take it to
+  // 79.56 kB: raised likewise.
+  entry('@codertapsu/editor-react, first load', 'packages/react/dist/index.js', '80.5 kB', { entry: ['index'] }),
   // References (chips for tasks, notes and days), pasted links as chips, Markdown's paste and export,
   // the counts' parts, find and replace, and what sends files add code that loads later, in the
   // chunks below: raised with each, to what it measures with them plus about 1 kB. The counts' and
@@ -163,7 +169,8 @@ export default [
   // A recording written out takes it to 219.69 kB: raised to 220.7 kB. The grip for a finger takes it to
   // 220.55 kB: raised to 221.6 kB. The sheet that crops, turns and draws on a picture takes it to 226.27 kB:
   // raised to 226.9 kB. The comments on a note's passages, with their list, take it to 233.7 kB: raised to 234.7 kB.
-  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '234.7 kB'),
+  // The pictures under chips take it to 236.32 kB: raised to 237.3 kB.
+  entry('@codertapsu/editor-react, with what it loads later', 'packages/react/dist/index.js', '237.3 kB'),
   // With the Vietnamese only version history says, which comes with it rather than in the first load:
   // what it measures with them plus about 0.25 kB.
   chunk(
@@ -212,6 +219,12 @@ export default [
     '@codertapsu/editor-react, chip states when the first chip needs them, beside the above',
     'packages/react/dist/editor/reference-states.js',
     '0.45 kB',
+    'packages/react/dist/index.js',
+  ),
+  chunk(
+    '@codertapsu/editor-react, the pictures under chips when the first chip has one',
+    'packages/react/dist/editor/chip-pictures.js',
+    '1.75 kB',
     'packages/react/dist/index.js',
   ),
   // With the Vietnamese only its notices say: what it measures with it plus about 0.25 kB.

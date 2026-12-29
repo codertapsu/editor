@@ -1,6 +1,11 @@
+import type { ReferenceStates } from './models/reference-states.model.js';
 import { printRichContent } from './print.js';
 
 const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+const chips = (...ids: string[]) => ({
+  type: 'paragraph',
+  content: ids.map((id) => ({ type: 'mention', attrs: { kind: 'drawing', id, label: `Stored ${id}` } })),
+});
 const doc = (...content: unknown[]) => ({ type: 'doc', content });
 const image = (src: string) => ({ type: 'image', attrs: { src } });
 
@@ -103,6 +108,68 @@ describe('printRichContent', () => {
     await vi.advanceTimersByTimeAsync(200);
     await done;
     expect(print).toHaveBeenCalledOnce();
+  });
+
+  describe('with chips alone on their line', () => {
+    const picture = (id: string) => ({ src: `https://cdn.example/${id}.png`, width: 1600, height: 900 });
+    const drawings = (resolve: ReferenceStates['resolve']) => ({ references: { drawing: { resolve } } });
+    const pictures = () => [...view()!.querySelectorAll('img')].map((each) => [each.getAttribute('src'), each.loading]);
+
+    it('waits for what they point at, and for its picture, and prints their stored names', async () => {
+      let answer: (states: Awaited<ReturnType<NonNullable<ReferenceStates['resolve']>>>) => void = () => undefined;
+      const resolve = vi.fn(() => new Promise<never>((tell) => (answer = tell as never)));
+      const done = printRichContent(doc(chips('a'), chips('b'), chips('a', 'c')), drawings(resolve));
+      await settled();
+      expect(resolve.mock.calls).toHaveLength(1);
+      expect(print).not.toHaveBeenCalled();
+
+      answer({ a: { access: true, label: 'Now', picture: picture('a') }, b: { access: false } });
+      await settled();
+      expect(pictures()).toEqual([[picture('a').src, 'eager']]);
+      expect(print).not.toHaveBeenCalled();
+      view()!.querySelector('img')!.dispatchEvent(new Event('load'));
+      await done;
+
+      expect(print).toHaveBeenCalledOnce();
+      expect(view()?.textContent).toBe('Stored aStored bStored aStored c');
+      expect(view()?.querySelector('p')?.className).toBe('zdoc-picture-line');
+    });
+
+    it('takes an answer of a moment ago, and leaves out a picture that does not load, or where nobody answers', async () => {
+      const resolve = vi.fn(async () => ({ a: { access: true, picture: picture('gone') } }));
+      const { references } = drawings(resolve);
+      const print1 = printRichContent(doc(chips('a')), { references });
+      await settled();
+      view()!.querySelector('img')!.dispatchEvent(new Event('error'));
+      await print1;
+      expect(view()?.querySelector('p')?.outerHTML).not.toContain('picture');
+
+      // Known by now, and known not to load.
+      await printRichContent(doc(chips('a')), { references });
+      expect(resolve).toHaveBeenCalledOnce();
+      expect(pictures()).toEqual([]);
+      await printRichContent(
+        doc(chips('a')),
+        drawings(async () => Promise.reject(new Error('Offline'))),
+      );
+      await printRichContent(doc(chips('a')), { references: { drawing: {} } });
+      await printRichContent(doc(chips('a')));
+      expect(print).toHaveBeenCalledTimes(5);
+      expect(pictures()).toEqual([]);
+    });
+
+    it('waits ten seconds in all for an answer that never comes', async () => {
+      vi.useFakeTimers();
+      const done = printRichContent(
+        doc(chips('a')),
+        drawings(() => new Promise(() => undefined)),
+      );
+      await vi.advanceTimersByTimeAsync(9_900);
+      expect(print).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      await done;
+      expect(print).toHaveBeenCalledOnce();
+    });
   });
 
   it('prints the last one asked for, once, when another was still waiting', async () => {

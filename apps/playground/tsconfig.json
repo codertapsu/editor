@@ -22,6 +22,7 @@
       "@codertapsu/editor-render/interactive": ["../../packages/render/src/interactive-blocks.ts"],
       "@codertapsu/editor-render/link-previews": ["../../packages/render/src/link-previews.ts"],
       "@codertapsu/editor-render/print": ["../../packages/render/src/print.ts"],
+      "@codertapsu/editor-render/reference-pictures": ["../../packages/render/src/reference-pictures.ts"],
       "@codertapsu/editor-render/reference-states": ["../../packages/render/src/reference-states.ts"],
       "@codertapsu/editor-react": ["../../packages/react/src/index.ts"],
       "@codertapsu/editor-react/collab": ["../../packages/react/src/collab.ts"],

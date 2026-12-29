@@ -221,6 +221,30 @@ describe('resolving chips', () => {
     });
   });
 
+  it('takes a picture only with access, its size, and an address an <img> may load', async () => {
+    const provider: ReferenceStates = {
+      resolve: async () => ({
+        whole: { access: true, picture: { src: 'https://cdn.example/a.png', width: 1600, height: 900, more: 1 } },
+        path: { access: true, picture: { src: '/files/a/inline', width: 480, height: 270 } },
+        denied: { access: false, picture: { src: 'https://cdn.example/b.png', width: 1600, height: 900 } },
+        script: { access: true, picture: { src: 'javascript:alert(1)', width: 1600, height: 900 } },
+        data: { access: true, picture: { src: 'data:image/png;base64,AAAA', width: 1600, height: 900 } },
+        flat: { access: true, picture: { src: 'https://cdn.example/c.png', width: 1600, height: 0 } },
+        words: { access: true, picture: { src: 'https://cdn.example/d.png', width: '1600', height: '900' } },
+        none: { access: true, picture: null },
+      }),
+    } as unknown as ReferenceStates;
+    const ids = ['whole', 'path', 'denied', 'script', 'data', 'flat', 'words', 'none'];
+    ids.forEach((id) => awaitReference(provider, 'drawing', id, () => undefined));
+    await settle();
+
+    expect(ids.map((id) => knownReference(provider, 'drawing', id)?.picture)).toEqual([
+      { src: 'https://cdn.example/a.png', width: 1600, height: 900 },
+      { src: '/files/a/inline', width: 480, height: 270 },
+      ...Array.from({ length: 6 }, () => undefined),
+    ]);
+  });
+
   it('asks nothing of a provider without resolve', async () => {
     const told = vi.fn();
     const provider: ReferenceStates = {};

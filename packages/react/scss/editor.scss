@@ -565,6 +565,14 @@ $host: ".zre-host" !default;
     cursor: pointer;
   }
 
+  // Under a chip alone on its line (chip-pictures).
+  @include blocks.chip-picture(
+    ".zre-picture-line",
+    ".zre-chip__picture",
+    ".zre-picture-line--center",
+    ".zre-picture-line--right"
+  );
+
   // Where it takes none, a chip that opens what it points at is a link
   // (ChipView), which Tab reaches and whose focus shows.
   &:not([contenteditable="true"]) .zre-chip[role="link"] {

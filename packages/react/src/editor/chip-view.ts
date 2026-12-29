@@ -14,6 +14,7 @@ import { addEditorWords, type EditorTranslate } from '../rich-editor-i18n.js';
 
 import { chipBackspace } from './chip-backspace.js';
 import { type ChipDay, chipDayIn, chipDaysPlugin, chipNow } from './chip-days.js';
+import type { ChipPictures } from './chip-pictures.js';
 import { icon } from './islands.js';
 import { onLanguageChange } from './language.js';
 import type { OwnChip, ownTodos, TickByHand } from './own-todos.js';
@@ -140,6 +141,32 @@ function loadOwnTodos(): Promise<OwnTodosCode> {
   return ownTodosLoading;
 }
 
+type PicturesCode = typeof import('./chip-pictures.js');
+
+/**
+ * What draws the pictures under chips alone on their line (chip-pictures),
+ * its own chunk: loaded by the first chip a provider knows a picture for. One
+ * that fails to load leaves the chips as they are, and is asked for again as
+ * the editor is next drawn.
+ */
+let picturesLoading: Promise<PicturesCode> | null = null;
+
+function loadPictures(): Promise<PicturesCode> {
+  picturesLoading ??= import(/* webpackChunkName: "editor-chip-pictures" */ './chip-pictures.js').catch(
+    (error: unknown) => {
+      picturesLoading = null;
+      throw error;
+    },
+  );
+
+  return picturesLoading;
+}
+
+/** What a chip's decoration says while its picture is under it: what makes it (chip-pictures). */
+export interface ChipPicture {
+  zreChipPicture: () => HTMLElement;
+}
+
 /** A chip's words that change with the language: said for a task's status, or a date that has passed. */
 export interface ChipWords {
   noAccess: string;
@@ -243,8 +270,8 @@ const OWN_EVENTS: ReadonlySet<string> = new Set(['pointerdown', 'mousedown', 'mo
 // each need for what resolve says.
 const chipViews = new WeakMap<EditorView, Set<ChipView>>();
 
-// What draws an editor's to-dos after their tasks (chipViewsPlugin): told as a task's answer comes.
-const drawTodos = new WeakMap<EditorView, () => void>();
+// What an editor draws by what its chips point at, its to-dos and their pictures (chipViewsPlugin): told as an answer comes.
+const answered = new WeakMap<EditorView, () => void>();
 
 // The editors on the page, whose chips the page shown again is a need for.
 const editors = new Set<EditorView>();
@@ -267,6 +294,9 @@ const editors = new Set<EditorView>();
  *   (chipDaysPlugin, which gives each date chip its day);
  * - a kind it does not know: "@" and its stored label, as before.
  *
+ * Alone on its line, one whose target has a picture holds that too, which the
+ * stylesheet draws under the line (chip-pictures).
+ *
  * A tap or a click puts the caret just after the chip, focuses the editor
  * and brings up the chip's row in the dock (`pressed`): Open, Change,
  * Remove. On a phone with the keyboard down, the tap keeps it down, as
@@ -286,6 +316,9 @@ class ChipView implements NodeView, OwnChip {
   private classes: string[] = [];
   private told: ReferenceState | undefined;
   private day: ChipDay | null;
+  // The picture under it, and what its decoration said makes it: another, and it is made anew.
+  private picture: HTMLElement | null = null;
+  private makesPicture: ChipPicture['zreChipPicture'] | null = null;
   private stopAsking: () => void = () => undefined;
   private readonly stopLanguage: () => void;
   // Set by a touch on the chip while the keyboard is down: the tap keeps it
@@ -320,6 +353,7 @@ class ChipView implements NodeView, OwnChip {
     views.add(this);
     this.ask();
     this.render();
+    this.setPicture(decorations);
   }
 
   /** Its node, and the words it shows. */
@@ -343,6 +377,11 @@ class ChipView implements NodeView, OwnChip {
       this.told?.own === true &&
       typeof this.options.provider('task')?.setDone === 'function'
     );
+  }
+
+  /** Whether its target is known to have a picture. */
+  public get pictured(): boolean {
+    return this.told?.picture !== undefined;
   }
 
   // Asked of an own one alone (OwnChip): its provider and what that told are there.
@@ -384,7 +423,7 @@ class ChipView implements NodeView, OwnChip {
     this.stopAsking = awaitState(provider, kind, id, () => {
       this.told = knownState(provider, kind, id);
       this.render();
-      drawTodos.get(this.view)?.();
+      answered.get(this.view)?.();
     });
     // The ask before is let go of only now: a call on its way for the chip
     // is waited for still, not aborted and made again.
@@ -479,8 +518,26 @@ class ChipView implements NodeView, OwnChip {
       spoken.textContent = `, ${look.spoken}`;
       parts.push(spoken);
     }
-    this.dom.replaceChildren(...parts);
+    this.dom.replaceChildren(...parts, ...(this.picture ? [this.picture] : []));
   };
+
+  /**
+   * The picture its decorations have it hold: in the chip, so that a press on
+   * it is one on the chip. Without any it keeps the one it has, which shows on
+   * a line that has room for it alone, for as long as its target has one.
+   */
+  private setPicture(decorations: readonly Decoration[]): void {
+    const make = decorations.map(({ spec }) => (spec as Partial<ChipPicture>).zreChipPicture).find(Boolean) ?? null;
+    if (make !== this.makesPicture && (make || !this.pictured)) {
+      this.makesPicture = make;
+      this.picture?.remove();
+      this.picture = make?.() ?? null;
+      if (this.picture) {
+        this.picture.className = 'zre-chip__picture';
+        this.dom.append(this.picture);
+      }
+    }
+  }
 
   private readonly keepFocus = (event: Event): void => {
     event.preventDefault();
@@ -557,6 +614,7 @@ class ChipView implements NodeView, OwnChip {
       this.ask();
     }
     this.render();
+    this.setPicture(decorations);
 
     return true;
   }
@@ -618,13 +676,15 @@ const pageShown = () => editors.forEach(need);
  *
  * And the to-dos their tasks were made of (own-todos): drawn after each
  * change, as the item's own view draws the document's tick again with it,
- * and told which change was this person's hand on a tick.
+ * and told which change was this person's hand on a tick. And the pictures
+ * under chips that stand alone on their line (chip-pictures).
  */
 function chipViewsPlugin(editor: Editor, options: ChipViewOptions): Plugin {
   const key = new PluginKey<TickByHand | null>('zreChipViews');
-
+  let pictures: ChipPictures | null = null;
   return new Plugin<TickByHand | null>({
     key,
+    props: { decorations: ({ doc }) => pictures?.over(doc) },
     state: {
       init: () => null,
       apply: (tr, before) => {
@@ -642,12 +702,13 @@ function chipViewsPlugin(editor: Editor, options: ChipViewOptions): Plugin {
       const tell = () => chipViews.get(view)?.forEach((chip) => chip.render());
       const focused = () => need(view);
       let todos: ReturnType<typeof ownTodos> | null = null;
+      let changedAt = -Infinity;
       let gone = false;
       const own = () => [...(chipViews.get(view) ?? [])].filter((chip) => chip.own);
       // Ticked before the task in it had said that it is this to-do's own: told of it once it has, whichever
       // tasks have said so by then.
       const early = new Set<string>();
-      const draw = () => {
+      const drawTodos = () => {
         const tick = key.getState(view.state) ?? null;
         const line = typeof tick?.at === 'number' ? view.state.doc.nodeAt(tick.at)?.firstChild : null;
         for (const { id, pos } of line ? (chipViews.get(view) ?? []) : []) {
@@ -677,14 +738,34 @@ function chipViewsPlugin(editor: Editor, options: ChipViewOptions): Plugin {
                   early,
                   open: options.canOpen() ? (id) => options.open({ kind: 'task', id }) : undefined,
                 });
-                draw();
+                drawTodos();
               }
             },
             () => undefined,
           );
         }
       };
-      drawTodos.set(view, draw);
+      const drawPictures = () => {
+        if (!pictures && !gone && [...(chipViews.get(view) ?? [])].some((chip) => chip.pictured)) {
+          loadPictures().then(
+            (code) => {
+              if (!gone) {
+                const { provider } = options;
+                pictures ??= code.chipPictures({ editor, provider, changedAt, ask: () => need(view) });
+              }
+            },
+            () => undefined,
+          );
+        }
+      };
+      const draw = () => {
+        drawTodos();
+        drawPictures();
+      };
+      answered.set(view, () => {
+        draw();
+        pictures?.changed();
+      });
       tell();
       draw();
       editors.add(view);
@@ -693,17 +774,22 @@ function chipViewsPlugin(editor: Editor, options: ChipViewOptions): Plugin {
       document.addEventListener('visibilitychange', pageShown);
 
       return {
-        update: () => {
+        update: (_view, before) => {
           if (view.editable !== editable) {
             editable = view.editable;
             tell();
+          }
+          if (before.doc !== view.state.doc) {
+            changedAt = Date.now();
           }
           draw();
         },
         destroy: () => {
           gone = true;
           todos?.destroy();
-          drawTodos.delete(view);
+          pictures?.destroy();
+          pictures = null;
+          answered.delete(view);
           editors.delete(view);
           view.dom.removeEventListener('focus', focused);
           if (editors.size === 0) {

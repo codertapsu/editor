@@ -2,6 +2,7 @@ import { richContentTexts } from '@codertapsu/editor-render';
 import type { Editor } from '@tiptap/react';
 import { type RefObject, useRef } from 'react';
 
+import type { EditorHost } from './models/editor-host.model.js';
 import type { EditorPrint } from './models/editor-print.model.js';
 import type { MoreItem } from './models/more-item.model.js';
 import type { EditorTranslate } from './rich-editor-i18n.js';
@@ -11,6 +12,8 @@ interface PrintOptions {
   lend: EditorPrint | null;
   /** The document's name (EditorHost.title). */
   title: (() => string | null | undefined) | undefined;
+  /** What knows the pictures under its chips (EditorHost.references). */
+  references: EditorHost['references'];
   /** A coarse pointer: the keyboard stays down. */
   touch: boolean;
   /** The notice under the editor: what could not be printed is said there. */
@@ -54,6 +57,7 @@ export function usePrint(editor: Editor | null, options: PrintOptions): Print {
           : printRichContent(editor.getJSON(), {
               title: latest.current.title?.()?.trim(),
               texts: richContentTexts(translate.current),
+              references: latest.current.references,
             }),
       )
       .catch(() =>

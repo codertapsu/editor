@@ -1,5 +1,6 @@
-import type { ReferenceKind } from '@codertapsu/editor-core';
+import { type ReferenceKind, safeMediaSrc } from '@codertapsu/editor-core';
 
+import type { ReferencePicture } from './models/reference-picture.model.js';
 import type { ReferenceState } from './models/reference-state.model.js';
 import type { ReferenceStates } from './models/reference-states.model.js';
 
@@ -88,10 +89,20 @@ function queueOf(entry: Answers, kind: ReferenceKind): KindQueue {
   return queue;
 }
 
+const isLength = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+/** A picture an `<img>` may load, its size known: else none. */
+function pictureIn(value: unknown): ReferencePicture | null {
+  const { src, width, height } = (value ?? {}) as Record<string, unknown>;
+  const address = safeMediaSrc(src);
+
+  return address && isLength(width) && isLength(height) ? { src: address, width, height } : null;
+}
+
 /**
  * One id's answer, read defensively: the host's, so it may be anything. A
- * state needs a boolean `access`; a label and a status count only with
- * access, so a reader without it never sees a title. An id the answer leaves
+ * state needs a boolean `access`; a label, a status and a picture count only
+ * with access, so a reader without it never sees a title. An id the answer leaves
  * out (or holds as something else) has no state, as a failed call has none.
  */
 function stateIn(answer: unknown, id: string): ReferenceState | null {
@@ -102,7 +113,7 @@ function stateIn(answer: unknown, id: string): ReferenceState | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
-  const { access, label, status, own } = value as Record<string, unknown>;
+  const { access, label, status, own, picture } = value as Record<string, unknown>;
   if (typeof access !== 'boolean') {
     return null;
   }
@@ -118,6 +129,10 @@ function stateIn(answer: unknown, id: string): ReferenceState | null {
   }
   if (own === true) {
     state.own = true;
+  }
+  const seen = pictureIn(picture);
+  if (seen) {
+    state.picture = seen;
   }
 
   return state;

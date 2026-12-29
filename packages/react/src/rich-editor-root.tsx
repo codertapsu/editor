@@ -1029,6 +1029,7 @@ export function RichEditorRoot(props: RichEditorRootProps) {
   const print = usePrint(editor, {
     lend: (PROFILE_TOOLS[props.profile].print && host.print) || null,
     title: host.title,
+    references: host.references,
     touch,
     say: setNotice,
     translate,

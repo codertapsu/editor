@@ -7,6 +7,7 @@ export type { EnhanceRichContentOptions } from './models/enhance-options.model.j
 export type { ImageViewer, ImageViewerOptions, ViewerImage } from './models/image-viewer.model.js';
 export type { LinkPreview, LinkPreviews } from './models/link-preview.model.js';
 export type { PlaceStorage } from './models/place-storage.model.js';
+export type { ReferencePicture } from './models/reference-picture.model.js';
 export type { ReferenceState } from './models/reference-state.model.js';
 export type { ReferenceStates } from './models/reference-states.model.js';
 export type { RichContentOptions } from './models/rich-content-options.model.js';

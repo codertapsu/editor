@@ -1,3 +1,5 @@
+import type { ReferencePicture } from './reference-picture.model.js';
+
 /**
  * What a chip points at, as the reader may see it now (ReferenceStates.resolve):
  * its current label and status where they have access, and only
@@ -18,4 +20,10 @@ export interface ReferenceState {
    * kept by provider, so lend each document's editor a provider of its own.
    */
   own?: boolean;
+  /**
+   * What it looks like, drawn under its chip where that stands alone on its
+   * line (ReferencePicture): a drawing's, say. Left out, or without access,
+   * the chip is only its name.
+   */
+  picture?: ReferencePicture;
 }

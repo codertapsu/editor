@@ -30,7 +30,7 @@ export type { ReferenceItem } from './models/reference-item.model.js';
 export type { ReferenceKind } from './models/reference-kind.model.js';
 export type { RecordingFile } from './models/recording-file.model.js';
 export type { ReferenceProvider } from './models/reference-provider.model.js';
-export type { ReferenceState } from './models/reference-state.model.js';
+export type { ReferencePicture, ReferenceState } from './models/reference-state.model.js';
 export type { RichEditorHandle } from './models/rich-editor-handle.model.js';
 export type { RichEditorInsertResult } from './models/rich-editor-insert-result.model.js';
 export type { RichEditorProfile } from './models/rich-editor-profile.model.js';

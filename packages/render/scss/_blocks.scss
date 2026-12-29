@@ -1,8 +1,8 @@
-// Schema 2's steps and table of contents as both views draw them: the read
-// view with its classes (content.scss), the editor with editor-core's
-// markup for steps and the same classes for the contents, which its view
-// draws (editor-react's editor.scss). One definition, so both
-// number alike: steps 1, 2, 3; contents 1., 1.1., 2.
+// Schema 2's steps and table of contents, and the picture under a chip, as
+// both views draw them: the read view with its classes (content.scss), the
+// editor with editor-core's markup for steps and the same classes for the
+// contents, which its view draws (editor-react's editor.scss). One definition,
+// so both number alike: steps 1, 2, 3; contents 1., 1.1., 2.
 
 /// Steps: each numbered in a circle, from the order, a line down to the
 /// next, its title over its body. `$list`, `$step` and `$title` are the
@@ -129,4 +129,63 @@
       outline-offset: 2px;
     }
   }
+}
+
+/// The picture of what a chip points at, under the chip's line (ReferencePicture),
+/// where the chip stands alone on it. Its room is the line's (`$line`), a block
+/// after the text, so that the text and a caret in it are as on any line. The
+/// picture (`$picture`) is in the chip, for a press on it to be one on the chip,
+/// and lies over that room; on any other line it is not seen. `$centered` and `$right` are the lines the text of
+/// which is.
+@mixin chip-picture($line, $picture, $centered, $right) {
+  #{$line} {
+    position: relative;
+    margin-bottom: 10px;
+
+    &::after {
+      @include _picture-size;
+
+      content: "";
+      display: block;
+      margin-top: 6px;
+    }
+  }
+
+  #{$picture} {
+    display: none;
+  }
+
+  #{$line} #{$picture} {
+    @include _picture-size;
+
+    display: block;
+
+    position: absolute;
+    bottom: 0;
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    height: auto;
+    border: 1px solid var(--ze-border, #e5e7eb);
+    border-radius: var(--ze-radius-control, 10px);
+    // As it was made, in the dark themes too, and to its edges: the border takes
+    // a little of the shape it has.
+    background: #ffffff center / cover no-repeat;
+    object-fit: cover;
+  }
+
+  #{$centered} #{$picture} {
+    inset-inline: 0;
+    margin-inline: auto;
+  }
+
+  #{$right} #{$picture} {
+    inset-inline: auto 0;
+  }
+}
+
+/// No wider than the line, nor than it is itself; as wide as a card otherwise,
+/// and no taller than leaves room for text beside it on a screen.
+@mixin _picture-size {
+  width: min(100%, 480px, var(--zdoc-picture-width), 360px * var(--zdoc-picture-ratio));
+  aspect-ratio: var(--zdoc-picture-ratio);
 }

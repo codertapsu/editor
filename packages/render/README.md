@@ -93,7 +93,9 @@ that is closed is muted, and one the reader has no access to reads "No access"; 
 reader too. A to-do whose task was made of it in this very document (`own`: "A to-do and its task" in
 [the editor's References](../react/README.md#references)) shows whether that task is done. Until the
 answer comes, and without `references`, a chip shows the title it was stored with. What the page shows is
-asked for again as it comes back into view, a minute later at the earliest.
+asked for again as it comes back into view, a minute later at the earliest. A chip alone on its line has the
+picture they say its target has under it (`picture`: "A picture under a chip" in the same place), drawn as the
+line comes near the screen, and part of the chip's link.
 
 A link that stands alone on its line, as its own address, becomes a card once the page it leads to has said
 what it is, asked as the reader comes near it:
@@ -154,7 +156,8 @@ It prints the document by itself, or saves it as a PDF, which a browser offers a
 name, folded sections open, once its pictures are in (it waits ten seconds at most), with nothing of the page
 around it. The page needs the read view's styles; where they are for another class than `zdoc-view`, name it as
 `viewClass`. What is printed is put on `<body>`, never seen on the screen, and is taken out at the person's next
-press. It rejects where the page has no `window.print`. In the web view of a messenger there may be one that
+press. Lent `references`, as above, it prints the pictures under chips too, and waits for them with the rest; a
+chip's words on paper are the stored ones. It rejects where the page has no `window.print`. In the web view of a messenger there may be one that
 does nothing: offer it only where you know that the page can print.
 
 ## Styles

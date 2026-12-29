@@ -1,9 +1,12 @@
 import { formatDateLabel, isIsoDate, isOverdue, isReferenceKind, type ReferenceKind } from '@codertapsu/editor-core';
 
+import { lineOf, setPicture, targetOf } from './chip-line.js';
 import { keepWords } from './chip-words.js';
 import type { ReferenceState } from './models/reference-state.model.js';
 import type { ReferenceStates } from './models/reference-states.model.js';
 import type { RichContentTexts } from './models/rich-content-texts.model.js';
+import { nearScreen } from './near-screen.js';
+import { loadable, pictureGone } from './reference-pictures.js';
 import { awaitReference, knownReference } from './reference-states.js';
 
 /** What the page lends the chips of a read view (EnhanceRichContentOptions). */
@@ -12,10 +15,6 @@ export interface LiveChipsOptions {
   locale: string | undefined;
   texts: Pick<RichContentTexts, 'chipClosed' | 'chipDone' | 'chipNoAccess' | 'chipOverdue'>;
 }
-
-/** The kind and the id render-rich-content writes on a chip as classes, the one thing a sanitizer keeps that can hold them. */
-const KIND = /(?:^|\s)zdoc-mention--(\w+)/;
-const ID = /(?:^|\s)zdoc-ref-(\S+)/;
 
 /** A chip on the page: what it points at, and its label as it was drawn. */
 interface Chip {
@@ -26,6 +25,10 @@ interface Chip {
   stored: string;
   /** Said to a screen reader after the label. */
   spoken: HTMLElement | null;
+  /** The line it stands alone on, with room for a picture under it. */
+  line: HTMLElement | null;
+  /** The address of the picture under it. */
+  picture: string | null;
 }
 
 /** What a chip shows beside its stored label. */
@@ -35,19 +38,13 @@ interface Look {
   modifier: string;
 }
 
-function chipOf(dom: HTMLElement): Chip | null {
-  const kind = KIND.exec(dom.className)?.[1];
-  const written = ID.exec(dom.className)?.[1];
+function chipOf(dom: HTMLElement, root: HTMLElement): Chip | null {
+  const target = targetOf(dom);
   const text = dom.lastChild;
-  if (!kind || !written || text?.nodeType !== Node.TEXT_NODE) {
+  if (!target || text?.nodeType !== Node.TEXT_NODE) {
     return null;
   }
-  let id: string;
-  try {
-    id = decodeURIComponent(written);
-  } catch {
-    return null;
-  }
+  const line = lineOf(dom, root);
   // The label alone is crossed out, not the icon before it.
   const label = dom.ownerDocument.createElement('span');
   label.className = 'zdoc-mention__label';
@@ -56,7 +53,7 @@ function chipOf(dom: HTMLElement): Chip | null {
   const stored = text.nodeValue ?? '';
   keepWords(label, stored);
 
-  return { dom, kind, id, label, stored, spoken: null };
+  return { dom, ...target, label, stored, spoken: null, line, picture: null };
 }
 
 const MODIFIERS = ['done', 'closed', 'denied', 'overdue'].map((each) => `zdoc-mention--${each}`);
@@ -103,7 +100,9 @@ function tick(item: HTMLElement, ticked: boolean): void {
  * now of what each points at (`references`, through reference-states, which
  * the editors on the page share), a day as it reads today ("Tomorrow"), and
  * overdue on a to-do still open. The stored label stands until the host has
- * answered, and where it cannot.
+ * answered, and where it cannot. One that stands alone on its line has the
+ * picture the host knows of its target under it, once the line comes near the
+ * screen.
  *
  * And a to-do beside its task: one that stands on the to-do's own line, made
  * of it in this very document (`own`), is what its box shows. As in the
@@ -115,12 +114,16 @@ function tick(item: HTMLElement, ticked: boolean): void {
  */
 export function liveChips(root: HTMLElement, { references, locale, texts }: LiveChipsOptions): () => void {
   const doc = root.ownerDocument;
-  const chips = Array.from(root.querySelectorAll<HTMLElement>('.zdoc-mention'), chipOf).filter((chip) => chip !== null);
+  const chips = Array.from(root.querySelectorAll<HTMLElement>('.zdoc-mention'), (dom) => chipOf(dom, root)).filter(
+    (chip) => chip !== null,
+  );
   if (chips.length === 0) {
     return () => undefined;
   }
   /** The boxes this has changed, as they were. */
   const boxes = new Map<HTMLElement, boolean>();
+  /** The lines that came near the screen: a picture further up would move what is being read. */
+  const near = new Set<Element>();
   const waits: (() => void)[] = [];
   const providerOf = ({ kind }: Chip): ReferenceStates | undefined =>
     isReferenceKind(kind) ? references[kind] : undefined;
@@ -180,11 +183,28 @@ export function liveChips(root: HTMLElement, { references, locale, texts }: Live
       }
     }
   };
+  const drawPicture = (chip: Chip): void => {
+    const { dom, kind, id, line } = chip;
+    const picture = line && near.has(line) ? loadable(stateOf(chip)?.picture) : null;
+    if (!line || (picture?.src ?? null) === chip.picture) {
+      return;
+    }
+    chip.picture = picture?.src ?? null;
+    setPicture(dom, line, picture, () => {
+      const provider = providerOf(chip);
+      if (!gone && provider) {
+        pictureGone(provider, kind as ReferenceKind, id);
+        draw();
+        ask();
+      }
+    });
+  };
   /** The to-dos after their tasks, and the days after the to-dos. */
   const draw = (): void => {
     chips.forEach(drawLinked);
     drawTodos();
     drawDays();
+    chips.forEach(drawPicture);
   };
 
   let gone = false;
@@ -219,6 +239,13 @@ export function liveChips(root: HTMLElement, { references, locale, texts }: Live
       draw();
     }
   };
+  const stopLooking = nearScreen(
+    chips.flatMap((chip) => (chip.line && providerOf(chip) ? [chip.line] : [])),
+    (lines) => {
+      lines.forEach((line) => near.add(line));
+      chips.forEach(drawPicture);
+    },
+  );
   draw();
   ask();
   doc.addEventListener('visibilitychange', shownAgain);
@@ -226,9 +253,13 @@ export function liveChips(root: HTMLElement, { references, locale, texts }: Live
   return () => {
     gone = true;
     doc.removeEventListener('visibilitychange', shownAgain);
+    stopLooking();
     waits.forEach((stop) => stop());
     boxes.forEach((stored, item) => tick(item, stored));
     for (const chip of chips) {
+      if (chip.line && chip.picture) {
+        setPicture(chip.dom, chip.line, null, () => undefined);
+      }
       show(chip, { text: chip.stored, spoken: '', modifier: '' });
       chip.label.replaceWith(...chip.label.childNodes);
     }

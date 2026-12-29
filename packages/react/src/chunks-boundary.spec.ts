@@ -2,9 +2,9 @@
 // downloads only then: the suggestion list (with Floating UI, which places
 // it, and editor-core's reading of typed days, which "@" lists), a chip's
 // row, the chips' search sheet and date sheet, what reads resolve's
-// answers, what keeps a to-do in step with its task, what makes a pasted
-// link its chip, what draws a link alone on its line as a card, what runs a
-// to-do action
+// answers, what draws the picture under a chip alone on its line, what
+// keeps a to-do in step with its task, what makes a pasted link its chip,
+// what draws a link alone on its line as a card, what runs a to-do action
 // (the line it is given, the to-do followed, the chip it gives back, its
 // notices), of which only the buttons are in the first load, the template
 // sheet, with what reads a template and puts it in, what turns a recording
@@ -94,6 +94,8 @@ const LATER = [
   'comments-chunk.ts',
   'desktop/comments-panel.tsx',
   'editor/after-composition.ts',
+  'editor/card-room.ts',
+  'editor/chip-pictures.ts',
   'editor/comment-places.ts',
   'editor/comments-session.ts',
   'editor/comments-store.ts',
@@ -150,6 +152,7 @@ describe('what loads as it is first needed', () => {
 
   it('is loaded with import() by one module each, in a chunk of its own name', () => {
     expect(loaders(LATER)).toEqual([
+      'editor/chip-view.ts: editor-chip-pictures <- editor/chip-pictures.ts',
       'editor/chip-view.ts: editor-chip-states <- editor/reference-states.ts',
       'editor/chip-view.ts: editor-own-todos <- editor/own-todos.ts',
       'editor/link-cards.ts: editor-link-cards <- editor/draw-link-cards.ts',

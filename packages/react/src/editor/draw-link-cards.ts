@@ -3,13 +3,11 @@ import { awaitPreview, knownPreview, linkAlone, mayPreview, siteOnCard } from '@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
+import { NO_ROOM } from './card-room.js';
 import type { LinkCardDrawer } from './link-cards.js';
 
 /** How long after the last change a new address is asked about: one being written is many on the way. */
 export const ASK_AFTER = 800;
-
-/** Where a list of addresses stays one, and a table keeps its shape: no card in there, as in the read view. */
-const NO_ROOM: ReadonlySet<string> = new Set(['listItem', 'taskItem', 'tableCell', 'tableHeader']);
 
 /** A card's picture, in pixels, inside its border: .zre-link-card in editor.scss, with words about the page and without. */
 const PICTURE = { width: 88, height: 96, short: 60 };

@@ -1,4 +1,11 @@
+import { isReferenceKind, type ReferenceKind } from '@codertapsu/editor-core';
+
+import { lineOf, setPicture, targetOf } from './chip-line.js';
 import type { PrintOptions } from './models/print-options.model.js';
+import type { ReferencePicture } from './models/reference-picture.model.js';
+import type { ReferenceStates } from './models/reference-states.model.js';
+import { loadable } from './reference-pictures.js';
+import { awaitReference, freshReference, knownReference } from './reference-states.js';
 import { renderRichContent } from './render-rich-content.js';
 
 export type { PrintOptions } from './models/print-options.model.js';
@@ -9,23 +16,54 @@ const PICTURES_MS = 10_000;
 /** Puts the page back as it was before the last document was printed. */
 let putBack: () => void = () => undefined;
 
-/** Once every picture in `view` is in or has failed, or `ms` have passed. */
-async function picturesIn(view: HTMLElement, ms: number): Promise<void> {
-  const waiting = Array.from(view.querySelectorAll('img'))
-    .filter((picture) => !picture.complete)
-    .map(
-      (picture) =>
-        new Promise((resolve) => {
-          picture.addEventListener('load', resolve, { once: true });
-          picture.addEventListener('error', resolve, { once: true });
-        }),
-    );
-  if (waiting.length === 0) {
-    return;
-  }
+/** The picture `provider` says a target has, asked for where that was not said a moment ago. */
+const pictureOf = (provider: ReferenceStates, kind: ReferenceKind, id: string): Promise<ReferencePicture | null> =>
+  new Promise((resolve) => {
+    const tell = () => resolve(loadable(knownReference(provider, kind, id)?.picture));
+    awaitReference(provider, kind, id, tell);
+    if (typeof provider.resolve !== 'function' || freshReference(provider, kind, id) !== undefined) {
+      tell();
+    }
+  });
+
+/** Puts the pictures of what the chips in `view` point at under those that stand alone on their line. */
+async function chipPictures(view: HTMLElement, references: PrintOptions['references'] = {}): Promise<void> {
+  await Promise.all(
+    Array.from(view.querySelectorAll<HTMLElement>('.zdoc-mention'), async (chip) => {
+      const target = targetOf(chip);
+      const provider = target && isReferenceKind(target.kind) ? references[target.kind] : undefined;
+      const line = provider && lineOf(chip, view);
+      const picture = line && (await pictureOf(provider, target?.kind as ReferenceKind, target?.id ?? ''));
+      if (line && picture) {
+        setPicture(chip, line, picture, () => setPicture(chip, line, null, () => undefined));
+      }
+    }),
+  );
+}
+
+/** Once every picture in `view` is in or has failed. */
+async function picturesIn(view: HTMLElement): Promise<void> {
+  const pictures = Array.from(view.querySelectorAll('img'));
+  // Nobody scrolls to them.
+  pictures.forEach((picture) => (picture.loading = 'eager'));
+  await Promise.all(
+    pictures
+      .filter((picture) => !picture.complete)
+      .map(
+        (picture) =>
+          new Promise((resolve) => {
+            picture.addEventListener('load', resolve, { once: true });
+            picture.addEventListener('error', resolve, { once: true });
+          }),
+      ),
+  );
+}
+
+/** Once `done`, or `ms` have passed. */
+async function within(ms: number, done: Promise<void>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    Promise.all(waiting),
+    done,
     new Promise((resolve) => {
       timer = setTimeout(resolve, ms);
     }),
@@ -37,7 +75,8 @@ async function picturesIn(view: HTMLElement, ms: number): Promise<void> {
  * Prints a stored document by itself, or saves it as a PDF, which a browser
  * offers among its printers: the read view as it is on paper (content.css),
  * under the document's name, with nothing of the page around it. Folded
- * sections print open, and it waits for the pictures, ten seconds at most.
+ * sections print open, and it waits for the pictures, ten seconds at most,
+ * those of what chips point at too, where the page lends what knows them.
  *
  * The page needs the read view's styles. What is printed is put on `<body>`,
  * never seen on the screen, and is taken out at the person's next press, not
@@ -50,7 +89,7 @@ async function picturesIn(view: HTMLElement, ms: number): Promise<void> {
  */
 export async function printRichContent(
   value: unknown,
-  { title, texts, viewClass = 'zdoc-view' }: PrintOptions = {},
+  { title, texts, viewClass = 'zdoc-view', references }: PrintOptions = {},
 ): Promise<void> {
   if (typeof window.print !== 'function') {
     throw new Error('This page cannot print');
@@ -72,8 +111,6 @@ export async function printRichContent(
   content.className = viewClass;
   content.innerHTML = renderRichContent(value, texts);
   content.querySelectorAll('details').forEach((section) => (section.open = true));
-  // Nobody scrolls to them.
-  content.querySelectorAll('img').forEach((picture) => (picture.loading = 'eager'));
   view.append(content);
   document.body.append(view);
 
@@ -94,7 +131,10 @@ export async function printRichContent(
   };
   putBack = restore;
 
-  await picturesIn(content, PICTURES_MS);
+  await within(
+    PICTURES_MS,
+    chipPictures(content, references).then(() => picturesIn(content)),
+  );
   // Another document was asked for meanwhile.
   if (putBack !== restore) {
     return;

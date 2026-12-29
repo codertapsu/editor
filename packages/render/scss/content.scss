@@ -440,6 +440,13 @@ $scope: ".zdoc-view" !default;
     }
   }
 
+  @include blocks.chip-picture(
+    ".zdoc-picture-line",
+    "img.zdoc-mention__picture",
+    ".zdoc-align-center",
+    ".zdoc-align-right"
+  );
+
   strong {
     font-weight: 700;
   }
