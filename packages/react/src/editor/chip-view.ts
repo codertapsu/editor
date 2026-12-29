@@ -12,6 +12,7 @@ import type { ReferenceProvider } from '../models/reference-provider.model.js';
 import type { ReferenceState } from '../models/reference-state.model.js';
 import { addEditorWords, type EditorTranslate } from '../rich-editor-i18n.js';
 
+import { chipBackspace } from './chip-backspace.js';
 import { type ChipDay, chipDayIn, chipDaysPlugin, chipNow } from './chip-days.js';
 import { icon } from './islands.js';
 import { onLanguageChange } from './language.js';
@@ -718,7 +719,8 @@ function chipViewsPlugin(editor: Editor, options: ChipViewOptions): Plugin {
  * editor-core's mention node drawn by ChipView, today read for its date
  * chips (chipDaysPlugin), and its chips told when the editor starts or
  * stops taking edits, and of each need for what resolve says
- * (chipViewsPlugin).
+ * (chipViewsPlugin); and deleted so that an iPhone's keyboard knows of it
+ * (chipBackspace).
  */
 export function withChipView(mention: AnyExtension, options: ChipViewOptions): AnyExtension {
   return (mention as TiptapNode).extend({
@@ -730,6 +732,7 @@ export function withChipView(mention: AnyExtension, options: ChipViewOptions): A
         ...(this.parent?.() ?? []),
         chipDaysPlugin(options.now ?? (() => new Date())),
         chipViewsPlugin(this.editor, options),
+        chipBackspace(),
       ];
     },
   });
