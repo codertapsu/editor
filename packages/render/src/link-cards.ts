@@ -1,11 +1,6 @@
 import type { LinkPreview, LinkPreviews } from './models/link-preview.model.js';
 import { awaitPreview, siteOnCard } from './link-previews.js';
-
-/** A page's window: IntersectionObserver may be missing in an old webview. */
-type View = Window & { IntersectionObserver?: typeof IntersectionObserver };
-
-/** What is this far from the screen, or nearer, is asked about: a card is there as the reader comes to it. */
-const NEAR = '400px';
+import { nearScreen } from './near-screen.js';
 
 /** What a card says, in the order it says it. The link it is made of stays: a press, a long press and Tab find it as they did. */
 function fillCard(link: HTMLAnchorElement, { title, description, siteName, picture }: LinkPreview): void {
@@ -54,7 +49,6 @@ function fillCard(link: HTMLAnchorElement, { title, description, siteName, pictu
  */
 export function linkCards(root: HTMLElement, preview: LinkPreviews): () => void {
   const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('.zdoc-link-alone > a.zdoc-link'));
-  const Observer = (root.ownerDocument.defaultView as View | null)?.IntersectionObserver;
   const waits: (() => void)[] = [];
   const undo: (() => void)[] = [];
   const ask = (link: HTMLAnchorElement): void => {
@@ -71,27 +65,10 @@ export function linkCards(root: HTMLElement, preview: LinkPreviews): () => void 
       }),
     );
   };
-  if (typeof Observer !== 'function') {
-    links.forEach(ask);
-  }
-  const observer =
-    typeof Observer === 'function'
-      ? new Observer(
-          (entries, self) => {
-            for (const { isIntersecting, target } of entries) {
-              if (isIntersecting) {
-                self.unobserve(target);
-                ask(target as HTMLAnchorElement);
-              }
-            }
-          },
-          { rootMargin: NEAR },
-        )
-      : null;
-  links.forEach((link) => observer?.observe(link));
+  const stopLooking = nearScreen(links, (near) => near.forEach(ask));
 
   return () => {
-    observer?.disconnect();
+    stopLooking();
     waits.forEach((stop) => stop());
     undo.forEach((step) => step());
   };
