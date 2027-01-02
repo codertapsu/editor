@@ -130,8 +130,8 @@
     "@tiptap/core": "^3.35.1"
   },
   "dependencies": {
-    "highlight.js": "^11.13.0",
-    "lowlight": "^3.3.0"
+    "highlight.js": "11.13.0",
+    "lowlight": "3.3.0"
   },
   "devDependencies": {
     "@codertapsu/editor-core": "workspace:*",
