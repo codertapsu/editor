@@ -191,7 +191,8 @@ describe('a picture cropped and drawn on, in the editor', () => {
     sheet()!.querySelector<HTMLElement>('#close')!.focus();
     press('close');
     await until(() => sheet() === null);
-    expect(document.activeElement).toBe(element.querySelector('.ProseMirror'));
+    // Tiptap gives the focus a frame later.
+    await until(() => document.activeElement === element.querySelector('.ProseMirror'));
     expect(button('Crop and draw')).not.toBeNull();
     expect(pictures()[0]?.[0]).toBe(address('mountain'));
 
