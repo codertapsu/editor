@@ -1,10 +1,13 @@
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 
 import { caretAtEnd, documentEditor, expect, test } from './support';
 
 /** What the browser was handling each time the page asked for the microphone. */
-const asked = (page: Page): Promise<string[]> =>
-  page.evaluate(() => (window as unknown as { asked: string[] }).asked.splice(0));
+const asked = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
+
+/** Waits until the page has run a file, not only received it: imported again, it is the copy the page has. */
+const ran = (page: Page, file: Response): Promise<void> =>
+  page.evaluate(`import(${JSON.stringify(file.url())}).then(() => undefined)`);
 
 test.beforeEach(async ({ page }) => {
   // A microphone that is refused, and a recorder where the engine here has none.
@@ -26,14 +29,14 @@ test('the microphone is asked for inside the press, the first time already, and 
   await caretAtEnd(documentEditor(page).locator('p').first(), press);
   const code = page.waitForResponse(/voice-sheet/);
   await press(page.getByRole('button', { name: 'Insert', exact: true }));
-  await (await code).finished();
+  await ran(page, await code);
   const menu = page.getByRole('dialog', { name: 'Insert' });
   await press(menu.getByRole('button', { name: /^Voice note/ }));
   const sheet = page.getByRole('dialog', { name: 'Voice note' });
   await expect(sheet.getByRole('status')).toContainText("The microphone isn't allowed");
   expect(await asked(page)).toEqual(['click']);
   await press(sheet.getByRole('button', { name: 'Retry' }));
-  await expect.poll(() => asked(page)).toEqual(['click']);
+  await expect.poll(() => asked(page)).toEqual(['click', 'click']);
 });
 
 test('and by the keyboard, from "/"', async ({ page, press, phone }) => {
@@ -42,7 +45,7 @@ test('and by the keyboard, from "/"', async ({ page, press, phone }) => {
   await page.keyboard.press('Enter');
   const code = page.waitForResponse(/voice-sheet/);
   await page.keyboard.type('/voice');
-  await (await code).finished();
+  await ran(page, await code);
   await expect(page.getByRole('listbox', { name: 'Blocks' })).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Voice note' })).toBeVisible();

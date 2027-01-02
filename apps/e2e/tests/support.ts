@@ -90,6 +90,17 @@ export const putKeyboard = (page: Page, height: number): Promise<void> =>
     viewport.dispatchEvent(new Event('resize'));
   }, height);
 
+/** Where `target` is, once it is there: what the page is drawing anew is gone for a moment. */
+export async function boxOf(target: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  let box = await target.boundingBox();
+  await expect(async () => {
+    box ??= await target.boundingBox();
+    expect(box).not.toBeNull();
+  }).toPass();
+
+  return box!;
+}
+
 /** Where a part of the page begins and ends on the screen, from its top. */
 export async function edges(target: Locator): Promise<number[]> {
   const box = await target.boundingBox();

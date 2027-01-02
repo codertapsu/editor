@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { caretAtEnd, documentEditor, expect, test } from './support';
+import { boxOf, caretAtEnd, documentEditor, expect, test } from './support';
 
 test.skip(({ hasTouch }) => hasTouch, 'dragged with a mouse; for a finger, see block-handle-touch.spec.ts');
 
@@ -17,14 +17,14 @@ const toMiddle = (block: Locator): Promise<void> =>
 
 /** Brings the mouse over a block: its handle, beside its first line. */
 async function grip(page: Page, block: Locator): Promise<{ x: number; y: number }> {
-  const box = (await block.boundingBox())!;
+  const box = await boxOf(block);
   await page.mouse.move(box.x + 40, box.y + 8);
   // The code comes with the mouse's first move over the note, and the handle with the next.
   await expect(async () => {
     await page.mouse.move(box.x + 40 + Math.random() * 4, box.y + 8);
     await expect(handle(page)).toBeVisible({ timeout: 300 });
   }).toPass();
-  const grips = (await handle(page).boundingBox())!;
+  const grips = await boxOf(handle(page));
   // Beside that block, left of its words.
   expect(Math.abs(grips.y + grips.height / 2 - (box.y + Math.min(box.height / 2, 14)))).toBeLessThan(14);
   expect(grips.x + grips.width).toBeLessThanOrEqual(box.x + 10);
@@ -58,11 +58,11 @@ test('a block is dragged to between two others, and one Undo takes it back', asy
   const quote = editor.locator('blockquote').first();
   const before = await blocks(page);
   await toMiddle(heading);
-  const box = (await quote.boundingBox())!;
+  const box = await boxOf(quote);
   await dragTo(page, heading, box.y + box.height);
   // Under the quote, across the text's whole width.
-  const drawn = (await line(page).boundingBox())!;
-  const text = (await editor.boundingBox())!;
+  const drawn = await boxOf(line(page));
+  const text = await boxOf(editor);
   // In the middle of the room above the next heading.
   expect(Math.abs(drawn.y - (box.y + box.height))).toBeLessThan(24);
   expect(drawn.width).toBeGreaterThan(text.width * 0.8);
@@ -106,7 +106,7 @@ test('a caret in sight stays where it is, one out of sight goes with the block',
   const caretIn = (block: Locator) =>
     block.evaluate((element) => element.contains(getSelection()?.anchorNode ?? null) && getSelection()!.isCollapsed);
   const drag = async () => {
-    const { y, height } = (await quote.boundingBox())!;
+    const { y, height } = await boxOf(quote);
     await dragTo(page, heading, y + height);
     await page.mouse.up();
     await expect(line(page)).toHaveCount(0);
@@ -141,7 +141,7 @@ test('a to-do goes to another place in its list, and into another list', async (
   const before = await words();
   expect(before.length).toBeGreaterThan(1);
   await toMiddle(tasks.first());
-  const last = (await tasks.last().boundingBox())!;
+  const last = await boxOf(tasks.last());
   await dragTo(page, tasks.first(), last.y + last.height);
   await page.mouse.up();
 
@@ -153,7 +153,7 @@ test('Escape calls it off, and a click selects the block', async ({ page }) => {
   const heading = editor.locator('h2', { hasText: 'Text' }).first();
   const before = await blocks(page);
   await toMiddle(heading);
-  const quote = (await editor.locator('blockquote').first().boundingBox())!;
+  const quote = await boxOf(editor.locator('blockquote').first());
   await dragTo(page, heading, quote.y + quote.height);
   await page.keyboard.press('Escape');
   await expect(line(page)).toHaveCount(0);
@@ -190,8 +190,8 @@ test('none for a mouse on a bar that lies over the text', async ({ page }) => {
   const find = page.getByRole('search');
   await expect(find).toBeVisible();
   await toMiddle(editor.locator('blockquote').first());
-  const bar = (await find.boundingBox())!;
-  expect((await editor.boundingBox())!.y).toBeLessThan(bar.y);
+  const bar = await boxOf(find);
+  expect((await boxOf(editor)).y).toBeLessThan(bar.y);
   await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
   await twoFrames(page);
   await expect(handle(page)).toHaveCount(0);
@@ -205,7 +205,7 @@ test('none as a sheet opens from the toolbar, and the text stays where it is, un
   const editor = documentEditor(page);
   await editor.locator('p').first().click();
   await grip(page, editor.locator('p').first());
-  const top = (await editor.boundingBox())!.y;
+  const top = (await boxOf(editor)).y;
   const insert = page.getByRole('button', { name: 'Insert', exact: true });
   await insert.hover();
   await expect(handle(page)).toHaveCount(0);
@@ -224,18 +224,18 @@ test('none as a sheet opens from the toolbar, and the text stays where it is, un
   });
   const sheet = page.getByRole('dialog', { name: 'Insert' });
   await expect(sheet).toBeVisible();
-  expect((await editor.boundingBox())!.y).toBe(top);
+  expect((await boxOf(editor)).y).toBe(top);
   expect(framesWithOne).toBe(0);
   const outOfReach = () => page.locator('.zre-dock').evaluate((bar: HTMLElement) => bar.inert);
   expect(await outOfReach()).toBe(true);
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect.poll(outOfReach).toBe(false);
-  expect((await editor.boundingBox())!.y).toBe(top);
+  expect((await boxOf(editor)).y).toBe(top);
 });
 
 test('a comment has none, nor a note that takes no edits', async ({ page }) => {
   await page.goto('./?readonly=1');
-  const text = (await documentEditor(page).locator('p').first().boundingBox())!;
+  const text = await boxOf(documentEditor(page).locator('p').first());
   for (let at = 0; at < 6; at += 1) {
     await page.mouse.move(text.x + 20 + at, text.y + 6);
     await page.waitForTimeout(60);
@@ -243,7 +243,7 @@ test('a comment has none, nor a note that takes no edits', async ({ page }) => {
   await expect(handle(page)).toHaveCount(0);
 
   await page.goto('./?profile=comment');
-  const other = (await documentEditor(page).locator('p').first().boundingBox())!;
+  const other = await boxOf(documentEditor(page).locator('p').first());
   for (let at = 0; at < 6; at += 1) {
     await page.mouse.move(other.x + 20 + at, other.y + 6);
     await page.waitForTimeout(60);

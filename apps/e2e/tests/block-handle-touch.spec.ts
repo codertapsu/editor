@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { caretAtEnd, documentEditor, expect, test } from './support';
+import { boxOf, caretAtEnd, documentEditor, expect, test } from './support';
 
 test.skip(
   ({ hasTouch, browserName }) => !hasTouch || browserName !== 'chromium',
@@ -71,13 +71,13 @@ async function gripOf(
     scrollBy(0, -innerHeight / 3);
   });
   await caretAtEnd(block, press);
-  const text = (await block.boundingBox())!;
+  const text = await boxOf(block);
   // It comes with its code, the first time.
   await expect(async () => {
-    const box = (await grip(page).boundingBox())!;
+    const box = await boxOf(grip(page));
     expect(Math.abs(box.y + 22 - (text.y + Math.min(text.height / 2, 22)))).toBeLessThan(12);
   }).toPass();
-  const box = (await grip(page).boundingBox())!;
+  const box = await boxOf(grip(page));
 
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
@@ -91,18 +91,18 @@ test('a finger drags the block its caret is in, and the toolbar and the page sta
   await expect(grip(page)).toHaveCount(0);
   const from = await gripOf(page, heading(page), press);
   // As large as a finger needs, and left of the words.
-  const box = (await grip(page).boundingBox())!;
-  const words = (await heading(page).boundingBox())!;
+  const box = await boxOf(grip(page));
+  const words = await boxOf(heading(page));
   expect([box.width, box.height]).toEqual([44, 44]);
   expect(box.x + box.width).toBeLessThanOrEqual(words.x + 3);
 
   const before = await blocks(page);
   const scrolled = await page.evaluate(() => scrollY);
-  const to = (await quote.boundingBox())!;
+  const to = await boxOf(quote);
   const touch = await finger(page);
   await touch.down(from.x, from.y);
   await touch.to(from.x, to.y + to.height);
-  const drawn = (await line(page).boundingBox())!;
+  const drawn = await boxOf(line(page));
   expect(Math.abs(drawn.y - (to.y + to.height))).toBeLessThan(24);
   expect(await blocks(page)).toEqual(before);
   // The page did not go along with the finger.
@@ -122,10 +122,10 @@ test('a finger drags the block its caret is in, and the toolbar and the page sta
   await expect(dock(page)).toBeVisible();
   await page.keyboard.insertText('!');
   await expect(heading(page)).toHaveText('Text!');
-  const there = (await heading(page).boundingBox())!;
+  const there = await boxOf(heading(page));
   await expect
     .poll(async () => {
-      const { y, height } = (await grip(page).boundingBox())!;
+      const { y, height } = await boxOf(grip(page));
       return Math.abs(y + height / 2 - (there.y + there.height / 2));
     })
     .toBeLessThan(12);
@@ -172,8 +172,8 @@ test('a tap on it is for what is under it: the line beside it, or the box of a t
 
   const todo = editor.getByRole('checkbox', { name: 'One still to do' });
   await gripOf(page, editor.locator('li', { hasText: 'One still to do' }).locator('p'), press);
-  const box = (await todo.locator('xpath=..').boundingBox())!;
-  const held = (await grip(page).boundingBox())!;
+  const box = await boxOf(todo.locator('xpath=..'));
+  const held = await boxOf(grip(page));
   // Where the box of the to-do takes a finger, and the grip lies over it.
   const x = held.x + held.width - 6;
   expect(x).toBeGreaterThan(box.x - 6);
@@ -185,7 +185,7 @@ test('a tap on it is for what is under it: the line beside it, or the box of a t
 
 test('held just above the toolbar it scrolls the page, and lands where the text went to', async ({ page, press }) => {
   const from = await gripOf(page, heading(page), press);
-  const bar = (await dock(page).boundingBox())!;
+  const bar = await boxOf(dock(page));
   const scrolled = await page.evaluate(() => scrollY);
   const touch = await finger(page);
   await touch.down(from.x, from.y);
@@ -207,19 +207,19 @@ test('it stays on the screen beside a block whose first line has left it', async
   const paragraph = documentEditor(page).locator('p', { hasText: 'An indented one.' });
   await gripOf(page, paragraph, press);
   await page.keyboard.insertText(' One word after another.'.repeat(90));
-  await expect.poll(async () => (await paragraph.boundingBox())!.y).toBeLessThan(-200);
+  await expect.poll(async () => (await boxOf(paragraph)).y).toBeLessThan(-200);
   await expect(grip(page)).toBeInViewport({ ratio: 1 });
-  const { y } = (await grip(page).boundingBox())!;
+  const { y } = await boxOf(grip(page));
   expect(y).toBeLessThan(80);
 
   // It is that block which it drags.
   const before = await blocks(page);
   const touch = await finger(page);
-  const { x } = (await grip(page).boundingBox())!;
+  const { x } = await boxOf(grip(page));
   await touch.down(x + 30, y + 22);
   await touch.to(x + 30, y + 60);
-  const shade = (await page.locator('.zre-block-shade').boundingBox())!;
-  expect(Math.round(shade.height)).toBe(Math.round((await paragraph.boundingBox())!.height));
+  const shade = await boxOf(page.locator('.zre-block-shade'));
+  expect(Math.round(shade.height)).toBe(Math.round((await boxOf(paragraph)).height));
   await touch.up();
   expect(await blocks(page)).toEqual(before);
 });
@@ -232,7 +232,7 @@ test('a word still being composed goes with its block, whole and once', async ({
     await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
   }
   await expect(heading(page)).toHaveText('Text Việt');
-  const to = (await editor.locator('blockquote').first().boundingBox())!;
+  const to = await boxOf(editor.locator('blockquote').first());
   const touch = await finger(page);
   await touch.down(from.x, from.y);
   await touch.to(from.x, to.y + to.height);

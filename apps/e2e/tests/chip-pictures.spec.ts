@@ -1,6 +1,6 @@
 import type { CDPSession, Locator, Page } from '@playwright/test';
 
-import { documentEditor, expect, newLineAfter, type Press, test } from './support';
+import { boxOf, documentEditor, expect, newLineAfter, type Press, test } from './support';
 
 // The playground's host knows a picture of one made-up drawing (apps/playground/src/host.ts), 400 ms after it is asked.
 const NAME = 'Sơ đồ bàn tối nay';
@@ -55,8 +55,8 @@ test('a drawing alone on its line shows its picture under it, in the editor and 
   // Writing goes on on the next line, under the picture.
   await page.keyboard.press('Enter');
   await page.keyboard.type('After it.');
-  const after = (await documentEditor(page).locator('p', { hasText: 'After it.' }).boundingBox())!;
-  const above = (await picture(page).boundingBox())!;
+  const after = await boxOf(documentEditor(page).locator('p', { hasText: 'After it.' }));
+  const above = await boxOf(picture(page));
   expect(after.y).toBeGreaterThanOrEqual(above.y + above.height);
 
   // The read view is drawn anew with each change: at rest once the last one is stored.
@@ -66,7 +66,7 @@ test('a drawing alone on its line shows its picture under it, in the editor and 
     await expect(readPicture(page)).toBeVisible({ timeout: 2000 });
   }).toPass();
   await expect.poll(() => loaded(readPicture(page))).toBe(true);
-  const read = (await readPicture(page).boundingBox())!;
+  const read = await boxOf(readPicture(page));
   expect(Math.abs(read.width / read.height - 16 / 9)).toBeLessThan(0.02);
   // A press on it is one on the chip's link.
   await press(readPicture(page));
@@ -162,7 +162,7 @@ test('one that does not load leaves the name, on a line as high as any', async (
   await expect.poll(() => asked).toBeGreaterThan(0);
   await expect(picture(page)).toBeHidden();
   await expect(chip(page)).toHaveText(NAME);
-  expect((await line(page).boundingBox())!.height).toBeLessThan(40);
+  expect((await boxOf(line(page))).height).toBeLessThan(40);
   await expect(readPicture(page)).toHaveCount(0);
 });
 
@@ -187,10 +187,7 @@ test('it is on paper too', async ({ page, press }) => {
   const paper = page.locator('.zdoc-print .zdoc-mention__picture');
   await expect(paper).toBeVisible();
   expect(await loaded(paper)).toBe(true);
-  const [image, name] = [
-    (await paper.boundingBox())!,
-    (await page.locator('.zdoc-print .zdoc-ref-502').boundingBox())!,
-  ];
+  const [image, name] = [await boxOf(paper), await boxOf(page.locator('.zdoc-print .zdoc-ref-502'))];
   expect(image.y).toBeGreaterThanOrEqual(name.y + name.height);
   expect(image.height).toBeGreaterThan(100);
 });

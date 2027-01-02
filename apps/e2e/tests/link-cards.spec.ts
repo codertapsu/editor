@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { documentEditor, expect, newLineAfter, test } from './support';
+import { boxOf, documentEditor, expect, newLineAfter, test } from './support';
 
 // The playground's host knows what two made-up pages say of themselves (apps/playground/src/host.ts), half a second
 // after it is asked. Any other address says nothing, and stays a link.
@@ -31,7 +31,7 @@ test('an address alone on its line shows a card, in the editor and in the read v
   await expect(card(page)).toHaveAttribute('data-card-title', 'The spring launch, in pictures');
   // The address stays above it, to be edited; the card is drawn under it, with room of its own.
   await expect(card(page)).toHaveText(NEWS);
-  const box = (await card(page).boundingBox())!;
+  const box = await boxOf(card(page));
   expect(box.height).toBeGreaterThan(98 + 14);
   expect(box.width).toBeLessThanOrEqual(480);
   const drawn = await card(page).evaluate((line) => {
@@ -58,7 +58,7 @@ test('an address alone on its line shows a card, in the editor and in the read v
   await expect(readCard(page)).toContainText('Example News');
   await expect(readCard(page)).toHaveAttribute('href', NEWS);
   await expect(readCard(page).locator('img')).toHaveJSProperty('complete', true);
-  const read = (await readCard(page).boundingBox())!;
+  const read = await boxOf(readCard(page));
   expect(read.width).toBeLessThanOrEqual(480);
   expect(read.height).toBeLessThan(120);
   await expect(page.getByTestId('stored-value')).toContainText(`>${NEWS}</a></p>`);

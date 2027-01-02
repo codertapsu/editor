@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { documentEditor, expect, png, type Press, test } from './support';
+import { boxOf, documentEditor, expect, png, type Press, test } from './support';
 
 // A picture of four colours, a quarter each, dropped into the note first: what a crop kept, or a turn moved, is then read
 // from the colours of the one that took its place. The playground keeps what is uploaded in the browser (uploads.ts).
@@ -93,7 +93,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 test('a picture is cropped by its frame, and one Undo in the note takes it back', async ({ page, press }) => {
   await openOne(page, press, await quarters(page));
   const before = await pictures(page).first().getAttribute('src');
-  const canvas = (await sheet(page).locator('.zre-picture__canvas').boundingBox())!;
+  const canvas = await boxOf(sheet(page).locator('.zre-picture__canvas'));
   expect(canvas.width / canvas.height).toBeCloseTo(2, 1);
   await expect(tool(page, 'Save')).toHaveAttribute('aria-disabled', 'true');
   // From the bottom right corner to the middle: the red quarter is left.
@@ -124,10 +124,10 @@ test('turned to the left, and drawn on with a pen and an arrow, a step at a time
   await press(tool(page, 'Turn left'));
   const canvas = sheet(page).locator('.zre-picture__canvas');
   await expect(async () => {
-    const { width, height } = (await canvas.boundingBox())!;
+    const { width, height } = await boxOf(canvas);
     expect(height / width).toBeCloseTo(2, 1);
   }).toPass();
-  const box = (await canvas.boundingBox())!;
+  const box = await boxOf(canvas);
   await expect(tool(page, 'Red')).toBeHidden();
   await press(tool(page, 'Pen'));
   await expect(tool(page, 'Red')).toBeVisible();

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { caretAtEnd, expect, ownText, test } from './support';
+import { boxOf, caretAtEnd, expect, ownText, test } from './support';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./shared.html');
@@ -56,22 +56,22 @@ test('a block dragged in one copy while the other is written in lands where its 
   const before = await lines(an);
   // Bình has the keyboard; An takes the title with the mouse, and holds it under the paragraph after it.
   await caretAtEnd(binh.locator('p').first(), press);
-  const title = (await an.locator('h1').boundingBox())!;
+  const title = await boxOf(an.locator('h1'));
   const handle = page.locator('.zre-block-handle');
   await expect(async () => {
     await page.mouse.move(title.x + 30 + Math.random() * 4, title.y + 10);
     await expect(handle).toBeVisible({ timeout: 300 });
   }).toPass();
-  const grip = (await handle.boundingBox())!;
+  const grip = await boxOf(handle);
   await page.mouse.move(grip.x + 10, grip.y + 13);
   await page.mouse.down();
   await page.mouse.move(grip.x + 10, grip.y + 24);
-  const first = (await an.locator('p').first().boundingBox())!;
+  const first = await boxOf(an.locator('p').first());
   await page.mouse.move(grip.x + 10, first.y + first.height, { steps: 4 });
   await expect(page.locator('.zre-block-line')).toBeVisible();
   await page.keyboard.type(' Written meanwhile.');
   await expect(an.locator('p').first()).toContainText('Written meanwhile.');
-  const grown = (await an.locator('p').first().boundingBox())!;
+  const grown = await boxOf(an.locator('p').first());
   await page.mouse.move(grip.x + 12, grown.y + grown.height, { steps: 2 });
   await page.mouse.up();
 

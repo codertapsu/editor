@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
-import { caretAtEnd, documentEditor, edges, expect, type Press, putKeyboard, test } from './support';
+import { boxOf, caretAtEnd, documentEditor, edges, expect, type Press, putKeyboard, test } from './support';
 
 // The playground keeps the comments on its document for as long as the page is open (apps/playground/src/comments.ts):
 // two are there from the start, one of them resolved, and its editor and its read view show the same.
@@ -215,7 +215,7 @@ test('on the page that only shows the document, words are commented on by a butt
   await select(line, 'Trình soạn thảo'.length);
   const offer = page.locator('.zre-comments-offer');
   await expect(offer).toHaveText('Comment');
-  const box = (await offer.boundingBox())!;
+  const box = await boxOf(offer);
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.height).toBeGreaterThanOrEqual(44);
   await press(offer);
@@ -251,7 +251,7 @@ test('the button under a word stands on one line, at the edge of the screen too'
   });
   const offer = page.locator('.zre-comments-offer');
   await expect(offer).toHaveText('Bình luận đoạn này');
-  const box = (await offer.boundingBox())!;
+  const box = await boxOf(offer);
   expect(Math.round(box.height)).toBe(44);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -314,12 +314,12 @@ test('beside a short text they take their room from it, not from the toolbar', a
   await page.keyboard.type('Short.');
   await expect(documentEditor(page)).toHaveText('Short.');
   const toolbar = page.locator('.zre', { has: documentEditor(page) }).locator('.zre-dock');
-  const before = (await toolbar.boundingBox())!.height;
+  const before = (await boxOf(toolbar)).height;
 
   await press(page.getByRole('button', { name: 'More options' }).first());
   await press(page.getByRole('button', { name: 'Comments (1)' }));
   const panel = page.getByRole('complementary', { name: 'Comments' });
   await expect(panel).toBeVisible();
-  expect((await panel.boundingBox())!.height).toBeGreaterThan(400);
-  expect((await toolbar.boundingBox())!.height).toBeCloseTo(before, 0);
+  expect((await boxOf(panel)).height).toBeGreaterThan(400);
+  expect((await boxOf(toolbar)).height).toBeCloseTo(before, 0);
 });
