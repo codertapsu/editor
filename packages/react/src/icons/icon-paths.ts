@@ -1,6 +1,6 @@
 /*!
  * Material Symbols Outlined, by Google: the outlines of the icons named below, from the font file
- * material-symbols-outlined.woff2 (npm material-symbols 0.49.0), Version 2.983, SHA-256 35a85f8178042c67bed7c25b254a889ff77aa534462b92eb9e9d038fdd654dfc.
+ * material-symbols-outlined.woff2 (npm material-symbols 0.51.0), Version 2.989, SHA-256 87a0007e317cf4387eefaeacbeb355cf65ac6dcac256e343809ec3095ce8b150.
  * Changed: each outline turned into SVG path data, in the box 0 -960 960 960.
  * Copyright 2026 Google LLC. All Rights Reserved. Licensed under the Apache License, Version 2.0: see
  * LICENSE.Apache-2.0 in @codertapsu/editor-react, or https://www.apache.org/licenses/LICENSE-2.0.
