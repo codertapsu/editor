@@ -39,7 +39,7 @@ describe("an upload card's look", () => {
       .filter((each) => each.endsWith(selector));
 
   it('reads its own width, which it takes from where it is, never from its words', () => {
-    expect(giving('.zre-upload', 'container: zre-upload/inline-size;')).toEqual(['.zre__doc .zre-upload']);
+    expect(giving('.zre-upload', 'container: zre-upload / inline-size;')).toEqual(['.zre__doc .zre-upload']);
   });
 
   it('lets its buttons go under its words, which only take what the row leaves them', () => {
