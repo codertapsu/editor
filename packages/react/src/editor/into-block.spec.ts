@@ -230,7 +230,7 @@ describe('Backspace and Delete into a block', () => {
     expect(editor.getJSON()).toEqual(before);
   });
 
-  it("takes an empty line after the block on the way, as ProseMirror's own Backspace does: one undo step", () => {
+  it("takes an empty line after the block on the way, as the editor's own Backspace does: one undo step", () => {
     create(p('Trước'), TABLE, p(), p('Sau'));
     editor.commands.setTextSelection(at(''));
     const expected = own((target) => press('Backspace', {}, target));
@@ -238,7 +238,8 @@ describe('Backspace and Delete into a block', () => {
     expect(press('Backspace')).toBe(true);
     expect(where()).toBe('text paragraph: D@1');
     expect(outline()).toEqual(['paragraph: Trước', 'table', 'paragraph: Sau']);
-    expect(snapshot(editor)).toEqual(expected);
+    // Where its caret goes is its own (from prosemirror-commands 1.7.3 on, it selects the last cell whole).
+    expect(snapshot(editor).doc).toEqual(expected.doc);
 
     editor.commands.undo();
     expect(outline()).toEqual(['paragraph: Trước', 'table', 'paragraph: ', 'paragraph: Sau']);

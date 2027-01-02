@@ -9,6 +9,10 @@ import { withMediaView } from './media-view.js';
 describe('SelectMediaOnTap', () => {
   let editor: Editor;
 
+  beforeAll(() => {
+    // jsdom has none: a read-only editor asks what is under a click (prosemirror-view 1.45 on).
+    document.elementFromPoint = () => null;
+  });
   beforeEach(() => {
     editor = new Editor({
       element: document.body.appendChild(document.createElement('div')),

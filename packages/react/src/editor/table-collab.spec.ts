@@ -435,7 +435,7 @@ describe('two people changing a table at once (live note)', () => {
       'a paste',
       (editor) =>
         editor.view.someProp('handlePaste', (handle) =>
-          handle(editor.view, new Event('paste') as ClipboardEvent, Slice.empty),
+          handle(editor.view, new Event('paste') as ClipboardEvent, Slice.empty, false),
         ),
     ],
   ])('repairs before %s in it', (_label, act) => {
