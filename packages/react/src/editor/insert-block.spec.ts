@@ -5,7 +5,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { insertCallout } from './callout.js';
 import { insertDetails } from './details.js';
 import { insertDivider } from './divider.js';
-import { insertBlock } from './insert-block.js';
+import { blockInsertPoint, insertBlock } from './insert-block.js';
 import { insertNewTable } from './table.js';
 
 const text = (value: string): JSONContent => ({ type: 'text', text: value });
@@ -102,6 +102,29 @@ describe('a block inserted where the caret is', () => {
     insert({ type: 'heading', attrs: { level: 2 }, content: [text('Tiêu đề')] });
 
     expect(outline()).toEqual({ doc: [{ carousel: ['image'] }, 'heading: Tiêu đề', 'paragraph: Sau'] });
+  });
+
+  it.each(['video', 'file'])('a %s goes after the carousel too, and the empty slide it was asked from goes', (type) => {
+    create({ type: 'carousel', content: [picture('a'), p()] }, p('Sau'));
+    const slide = at('', 0);
+    const node = editor.schema.nodes[type]!;
+    // Where its card shows while it is sent.
+    expect(blockInsertPoint(editor.state.doc, slide, node)).toBe(5);
+    editor.commands.setTextSelection(slide);
+    insert({ type, attrs: { src: `https://cdn.example.com/a.${type}`, name: 'a' } });
+
+    expect(outline()).toEqual({ doc: [{ carousel: ['image'] }, type, 'paragraph: Sau'] });
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+    editor.commands.undo();
+    expect(outline()).toEqual({ doc: [{ carousel: ['image', 'paragraph'] }, 'paragraph: Sau'] });
+  });
+
+  it('the only slide of a carousel stays, empty', () => {
+    create({ type: 'carousel', content: [p()] }, p('Sau'));
+    editor.commands.setTextSelection(at('', 0));
+    insert({ type: 'horizontalRule' });
+
+    expect(outline()).toEqual({ doc: [{ carousel: ['paragraph'] }, 'horizontalRule', 'paragraph: Sau'] });
   });
 
   it("never takes an empty title's place: it goes after the collapsible section, which keeps its title", () => {

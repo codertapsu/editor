@@ -1,4 +1,4 @@
-import type { JSONContent } from '@tiptap/core';
+import type { Editor, JSONContent } from '@tiptap/core';
 import type { MockInstance } from 'vitest';
 
 import type { MountedEditor } from './models/mounted-editor.model.js';
@@ -65,6 +65,24 @@ describe('mountEditor', () => {
     expect(element.querySelector('.zre-host')?.className).toBe('zre-host notes');
     expect(doc()?.getAttribute('contenteditable')).toBe('false');
     expect(doc()).toBe(built);
+  });
+
+  it("puts a host's lines in at a step's title as a paste would go in: the first joins it, the rest goes under it", async () => {
+    const line = (text: string, type = 'paragraph'): JSONContent => ({ type, content: [{ type: 'text', text }] });
+    const step = (...content: JSONContent[]): JSONContent => ({ type: 'step', content });
+    const steps = (...content: JSONContent[]) => ({ type: 'doc', content: [{ type: 'steps', content }, line('End')] });
+    mounted = mountEditor(element, { defaultValue: steps(step(line('Title', 'stepTitle'), line('Body'))) });
+    await until(() => mounted?.handle != null);
+    const { editor } = doc() as HTMLElement & { editor: Editor };
+    editor.view.focus();
+    editor.commands.setTextSelection(5);
+
+    expect(mounted.handle?.insertContent([line('One'), line('Two')])).toBe('inserted');
+    expect(editor.getJSON()).toMatchObject(steps(step(line('TiOnetle', 'stepTitle'), line('Two'), line('Body'))));
+    // Words alone go where the caret is.
+    editor.commands.setTextSelection(3);
+    expect(mounted.handle?.insertContent('So ')).toBe('inserted');
+    expect(editor.state.doc.textContent).toBe('So TiOnetleTwoBodyEnd');
   });
 
   it('takes edits, and stops, in the same change of the page that draws it read-only or not', async () => {

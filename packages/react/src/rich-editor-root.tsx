@@ -8,12 +8,13 @@ import {
 import {
   type AnyExtension,
   type ChainedCommands,
+  createNodeFromContent,
   type Editor as CoreEditor,
   isiOS,
   type JSONContent,
   type Range,
 } from '@tiptap/core';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Fragment, type Node as ProseMirrorNode, Slice } from '@tiptap/pm/model';
 import { deleteSelection } from '@tiptap/pm/commands';
 import type { Transaction } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState, type UseEditorOptions } from '@tiptap/react';
@@ -65,6 +66,7 @@ import { NativeFormatInput } from './editor/native-format-input.js';
 import { pageScrolls } from './editor/page-scrolls.js';
 import { chipKit } from './editor/references.js';
 import { insertableContent, SAFE_INSERT } from './editor/safe-insert.js';
+import { putWhole, WholePaste } from './editor/put-whole.js';
 import { SCHEMA_LOAD, SchemaCeiling } from './editor/schema-ceiling.js';
 import { slashItems } from './editor/slash-items.js';
 import { StepKeys } from './editor/steps.js';
@@ -597,6 +599,8 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         take: (files, pos) => takeFiles.current(files, pos),
         dragging: setDropping,
       }),
+      // Blocks pasted into a title or an image slider: none is lost, and neither comes apart.
+      WholePaste,
     ],
     // Stored content opens at the schema ceiling, so what is shown is what is saved.
     content: props.collaboration ? undefined : atSchema(readEditorValue(props.initialValue), props.allowedSchema()),
@@ -774,7 +778,20 @@ export function RichEditorRoot(props: RichEditorRootProps) {
         const at = hadFocus.current ? editor.state.selection.to : editor.state.doc.content.size;
         const before = editor.state.doc;
         // HTML passed here bypasses editor-core's linkHrefs: a bare host in a link stays as written.
-        editor.chain().insertContentAt(at, insertable, SAFE_INSERT).run();
+        editor
+          .chain()
+          .command(({ tr, commands }) => {
+            // Read as Tiptap's own insert reads it.
+            const read = createNodeFromContent(insertable, editor.schema, {
+              parseOptions: { preserveWhitespace: 'full' },
+            });
+
+            return (
+              putWhole(tr, at, at, new Slice(Fragment.from(read), 0, 0)) !== null ||
+              commands.insertContentAt(at, insertable, SAFE_INSERT)
+            );
+          })
+          .run();
 
         // The command says yes even when a filter (the schema ceiling) drops
         // its transaction: only a changed document is an insert.

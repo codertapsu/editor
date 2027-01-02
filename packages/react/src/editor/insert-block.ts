@@ -49,8 +49,8 @@ function outermost($pos: ResolvedPos, name: string): number {
  * line, `pos` itself, so the blocks take the line's place (Tiptap's
  * insertContentAt replaces an empty line), if they may stand in its place
  * (`fits`, asked of the line's parent with the line's own index, from and
- * to), or if the line may go without them: an empty slide of a carousel
- * goes, and ProseMirror puts what may not be a slide after the carousel.
+ * to), or if the line may go without them. An empty slide goes too
+ * (insertBlock), but what may not be a slide goes in after the carousel.
  * Neither holds for a line its parent cannot do without, which only a line
  * may take the place of: a collapsible section's title, a tab's or a
  * step's, a list item's first line. Other blocks in its place would take
@@ -82,7 +82,7 @@ export function insertPoint(
     if (
       line.content.size === 0 &&
       !line.type.spec.code &&
-      (fits(parent, index, index + 1) || parent.canReplace(index, index + 1))
+      (fits(parent, index, index + 1) || (parent.type.name !== 'carousel' && parent.canReplace(index, index + 1)))
     ) {
       return pos;
     }
@@ -102,10 +102,24 @@ export function blockInsertPoint(doc: ProseMirrorNode, pos: number, type: NodeTy
   return insertPoint(doc, pos, (parent, from, to) => parent.canReplaceWith(from, to, type), type.name === 'table');
 }
 
+/** The empty slide at `pos` which a block of `type`, no slide itself, leaves behind: the carousel has others. */
+function slideLeft(doc: ProseMirrorNode, pos: number, type: NodeType): { from: number; to: number } | null {
+  const $pos = doc.resolve(pos);
+  const carousel = $pos.depth > 1 ? $pos.node(-1) : null;
+  if (carousel?.type.name !== 'carousel' || $pos.parent.content.size > 0) {
+    return null;
+  }
+  const index = $pos.index(-1);
+
+  return !carousel.canReplaceWith(index, index + 1, type) && carousel.canReplace(index, index + 1)
+    ? { from: $pos.before(), to: $pos.after() }
+    : null;
+}
+
 /**
  * Inserts one block for the "+" sheet or "/": where the selection ends (or
  * at `at`), placed by blockInsertPoint, so a line is never split and
- * nothing selected is replaced. Then hands `place` the transaction and
+ * nothing selected is replaced; an empty slide it cannot be goes (slideLeft). Then hands `place` the transaction and
  * where the block landed, to put the caret in it. One transaction, one undo
  * step.
  */
@@ -119,7 +133,12 @@ export function insertBlock(
     const start = tr.steps.length;
     const type = tr.doc.type.schema.nodes[String(block.type)];
     const from = at ?? tr.selection.to;
-    const point = type ? blockInsertPoint(tr.doc, from, type) : from;
+    let point = type ? blockInsertPoint(tr.doc, from, type) : from;
+    const slide = type ? slideLeft(tr.doc, from, type) : null;
+    if (slide) {
+      tr.delete(slide.from, slide.to);
+      point -= slide.to - slide.from;
+    }
     if (!commands.insertContentAt({ from: point, to: point }, block, SAFE_INSERT)) {
       return false;
     }
