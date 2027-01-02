@@ -121,7 +121,7 @@
     "@tiptap/static-renderer": "3.35.4",
     "@tiptap/suggestion": "3.35.4",
     "@tiptap/y-tiptap": "3.3.3",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "prettier": "3.10.3",
     "react": "19.3.1",
