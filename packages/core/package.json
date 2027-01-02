@@ -110,7 +110,7 @@
     "@tiptap/static-renderer": "3.35.4",
     "@tiptap/y-tiptap": "3.3.3",
     "marked": "18.4.5",
-    "typescript": "6.0.3",
+    "typescript": "7.1.2",
     "y-protocols": "1.0.7",
     "yjs": "13.6.33"
   },

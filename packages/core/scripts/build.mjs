@@ -11,8 +11,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-// This package's own TypeScript (6.x), not the monorepo root's 4.9.
-const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
+// This package's own TypeScript: the root's is ESLint's. It exports its package.json, not its command.
+const tsc = join(dirname(createRequire(import.meta.url).resolve('typescript/package.json')), 'bin/tsc');
 
 rmSync(join(root, 'dist'), { recursive: true, force: true });
 
