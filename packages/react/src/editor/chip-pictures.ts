@@ -11,6 +11,7 @@ import type { ReferenceProvider } from '../models/reference-provider.model.js';
 import { afterComposition } from './after-composition.js';
 import { NO_ROOM } from './card-room.js';
 import { type ChipPicture, storedChip } from './chip-view.js';
+import { redraw } from './redraw.js';
 import { knownReference } from './reference-states.js';
 
 /**
@@ -237,7 +238,7 @@ export function chipPictures({ editor, provider, changedAt, ask }: ChipPicturesO
     const now = build(view.state.doc);
     if (drawn?.doc !== now.doc || drawn.name !== now.name) {
       drawn = now;
-      view.updateState(view.state);
+      redraw(view);
     }
   };
   const changed = (): void => {

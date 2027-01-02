@@ -5,6 +5,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 import { NO_ROOM } from './card-room.js';
 import type { LinkCardDrawer } from './link-cards.js';
+import { redraw } from './redraw.js';
 
 /** How long after the last change a new address is asked about: one being written is many on the way. */
 export const ASK_AFTER = 800;
@@ -145,7 +146,7 @@ export function drawLinkCards(view: EditorView, preview: LinkPreviews): LinkCard
     }
     drawn = null;
     if (!view.composing) {
-      view.updateState(view.state);
+      redraw(view);
     }
   };
   const ask = (): void => {

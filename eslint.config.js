@@ -52,6 +52,19 @@ export default defineConfig(
     },
   },
   {
+    files: ['packages/react/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.spec.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.property.name='updateState']",
+          message: 'Use redraw(view): this alone undoes a selection the browser has just moved.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.{js,mjs,cjs}', '**/*.config.{ts,mts}'],
     languageOptions: { globals: globals.node },
   },

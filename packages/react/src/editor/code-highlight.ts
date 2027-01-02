@@ -6,6 +6,8 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { TokenRange } from '@codertapsu/editor-render/code-highlighter';
 import { codeLanguage } from '@codertapsu/editor-render';
 
+import { redraw } from './redraw.js';
+
 type Highlighter = typeof import('@codertapsu/editor-render/code-highlighter');
 
 // One highlighter for every editor on the page, loaded the first time a code
@@ -176,10 +178,9 @@ class HighlightView {
     const drawn = decorationsOf(state);
     const next = decorate(state.doc);
     redrawn.set(state.doc, next);
-    // The same state again: the view reads the decorations anew, and nothing
-    // is dispatched. With no code to draw, there is nothing to read.
+    // With no code to draw, there is nothing to read anew.
     if (next !== DecorationSet.empty || drawn !== DecorationSet.empty) {
-      this.view.updateState(state);
+      redraw(this.view);
     }
   }
 }

@@ -2,6 +2,8 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 import { DecorationSet, type EditorView } from '@tiptap/pm/view';
 
+import { redraw } from './redraw.js';
+
 /** Decorations over an editor's text which something that loads later draws: the find bar's matches, the commented passages. */
 export interface DrawnLater {
   /** For the editor's extensions: in the first load, with nothing to draw yet. */
@@ -34,7 +36,7 @@ export function drawnLater(name: string): DrawnLater {
     draw: (view, set) => {
       if (!view.isDestroyed && over(view.state) !== set) {
         drawn.set(view.state.doc, set);
-        view.updateState(view.state);
+        redraw(view);
       }
     },
     plugin: () =>
