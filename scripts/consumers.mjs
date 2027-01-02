@@ -6,8 +6,9 @@
 // installed with npm from the packed tarballs: what the registry would serve,
 // with `workspace:` ranges already rewritten. Then its `check` script runs,
 // and its node_modules must hold one copy of each package that has to be
-// shared (ProseMirror, Tiptap, Yjs, React). Dependencies are the newest at
-// least a day old, as pnpm's minimumReleaseAge keeps the workspace.
+// shared (ProseMirror, Tiptap, Yjs, React). What a project does not name
+// itself is the newest at least a day old, as pnpm's minimumReleaseAge keeps
+// the workspace.
 //
 // Before any of that, the READMEs' install lines and each project must name
 // every peer the packages require.
