@@ -81,20 +81,19 @@ const MAX_DEPTH = 100;
  * shared instance, so an app's own use of marked (an editor's Markdown
  * extension, say) and this reader never see each other's settings. HTML
  * blocks are switched off (HTML is text here), and inline lexing is left to
- * parseInline.
+ * parseInline. A line that starts with a block's tag begins a paragraph of
+ * its own all the same, as a section's `</details>` right under its text
+ * does: marked would join it to the paragraph above, but leaves paragraphs
+ * apart where their rule is not its own.
  */
 function lexBlocks(markdown: string): { tokens: readonly Token[]; definitions: LinkDefinitions } {
   const options = { ...getDefaults(), gfm: true, pedantic: false };
   const tokenizer = new Tokenizer(options);
   tokenizer.html = () => undefined;
+  tokenizer.paragraph = (source) => Tokenizer.prototype.paragraph.call(tokenizer, source);
   options.tokenizer = tokenizer;
   const lexer = new Lexer(options);
   lexer.inlineTokens = (_source, tokens = []) => tokens;
-  // marked turns every tab on a list item's later lines into spaces, a code
-  // block's included. Only the tabs that indent a line need to be: those
-  // the line starts with, as one indented with tabs does (the writer
-  // indents with spaces, so a tab after them is the line's own).
-  tokenizer.rules = { ...tokenizer.rules, other: { ...tokenizer.rules.other, tabCharGlobal: /\t/gy } };
   const list = lexer.lex(markdown);
 
   const definitions = new Map<string, LinkDefinition>();
@@ -304,7 +303,8 @@ function readHeading(token: Token, reader: Reader): JSONContent[] {
 }
 
 function readCode(token: Token): JSONContent {
-  const text = token.text ?? '';
+  // The end of its last line, which marked keeps after indented lines, and after a blank line in a fence.
+  const text = (token.text ?? '').replace(/\n$/, '');
   return {
     type: 'codeBlock',
     attrs: { language: codeLanguage(token.lang) },

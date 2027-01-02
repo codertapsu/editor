@@ -1,6 +1,6 @@
 // @vitest-environment node
 import type { JSONContent } from '@tiptap/core';
-import { marked, type Tokens } from 'marked';
+import { marked } from 'marked';
 import { describe, expect, it } from 'vitest';
 
 import { requiredSchema, toValidDoc, type DocMention } from '../src/index.js';
@@ -431,6 +431,14 @@ describe('markdownToDoc: collapsible sections', () => {
     reads('<details><summary>One line</summary>\n\nx\n\n</details>', details(false, 'One line', p(t('x'))));
   });
 
+  it('reads `</details>` right under the text, and under a block of code', () => {
+    reads('<details>\n<summary>S</summary>\n\nx\n</details>\n\nafter', details(false, 'S', p(t('x'))), p(t('after')));
+    reads(
+      '<details>\n<summary>S</summary>\n\n```\na\n\n```\n</details>',
+      details(false, 'S', { type: 'codeBlock', attrs: { language: null }, content: [t('a\n')] }),
+    );
+  });
+
   it('reads a section that is never closed, and any other HTML, as text', () => {
     reads('<details>\n<summary>Open</summary>\n\nx', p(t('<details>')), p(t('<summary>Open</summary>')), p(t('x')));
     reads('<div class="box">x</div>', p(t('<div class="box">x</div>')));
@@ -601,13 +609,11 @@ describe('markdownToDoc: safety', () => {
   });
 
   it("leaves marked's shared instance as it was", () => {
-    const tabbed = '- a\n\n  ```\n  \tb\n  ```';
-    markdownToDoc(`<div>x</div>\n\n${tabbed}`);
+    markdownToDoc('a\n<div>x</div>');
     expect(marked.defaults.tokenizer).toBeNull();
     expect(marked.lexer('<div>x</div>')[0]?.type).toBe('html');
-    // Its own tabs still turn into spaces: the reader's rule is its own.
-    const list = marked.lexer(tabbed)[0] as Tokens.List;
-    expect(list.items[0]?.tokens.at(-1)).toMatchObject({ type: 'code', text: '    b' });
+    // A table's line that is none joins the line above, as the reader's own rule does not let it.
+    expect(marked.lexer('a\n| b | c |\n| - |')).toHaveLength(1);
   });
 });
 

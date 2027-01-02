@@ -41,7 +41,7 @@ Markdown loads a Markdown parser:
 | `markdownToDoc` | Markdown as a valid document, with unsafe links and media left out; `{ chips }` says which links to `kind:id` read as chips, `{ breaks }` keeps line ends as line breaks, `{ ceiling }` lowers it for a client on an older schema |
 | `docToMarkdown` | Whatever `docToHtml` takes (a document, an envelope, a ProseMirror node), validated first, as Markdown                                                                                                                            |
 
-`marked` 17.0 (`~17.0.1`) is an optional peer, needed only by `./markdown`. See [Markdown](#markdown).
+`marked` 18.4 (`~18.4.5`) is an optional peer, needed only by `./markdown`. See [Markdown](#markdown).
 
 `@codertapsu/editor-core/date-query`, a separate entry so that only what offers days as they are
 typed loads the words and patterns that read them:
@@ -186,8 +186,8 @@ document wherever Markdown can say it.
   nested more than 100 deep as plain text.
 - **The parser.** Blocks are lexed by marked, through a lexer and a tokenizer of the entry's own:
   nothing is registered on marked's shared instance, so an app's own use of marked is left as it
-  was. Text is parsed by the entry itself. Two details of marked's lexer are relied on, its rule
-  for tabs (replaced) and its inline step (skipped), so the peer range keeps to 17.0: a later
+  was. Text is parsed by the entry itself. The entry skips marked's inline step, and each minor
+  version of marked reads some documents differently, so the peer range keeps to 18.4: a later
   marked comes in a release of this package once it has been tried. marked is an ES module only:
   the CommonJS build loads it through `require`, which Node allows from 20.19 and 22.12.
 
