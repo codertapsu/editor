@@ -63,9 +63,16 @@ body {
   background: var(--ze-surface, #ffffff);
 }
 
+.pg-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ze-text-muted, #57606a);
+}
+
 .pg-title {
   font-weight: 600;
-  color: inherit;
+  color: var(--ze-text, #1f2328);
   text-decoration: none;
 }
 
@@ -75,6 +82,7 @@ body {
   gap: 4px;
 }
 
+.pg-home,
 .pg-nav a,
 .pg-source {
   display: inline-flex;
@@ -86,6 +94,11 @@ body {
   text-decoration: none;
 }
 
+.pg-home {
+  padding: 0;
+}
+
+.pg-home:hover,
 .pg-nav a:hover,
 .pg-source:hover {
   color: var(--ze-text, #1f2328);
