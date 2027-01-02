@@ -82,7 +82,8 @@ test('words beside the address make it a link again, and Backspace after a card 
 
   await page.keyboard.press('Enter');
   await page.keyboard.type('x');
-  await page.keyboard.press('Home');
+  // Not Home: on a Mac that scrolls the page.
+  await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Backspace');
   await expect(documentEditor(page).locator('p', { hasText: NEWS })).toHaveText(`${NEWS}x`);
   await expect(card(page)).toHaveCount(0);

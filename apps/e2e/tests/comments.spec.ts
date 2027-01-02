@@ -125,6 +125,7 @@ test('an answer opens a resolved thread again, and a comment is deleted once tha
   const resolved = list(page).locator('[data-thread="t2"]');
   await expect(resolved).toContainText('Đã thử, chạy tốt.');
   await press(resolved.getByRole('button', { name: 'Reply' }));
+  await expect(composer(page)).toBeFocused();
   await page.keyboard.type('Thử lại nhé');
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(resolved).toContainText('Thử lại nhé');

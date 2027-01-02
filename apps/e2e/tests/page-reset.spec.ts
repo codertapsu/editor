@@ -245,9 +245,15 @@ test('the editor and its read view look the same on a page with a reset as on on
       // The comments on the document come a moment after it.
       await expect(documentEditor(page).locator('.zre-comment')).toBeVisible();
       await expect(read.locator('.zdoc-comment')).toBeVisible();
+      // Those far from the screen too, which would load as they come near it.
       await expect
         .poll(() =>
-          page.locator('img').evaluateAll((images) => images.every((image) => (image as HTMLImageElement).complete)),
+          page.locator('img').evaluateAll((images) =>
+            images.every((image) => {
+              (image as HTMLImageElement).loading = 'eager';
+              return (image as HTMLImageElement).complete;
+            }),
+          ),
         )
         .toBe(true);
       await state.show?.(page, press);

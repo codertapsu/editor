@@ -48,7 +48,14 @@ test('a drawing alone on its line shows its picture under it, in the editor and 
   expect(Math.abs(image.width / image.height - 16 / 9)).toBeLessThan(0.02);
   expect(image.width).toBeLessThanOrEqual(Math.min(480, column));
   expect(image.width).toBeGreaterThan(Math.min(480, column) - 48);
-  const caret = await page.evaluate(() => getSelection()?.getRangeAt(0).getBoundingClientRect().toJSON() as DOMRect);
+  const caret = await page.evaluate(() => {
+    const range = getSelection()!.getRangeAt(0).cloneRange();
+    // WebKit has no place for a caret between two nodes: then it is at the end of the one before it.
+    if (range.getClientRects().length === 0) {
+      range.setStart(range.startContainer, range.startOffset - 1);
+    }
+    return range.getBoundingClientRect().toJSON() as DOMRect;
+  });
   expect(caret.top).toBeGreaterThanOrEqual(whole.top - 1);
   expect(caret.bottom).toBeLessThanOrEqual(name.bottom + 4);
 

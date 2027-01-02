@@ -39,7 +39,10 @@ test('draws every block of the sample, in the editor and in the read view', asyn
   await expect(read.locator('.zdoc-tabs--wired')).toBeAttached();
   await expect(read.locator('.zdoc-carousel--wired')).toBeAttached();
   // The pictures come from under the page's own path. In the read view each is a button, which opens it full screen.
-  await expect(editor.getByRole('img', { name: 'Mountains at dawn' })).toHaveJSProperty('naturalWidth', 1200);
+  // The editor's load as they come near the screen.
+  const mountains = editor.getByRole('img', { name: 'Mountains at dawn' });
+  await mountains.scrollIntoViewIfNeeded();
+  await expect(mountains).toHaveJSProperty('naturalWidth', 1200);
   await expect(read.getByRole('button', { name: 'Mountains at dawn' })).toHaveJSProperty('naturalWidth', 1200);
 });
 
@@ -192,6 +195,8 @@ test('a picture uploads to this origin and is there after a reload', async ({ pa
   await expect(page.getByTestId('stored-value')).toContainText('/editor/uploads/');
   await expect(page.getByTestId('read-view').locator(uploaded)).toHaveJSProperty('naturalWidth', 64);
   await page.reload();
+  // It loads once it comes near the screen.
+  await documentEditor(page).locator(uploaded).scrollIntoViewIfNeeded();
   await expect(documentEditor(page).locator(uploaded)).toHaveJSProperty('naturalWidth', 64);
 });
 
@@ -214,8 +219,14 @@ test("a press on the toolbar between or around its buttons keeps the text focuse
 }) => {
   const editor = documentEditor(page);
   await caretAtEnd(editor.locator('p').first(), press);
+  // The text before it: the same place can be given in a text or beside it.
   const caret = () =>
-    page.evaluate(() => [getSelection()?.focusNode?.textContent ?? null, getSelection()?.focusOffset ?? null]);
+    editor.evaluate((text) => {
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(getSelection()!.focusNode!, getSelection()!.focusOffset);
+      return range.toString();
+    });
   const before = await caret();
   const dock = page.locator('.zre-dock');
   await expect(dock).toBeVisible();
