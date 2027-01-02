@@ -53,8 +53,8 @@ though Safari on an iPhone does.
 - **Exact versions.** Every dependency is an exact version, also those the packages bring along. Only
   peers are ranges: the app chooses them, and has one copy of each. Some are not the newest on purpose:
   `typescript` is 6.0 at the root, for ESLint alone (typescript-eslint takes nothing later), and 7 in
-  every package and app; `@types/node` follows the Node in `.nvmrc`; and one consumer project keeps the
-  oldest versions the peers allow.
+  every package and app; `@types/node` follows the Node in `.nvmrc`; of the consumer projects, one keeps
+  Sass 1, which Vite still asks for, and one the oldest versions the peers allow.
 - **A new ProseMirror is tried, not only tested.** A new install takes the newest one Tiptap's ranges
   allow, whatever the lock file here says. Compare what keys, pastes and inserts do with both.
 - **Accessible on touch and keyboard.** Targets are 44px or more, focus shows with
